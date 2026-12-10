@@ -1,0 +1,18 @@
+# Secrets
+dart_defines.json
+ios/Flutter/Secrets.xcconfig
+
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# iOS
+ios/Pods/
+ios/.symlinks/
+**/xcuserdata/
+.DS_Store

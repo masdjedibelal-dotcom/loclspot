@@ -1,0 +1,69 @@
+import 'package:flutter/material.dart';
+import '../locl_colors.dart';
+import '../locl_type.dart';
+
+enum LoclButtonVariant { primary, dark, soft, success }
+
+/// Runder Pillen-Button. [primary] = Pink, [dark] = Tinte,
+/// [soft] = Flieder, [success] = Mint (z. B. „Du bist dabei“).
+class LoclButton extends StatelessWidget {
+  const LoclButton({
+    super.key,
+    required this.label,
+    this.onPressed,
+    this.icon,
+    this.variant = LoclButtonVariant.primary,
+    this.expand = false,
+    this.height = 52,
+  });
+
+  final String label;
+  final VoidCallback? onPressed;
+  final IconData? icon;
+  final LoclButtonVariant variant;
+  final bool expand;
+  final double height;
+
+  (Color, Color) get _colors => switch (variant) {
+        LoclButtonVariant.primary => (LoclColors.pink, LoclColors.white),
+        LoclButtonVariant.dark => (LoclColors.ink, LoclColors.white),
+        LoclButtonVariant.soft => (LoclColors.lilac, LoclColors.ink),
+        LoclButtonVariant.success => (LoclColors.mint, LoclColors.ink),
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final (bg, fg) = _colors;
+    final child = Row(
+      mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        if (icon != null) ...[Icon(icon, size: 20, color: fg), const SizedBox(width: 8)],
+        Flexible(
+          child: Text(label,
+              overflow: TextOverflow.ellipsis,
+              style: LoclType.button.copyWith(color: fg)),
+        ),
+      ],
+    );
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Material(
+        color: bg,
+        shape: const StadiumBorder(),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onPressed,
+          child: Container(
+            height: height,
+            padding: const EdgeInsets.symmetric(horizontal: 22),
+            alignment: Alignment.center,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,63 @@
+import 'package:flutter/material.dart';
+import 'locl_colors.dart';
+import 'locl_tokens.dart';
+import 'locl_type.dart';
+
+/// Helles Theme im locl-Look. Wird in Etappe 2 zum App-Theme,
+/// bis dahin nutzt die Designsystem-Galerie es.
+class LoclTheme {
+  LoclTheme._();
+
+  static ThemeData light() {
+    final scheme = ColorScheme.fromSeed(
+      seedColor: LoclColors.pink,
+      brightness: Brightness.light,
+    ).copyWith(
+      primary: LoclColors.pink,
+      onPrimary: LoclColors.white,
+      secondary: LoclColors.violet,
+      onSecondary: LoclColors.white,
+      surface: LoclColors.white,
+      onSurface: LoclColors.ink,
+    );
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: LoclColors.white,
+      fontFamily: LoclType.body,
+      textTheme: const TextTheme(
+        displayLarge: LoclType.hero,
+        headlineLarge: LoclType.title,
+        headlineSmall: LoclType.heading,
+        titleMedium: LoclType.card,
+        bodyLarge: LoclType.text,
+        bodyMedium: LoclType.text,
+        labelLarge: LoclType.button,
+        bodySmall: LoclType.meta,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: LoclColors.pink,
+          foregroundColor: LoclColors.white,
+          minimumSize: const Size(0, 52),
+          shape: const StadiumBorder(),
+          textStyle: LoclType.button,
+        ),
+      ),
+      cardTheme: const CardThemeData(
+        color: LoclColors.white,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(LoclRadius.m)),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: LoclColors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius:
+              BorderRadius.vertical(top: Radius.circular(LoclRadius.l - 2)),
+        ),
+      ),
+    );
+  }
+}
