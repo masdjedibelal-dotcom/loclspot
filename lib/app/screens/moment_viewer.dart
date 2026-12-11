@@ -117,17 +117,17 @@ class _MomentViewerState extends State<MomentViewer> {
     final list = _moments;
     if (spot == null || list.isEmpty) {
       return Scaffold(
-        backgroundColor: LoclColors.ink,
-        body: Center(child: TextButton(onPressed: () => Navigator.pop(context), child: Text('Keine Momente mehr', style: TextStyle(color: LoclColors.white)))),
+        backgroundColor: const Color(0xFF1B1230),
+        body: Center(child: TextButton(onPressed: () => Navigator.pop(context), child: Text('Keine Momente mehr', style: TextStyle(color: LoclColors.pureWhite)))),
       );
     }
     final m = list[_i.clamp(0, list.length - 1)];
     final hasPhoto = m.mediaUrl != null && !m.isVideo;
-    final fg = m.mediaUrl != null ? LoclColors.white : spot.mood.onColor;
+    final fg = m.mediaUrl != null ? LoclColors.pureWhite : spot.mood.onColor;
     final top = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
-      backgroundColor: LoclColors.ink,
+      backgroundColor: const Color(0xFF1B1230),
       body: Stack(fit: StackFit.expand, children: [
         Container(color: spot.mood.color),
         if (hasPhoto) Image.network(m.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
@@ -164,7 +164,7 @@ class _MomentViewerState extends State<MomentViewer> {
                   child: Container(
                     height: 4,
                     decoration: BoxDecoration(
-                      color: k <= _i ? LoclColors.white : LoclColors.white.withValues(alpha: 0.4),
+                      color: k <= _i ? LoclColors.pureWhite : LoclColors.pureWhite.withValues(alpha: 0.4),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -185,9 +185,9 @@ class _MomentViewerState extends State<MomentViewer> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(spot.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(color: LoclColors.white)),
+                        Text(spot.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(color: LoclColors.pureWhite)),
                         Text('${spot.meta} · ${m.leftText(store.now)}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: LoclType.meta.copyWith(color: LoclColors.white.withValues(alpha: 0.9))),
+                            style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.9))),
                       ]),
                     ),
                   ]),
@@ -196,12 +196,12 @@ class _MomentViewerState extends State<MomentViewer> {
               IconButton(
                 tooltip: 'Mehr',
                 onPressed: () => _menu(m),
-                icon: Icon(Icons.more_horiz_rounded, color: LoclColors.white),
+                icon: Icon(Icons.more_horiz_rounded, color: LoclColors.pureWhite),
               ),
               IconButton(
                 tooltip: 'Schließen',
                 onPressed: () => Navigator.of(context).maybePop(),
-                icon: Icon(Icons.close_rounded, color: LoclColors.white),
+                icon: Icon(Icons.close_rounded, color: LoclColors.pureWhite),
               ),
             ]),
           ]),
