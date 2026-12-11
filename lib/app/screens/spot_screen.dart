@@ -7,6 +7,7 @@ import '../routes.dart';
 import '../widgets/add_to_list_sheet.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
+import '../widgets/live_window.dart';
 import '../widgets/common.dart';
 import '../widgets/create_event_sheet.dart';
 import '../widgets/text_prompt.dart';
@@ -267,6 +268,10 @@ class _SpotScreenState extends State<SpotScreen> {
                 if (info?.summary != null) ...[
                   const SizedBox(height: 10),
                   Text(info!.summary!, style: LoclType.text.copyWith(fontSize: 15)),
+                ],
+                if (_moments.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  LiveWindow(spot: s, moments: _moments, now: store.now, onTap: () => LoclRoutes.moments(context, [s.id])),
                 ],
                 const SizedBox(height: 18),
                 Row(children: [
