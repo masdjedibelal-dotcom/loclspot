@@ -101,10 +101,7 @@ jobs:
             --dart-define-from-file=dart_defines.json \
             --build-number=${{ github.run_number }}
 
-      # Archiv nur ad-hoc signieren (mit Entitlements). Sonst legt jeder Lauf auf dem
-      # frischen Runner ein neues Entwickler-Zertifikat an, bis Apples Limit erreicht ist.
-      # Das echte Signieren macht der Export mit Cloud-Zertifikat über den API-Key.
-      - name: Archiv bauen
+      - name: Archiv bauen (signiert über API Key)
         run: |
           xcodebuild archive \
             -workspace ios/Runner.xcworkspace \
@@ -112,11 +109,12 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
-            CODE_SIGN_STYLE=Manual \
-            CODE_SIGN_IDENTITY="-" \
-            CODE_SIGNING_REQUIRED=NO \
-            PROVISIONING_PROFILE_SPECIFIER=""
+            CODE_SIGN_STYLE=Automatic
 
       - name: Nach TestFlight hochladen
         run: |
