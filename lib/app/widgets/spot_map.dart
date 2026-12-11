@@ -8,11 +8,13 @@ import '../data/models.dart';
 /// Karte mit Spots. Nutzt Google Maps, wenn ein Key gesetzt ist,
 /// sonst eine gezeichnete Stadtkarte (Demo, Tests, fehlender Key).
 class SpotMap extends StatelessWidget {
-  const SpotMap({super.key, required this.spots, required this.onSpotTap, this.center, this.live = const {}, this.padding = const EdgeInsets.only(top: 130, bottom: 300)});
+  const SpotMap({super.key, required this.spots, required this.onSpotTap, this.center, this.live = const {}, this.heat = const {}, this.padding = const EdgeInsets.only(top: 130, bottom: 300)});
   final List<LoclSpot> spots;
   final ValueChanged<LoclSpot> onSpotTap;
   final (double, double)? center;
   final Set<String> live;
+  /// Aktivität pro Spot (Check-ins + Momente), zeichnet die Heatmap.
+  final Map<String, int> heat;
   final EdgeInsets padding;
 
   static bool get _useGoogle {
@@ -36,6 +38,25 @@ class SpotMap extends StatelessWidget {
         myLocationButtonEnabled: false,
         zoomControlsEnabled: false,
         padding: padding,
+        circles: {
+          for (final s in located)
+            if ((heat[s.id] ?? 0) > 0) ...[
+              gm.Circle(
+                circleId: gm.CircleId('h2_${s.id}'),
+                center: gm.LatLng(s.lat!, s.lng!),
+                radius: 60.0 + 35.0 * (heat[s.id]!.clamp(1, 8)),
+                fillColor: LoclColors.pink.withValues(alpha: 0.10),
+                strokeWidth: 0,
+              ),
+              gm.Circle(
+                circleId: gm.CircleId('h1_${s.id}'),
+                center: gm.LatLng(s.lat!, s.lng!),
+                radius: 30.0 + 12.0 * (heat[s.id]!.clamp(1, 8)),
+                fillColor: LoclColors.pink.withValues(alpha: 0.18 + 0.03 * heat[s.id]!.clamp(1, 8)),
+                strokeWidth: 0,
+              ),
+            ],
+        },
         markers: {
           for (final s in located)
             gm.Marker(

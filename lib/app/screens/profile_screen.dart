@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
 import '../data/apple_sign_in.dart';
 import '../data/models.dart';
+import '../data/locl_store.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
@@ -128,6 +129,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     text: me?.username != null ? 'Folg mir auf locl: @${me!.username}' : 'Komm zu locl und zeig mir deine Lieblingsorte!')))),
           ]),
           const SizedBox(height: 16),
+          _NeighbourhoodProgress(store: store),
+          const SizedBox(height: 16),
           Row(children: [
             for (final t in ['Besucht', 'Gespeichert'])
               Padding(
@@ -249,6 +252,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+
+/// Viertel-Fortschritt: wie viele Spots im Umkreis von 1 km schon entdeckt sind,
+/// aufgeteilt nach Kategorie.
+class _NeighbourhoodProgress extends StatelessWidget {
+  const _NeighbourhoodProgress({required this.store});
+  final LoclStore store;
+
+  @override
+  Widget build(BuildContext context) {
+    final around = store.nearby.where((s) => (s.distanceKm ?? 99) <= 1.0).toList();
+    if (around.length < 3) return const SizedBox.shrink();
+    final done = around.where((s) => store.hasVisited(s.id)).length;
+    final byCat = <String, (int, int)>{};
+    for (final s in around) {
+      final c = s.categoryLabel;
+      final (d, t) = byCat[c] ?? (0, 0);
+      byCat[c] = (d + (store.hasVisited(s.id) ? 1 : 0), t + 1);
+    }
+    final cats = byCat.entries.toList()..sort((a, b) => b.value.$2.compareTo(a.value.$2));
+    final pct = done / around.length;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: SoftCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text('Dein Viertel', style: LoclType.heading)),
+            Text('$done von ${around.length} entdeckt', style: LoclType.meta),
+          ]),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(999),
+            child: LinearProgressIndicator(
+              value: pct, minHeight: 10,
+              backgroundColor: LoclColors.line, color: LoclColors.pink,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final c in cats.take(4))
+              InfoPill('${c.key} ${c.value.$1}/${c.value.$2}', color: c.value.$1 == c.value.$2 ? LoclColors.mint : null),
+          ]),
+          const SizedBox(height: 6),
+          Text(done == 0
+              ? 'Alles im Umkreis von 1 km. Markier Spots mit „Ich bin hier“.'
+              : pct >= 1 ? 'Du kennst dein Viertel komplett.' : 'Noch ${around.length - done} Spots in deiner Nähe warten auf dich.',
+              style: LoclType.meta.copyWith(color: LoclColors.grey)),
+        ]),
       ),
     );
   }

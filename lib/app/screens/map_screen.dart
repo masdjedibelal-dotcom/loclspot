@@ -53,7 +53,8 @@ class _MapScreenState extends State<MapScreen> {
       body: Stack(children: [
         Positioned.fill(
           child: SpotMap(
-            spots: spots, live: live, center: (store.lat, store.lng),
+            spots: spots, live: live, heat: store.heat,
+            center: (store.lat, store.lng),
             onSpotTap: (s) => LoclRoutes.spot(context, s),
           ),
         ),

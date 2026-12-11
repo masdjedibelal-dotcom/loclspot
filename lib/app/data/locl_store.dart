@@ -165,6 +165,14 @@ class LoclStore extends ChangeNotifier {
 
   /// Reihenfolge "Für dich": Freunde waren da > gerade was los
   /// (Momente, Check-ins) > Google-Bewertung, leicht nach Nähe gewichtet.
+  /// Aktivität pro Spot für die Heatmap: aktive Momente + Check-ins der letzten 2 h.
+  Map<String, int> get heat {
+    final out = <String, int>{};
+    momentsBySpot.forEach((id, m) => out[id] = m.length);
+    live.forEach((id, n) => out[id] = (out[id] ?? 0) + n);
+    return out;
+  }
+
   List<LoclSpot> get forYou {
     final bySpot = momentsBySpot;
     double score(LoclSpot s) {
