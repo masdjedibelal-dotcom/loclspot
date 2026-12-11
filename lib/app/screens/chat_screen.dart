@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -10,8 +11,10 @@ import '../widgets/badges_view.dart';
 /// Chat-Verlauf für eine Gruppe oder eine Direktnachricht.
 /// Lädt alle paar Sekunden neu, solange der Chat offen ist.
 class ChatScreen extends StatefulWidget {
-  const ChatScreen.dm({super.key, required LoclPerson this.partner}) : group = null;
-  const ChatScreen.group({super.key, required LoclGroup this.group}) : partner = null;
+  const ChatScreen.dm({super.key, required LoclPerson this.partner})
+      : group = null;
+  const ChatScreen.group({super.key, required LoclGroup this.group})
+      : partner = null;
   final LoclPerson? partner;
   final LoclGroup? group;
 
@@ -25,6 +28,28 @@ class _ChatScreenState extends State<ChatScreen> {
   List<ChatMessage> _messages = [];
   bool _loading = true;
   bool _sending = false;
+  bool _emojis = false;
+  static const _quick = ['❤️', '😂', '👍', '😮', '🔥', '🙏'];
+  static const _bar = [
+    '😀',
+    '😂',
+    '😍',
+    '🥳',
+    '😎',
+    '🤔',
+    '🙌',
+    '👋',
+    '🍻',
+    '☕️',
+    '🍕',
+    '🌞',
+    '🎉',
+    '📍',
+    '❤️',
+    '🔥',
+    '👍',
+    '🙏'
+  ];
   Timer? _poll;
 
   @override
@@ -42,16 +67,21 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool force = false}) async {
     final api = context.store.api;
     try {
       final list = widget.partner != null
           ? await api.conversation(widget.partner!.id)
           : await api.groupMessages(widget.group!.id);
-      if (widget.partner != null) unawaited(api.markRead(widget.partner!.id).catchError((_) {}));
+      if (widget.partner != null)
+        unawaited(api.markRead(widget.partner!.id).catchError((_) {}));
       if (!mounted) return;
       final grew = list.length != _messages.length;
-      setState(() { _messages = list; _loading = false; });
+      setState(() {
+        _messages = list;
+        _loading = false;
+      });
+      if (force) return;
       if (grew) _toEnd();
     } catch (_) {
       if (mounted) setState(() => _loading = false);
@@ -59,7 +89,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        if (_scroll.hasClients)
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
       });
 
   Future<void> _send() async {
@@ -68,11 +99,78 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _sending = true);
     final api = context.store.api;
     try {
-      widget.partner != null ? await api.sendDm(widget.partner!.id, body) : await api.sendGroupMessage(widget.group!.id, body);
+      widget.partner != null
+          ? await api.sendDm(widget.partner!.id, body)
+          : await api.sendGroupMessage(widget.group!.id, body);
       _text.clear();
       await _load();
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Nachricht konnte nicht gesendet werden.');
+      if (mounted)
+        showLoclSnack(context, 'Nachricht konnte nicht gesendet werden.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  String get _kind => widget.partner != null ? 'dm' : 'group';
+
+  Future<void> _react(ChatMessage m) async {
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: LoclColors.white,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
+          child:
+              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+            for (final e in _quick)
+              GestureDetector(
+                onTap: () => Navigator.pop(ctx, e),
+                child: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: m.myReaction == e
+                        ? LoclColors.lilac
+                        : Colors.transparent,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Text(e, style: const TextStyle(fontSize: 30)),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (pick == null || !mounted) return;
+    try {
+      await context.store.api
+          .reactMessage(m.id, _kind, pick == m.myReaction ? null : pick);
+      await _load(force: true);
+    } catch (_) {
+      if (mounted)
+        showLoclSnack(context, 'Reaktionen kommen mit dem nächsten Update.');
+    }
+  }
+
+  Future<void> _sendPhoto() async {
+    final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery, maxWidth: 1400, imageQuality: 82);
+    if (file == null || !mounted) return;
+    setState(() => _sending = true);
+    try {
+      final bytes = await file.readAsBytes();
+      final mime =
+          file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      await context.store.api.sendChatImage(
+          groupId: widget.group?.id,
+          partnerId: widget.partner?.id,
+          bytes: bytes,
+          mime: mime);
+      await _load(force: true);
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Foto konnte nicht gesendet werden.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -80,8 +178,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   String _time(DateTime t) {
     final now = DateTime.now();
-    final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-    if (t.year == now.year && t.month == now.month && t.day == now.day) return hm;
+    final hm =
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    if (t.year == now.year && t.month == now.month && t.day == now.day)
+      return hm;
     return '${t.day}.${t.month}. $hm';
   }
 
@@ -95,30 +195,49 @@ class _ChatScreenState extends State<ChatScreen> {
       backgroundColor: LoclColors.white,
       appBar: AppBar(
         leadingWidth: 64,
-        leading: const Padding(padding: EdgeInsets.only(left: 12), child: Center(child: BackButtonRound())),
+        leading: const Padding(
+            padding: EdgeInsets.only(left: 12),
+            child: Center(child: BackButtonRound())),
         backgroundColor: LoclColors.white,
         surfaceTintColor: Colors.transparent,
         foregroundColor: LoclColors.ink,
         titleSpacing: 0,
         title: GestureDetector(
-          onTap: widget.partner != null ? () => LoclRoutes.person(context, widget.partner!) : null,
+          onTap: widget.partner != null
+              ? () => LoclRoutes.person(context, widget.partner!)
+              : null,
           child: Row(children: [
-            if (widget.partner != null) ...[personAvatarOf(widget.partner!, size: 34), const SizedBox(width: 10)],
-            Flexible(child: Text(title, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 18))),
-            if (widget.partner != null) ...[const SizedBox(width: 6), LevelBadge(person: widget.partner!)],
+            if (widget.partner != null) ...[
+              personAvatarOf(widget.partner!, size: 34),
+              const SizedBox(width: 10)
+            ],
+            Flexible(
+                child: Text(title,
+                    overflow: TextOverflow.ellipsis,
+                    style: LoclType.heading.copyWith(fontSize: 18))),
+            if (widget.partner != null) ...[
+              const SizedBox(width: 6),
+              LevelBadge(person: widget.partner!)
+            ],
           ]),
         ),
       ),
       body: Column(children: [
         Expanded(
           child: _loading
-              ? const Center(child: CircularProgressIndicator(color: LoclColors.pink))
+              ? const Center(
+                  child: CircularProgressIndicator(color: LoclColors.pink))
               : _messages.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(32),
-                        child: Text(isGroup ? 'Noch keine Nachrichten. Sag hallo!' : 'Schreib die erste Nachricht.',
-                            textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey)),
+                        child: Text(
+                            isGroup
+                                ? 'Noch keine Nachrichten. Sag hallo!'
+                                : 'Schreib die erste Nachricht.',
+                            textAlign: TextAlign.center,
+                            style:
+                                LoclType.text.copyWith(color: LoclColors.grey)),
                       ),
                     )
                   : ListView.builder(
@@ -128,36 +247,152 @@ class _ChatScreenState extends State<ChatScreen> {
                       itemBuilder: (_, i) {
                         final m = _messages[i];
                         final mine = m.sender.id == me;
-                        final showName = isGroup && !mine && (i == 0 || _messages[i - 1].sender.id != m.sender.id);
+                        final showName = isGroup &&
+                            !mine &&
+                            (i == 0 ||
+                                _messages[i - 1].sender.id != m.sender.id);
                         return Padding(
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Row(
-                            mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+                            mainAxisAlignment: mine
+                                ? MainAxisAlignment.end
+                                : MainAxisAlignment.start,
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               if (isGroup && !mine) ...[
-                                GestureDetector(onTap: () => LoclRoutes.person(context, m.sender), child: personAvatarOf(m.sender, size: 28)),
+                                GestureDetector(
+                                    onTap: () =>
+                                        LoclRoutes.person(context, m.sender),
+                                    child: personAvatarOf(m.sender, size: 28)),
                                 const SizedBox(width: 6),
                               ],
                               Flexible(
-                                child: Container(
-                                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.74),
-                                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-                                  decoration: BoxDecoration(
-                                    color: mine ? LoclColors.pink : LoclColors.cream,
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    if (showName)
-                                      Padding(
-                                        padding: const EdgeInsets.only(bottom: 2),
-                                        child: Text(m.sender.firstName, style: LoclType.meta.copyWith(fontWeight: FontWeight.w800, color: LoclColors.pink)),
-                                      ),
-                                    Text(m.body, style: LoclType.text.copyWith(color: mine ? LoclColors.pureWhite : LoclColors.ink, fontSize: 15)),
-                                    const SizedBox(height: 2),
-                                    Text(_time(m.createdAt),
-                                        style: LoclType.meta.copyWith(fontSize: 11, color: mine ? LoclColors.pureWhite.withValues(alpha: 0.75) : LoclColors.grey)),
-                                  ]),
+                                child: GestureDetector(
+                                  onLongPress: () => _react(m),
+                                  onDoubleTap: () => _react(m),
+                                  child: Column(
+                                      crossAxisAlignment: mine
+                                          ? CrossAxisAlignment.end
+                                          : CrossAxisAlignment.start,
+                                      children: [
+                                        Container(
+                                          constraints: BoxConstraints(
+                                              maxWidth:
+                                                  MediaQuery.sizeOf(context)
+                                                          .width *
+                                                      0.74),
+                                          padding: const EdgeInsets.fromLTRB(
+                                              12, 8, 12, 8),
+                                          decoration: BoxDecoration(
+                                            color: mine
+                                                ? LoclColors.pink
+                                                : LoclColors.cream,
+                                            borderRadius:
+                                                BorderRadius.circular(18),
+                                          ),
+                                          child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                if (showName)
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                            bottom: 2),
+                                                    child: Text(
+                                                        m.sender.firstName,
+                                                        style: LoclType.meta
+                                                            .copyWith(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w800,
+                                                                color:
+                                                                    LoclColors
+                                                                        .pink)),
+                                                  ),
+                                                if (m.imageUrl != null)
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                            bottom: 4),
+                                                    child: ClipRRect(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              12),
+                                                      child: Image.network(
+                                                          m.imageUrl!,
+                                                          width: 220,
+                                                          fit: BoxFit.cover,
+                                                          errorBuilder: (_, __,
+                                                                  ___) =>
+                                                              const SizedBox(
+                                                                  width: 220,
+                                                                  height: 120)),
+                                                    ),
+                                                  )
+                                                else
+                                                  Text(m.body,
+                                                      style: LoclType.text
+                                                          .copyWith(
+                                                              color: mine
+                                                                  ? LoclColors
+                                                                      .pureWhite
+                                                                  : LoclColors
+                                                                      .ink,
+                                                              fontSize: 15)),
+                                                const SizedBox(height: 2),
+                                                Text(_time(m.createdAt),
+                                                    style: LoclType.meta
+                                                        .copyWith(
+                                                            fontSize: 11,
+                                                            color: mine
+                                                                ? LoclColors
+                                                                    .pureWhite
+                                                                    .withValues(
+                                                                        alpha:
+                                                                            0.75)
+                                                                : LoclColors
+                                                                    .grey)),
+                                              ]),
+                                        ),
+                                        if (m.reactions.isNotEmpty)
+                                          Transform.translate(
+                                            offset: const Offset(0, -6),
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 7,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: LoclColors.pureWhite,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                border: Border.all(
+                                                    color: LoclColors.line),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                      color: Colors.black
+                                                          .withValues(
+                                                              alpha: 0.06),
+                                                      blurRadius: 6,
+                                                      offset:
+                                                          const Offset(0, 2))
+                                                ],
+                                              ),
+                                              child: Text(
+                                                [
+                                                  for (final e
+                                                      in m.reactions.entries)
+                                                    e.value > 1
+                                                        ? '${e.key} ${e.value}'
+                                                        : e.key
+                                                ].join(' '),
+                                                style: const TextStyle(
+                                                    fontSize: 13),
+                                              ),
+                                            ),
+                                          ),
+                                      ]),
                                 ),
                               ),
                             ],
@@ -168,22 +403,74 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
         SafeArea(
           top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _text,
-                  minLines: 1, maxLines: 4, maxLength: 1000,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: loclInput('Nachricht …').copyWith(counterText: ''),
-                  onSubmitted: (_) => _send(),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (_emojis)
+              SizedBox(
+                height: 48,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  children: [
+                    for (final e in _bar)
+                      GestureDetector(
+                        onTap: () {
+                          final t = _text.text;
+                          final sel = _text.selection;
+                          final at = sel.isValid ? sel.start : t.length;
+                          _text.value = TextEditingValue(
+                            text: t.replaceRange(
+                                at, sel.isValid ? sel.end : t.length, e),
+                            selection:
+                                TextSelection.collapsed(offset: at + e.length),
+                          );
+                        },
+                        child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 8),
+                            child:
+                                Text(e, style: const TextStyle(fontSize: 26))),
+                      ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              RoundIconButton(icon: Icons.send_rounded, label: 'Senden', onPressed: _sending ? null : _send),
-            ]),
-          ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 12, 10),
+              child: Row(children: [
+                IconButton(
+                  tooltip: 'Emojis',
+                  onPressed: () => setState(() => _emojis = !_emojis),
+                  icon: Icon(
+                      _emojis
+                          ? Icons.keyboard_rounded
+                          : Icons.emoji_emotions_outlined,
+                      color: LoclColors.grey),
+                ),
+                IconButton(
+                  tooltip: 'Foto senden',
+                  onPressed: _sending ? null : _sendPhoto,
+                  icon: Icon(Icons.photo_camera_outlined,
+                      color: LoclColors.grey),
+                ),
+                Expanded(
+                  child: TextField(
+                    controller: _text,
+                    minLines: 1,
+                    maxLines: 4,
+                    maxLength: 1000,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration:
+                        loclInput('Nachricht …').copyWith(counterText: ''),
+                    onSubmitted: (_) => _send(),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                RoundIconButton(
+                    icon: Icons.send_rounded,
+                    label: 'Senden',
+                    onPressed: _sending ? null : _send),
+              ]),
+            ),
+          ]),
         ),
       ]),
     );
@@ -210,7 +497,11 @@ class _InboxScreenState extends State<InboxScreen> {
   Future<void> _load() async {
     try {
       final list = await context.store.api.inbox();
-      if (mounted) setState(() { _items = list; _loading = false; });
+      if (mounted)
+        setState(() {
+          _items = list;
+          _loading = false;
+        });
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -222,42 +513,69 @@ class _InboxScreenState extends State<InboxScreen> {
       backgroundColor: LoclColors.white,
       appBar: AppBar(
         leadingWidth: 64,
-        leading: const Padding(padding: EdgeInsets.only(left: 12), child: Center(child: BackButtonRound())),
-        backgroundColor: LoclColors.white, surfaceTintColor: Colors.transparent, foregroundColor: LoclColors.ink,
+        leading: const Padding(
+            padding: EdgeInsets.only(left: 12),
+            child: Center(child: BackButtonRound())),
+        backgroundColor: LoclColors.white,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: LoclColors.ink,
         title: Text('Nachrichten', style: LoclType.heading),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator(color: LoclColors.pink))
+          ? const Center(
+              child: CircularProgressIndicator(color: LoclColors.pink))
           : RefreshIndicator(
               onRefresh: _load,
               child: _items.isEmpty
                   ? ListView(children: [
                       Padding(
                         padding: const EdgeInsets.all(32),
-                        child: Text('Noch keine Nachrichten. Öffne ein Profil und tipp auf „Nachricht“.',
-                            textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey)),
+                        child: Text(
+                            'Noch keine Nachrichten. Öffne ein Profil und tipp auf „Nachricht“.',
+                            textAlign: TextAlign.center,
+                            style:
+                                LoclType.text.copyWith(color: LoclColors.grey)),
                       ),
                     ])
                   : ListView.separated(
                       itemCount: _items.length,
-                      separatorBuilder: (_, __) => Divider(height: 1, color: LoclColors.line, indent: 72),
+                      separatorBuilder: (_, __) => Divider(
+                          height: 1, color: LoclColors.line, indent: 72),
                       itemBuilder: (_, i) {
                         final c = _items[i];
                         return ListTile(
                           leading: personAvatarOf(c.partner, size: 46),
                           title: Row(children: [
-                            Flexible(child: Text(c.partner.name, style: LoclType.textStrong, overflow: TextOverflow.ellipsis)),
-                            ...[const SizedBox(width: 6), LevelBadge(person: c.partner)],
+                            Flexible(
+                                child: Text(c.partner.name,
+                                    style: LoclType.textStrong,
+                                    overflow: TextOverflow.ellipsis)),
+                            ...[
+                              const SizedBox(width: 6),
+                              LevelBadge(person: c.partner)
+                            ],
                           ]),
-                          subtitle: Text(c.last.body, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          subtitle: Text(c.last.body,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: LoclType.meta.copyWith(
-                                  color: c.unread > 0 ? LoclColors.ink : LoclColors.grey,
-                                  fontWeight: c.unread > 0 ? FontWeight.w800 : FontWeight.w500)),
+                                  color: c.unread > 0
+                                      ? LoclColors.ink
+                                      : LoclColors.grey,
+                                  fontWeight: c.unread > 0
+                                      ? FontWeight.w800
+                                      : FontWeight.w500)),
                           trailing: c.unread > 0
                               ? Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                  decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(999)),
-                                  child: Text('${c.unread}', style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontWeight: FontWeight.w800)),
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                      color: LoclColors.pink,
+                                      borderRadius: BorderRadius.circular(999)),
+                                  child: Text('${c.unread}',
+                                      style: LoclType.meta.copyWith(
+                                          color: LoclColors.pureWhite,
+                                          fontWeight: FontWeight.w800)),
                                 )
                               : null,
                           onTap: () async {

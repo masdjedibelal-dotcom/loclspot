@@ -90,6 +90,10 @@ abstract class LoclApi {
   Future<List<ChatMessage>> conversation(String partnerId);
   Future<void> sendDm(String partnerId, String body);
   Future<void> markRead(String partnerId);
+  /// Reagiert auf eine Chat-Nachricht (kind: group/dm); null nimmt die Reaktion weg.
+  Future<void> reactMessage(String messageId, String kind, String? emoji);
+  /// Schickt ein Foto in eine Gruppe (groupId) oder an eine Person (partnerId).
+  Future<void> sendChatImage({String? groupId, String? partnerId, required List<int> bytes, required String mime});
   /// Fragen der letzten 3 h an einem Spot, mit Antworten.
   Future<List<SpotQuestion>> questionsForSpot(String spotId);
   Future<void> askQuestion(String spotId, String body);
@@ -641,6 +645,60 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   // ---------- Chats ----------
+  /// Hängt Fotos (signierte Links) und Reaktionen an. Fehlt das Schema noch, bleibt es bei Text.
+  Future<List<ChatMessage>> _withExtras(List<Map<String, dynamic>> rows, String kind) async {
+    final msgs = [for (final r in rows) _msg(r)];
+    final paths = [for (final r in rows) if (r['image_path'] is String) r['image_path'] as String];
+    final urls = <String, String>{};
+    if (paths.isNotEmpty) {
+      try {
+        final signed = await _db.storage.from('chat').createSignedUrls(paths, 3600);
+        for (final x in signed) { urls[x.path] = x.signedUrl; }
+      } catch (_) {}
+    }
+    final counts = <String, Map<String, int>>{};
+    final mine = <String, String>{};
+    if (msgs.isNotEmpty) {
+      try {
+        final data = await _db.from('message_reactions').select('message_id, user_id, emoji')
+            .eq('kind', kind).inFilter('message_id', [for (final m in msgs) m.id]);
+        for (final r in _rows(data)) {
+          final id = '${r['message_id']}', e = '${r['emoji']}';
+          (counts[id] ??= {})[e] = (counts[id]![e] ?? 0) + 1;
+          if (r['user_id'] == _uid) mine[id] = e;
+        }
+      } catch (_) {}
+    }
+    return [
+      for (var i = 0; i < msgs.length; i++)
+        msgs[i].withExtras(
+          imageUrl: rows[i]['image_path'] is String ? urls[rows[i]['image_path']] : null,
+          reactions: counts[msgs[i].id],
+          myReaction: mine[msgs[i].id],
+        ),
+    ];
+  }
+
+  @override
+  Future<void> reactMessage(String messageId, String kind, String? emoji) async {
+    if (emoji == null) {
+      await _db.from('message_reactions').delete().match({'message_id': messageId, 'kind': kind, 'user_id': _uid});
+    } else {
+      await _db.from('message_reactions').upsert({'message_id': messageId, 'kind': kind, 'user_id': _uid, 'emoji': emoji});
+    }
+  }
+
+  @override
+  Future<void> sendChatImage({String? groupId, String? partnerId, required List<int> bytes, required String mime}) async {
+    final ext = mime.contains('png') ? 'png' : 'jpg';
+    final path = '$_uid/${DateTime.now().millisecondsSinceEpoch}-${bytes.length}.$ext';
+    await _db.storage.from('chat').uploadBinary(path, Uint8List.fromList(bytes), fileOptions: FileOptions(contentType: mime));
+    if (groupId != null) {
+      await _db.from('group_messages').insert({'group_id': groupId, 'user_id': _uid, 'body': '📷 Foto', 'image_path': path});
+    } else {
+      await _db.from('direct_messages').insert({'sender_id': _uid, 'recipient_id': partnerId, 'body': '📷 Foto', 'image_path': path});
+    }
+  }
   ChatMessage _msg(Map<String, dynamic> r) => ChatMessage(
         id: '${r['id']}',
         sender: LoclPerson.fromJson(Map<String, dynamic>.from(r['sender'] as Map)),
@@ -651,13 +709,15 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<List<ChatMessage>> groupMessages(String groupId) async {
-    final data = await _db.from('group_messages')
-        .select('id, body, created_at, sender:profiles!group_messages_user_id_fkey($_personCols)')
+    Future<dynamic> q(String extra) => _db.from('group_messages')
+        .select('id, body, created_at$extra, sender:profiles!group_messages_user_id_fkey($_personCols)')
         .eq('group_id', groupId)
         // Gruppen-Chats sind flüchtig: nur die letzten 6 Stunden.
         .gte('created_at', DateTime.now().toUtc().subtract(const Duration(hours: 6)).toIso8601String())
         .order('created_at', ascending: false).limit(100);
-    return [for (final r in _rows(data).reversed) if (r['sender'] is Map) _msg(r)];
+    dynamic data;
+    try { data = await q(', image_path'); } catch (_) { data = await q(''); }
+    return _withExtras([for (final r in _rows(data).reversed) if (r['sender'] is Map) r], 'group');
   }
 
   @override
@@ -692,11 +752,13 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<List<ChatMessage>> conversation(String partnerId) async {
     final me = _uid;
-    final data = await _db.from('direct_messages')
-        .select('id, body, created_at, read_at, sender:profiles!direct_messages_sender_id_fkey($_personCols)')
+    Future<dynamic> q(String extra) => _db.from('direct_messages')
+        .select('id, body, created_at, read_at$extra, sender:profiles!direct_messages_sender_id_fkey($_personCols)')
         .or('and(sender_id.eq.$me,recipient_id.eq.$partnerId),and(sender_id.eq.$partnerId,recipient_id.eq.$me)')
         .order('created_at', ascending: false).limit(100);
-    return [for (final r in _rows(data).reversed) if (r['sender'] is Map) _msg(r)];
+    dynamic data;
+    try { data = await q(', image_path'); } catch (_) { data = await q(''); }
+    return _withExtras([for (final r in _rows(data).reversed) if (r['sender'] is Map) r], 'dm');
   }
 
   @override

@@ -409,7 +409,15 @@ class LoclGroup {
 
 /// Eine Chat-Nachricht (Gruppe oder DM).
 class ChatMessage {
-  const ChatMessage({required this.id, required this.sender, required this.body, required this.createdAt, this.readAt});
+  const ChatMessage({required this.id, required this.sender, required this.body, required this.createdAt, this.readAt,
+      this.imageUrl, this.reactions = const {}, this.myReaction});
+  final String? imageUrl;
+  /// Emoji → Anzahl, wie bei WhatsApp unter der Nachricht.
+  final Map<String, int> reactions;
+  final String? myReaction;
+  ChatMessage withExtras({String? imageUrl, Map<String, int>? reactions, String? myReaction}) => ChatMessage(
+      id: id, sender: sender, body: body, createdAt: createdAt, readAt: readAt,
+      imageUrl: imageUrl ?? this.imageUrl, reactions: reactions ?? this.reactions, myReaction: myReaction ?? this.myReaction);
   final String id;
   final LoclPerson sender;
   final String body;
