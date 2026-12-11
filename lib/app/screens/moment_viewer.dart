@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
@@ -26,7 +27,19 @@ class _MomentViewerState extends State<MomentViewer> {
   final Map<String, (Map<String, int>, String?)> _reactions = {};
   final Set<String> _asked = {};
 
-  static const _emojis = ['🔥', '😍', '👀', '🙌'];
+  static const _emojis = ['🔥', '😍', '👀', '🙌', '🥳', '😂'];
+  // Sticker, die nach einer Reaktion groß über das Bild fliegen.
+  final List<(int, String, double)> _bursts = [];
+  int _burstId = 0;
+
+  void _burst(String e) {
+    final id = ++_burstId;
+    final x = 0.2 + (id * 0.37) % 0.6;
+    setState(() => _bursts.add((id, e, x)));
+    Future.delayed(const Duration(milliseconds: 1300), () {
+      if (mounted) setState(() => _bursts.removeWhere((b) => b.$1 == id));
+    });
+  }
 
   void _loadReactions(String momentId) {
     if (!context.store.signedIn || !_asked.add(momentId)) return;
@@ -40,6 +53,10 @@ class _MomentViewerState extends State<MomentViewer> {
     final cur = _reactions[m.id] ?? (<String, int>{}, null);
     final counts = Map<String, int>.from(cur.$1);
     final mine = cur.$2 == emoji ? null : emoji;
+    if (mine != null) {
+      HapticFeedback.mediumImpact();
+      _burst(mine);
+    }
     if (cur.$2 != null) counts[cur.$2!] = (counts[cur.$2!] ?? 1) - 1;
     if (mine != null) counts[mine] = (counts[mine] ?? 0) + 1;
     setState(() => _reactions[m.id] = (counts, mine));
@@ -179,8 +196,29 @@ class _MomentViewerState extends State<MomentViewer> {
         ),
         Row(children: [
           Expanded(flex: 35, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _prev, child: Semantics(button: true, label: 'Vorheriger Moment', child: const SizedBox.expand()))),
-          Expanded(flex: 65, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _next, child: Semantics(button: true, label: 'Nächster Moment', child: const SizedBox.expand()))),
+          Expanded(flex: 65, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _next, onDoubleTap: () => _react(m, '🔥'), child: Semantics(button: true, label: 'Nächster Moment', child: const SizedBox.expand()))),
         ]),
+        for (final b in _bursts)
+          Positioned.fill(
+            key: ValueKey('burst_${b.$1}'),
+            child: IgnorePointer(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 1200),
+                curve: Curves.easeOutCubic,
+                builder: (_, t, __) => Align(
+                  alignment: Alignment(b.$3 * 2 - 1, 0.6 - t * 1.1),
+                  child: Opacity(
+                    opacity: t < 0.7 ? 1 : (1 - t) / 0.3,
+                    child: Transform.rotate(
+                      angle: (b.$1.isEven ? 1 : -1) * 0.25 * t,
+                      child: Transform.scale(scale: 0.6 + 1.4 * Curves.elasticOut.transform(t.clamp(0, 1)), child: Text(b.$2, style: const TextStyle(fontSize: 64))),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
         Positioned(
           left: 14, right: 14, top: top + 8,
           child: Column(children: [
@@ -261,18 +299,23 @@ class _MomentViewerState extends State<MomentViewer> {
               return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 for (final e in _emojis)
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
                     child: GestureDetector(
                       onTap: () => _react(m, e),
-                      child: AnimatedContainer(
+                      child: AnimatedScale(
+                        scale: r?.$2 == e ? 1.12 : 1,
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.elasticOut,
+                        child: AnimatedContainer(
                         duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
                         decoration: BoxDecoration(
                           color: r?.$2 == e ? LoclColors.pink : LoclColors.pureWhite.withValues(alpha: 0.22),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text((r?.$1[e] ?? 0) > 0 ? '$e ${r!.$1[e]}' : e,
                             style: const TextStyle(fontSize: 18, color: Color(0xFFFFFFFF), fontWeight: FontWeight.w800)),
+                      ),
                       ),
                     ),
                   ),
