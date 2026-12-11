@@ -60,7 +60,7 @@ jobs:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY || env.TEST_MAPS_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
-          GOOGLE_REVERSED_CLIENT_ID: ${{ secrets.GOOGLE_REVERSED_CLIENT_ID }}
+          GOOGLE_REVERSED_CLIENT_ID: ${{ secrets.GOOGLE_REVERSED_CLIENT_ID || 'com.googleusercontent.apps.603256969367-3ma639i6dmb3ljhk2nlohr2p0q5hoo0v' }}
         run: |
           mkdir -p "$RUNNER_TEMP/asc"
           # .p8 robust schreiben: akzeptiert die Datei 1:1, einzeilig eingefügt,
