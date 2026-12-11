@@ -38,7 +38,7 @@ class LoclTabBar extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
         boxShadow: const [
-          BoxShadow(color: Color(0x291B1230), blurRadius: 32, offset: Offset(0, 10)),
+          BoxShadow(color: Color(0x29111111), blurRadius: 32, offset: Offset(0, 10)),
         ],
       ),
       child: ClipRRect(

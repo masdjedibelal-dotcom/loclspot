@@ -143,7 +143,7 @@ class _MomentViewerState extends State<MomentViewer> {
     final list = _moments;
     if (spot == null || list.isEmpty) {
       return Scaffold(
-        backgroundColor: const Color(0xFF1B1230),
+        backgroundColor: const Color(0xFF111111),
         body: Center(child: TextButton(onPressed: () => Navigator.pop(context), child: Text('Keine Momente mehr', style: TextStyle(color: LoclColors.pureWhite)))),
       );
     }
@@ -153,7 +153,7 @@ class _MomentViewerState extends State<MomentViewer> {
     final top = MediaQuery.paddingOf(context).top;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF1B1230),
+      backgroundColor: const Color(0xFF111111),
       body: Stack(fit: StackFit.expand, children: [
         Container(color: spot.mood.color),
         if (hasPhoto) Image.network(m.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
@@ -171,7 +171,7 @@ class _MomentViewerState extends State<MomentViewer> {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter, end: Alignment.bottomCenter,
-              colors: [Color(0x661B1230), Color(0x001B1230), Color(0x001B1230), Color(0x991B1230)],
+              colors: [Color(0x66111111), Color(0x00111111), Color(0x00111111), Color(0x99111111)],
               stops: [0, 0.2, 0.6, 1],
             ),
           ),

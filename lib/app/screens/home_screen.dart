@@ -67,7 +67,7 @@ class HomeScreen extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 6, 14, 6),
             child: Row(children: [
-              Expanded(child: Text('locl', style: LoclType.title.copyWith(color: LoclColors.pink, fontSize: 30))),
+              const Expanded(child: Align(alignment: Alignment.centerLeft, child: DaleWordmark(size: 30))),
               RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
               const SizedBox(width: 8),
               RoundIconButton(icon: Icons.map_outlined, label: 'Karte', onPressed: () => LoclRoutes.map(context)),

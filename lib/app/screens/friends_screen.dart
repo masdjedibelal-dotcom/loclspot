@@ -56,8 +56,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final me = context.store.me;
     final handle = (me?.username?.isNotEmpty ?? false) ? ' Such mich dort: @${me!.username}' : '';
     SharePlus.instance.share(ShareParams(
-      text: 'Ich bin auf locl: sehen, was gerade wirklich in deiner Nähe los ist.$handle\nhttps://apps.apple.com/app/id6845815702',
-      subject: 'Komm zu locl',
+      text: 'Ich bin auf dale: sehen, was gerade wirklich in deiner Nähe los ist.$handle\nhttps://apps.apple.com/app/id6845815702',
+      subject: 'Komm zu dale',
     ));
   }
 

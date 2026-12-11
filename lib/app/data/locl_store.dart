@@ -487,7 +487,15 @@ class LoclStore extends ChangeNotifier {
     return l;
   }
 
-  Future<void> signedInChanged() => _loadUser();
+  /// Nach An- oder Abmelden: Nutzerdaten neu laden und Moment-Fotos
+  /// (die nur Angemeldete sehen) neu signieren.
+  Future<void> signedInChanged() async {
+    await _loadUser();
+    if (moments.isNotEmpty) {
+      await _attachMedia(moments);
+      notifyListeners();
+    }
+  }
 
   Future<void> signOut() async {
     await api.signOut();

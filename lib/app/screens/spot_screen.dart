@@ -396,7 +396,7 @@ class _SpotScreenState extends State<SpotScreen> {
               RoundIconButton(
                 icon: Icons.ios_share_rounded, label: 'Teilen', glass: true,
                 onPressed: () => SharePlus.instance.share(ShareParams(
-                  text: '${s.name} auf locl: https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(s.name)}&query_place_id=${s.placeId}',
+                  text: '${s.name} auf dale: https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(s.name)}&query_place_id=${s.placeId}',
                 )),
               ),
             ]),

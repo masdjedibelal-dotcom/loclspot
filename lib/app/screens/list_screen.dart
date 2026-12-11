@@ -87,7 +87,7 @@ class _ListScreenState extends State<ListScreen> {
               RoundIconButton(
                 icon: Icons.ios_share_rounded, label: 'Teilen',
                 onPressed: () => SharePlus.instance.share(ShareParams(
-                    text: '${_list.title} auf locl:\n${_spots.where((s) => s.hasName).map((s) => '• ${s.name}').join('\n')}')),
+                    text: '${_list.title} auf dale:\n${_spots.where((s) => s.hasName).map((s) => '• ${s.name}').join('\n')}')),
               ),
               if (!mine) ...[
                 const SizedBox(width: 8),

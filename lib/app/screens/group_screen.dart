@@ -91,7 +91,7 @@ class _GroupScreenState extends State<GroupScreen> {
                 const SizedBox(width: 10),
                 RoundIconButton(
                   icon: Icons.ios_share_rounded, label: 'Teilen',
-                  onPressed: () => SharePlus.instance.share(ShareParams(text: 'Komm in die Gruppe „${_group.name}“ auf locl.')),
+                  onPressed: () => SharePlus.instance.share(ShareParams(text: 'Komm in die Gruppe „${_group.name}“ auf dale.')),
                 ),
               ]),
               const SizedBox(height: 22),

@@ -1,28 +1,29 @@
 import 'package:flutter/widgets.dart';
 
-/// Farben des locl-Designsystems (Prototyp Dez. 2026).
+/// Farben des Designsystems (Marke „dale“, Dez. 2026): Beere #C8466E als
+/// Hauptfarbe, sonst Schwarz/Weiß, helles Beere für Chips.
 /// Jede Stimmung hat eine kräftige Farbe; Text auf Pink und Violett ist weiß,
 /// auf Sonne, Mint, Himmel und Hot Pink dunkel (Tinte).
 class LoclColors {
   LoclColors._();
 
-  static const pink = Color(0xFFE8175D); // Aktionen, Buttons
-  static const hotPink = Color(0xFFFF3D7F); // Story-Ringe, Akzente
-  static const sun = Color(0xFFFFC83D); // Kaffee, Frühstück
-  static const violet = Color(0xFF7B5CFF); // KI, Abend, Bars
-  static const mint = Color(0xFF22C79A); // Natur, Märkte, bestätigt
-  static const sky = Color(0xFF3DB4FF); // Sport, Wasser
+  static const pink = Color(0xFFC8466E); // Beere: Aktionen, Buttons, Live
+  static const hotPink = Color(0xFFE07A9A); // helleres Beere: Story-Ringe, Akzente
+  static const sun = Color(0xFFF2C255); // Kaffee, Frühstück
+  static const violet = Color(0xFF7564D8); // KI, Abend, Bars
+  static const mint = Color(0xFF3FB993); // Natur, Märkte, bestätigt
+  static const sky = Color(0xFF4FA6E0); // Sport, Wasser
 
   /// Dunkelmodus an/aus (Einstellungen). Neutrale Farben drehen sich um,
   /// die Stimmungsfarben bleiben gleich.
   static bool dark = false;
 
-  static Color get ink => dark ? const Color(0xFFF4F0FA) : const Color(0xFF1B1230); // Text, aktive Tabs
-  static Color get grey => dark ? const Color(0xFFA9A2B8) : const Color(0xFF5F5870); // Nebentext
-  static Color get cream => dark ? const Color(0xFF221A33) : const Color(0xFFFFF4EC); // Flächen
-  static Color get white => dark ? const Color(0xFF130D20) : const Color(0xFFFFFFFF); // Hintergrund
-  static Color get lilac => dark ? const Color(0xFF2A2140) : const Color(0xFFF1ECF6); // weiche Buttons, Tracks
-  static Color get line => dark ? const Color(0xFF2F2645) : const Color(0xFFECE6F2); // Rahmen
+  static Color get ink => dark ? const Color(0xFFF5F5F5) : const Color(0xFF111111); // Text, aktive Tabs
+  static Color get grey => dark ? const Color(0xFFA3A3A3) : const Color(0xFF6B6B6B); // Nebentext
+  static Color get cream => dark ? const Color(0xFF1A1A1A) : const Color(0xFFF7F7F7); // Flächen
+  static Color get white => dark ? const Color(0xFF0B0B0B) : const Color(0xFFFFFFFF); // Hintergrund
+  static Color get lilac => dark ? const Color(0xFF2B1A21) : const Color(0xFFF7E3EA); // weiche Buttons, Tracks
+  static Color get line => dark ? const Color(0xFF262626) : const Color(0xFFEAEAEA); // Rahmen
   /// Immer weiß, z. B. Text auf Pink.
   static const pureWhite = Color(0xFFFFFFFF);
 
@@ -37,7 +38,7 @@ class LoclColors {
   static Color onColor(Color background) =>
       (background == pink || background == violet) ? pureWhite
           : background == ink ? white
-          : const Color(0xFF1B1230);
+          : const Color(0xFF111111);
 }
 
 /// Stimmung bzw. Kategorie eines Spots, steuert die Farbe der Kachel.

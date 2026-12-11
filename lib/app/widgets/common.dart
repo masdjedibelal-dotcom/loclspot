@@ -153,7 +153,7 @@ class SoftCard extends StatelessWidget {
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(radius),
               boxShadow: color == LoclColors.white
-                  ? const [BoxShadow(color: Color(0x0F1B1230), blurRadius: 14, offset: Offset(0, 4))]
+                  ? const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))]
                   : null,
             ),
             child: child,

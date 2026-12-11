@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/app/data/locl_store.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mingalive/design/locl_design.dart';
 import 'fake_api.dart';
 
 void main() {
@@ -46,7 +47,7 @@ void main() {
 
     await tester.tap(find.text('Weiter'));
     await settle(tester);
-    expect(find.text('locl'), findsWidgets);
+    expect(find.byType(DaleWordmark), findsWidgets);
     expect(find.text('Café Frischhut'), findsWidgets);
     expect(store.interests.contains('Drinks'), isTrue);
   });

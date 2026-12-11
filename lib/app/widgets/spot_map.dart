@@ -130,7 +130,7 @@ class _Pin extends StatelessWidget {
                     color: spot.mood.color,
                     shape: BoxShape.circle,
                     border: Border.all(color: LoclColors.white, width: 3),
-                    boxShadow: const [BoxShadow(color: Color(0x401B1230), blurRadius: 12, offset: Offset(0, 4))],
+                    boxShadow: const [BoxShadow(color: Color(0x40111111), blurRadius: 12, offset: Offset(0, 4))],
                   ),
                   child: highlight ? Icon(Icons.place_rounded, size: 20, color: spot.mood.onColor) : null,
                 ),

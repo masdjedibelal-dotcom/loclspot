@@ -73,7 +73,7 @@ class _MapScreenState extends State<MapScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       decoration: BoxDecoration(
                         color: LoclColors.white, borderRadius: BorderRadius.circular(999),
-                        boxShadow: const [BoxShadow(color: Color(0x1F1B1230), blurRadius: 22, offset: Offset(0, 8))],
+                        boxShadow: const [BoxShadow(color: Color(0x1F111111), blurRadius: 22, offset: Offset(0, 8))],
                       ),
                       child: Row(children: [
                         Icon(Icons.search_rounded, color: LoclColors.ink),

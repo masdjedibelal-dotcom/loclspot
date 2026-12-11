@@ -22,7 +22,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('locl', style: LoclType.heading.copyWith(color: LoclColors.pink, fontSize: 22)),
+              const Row(children: [DaleGlyph(size: 34), SizedBox(width: 6), DaleWordmark(size: 26)]),
               const SizedBox(height: 10),
               Text('Was gerade wirklich in deiner Nähe los ist.', style: LoclType.hero),
               const SizedBox(height: 12),
@@ -71,7 +71,7 @@ class _StickerCloud extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: color,
                     borderRadius: BorderRadius.circular(26),
-                    boxShadow: const [BoxShadow(color: Color(0x241B1230), blurRadius: 28, offset: Offset(0, 12))],
+                    boxShadow: const [BoxShadow(color: Color(0x24111111), blurRadius: 28, offset: Offset(0, 12))],
                   ),
                   child: Text(word, style: LoclType.heading.copyWith(fontSize: 28, color: LoclColors.onColor(color))),
                 ),

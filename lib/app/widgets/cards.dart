@@ -93,7 +93,7 @@ class MomentCard extends StatelessWidget {
               if (moment.mediaUrl != null)
                 const DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(begin: Alignment.center, end: Alignment.bottomCenter, colors: [Color(0x001B1230), Color(0xB31B1230)]),
+                    gradient: LinearGradient(begin: Alignment.center, end: Alignment.bottomCenter, colors: [Color(0x00111111), Color(0xB3111111)]),
                   ),
                 ),
               Positioned(

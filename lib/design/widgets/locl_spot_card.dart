@@ -47,7 +47,7 @@ class LoclSpotCard extends StatelessWidget {
             color: LoclColors.white,
             borderRadius: BorderRadius.circular(LoclRadius.m),
             boxShadow: const [
-              BoxShadow(color: Color(0x141B1230), blurRadius: 18, offset: Offset(0, 6)),
+              BoxShadow(color: Color(0x14111111), blurRadius: 18, offset: Offset(0, 6)),
             ],
           ),
           child: Column(

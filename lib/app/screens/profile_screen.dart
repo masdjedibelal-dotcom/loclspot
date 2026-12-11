@@ -114,7 +114,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(width: 10),
             Expanded(child: LoclButton(label: 'Profil teilen', expand: true, height: 46, variant: LoclButtonVariant.soft,
                 onPressed: () => SharePlus.instance.share(ShareParams(
-                    text: me?.username != null ? 'Folg mir auf locl: @${me!.username}' : 'Komm zu locl und zeig mir deine Lieblingsorte!')))),
+                    text: me?.username != null ? 'Folg mir auf dale: @${me!.username}' : 'Komm zu dale und zeig mir deine Lieblingsorte!')))),
           ]),
           const SizedBox(height: 16),
           _NeighbourhoodProgress(store: store),
