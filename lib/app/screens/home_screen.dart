@@ -82,8 +82,23 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
         );
 
+    // Bento oben: ein großes Highlight (wo gerade am meisten los ist) + zwei kleine Kacheln.
+    int heat(LoclSpot s) => (store.live[s.id] ?? 0) * 2 + (bySpot[s.id]?.length ?? 0) * 3;
+    final pool = [...barSpots, ...spots.take(12)];
+    pool.sort((a, b) => heat(b).compareTo(heat(a)));
+    final highlight = pool.firstOrNull;
+    final liveTotal = store.live.values.fold<int>(0, (a, b) => a + b);
+
     final body = <Widget>[
       const SizedBox(height: 6),
+      if (highlight != null)
+        _Bento(
+          highlight: highlight,
+          heat: heat(highlight),
+          meetups: store.meetups.length,
+          liveTotal: liveTotal,
+          streak: store.streak,
+        ),
       section([
         title('Spots um dich herum',
             sub: store.hasLocation ? 'Die besten Orte gerade in deiner Nähe' : 'Standort aus, wir zeigen dir München',
@@ -321,4 +336,115 @@ class _SpotRow extends StatelessWidget {
           const Icon(Icons.chevron_right_rounded),
         ]),
       );
+}
+
+/// Bento-Raster: großes Highlight links, zwei kleine Kacheln rechts.
+class _Bento extends StatelessWidget {
+  const _Bento({required this.highlight, required this.heat, required this.meetups, required this.liveTotal, required this.streak});
+  final LoclSpot highlight;
+  final int heat;
+  final int meetups;
+  final int liveTotal;
+  final int streak;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final moments = store.momentsBySpot[highlight.id] ?? const <LoclMoment>[];
+    final img = moments.where((m) => !m.isVideo && m.mediaUrl != null).map((m) => m.mediaUrl).firstOrNull ?? store.coverFor(highlight);
+    final live = store.live[highlight.id] ?? 0;
+    Widget small({required Color color, required String big, required String label, required VoidCallback onTap, Color? fg}) => Expanded(
+          child: Pressable(
+            onTap: onTap,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 14, offset: const Offset(0, 5))],
+              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                Text(big, style: LoclType.title.copyWith(fontSize: 26, color: fg ?? LoclColors.ink)),
+                Text(label, maxLines: 2, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: fg ?? LoclColors.ink)),
+              ]),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 14),
+      child: SizedBox(
+        height: 236,
+        child: Row(children: [
+          Expanded(
+            flex: 3,
+            child: Pressable(
+              onTap: () => LoclRoutes.spot(context, highlight),
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: highlight.mood.color,
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 20, offset: const Offset(0, 8))],
+                ),
+                child: Stack(fit: StackFit.expand, children: [
+                  if (img != null) Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                        colors: [Color(0x00000000), Color(0x00000000), Color(0xCC000000)],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 12, top: 12,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(999)),
+                      child: Text(heat > 0 ? '🔥 Gerade angesagt' : '✨ Tipp für dich',
+                          style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: LoclColors.ink)),
+                    ),
+                  ),
+                  Positioned(
+                    left: 14, right: 14, bottom: 14,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(highlight.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: LoclType.title.copyWith(fontSize: 22, color: Colors.white, height: 1.05)),
+                      const SizedBox(height: 4),
+                      Text(
+                        [if (live > 0) '$live gerade hier', if (moments.isNotEmpty) '${moments.length} Momente', highlight.distanceText]
+                            .where((x) => x.isNotEmpty).join(' · '),
+                        style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.9), fontSize: 12),
+                      ),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 2,
+            child: Column(children: [
+              small(
+                color: LoclColors.lilac,
+                big: meetups > 0 ? '$meetups' : '+',
+                label: meetups > 0 ? 'suchen gerade Begleitung' : 'Starte ein Treffen',
+                onTap: () => LoclRoutes.map(context),
+              ),
+              const SizedBox(height: 10),
+              small(
+                color: LoclColors.ink,
+                fg: Colors.white,
+                big: streak > 0 ? '🔥 $streak' : '$liveTotal',
+                label: streak > 0 ? 'Tage in Folge unterwegs' : 'Leute gerade unterwegs',
+                onTap: () => LoclRoutes.postMoment(context),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
 }

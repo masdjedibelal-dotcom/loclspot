@@ -140,24 +140,19 @@ class SoftCard extends StatelessWidget {
   final VoidCallback? onTap;
   final double radius;
   @override
-  Widget build(BuildContext context) => Material(
-        color: color,
-        borderRadius: BorderRadius.circular(radius),
-        elevation: 0,
-        shadowColor: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(radius),
-          onTap: onTap,
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(radius),
-              boxShadow: color == LoclColors.white
-                  ? const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))]
-                  : null,
-            ),
-            child: child,
+  Widget build(BuildContext context) => Pressable(
+        onTap: onTap,
+        scale: 0.975,
+        child: Container(
+          padding: padding,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(radius),
+            boxShadow: color == LoclColors.white
+                ? const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))]
+                : null,
           ),
+          child: child,
         ),
       );
 }

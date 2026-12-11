@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'pressable.dart';
 import '../locl_colors.dart';
 import '../locl_type.dart';
 
@@ -70,8 +71,8 @@ class LoclTabBar extends StatelessWidget {
       selected: active,
       label: item.label,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: Pressable(
+        scale: 0.9,
         onTap: () => onTap(i),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 220),

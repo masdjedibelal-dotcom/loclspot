@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'pressable.dart';
 import '../locl_colors.dart';
 import '../locl_tokens.dart';
 import '../locl_type.dart';
@@ -38,7 +39,7 @@ class LoclSpotCard extends StatelessWidget {
     return Semantics(
       button: onTap != null,
       label: '$name, $meta',
-      child: GestureDetector(
+      child: Pressable(
         onTap: onTap,
         child: Container(
           width: width,
