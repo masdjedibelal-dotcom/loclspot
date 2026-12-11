@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -10,6 +11,7 @@ import '../widgets/cards.dart';
 import '../widgets/live_window.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/common.dart';
+import '../widgets/badges_view.dart';
 import '../widgets/create_event_sheet.dart';
 import '../widgets/text_prompt.dart';
 
@@ -82,6 +84,7 @@ class _SpotScreenState extends State<SpotScreen> {
     if (!mounted) return;
     try {
       await context.store.api.checkIn(widget.spot.id);
+      unawaited(context.store.markActive());
       if (!mounted) return;
       setState(() { _checkedIn = true; _live += 1; });
       showLoclSnack(context, 'Eingecheckt. Deine Freunde sehen, dass du hier bist.');
@@ -182,7 +185,7 @@ class _SpotScreenState extends State<SpotScreen> {
                   personAvatarOf(q.person, size: 26),
                   const SizedBox(width: 8),
                   Expanded(child: Text(q.body, style: LoclType.textStrong.copyWith(fontSize: 14))),
-                  if (q.person.isDemo) const DemoBadge(),
+                  LevelBadge(person: q.person),
                 ]),
                 for (final a in q.answers)
                   Padding(
@@ -191,7 +194,7 @@ class _SpotScreenState extends State<SpotScreen> {
                       personAvatarOf(a.$1, size: 22),
                       const SizedBox(width: 8),
                       Expanded(child: Text('${a.$1.firstName}: ${a.$2}', style: LoclType.text.copyWith(fontSize: 14))),
-                      if (a.$1.isDemo) const DemoBadge(),
+                      LevelBadge(person: a.$1),
                     ]),
                   ),
                 Padding(

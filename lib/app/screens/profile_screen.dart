@@ -7,6 +7,8 @@ import '../data/locl_store.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/badges_view.dart';
+import '../data/badges.dart';
 import '../widgets/login_options.dart';
 import 'settings_screen.dart';
 import 'shell_screen.dart';
@@ -104,6 +106,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ]),
           const SizedBox(height: 16),
           _NeighbourhoodProgress(store: store),
+          BadgesSection(badges: computeBadges(store.myStats), streak: store.streak),
+          const SizedBox(height: 12),
+          const WeeklyQuest(),
+          const SizedBox(height: 16),
           const SizedBox(height: 16),
           Row(children: [
             for (final t in ['Besucht', 'Gespeichert'])

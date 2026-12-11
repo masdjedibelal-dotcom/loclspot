@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'locl_api.dart';
+import 'badges.dart';
 import 'models.dart';
 import 'trip_planner.dart';
 
@@ -493,6 +494,7 @@ class LoclStore extends ChangeNotifier {
 
   // ---------- Ändern ----------
   Future<void> postMoment({required LoclSpot spot, String? eventId, required Uint8List bytes, required bool isVideo, required String extension, String? caption}) async {
+    unawaited(markActive());
     await api.postMoment(
       spotId: spot.id, eventId: eventId, bytes: bytes, isVideo: isVideo,
       extension: extension, caption: caption, lat: lat, lng: lng,
@@ -511,6 +513,23 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
     await api.setSaved(spotId, now);
   }
+
+  int streak = 0;
+  Future<void> markActive() async {
+    await Streak.markToday(now);
+    streak = await Streak.current(now);
+    notifyListeners();
+  }
+
+  /// Eigene Badge-Zahlen.
+  Map<String, int> get myStats => {
+        'kenner': visited.length,
+        'allround': {for (final id in visited) _spots[id]?.category}.whereType<String>().where((c) => c != 'other').length,
+        'moment': moments.where((m) => m.author.id == userId).length,
+        'streak': streak,
+        'kurator': myLists.length,
+        'mitnehmer': meetups.where((m) => joinedMeetup(m)).length,
+      };
 
   Future<void> toggleVisited(String spotId, {String? quote}) async {
     final now = !visited.contains(spotId);
@@ -602,6 +621,7 @@ class LoclStore extends ChangeNotifier {
 
   Future<void> _restorePrefs() async {
     try {
+      streak = await Streak.current(now);
       final prefs = await SharedPreferences.getInstance();
       final i = prefs.getStringList('locl_interests');
       if (i != null) interests = i.toSet();

@@ -6,6 +6,7 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/badges_view.dart';
 
 /// Vollbild-Ansicht der Momente, Spot für Spot. Antippen rechts = weiter,
 /// links = zurück.
@@ -245,7 +246,7 @@ class _MomentViewerState extends State<MomentViewer> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Row(children: [
                       Flexible(child: Text('${m.author.firstName} · ${m.agoText(store.now)}, vor Ort', overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800))),
-                      if (m.author.isDemo) const Padding(padding: EdgeInsets.only(left: 6), child: DemoBadge()),
+                      Padding(padding: const EdgeInsets.only(left: 6), child: LevelBadge(person: m.author)),
                     ]),
                     if (m.caption != null) Text(m.caption!, style: LoclType.textStrong.copyWith(fontWeight: FontWeight.w600)),
                     if (m.credit != null) Text(m.credit!, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 10)),

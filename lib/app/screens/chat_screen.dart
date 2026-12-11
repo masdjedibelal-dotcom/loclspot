@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/badges_view.dart';
 
 /// Chat-Verlauf für eine Gruppe oder eine Direktnachricht.
 /// Lädt alle paar Sekunden neu, solange der Chat offen ist.
@@ -104,7 +105,7 @@ class _ChatScreenState extends State<ChatScreen> {
           child: Row(children: [
             if (widget.partner != null) ...[personAvatarOf(widget.partner!, size: 34), const SizedBox(width: 10)],
             Flexible(child: Text(title, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 18))),
-            if (widget.partner?.isDemo == true) ...[const SizedBox(width: 6), const DemoBadge()],
+            if (widget.partner != null) ...[const SizedBox(width: 6), LevelBadge(person: widget.partner!)],
           ]),
         ),
       ),
@@ -246,7 +247,7 @@ class _InboxScreenState extends State<InboxScreen> {
                           leading: personAvatarOf(c.partner, size: 46),
                           title: Row(children: [
                             Flexible(child: Text(c.partner.name, style: LoclType.textStrong, overflow: TextOverflow.ellipsis)),
-                            if (c.partner.isDemo) ...[const SizedBox(width: 6), const DemoBadge()],
+                            ...[const SizedBox(width: 6), LevelBadge(person: c.partner)],
                           ]),
                           subtitle: Text(c.last.body, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: LoclType.meta.copyWith(
