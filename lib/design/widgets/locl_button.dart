@@ -25,7 +25,7 @@ class LoclButton extends StatelessWidget {
   final double height;
 
   (Color, Color) get _colors => switch (variant) {
-        LoclButtonVariant.primary => (LoclColors.pink, LoclColors.white),
+        LoclButtonVariant.primary => (LoclColors.pink, LoclColors.pureWhite),
         LoclButtonVariant.dark => (LoclColors.ink, LoclColors.white),
         LoclButtonVariant.soft => (LoclColors.lilac, LoclColors.ink),
         LoclButtonVariant.success => (LoclColors.mint, LoclColors.ink),

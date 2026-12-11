@@ -9,28 +9,28 @@ class LoclType {
   static const display = 'BricolageGrotesque';
   static const body = 'PlusJakartaSans';
 
-  static const hero = TextStyle(
+  static TextStyle get hero => TextStyle(
       fontFamily: display, fontSize: 44, fontWeight: FontWeight.w800,
       height: 1.0, letterSpacing: -1.3, color: LoclColors.ink);
-  static const title = TextStyle(
+  static TextStyle get title => TextStyle(
       fontFamily: display, fontSize: 34, fontWeight: FontWeight.w800,
       height: 1.0, letterSpacing: -1.0, color: LoclColors.ink);
-  static const heading = TextStyle(
+  static TextStyle get heading => TextStyle(
       fontFamily: display, fontSize: 24, fontWeight: FontWeight.w800,
       height: 1.1, letterSpacing: -0.5, color: LoclColors.ink);
-  static const card = TextStyle(
+  static TextStyle get card => TextStyle(
       fontFamily: display, fontSize: 18, fontWeight: FontWeight.w800,
       height: 1.1, color: LoclColors.ink);
-  static const text = TextStyle(
+  static TextStyle get text => TextStyle(
       fontFamily: body, fontSize: 16, fontWeight: FontWeight.w400,
       height: 1.45, color: LoclColors.ink);
-  static const textStrong = TextStyle(
+  static TextStyle get textStrong => TextStyle(
       fontFamily: body, fontSize: 15, fontWeight: FontWeight.w800,
       color: LoclColors.ink);
-  static const meta = TextStyle(
+  static TextStyle get meta => TextStyle(
       fontFamily: body, fontSize: 12, fontWeight: FontWeight.w600,
       color: LoclColors.grey);
-  static const label = TextStyle(
+  static TextStyle get label => TextStyle(
       fontFamily: body, fontSize: 13, fontWeight: FontWeight.w800,
       letterSpacing: 0.5, color: LoclColors.pink);
   static const button = TextStyle(

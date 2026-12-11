@@ -44,7 +44,7 @@ class _LoginSheetState extends State<_LoginSheet> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Fast geschafft', style: LoclType.heading),
+          Text('Fast geschafft', style: LoclType.heading),
           const SizedBox(height: 8),
           Text(widget.reason, style: LoclType.text.copyWith(color: LoclColors.grey)),
           const SizedBox(height: 20),

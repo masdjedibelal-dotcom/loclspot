@@ -185,7 +185,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
           TextField(
             controller: _caption,
             maxLength: 200,
-            style: const TextStyle(color: LoclColors.white),
+            style: TextStyle(color: LoclColors.white),
             decoration: InputDecoration(
               hintText: 'Was ist gerade los? (optional)',
               hintStyle: TextStyle(color: LoclColors.white.withValues(alpha: 0.6)),
@@ -197,7 +197,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
           ),
           const SizedBox(height: 10),
           Row(children: [
-            const Icon(Icons.schedule_rounded, color: LoclColors.white, size: 18),
+            Icon(Icons.schedule_rounded, color: LoclColors.white, size: 18),
             const SizedBox(width: 8),
             Expanded(child: Text('Sichtbar für Leute in der Nähe, verschwindet nach 24 Stunden.',
                 style: LoclType.meta.copyWith(color: LoclColors.white.withValues(alpha: 0.85), fontSize: 13))),

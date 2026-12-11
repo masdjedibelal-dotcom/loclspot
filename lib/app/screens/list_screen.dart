@@ -129,7 +129,7 @@ class _ListScreenState extends State<ListScreen> {
                     if (mine)
                       IconButton(
                         tooltip: 'Aus Liste entfernen',
-                        icon: const Icon(Icons.close_rounded, color: LoclColors.grey),
+                        icon: Icon(Icons.close_rounded, color: LoclColors.grey),
                         onPressed: () => _remove(_spots[i]),
                       ),
                   ]),

@@ -8,15 +8,20 @@ import 'locl_type.dart';
 class LoclTheme {
   LoclTheme._();
 
+  static const prefKey = 'locl_dark_mode';
+
+  /// Dunkelmodus. Beim Umschalten wird die App neu aufgebaut.
+  static final dark = _DarkNotifier();
+
   static ThemeData light() {
     final scheme = ColorScheme.fromSeed(
       seedColor: LoclColors.pink,
-      brightness: Brightness.light,
+      brightness: LoclColors.dark ? Brightness.dark : Brightness.light,
     ).copyWith(
       primary: LoclColors.pink,
-      onPrimary: LoclColors.white,
+      onPrimary: LoclColors.pureWhite,
       secondary: LoclColors.violet,
-      onSecondary: LoclColors.white,
+      onSecondary: LoclColors.pureWhite,
       surface: LoclColors.white,
       onSurface: LoclColors.ink,
     );
@@ -25,7 +30,7 @@ class LoclTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: LoclColors.white,
       fontFamily: LoclType.body,
-      textTheme: const TextTheme(
+      textTheme: TextTheme(
         displayLarge: LoclType.hero,
         headlineLarge: LoclType.title,
         headlineSmall: LoclType.heading,
@@ -38,20 +43,20 @@ class LoclTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: LoclColors.pink,
-          foregroundColor: LoclColors.white,
+          foregroundColor: LoclColors.pureWhite,
           minimumSize: const Size(0, 52),
           shape: const StadiumBorder(),
           textStyle: LoclType.button,
         ),
       ),
-      cardTheme: const CardThemeData(
+      cardTheme: CardThemeData(
         color: LoclColors.white,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(LoclRadius.m)),
         ),
       ),
-      bottomSheetTheme: const BottomSheetThemeData(
+      bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: LoclColors.white,
         shape: RoundedRectangleBorder(
           borderRadius:
@@ -59,5 +64,15 @@ class LoclTheme {
         ),
       ),
     );
+  }
+}
+
+class _DarkNotifier extends ValueNotifier<bool> {
+  _DarkNotifier() : super(false);
+
+  @override
+  set value(bool v) {
+    LoclColors.dark = v;
+    super.value = v;
   }
 }

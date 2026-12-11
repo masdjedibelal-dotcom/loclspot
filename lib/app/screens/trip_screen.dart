@@ -55,7 +55,7 @@ class _TripScreenState extends State<TripScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(color: LoclColors.violet, borderRadius: BorderRadius.circular(999)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.auto_awesome_rounded, size: 16, color: LoclColors.white),
+                    Icon(Icons.auto_awesome_rounded, size: 16, color: LoclColors.white),
                     const SizedBox(width: 6),
                     Text('KI-Tripplan', style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.white)),
                   ]),
@@ -69,7 +69,7 @@ class _TripScreenState extends State<TripScreen> {
                 child: Container(
                   constraints: const BoxConstraints(maxWidth: 300),
                   padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: LoclColors.ink,
                     borderRadius: BorderRadius.only(
                       topLeft: Radius.circular(22), topRight: Radius.circular(22),

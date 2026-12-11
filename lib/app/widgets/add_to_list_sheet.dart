@@ -58,7 +58,7 @@ class _AddToListSheetState extends State<_AddToListSheet> {
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Zur Liste', style: LoclType.heading),
+        Text('Zur Liste', style: LoclType.heading),
         const SizedBox(height: 14),
         Flexible(
           child: ListView(shrinkWrap: true, children: [

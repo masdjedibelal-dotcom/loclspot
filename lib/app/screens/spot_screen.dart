@@ -105,7 +105,7 @@ class _SpotScreenState extends State<SpotScreen> {
             offset: const Offset(0, -28),
             child: Container(
               padding: const EdgeInsets.fromLTRB(18, 22, 18, 120),
-              decoration: const BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
+              decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(s.name, style: LoclType.title.copyWith(fontSize: 32)),
                 const SizedBox(height: 6),

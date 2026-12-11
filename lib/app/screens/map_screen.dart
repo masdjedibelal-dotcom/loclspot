@@ -75,7 +75,7 @@ class _MapScreenState extends State<MapScreen> {
                         boxShadow: const [BoxShadow(color: Color(0x1F1B1230), blurRadius: 22, offset: Offset(0, 8))],
                       ),
                       child: Row(children: [
-                        const Icon(Icons.search_rounded, color: LoclColors.ink),
+                        Icon(Icons.search_rounded, color: LoclColors.ink),
                         const SizedBox(width: 10),
                         Text('Spots, Leute, Listen', style: LoclType.meta.copyWith(fontSize: 15)),
                       ]),

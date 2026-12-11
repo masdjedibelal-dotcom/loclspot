@@ -39,7 +39,7 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('locl', style: LoclType.heading.copyWith(color: LoclColors.pink, fontSize: 22)),
               const SizedBox(height: 10),
-              const Text('Was gerade wirklich in deiner Nähe los ist.', style: LoclType.hero),
+              Text('Was gerade wirklich in deiner Nähe los ist.', style: LoclType.hero),
               const SizedBox(height: 12),
               Text('Momente gibt es hier nur von Leuten, die gerade vor Ort sind. Keine Werbung, kein Algorithmus.',
                   style: LoclType.text.copyWith(color: LoclColors.grey)),

@@ -58,7 +58,7 @@ class _ListsScreenState extends State<ListsScreen> {
                   color: LoclColors.violet,
                   onTap: () => LoclRoutes.trip(context),
                   child: Row(children: [
-                    const Icon(Icons.auto_awesome_rounded, color: LoclColors.white),
+                    Icon(Icons.auto_awesome_rounded, color: LoclColors.white),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -67,7 +67,7 @@ class _ListsScreenState extends State<ListsScreen> {
                             style: LoclType.meta.copyWith(color: LoclColors.white.withValues(alpha: 0.9))),
                       ]),
                     ),
-                    const Icon(Icons.chevron_right_rounded, color: LoclColors.white),
+                    Icon(Icons.chevron_right_rounded, color: LoclColors.white),
                   ]),
                 ),
                 const SizedBox(height: 14),

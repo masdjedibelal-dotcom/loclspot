@@ -6,7 +6,7 @@ import '../data/models.dart';
 
 /// Stellt den [LoclStore] im Baum bereit und baut bei Änderungen neu.
 class StoreScope extends InheritedNotifier<LoclStore> {
-  const StoreScope({super.key, required LoclStore store, required super.child})
+  StoreScope({super.key, required LoclStore store, required super.child})
       : super(notifier: store);
 
   static LoclStore of(BuildContext context) =>
@@ -19,15 +19,16 @@ extension StoreContext on BuildContext {
 
 /// Runder Icon-Button, 44 px. [glass] für Knöpfe über Bildern.
 class RoundIconButton extends StatelessWidget {
-  const RoundIconButton({
+  RoundIconButton({
     super.key,
     required this.icon,
     required this.label,
     this.onPressed,
     this.glass = false,
-    this.background = LoclColors.lilac,
-    this.foreground = LoclColors.ink,
-  });
+    Color? background,
+    Color? foreground,
+  })  : background = background ?? LoclColors.lilac,
+        foreground = foreground ?? LoclColors.ink;
 
   final IconData icon;
   final String label;
@@ -72,7 +73,7 @@ class BackButtonRound extends StatelessWidget {
 
 /// Große Farbfläche mit Stichwort oder Foto für Hero-Bereiche.
 class SpotHero extends StatelessWidget {
-  const SpotHero({super.key, required this.spot, this.imageUrl, this.height = 330, this.wordSize = 132});
+  SpotHero({super.key, required this.spot, this.imageUrl, this.height = 330, this.wordSize = 132});
   final LoclSpot spot;
   final String? imageUrl;
   final double height;
@@ -111,12 +112,12 @@ class SpotHero extends StatelessWidget {
 
 /// Kleine Info-Pille (Bewertung, Öffnungszeit, Entfernung).
 class InfoPill extends StatelessWidget {
-  const InfoPill(this.text, {super.key, this.color = LoclColors.lilac});
+  InfoPill(this.text, {super.key, Color? color}) : color = color ?? LoclColors.lilac;
   final String text;
   final Color color;
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(999)),
         child: Text(text, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700, fontSize: 13)),
       );
@@ -132,7 +133,7 @@ LoclAvatar personAvatar(LoclPerson p, {double size = 36, bool ring = false}) => 
 
 /// Weißer Kasten mit weichem Schatten.
 class SoftCard extends StatelessWidget {
-  const SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), this.color = LoclColors.white, this.onTap, this.radius = 22});
+  SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), Color? color, this.onTap, this.radius = 22}) : color = color ?? LoclColors.white;
   final Widget child;
   final EdgeInsets padding;
   final Color color;

@@ -82,7 +82,7 @@ class _CreateEventState extends State<_CreateEvent> {
       padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Event planen', style: LoclType.heading),
+          Text('Event planen', style: LoclType.heading),
           const SizedBox(height: 4),
           Text('bei ${widget.spot.name}', style: LoclType.meta.copyWith(fontSize: 14)),
           const SizedBox(height: 14),

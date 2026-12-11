@@ -119,7 +119,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   onSubmitted: (_) => _run(),
                   decoration: InputDecoration(
                     hintText: 'Spots, Leute, Listen, Gruppen',
-                    prefixIcon: const Icon(Icons.search_rounded, color: LoclColors.ink),
+                    prefixIcon: Icon(Icons.search_rounded, color: LoclColors.ink),
                     filled: true,
                     fillColor: LoclColors.lilac,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
@@ -153,7 +153,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ],
             ),
           ),
-          if (_busy) const LinearProgressIndicator(color: LoclColors.pink, backgroundColor: LoclColors.lilac, minHeight: 2),
+          if (_busy) LinearProgressIndicator(color: LoclColors.pink, backgroundColor: LoclColors.lilac, minHeight: 2),
           Expanded(
             child: q.length < 2
                 ? Padding(

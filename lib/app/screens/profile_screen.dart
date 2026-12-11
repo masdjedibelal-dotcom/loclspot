@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
 import '../data/apple_sign_in.dart';
@@ -176,14 +177,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.dark_mode_outlined),
+              title: Text('Dunkelmodus', style: LoclType.textStrong),
+              value: LoclTheme.dark.value,
+              onChanged: (v) async {
+                Navigator.of(c).pop();
+                final prefs = await SharedPreferences.getInstance();
+                await prefs.setBool(LoclTheme.prefKey, v);
+                LoclTheme.dark.value = v;
+              },
+            ),
             ListTile(
               leading: const Icon(Icons.privacy_tip_outlined),
-              title: const Text('Datenschutz', style: LoclType.textStrong),
+              title: Text('Datenschutz', style: LoclType.textStrong),
               onTap: () => launchUrl(Uri.parse('https://locl.app/privacy'), mode: LaunchMode.externalApplication),
             ),
             ListTile(
               leading: const Icon(Icons.logout_rounded),
-              title: const Text('Abmelden', style: LoclType.textStrong),
+              title: Text('Abmelden', style: LoclType.textStrong),
               onTap: () async {
                 Navigator.of(c).pop();
                 await store.signOut();
@@ -197,8 +209,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 final ok = await showDialog<bool>(
                   context: context,
                   builder: (d) => AlertDialog(
-                    title: const Text('Konto löschen?', style: LoclType.heading),
-                    content: const Text('Dein Konto, deine Momente, Listen und Gruppen werden dauerhaft gelöscht.', style: LoclType.text),
+                    title: Text('Konto löschen?', style: LoclType.heading),
+                    content: Text('Dein Konto, deine Momente, Listen und Gruppen werden dauerhaft gelöscht.', style: LoclType.text),
                     actions: [
                       TextButton(onPressed: () => Navigator.of(d).pop(false), child: const Text('Abbrechen')),
                       TextButton(onPressed: () => Navigator.of(d).pop(true), child: const Text('Löschen')),

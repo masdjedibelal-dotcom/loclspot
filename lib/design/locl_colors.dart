@@ -13,12 +13,18 @@ class LoclColors {
   static const mint = Color(0xFF22C79A); // Natur, Märkte, bestätigt
   static const sky = Color(0xFF3DB4FF); // Sport, Wasser
 
-  static const ink = Color(0xFF1B1230); // Text, aktive Tabs
-  static const grey = Color(0xFF5F5870); // Nebentext
-  static const cream = Color(0xFFFFF4EC); // Flächen
-  static const white = Color(0xFFFFFFFF);
-  static const lilac = Color(0xFFF1ECF6); // weiche Buttons, Tracks
-  static const line = Color(0xFFECE6F2); // Rahmen
+  /// Dunkelmodus an/aus (Einstellungen). Neutrale Farben drehen sich um,
+  /// die Stimmungsfarben bleiben gleich.
+  static bool dark = false;
+
+  static Color get ink => dark ? const Color(0xFFF4F0FA) : const Color(0xFF1B1230); // Text, aktive Tabs
+  static Color get grey => dark ? const Color(0xFFA9A2B8) : const Color(0xFF5F5870); // Nebentext
+  static Color get cream => dark ? const Color(0xFF221A33) : const Color(0xFFFFF4EC); // Flächen
+  static Color get white => dark ? const Color(0xFF130D20) : const Color(0xFFFFFFFF); // Hintergrund
+  static Color get lilac => dark ? const Color(0xFF2A2140) : const Color(0xFFF1ECF6); // weiche Buttons, Tracks
+  static Color get line => dark ? const Color(0xFF2F2645) : const Color(0xFFECE6F2); // Rahmen
+  /// Immer weiß, z. B. Text auf Pink.
+  static const pureWhite = Color(0xFFFFFFFF);
 
   // Helle Avatar-Hintergründe
   static const blush = Color(0xFFFFD6E4);
@@ -29,9 +35,9 @@ class LoclColors {
 
   /// Passende Textfarbe für eine Kategorie-Fläche.
   static Color onColor(Color background) =>
-      (background == pink || background == violet || background == ink)
-          ? white
-          : ink;
+      (background == pink || background == violet) ? pureWhite
+          : background == ink ? white
+          : const Color(0xFF1B1230);
 }
 
 /// Stimmung bzw. Kategorie eines Spots, steuert die Farbe der Kachel.

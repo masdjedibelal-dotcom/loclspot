@@ -9,6 +9,10 @@ import 'screens/shell_screen.dart';
 import 'widgets/common.dart';
 
 /// Die neue locl-App: Login → Interessen → Tabs.
+/// Merkt sich den Modus beim Start, damit ein Umschalten nicht wieder
+/// Login und Interessen zeigt.
+final bool _startDark = LoclTheme.dark.value;
+
 class LoclApp extends StatelessWidget {
   const LoclApp({super.key, this.store, this.skipIntro = false});
   final LoclStore? store;
@@ -19,7 +23,10 @@ class LoclApp extends StatelessWidget {
     final s = store ?? LoclStore.instance;
     return StoreScope(
       store: s,
-      child: MaterialApp(
+      child: ValueListenableBuilder<bool>(
+        valueListenable: LoclTheme.dark,
+        builder: (context, dark, _) => MaterialApp(
+        key: ValueKey(dark),
         title: 'locl',
         debugShowCheckedModeBanner: false,
         theme: LoclTheme.light(),
@@ -30,7 +37,8 @@ class LoclApp extends StatelessWidget {
           GlobalWidgetsLocalizations.delegate,
           GlobalCupertinoLocalizations.delegate,
         ],
-        home: _Gate(skipIntro: skipIntro),
+        home: _Gate(skipIntro: skipIntro || dark != _startDark),
+      ),
       ),
     );
   }
@@ -82,7 +90,7 @@ class _GateState extends State<_Gate> {
     return AnimatedSwitcher(
       duration: const Duration(milliseconds: 280),
       child: switch (_step) {
-        _Step.loading => const Scaffold(key: ValueKey('l'), backgroundColor: LoclColors.cream),
+        _Step.loading => Scaffold(key: ValueKey('l'), backgroundColor: LoclColors.cream),
         _Step.login => LoginScreen(key: const ValueKey('login'), onDone: () => setState(() => _step = _Step.interests)),
         _Step.interests => InterestsScreen(
             key: const ValueKey('int'),

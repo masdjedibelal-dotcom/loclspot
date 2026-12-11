@@ -36,7 +36,7 @@ class _InterestsScreenState extends State<InterestsScreen> {
               Expanded(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(4),
-                  child: const LinearProgressIndicator(
+                  child: LinearProgressIndicator(
                     value: 0.66, minHeight: 8,
                     backgroundColor: LoclColors.lilac, color: LoclColors.pink,
                   ),
@@ -46,7 +46,7 @@ class _InterestsScreenState extends State<InterestsScreen> {
               Text('2 von 3', style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
             ]),
             const SizedBox(height: 18),
-            const Text('Worauf hast du Lust?', style: LoclType.title),
+            Text('Worauf hast du Lust?', style: LoclType.title),
             const SizedBox(height: 10),
             Text('Wähl mindestens drei. Daraus sortieren wir die Spots in deiner Nähe.',
                 style: LoclType.text.copyWith(color: LoclColors.grey)),
@@ -84,7 +84,7 @@ class _InterestsScreenState extends State<InterestsScreen> {
 }
 
 /// Interessen zur Auswahl beim Start.
-const loclInterests = [
+final loclInterests = [
   ('Kaffee', LoclColors.sun),
   ('Brunch', LoclColors.blush),
   ('Natur', LoclColors.mint),

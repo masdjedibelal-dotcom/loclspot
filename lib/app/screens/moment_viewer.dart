@@ -118,7 +118,7 @@ class _MomentViewerState extends State<MomentViewer> {
     if (spot == null || list.isEmpty) {
       return Scaffold(
         backgroundColor: LoclColors.ink,
-        body: Center(child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Keine Momente mehr', style: TextStyle(color: LoclColors.white)))),
+        body: Center(child: TextButton(onPressed: () => Navigator.pop(context), child: Text('Keine Momente mehr', style: TextStyle(color: LoclColors.white)))),
       );
     }
     final m = list[_i.clamp(0, list.length - 1)];
@@ -180,7 +180,7 @@ class _MomentViewerState extends State<MomentViewer> {
                     Container(
                       width: 44, height: 44,
                       decoration: BoxDecoration(color: LoclColors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(15)),
-                      child: const Icon(Icons.place_outlined, color: LoclColors.ink),
+                      child: Icon(Icons.place_outlined, color: LoclColors.ink),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -196,12 +196,12 @@ class _MomentViewerState extends State<MomentViewer> {
               IconButton(
                 tooltip: 'Mehr',
                 onPressed: () => _menu(m),
-                icon: const Icon(Icons.more_horiz_rounded, color: LoclColors.white),
+                icon: Icon(Icons.more_horiz_rounded, color: LoclColors.white),
               ),
               IconButton(
                 tooltip: 'Schließen',
                 onPressed: () => Navigator.of(context).maybePop(),
-                icon: const Icon(Icons.close_rounded, color: LoclColors.white),
+                icon: Icon(Icons.close_rounded, color: LoclColors.white),
               ),
             ]),
           ]),
