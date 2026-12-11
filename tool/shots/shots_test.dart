@@ -1,11 +1,11 @@
-// Erzeugt Screenshots (nur lokal): flutter test test/shots --update-goldens
+// Erzeugt Screenshots (nur lokal): flutter test tool/shots --update-goldens
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/app/data/locl_store.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:mingalive/design/locl_theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../fake_api.dart';
+import '../../test/fake_api.dart';
 
 void main() {
   for (final dark in [false, true]) {

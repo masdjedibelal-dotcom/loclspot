@@ -148,8 +148,36 @@ class LoclStore extends ChangeNotifier {
     spots.sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
     _nearbyIds = [for (final s in spots) s.id];
     await ensureInfo(spots.take(20).toList());
-    await Future.wait([_loadMoments(), _loadEvents()]);
+    await Future.wait([_loadMoments(), _loadEvents(), _loadLive()]);
     notifyListeners();
+  }
+
+  /// "Gerade hier": Check-ins der letzten 2 Stunden pro Spot.
+  Map<String, int> live = {};
+
+  Future<void> _loadLive() async {
+    try {
+      live = await api.liveCounts(_nearbyIds.take(100).toList());
+    } catch (e) {
+      debugPrint('LoclStore: Live: $e');
+    }
+  }
+
+  /// Reihenfolge "Für dich": Freunde waren da > gerade was los
+  /// (Momente, Check-ins) > Google-Bewertung, leicht nach Nähe gewichtet.
+  List<LoclSpot> get forYou {
+    final bySpot = momentsBySpot;
+    double score(LoclSpot s) {
+      final friendMoments = (bySpot[s.id] ?? const []).where((m) => following.contains(m.author.id)).length;
+      final moments = (bySpot[s.id] ?? const []).length;
+      final rating = s.info?.rating ?? 0;
+      final dist = s.distanceKm ?? 3;
+      return friendMoments * 6 + (visited.contains(s.id) ? -1 : 0) + moments * 3 + (live[s.id] ?? 0) * 2
+          + (rating >= 4.5 ? 1.5 : rating >= 4.2 ? 0.8 : 0) - dist * 0.8;
+    }
+    final list = namedNearby;
+    list.sort((a, b) => score(b).compareTo(score(a)));
+    return list;
   }
 
   Future<void> _loadMoments() async {

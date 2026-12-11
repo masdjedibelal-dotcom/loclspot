@@ -231,3 +231,22 @@ class DemoBadge extends StatelessWidget {
         child: Text('Demo', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.ink)),
       );
 }
+
+/// Grüner Live-Punkt mit "3 gerade hier".
+class LivePill extends StatelessWidget {
+  const LivePill({super.key, required this.count, this.compact = false});
+  final int count;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: compact ? 3 : 5),
+        decoration: BoxDecoration(color: LoclColors.mint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(width: 7, height: 7, decoration: const BoxDecoration(color: LoclColors.mint, shape: BoxShape.circle)),
+          const SizedBox(width: 6),
+          Text(compact ? '$count' : (count == 1 ? '1 Person gerade hier' : '$count gerade hier'),
+              style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800, fontSize: compact ? 11 : 13)),
+        ]),
+      );
+}

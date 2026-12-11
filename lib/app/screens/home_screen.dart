@@ -17,7 +17,7 @@ class HomeScreen extends StatelessWidget {
     final bySpot = store.momentsBySpot;
     final momentSpotIds = bySpot.keys.where((id) => store.spot(id) != null).toList();
     final feedMoments = <LoclMoment>[for (final id in momentSpotIds) bySpot[id]!.first];
-    final spots = store.namedNearby;
+    final spots = store.forYou;
     final barSpots = [
       ...momentSpotIds.map(store.spot).whereType<LoclSpot>(),
       ...spots.where((s) => !bySpot.containsKey(s.id)).take(8),
@@ -201,7 +201,7 @@ class _SpotsBlock extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
             child: Row(children: [
-              Expanded(child: Text('Spots um dich', style: LoclType.card.copyWith(fontSize: 19))),
+              Expanded(child: Text('Für dich in der Nähe', style: LoclType.card.copyWith(fontSize: 19))),
               TextButton(
                 onPressed: () => LoclRoutes.map(context),
                 child: Text('Auf der Karte', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 13)),

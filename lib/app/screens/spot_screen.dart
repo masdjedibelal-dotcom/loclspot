@@ -25,6 +25,8 @@ class _SpotScreenState extends State<SpotScreen> {
   List<LoclMoment> _moments = [];
   List<LoclEvent> _events = [];
   List<SpotVisit> _visits = [];
+  int _live = 0;
+  bool _checkedIn = false;
   bool _loading = true;
 
   @override
@@ -41,6 +43,7 @@ class _SpotScreenState extends State<SpotScreen> {
       store.momentsForSpot(s.id).catchError((_) => <LoclMoment>[]),
       store.api.eventsForSpot(s.id).catchError((_) => <LoclEvent>[]),
       store.api.visitsForSpot(s.id, store.following).catchError((_) => <SpotVisit>[]),
+      store.api.liveCounts([s.id]).catchError((_) => <String, int>{}),
     ]);
     if (!mounted) return;
     setState(() {
@@ -48,6 +51,7 @@ class _SpotScreenState extends State<SpotScreen> {
       _moments = results[1] as List<LoclMoment>;
       _events = results[2] as List<LoclEvent>;
       _visits = results[3] as List<SpotVisit>;
+      _live = (results[4] as Map<String, int>)[s.id] ?? 0;
       _loading = false;
     });
   }
@@ -58,6 +62,22 @@ class _SpotScreenState extends State<SpotScreen> {
         ? Uri.parse(_full!.mapsUri!)
         : Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(s.name)}&query_place_id=${s.placeId}');
     await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  /// Nur wer wirklich in der Nähe ist (200 m), kann einchecken.
+  bool get _near => (widget.spot.distanceKm ?? 99) <= 0.2;
+
+  Future<void> _checkIn() async {
+    if (!await ensureSignedIn(context, reason: 'Melde dich an, um einzuchecken.')) return;
+    if (!mounted) return;
+    try {
+      await context.store.api.checkIn(widget.spot.id);
+      if (!mounted) return;
+      setState(() { _checkedIn = true; _live += 1; });
+      showLoclSnack(context, 'Eingecheckt. Deine Freunde sehen, dass du hier bist.');
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    }
   }
 
   Future<void> _visited() async {
@@ -110,6 +130,10 @@ class _SpotScreenState extends State<SpotScreen> {
                 Text(s.name, style: LoclType.title.copyWith(fontSize: 32)),
                 const SizedBox(height: 6),
                 Text(facts.join(' · '), style: LoclType.meta.copyWith(fontSize: 14)),
+                if (_live > 0) ...[
+                  const SizedBox(height: 8),
+                  LivePill(count: _live),
+                ],
                 if (info?.address != null || info?.shortAddress != null) ...[
                   const SizedBox(height: 2),
                   Text(info!.address ?? info.shortAddress!, style: LoclType.meta.copyWith(fontSize: 14)),
@@ -239,7 +263,11 @@ class _SpotScreenState extends State<SpotScreen> {
           child: Row(children: [
             Expanded(child: LoclButton(label: 'Route', icon: Icons.directions_walk_rounded, variant: LoclButtonVariant.dark, onPressed: _route)),
             const SizedBox(width: 10),
-            Expanded(child: LoclButton(label: 'Event planen', icon: Icons.add_rounded, onPressed: () => showCreateEventSheet(context, s))),
+            Expanded(
+              child: _near
+                  ? LoclButton(label: _checkedIn ? 'Du bist hier' : 'Ich bin hier', icon: _checkedIn ? Icons.check_rounded : Icons.where_to_vote_rounded, onPressed: _checkedIn ? null : _checkIn)
+                  : LoclButton(label: 'Event planen', icon: Icons.add_rounded, onPressed: () => showCreateEventSheet(context, s)),
+            ),
           ]),
         ),
       ]),

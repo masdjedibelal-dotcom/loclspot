@@ -57,6 +57,10 @@ class FakeLoclApi implements LoclApi {
   Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng) async =>
       spots.where((s) => names[s.placeId]!.toLowerCase().contains(q.toLowerCase())).toList();
   @override
+  Future<void> checkIn(String spotId) async {}
+  @override
+  Future<Map<String, int>> liveCounts(List<String> spotIds) async => {for (final id in spotIds.take(1)) id: 3};
+  @override
   Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots}) async => null;
 
   @override

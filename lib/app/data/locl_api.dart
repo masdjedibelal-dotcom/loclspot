@@ -71,6 +71,10 @@ abstract class LoclApi {
   Future<List<String>> visitedSpotIds(String userId);
   Future<List<SpotVisit>> visitsForSpot(String spotId, Set<String> people);
   Future<void> setVisited(String spotId, bool visited, {String? quote});
+  /// "Ich bin hier": markiert den Besuch als gerade jetzt.
+  Future<void> checkIn(String spotId);
+  /// Wie viele Leute in den letzten 2 Stunden hier eingecheckt haben.
+  Future<Map<String, int>> liveCounts(List<String> spotIds);
   Future<Set<String>> savedSpotIds();
   Future<void> setSaved(String spotId, bool saved);
 
@@ -527,6 +531,25 @@ class SupabaseLoclApi implements LoclApi {
             recommended: r['recommended'] == true,
           ),
     ];
+  }
+
+  @override
+  Future<void> checkIn(String spotId) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _db.from('spot_visits').upsert({'user_id': _uid, 'spot_id': spotId, 'last_visit_at': now, 'checked_in_at': now});
+  }
+
+  @override
+  Future<Map<String, int>> liveCounts(List<String> spotIds) async {
+    if (spotIds.isEmpty) return {};
+    final since = DateTime.now().toUtc().subtract(const Duration(hours: 2)).toIso8601String();
+    final data = await _db.from('spot_visits').select('spot_id').inFilter('spot_id', spotIds.take(100).toList()).gte('checked_in_at', since);
+    final out = <String, int>{};
+    for (final r in _rows(data)) {
+      final id = '${r['spot_id']}';
+      out[id] = (out[id] ?? 0) + 1;
+    }
+    return out;
   }
 
   @override

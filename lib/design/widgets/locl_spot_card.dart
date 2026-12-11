@@ -18,6 +18,7 @@ class LoclSpotCard extends StatelessWidget {
     this.friendText,
     this.width = 230,
     this.onTap,
+    this.liveDot = false,
   });
 
   final String name;
@@ -29,6 +30,8 @@ class LoclSpotCard extends StatelessWidget {
   final String? friendText;
   final double width;
   final VoidCallback? onTap;
+  /// Grüner Punkt vor [friendText], wenn gerade etwas los ist.
+  final bool liveDot;
 
   @override
   Widget build(BuildContext context) {
@@ -61,6 +64,19 @@ class LoclSpotCard extends StatelessWidget {
                     Text(name, style: LoclType.card, maxLines: 1, overflow: TextOverflow.ellipsis),
                     const SizedBox(height: 4),
                     Text(meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    if (friend == null && friendText != null) ...[
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        if (liveDot) ...[
+                          Container(width: 7, height: 7, decoration: const BoxDecoration(color: LoclColors.mint, shape: BoxShape.circle)),
+                          const SizedBox(width: 6),
+                        ],
+                        Expanded(
+                          child: Text(friendText!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
+                        ),
+                      ]),
+                    ],
                     if (friend != null && friendText != null) ...[
                       const SizedBox(height: 6),
                       Row(children: [

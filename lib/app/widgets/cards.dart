@@ -16,15 +16,30 @@ class SpotCard extends StatelessWidget {
   final String? note;
 
   @override
-  Widget build(BuildContext context) => LoclSpotCard(
-        name: spot.name,
-        meta: spot.meta,
-        mood: spot.mood,
-        moodWord: spot.moodWord,
-        width: width,
-        friendText: note,
-        onTap: () => LoclRoutes.spot(context, spot),
-      );
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final moments = store.momentsBySpot[spot.id] ?? const <LoclMoment>[];
+    final photo = moments.where((m) => !m.isVideo && m.mediaUrl != null).map((m) => m.mediaUrl).firstOrNull;
+    final live = store.live[spot.id] ?? 0;
+    // Grund, warum der Spot hier auftaucht
+    final reason = note ??
+        (moments.isNotEmpty
+            ? '${moments.first.author.firstName} ist gerade hier'
+            : live > 0
+                ? (live == 1 ? '1 Person gerade hier' : '$live gerade hier')
+                : null);
+    return LoclSpotCard(
+      name: spot.name,
+      meta: spot.meta,
+      mood: spot.mood,
+      moodWord: spot.moodWord,
+      imageUrl: photo,
+      width: width,
+      friendText: reason,
+      liveDot: moments.isNotEmpty || live > 0,
+      onTap: () => LoclRoutes.spot(context, spot),
+    );
+  }
 }
 
 /// Seitliches Karussell, scrollt nur nach links und rechts.
