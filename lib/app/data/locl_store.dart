@@ -116,6 +116,45 @@ class LoclStore extends ChangeNotifier {
   bool hasVisited(String spotId) => visited.contains(spotId);
 
   // ---------- Laden ----------
+  /// Offene "Wer kommt mit?"-Treffen in der Nähe (bis 3 km).
+  List<LoclMeetup> meetups = [];
+
+  Future<void> loadMeetups() async {
+    if (!signedIn) {
+      meetups = [];
+      return;
+    }
+    try {
+      final all = await api.meetups();
+      final missing = all.map((m) => m.spotId).where((id) => !_spots.containsKey(id)).toSet().toList();
+      if (missing.isNotEmpty) await fetchSpots(missing);
+      meetups = [
+        for (final m in all)
+          if (_spots[m.spotId] != null &&
+              (_spots[m.spotId]!.lat == null || distanceKm(lat, lng, _spots[m.spotId]!.lat!, _spots[m.spotId]!.lng!) <= 3))
+            m,
+      ];
+      await ensureInfo([for (final m in meetups) _spots[m.spotId]!]);
+    } catch (e) {
+      debugPrint('LoclStore: Treffen: $e');
+    }
+    notifyListeners();
+  }
+
+  bool joinedMeetup(LoclMeetup m) => m.host.id == userId || m.joiners.any((p) => p.id == userId);
+
+  Future<void> toggleMeetup(LoclMeetup m) async {
+    final join = !m.joiners.any((p) => p.id == userId);
+    await api.setMeetupJoined(m.id, join);
+    m.joiners = join ? [...m.joiners, if (me != null) me!] : m.joiners.where((p) => p.id != userId).toList();
+    notifyListeners();
+  }
+
+  Future<void> createMeetup(String spotId, DateTime at, String? note) async {
+    await api.createMeetup(spotId, at, note);
+    await loadMeetups();
+  }
+
   Future<void> load() async {
     loading = true;
     error = null;
@@ -148,7 +187,7 @@ class LoclStore extends ChangeNotifier {
     spots.sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
     _nearbyIds = [for (final s in spots) s.id];
     await ensureInfo(spots.take(20).toList());
-    await Future.wait([_loadMoments(), _loadEvents(), _loadLive()]);
+    await Future.wait([_loadMoments(), _loadEvents(), _loadLive(), loadMeetups()]);
     notifyListeners();
   }
 
@@ -524,6 +563,7 @@ class LoclStore extends ChangeNotifier {
       await _attachMedia(moments);
       notifyListeners();
     }
+    await loadMeetups();
   }
 
   Future<void> signOut() async {

@@ -425,6 +425,17 @@ class Conversation {
   final int unread;
 }
 
+/// "Wer kommt mit?": spontanes Treffen an einem Spot, 3 Std. nach Start weg.
+class LoclMeetup {
+  LoclMeetup({required this.id, required this.host, required this.spotId, required this.startsAt, this.note, this.joiners = const []});
+  final String id;
+  final LoclPerson host;
+  final String spotId;
+  final DateTime startsAt;
+  final String? note;
+  List<LoclPerson> joiners;
+}
+
 /// "Frag vor Ort": Frage an Leute, die gerade am Spot sind.
 class SpotQuestion {
   const SpotQuestion({required this.id, required this.person, required this.body, required this.createdAt, this.answers = const []});

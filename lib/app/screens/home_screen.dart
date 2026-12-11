@@ -5,6 +5,7 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/meetup_card.dart';
 import 'shell_screen.dart';
 
 /// Home, klar getrennt:
@@ -100,6 +101,19 @@ class _HomeScreenState extends State<HomeScreen> {
       else ...[
         SpotCarousel(spots: spots.take(12).toList()),
         const Padding(padding: EdgeInsets.fromLTRB(18, 8, 18, 0), child: GoogleAttribution()),
+      ],
+      if (store.meetups.isNotEmpty) ...[
+        title('Wer kommt mit?', sub: 'Leute in der Nähe suchen Begleitung'),
+        SizedBox(
+          height: 190,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            itemCount: store.meetups.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 10),
+            itemBuilder: (_, i) => MeetupCard(meetup: store.meetups[i]),
+          ),
+        ),
       ],
       title('Gerade gepostet', sub: 'Momente von Leuten vor Ort, 24 Stunden sichtbar'),
       if (feedMoments.isEmpty)

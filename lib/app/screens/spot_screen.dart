@@ -8,6 +8,7 @@ import '../widgets/add_to_list_sheet.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/live_window.dart';
+import '../widgets/meetup_card.dart';
 import '../widgets/common.dart';
 import '../widgets/create_event_sheet.dart';
 import '../widgets/text_prompt.dart';
@@ -318,6 +319,19 @@ class _SpotScreenState extends State<SpotScreen> {
                     ),
                   ]),
                 ),
+                const SizedBox(height: 18),
+                Row(children: [
+                  const Expanded(child: LoclSectionLabel('Wer kommt mit?')),
+                  TextButton(
+                    onPressed: () => startMeetup(context, s),
+                    child: Text('Treffen starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                  ),
+                ]),
+                if (store.meetups.where((m) => m.spotId == s.id).isEmpty)
+                  Text('Allein unterwegs? Starte ein Treffen, Leute in der Nähe können zusagen.', style: LoclType.meta.copyWith(fontSize: 14))
+                else
+                  for (final m in store.meetups.where((m) => m.spotId == s.id))
+                    Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),
                 const SizedBox(height: 18),
                 const LoclSectionLabel('Events hier'),
                 const SizedBox(height: 8),

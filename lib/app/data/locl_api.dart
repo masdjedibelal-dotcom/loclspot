@@ -77,6 +77,9 @@ abstract class LoclApi {
   Future<Map<String, int>> liveCounts(List<String> spotIds);
   /// "Ich komm vorbei": geplante Ankunft an einem Spot.
   Future<void> planVisit(String spotId, DateTime arriveAt);
+  Future<List<LoclMeetup>> meetups();
+  Future<void> createMeetup(String spotId, DateTime startsAt, String? note);
+  Future<void> setMeetupJoined(String meetupId, bool joined);
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
   // Chats
   Future<List<ChatMessage>> groupMessages(String groupId);
@@ -576,6 +579,47 @@ class SupabaseLoclApi implements LoclApi {
         if (r['user'] is Map)
           (LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)), DateTime.parse('${r['arrive_at']}').toLocal()),
     ];
+  }
+
+  @override
+  Future<List<LoclMeetup>> meetups() async {
+    final since = DateTime.now().toUtc().subtract(const Duration(hours: 3)).toIso8601String();
+    final data = await _db.from('meetups')
+        .select('id, spot_id, starts_at, note, host:profiles!meetups_host_id_fkey($_personCols), '
+            'joins:meetup_joins(user:profiles!meetup_joins_user_id_fkey($_personCols))')
+        .gte('starts_at', since).order('starts_at').limit(40);
+    return [
+      for (final r in _rows(data))
+        if (r['host'] is Map)
+          LoclMeetup(
+            id: '${r['id']}',
+            spotId: '${r['spot_id']}',
+            startsAt: DateTime.parse('${r['starts_at']}').toLocal(),
+            note: r['note'] as String?,
+            host: LoclPerson.fromJson(Map<String, dynamic>.from(r['host'] as Map)),
+            joiners: [
+              for (final j in (r['joins'] as List? ?? const []))
+                if (j is Map && j['user'] is Map) LoclPerson.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
+            ],
+          ),
+    ];
+  }
+
+  @override
+  Future<void> createMeetup(String spotId, DateTime startsAt, String? note) async {
+    await _db.from('meetups').insert({
+      'host_id': _uid, 'spot_id': spotId, 'starts_at': startsAt.toUtc().toIso8601String(),
+      if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+    });
+  }
+
+  @override
+  Future<void> setMeetupJoined(String meetupId, bool joined) async {
+    if (joined) {
+      await _db.from('meetup_joins').upsert({'meetup_id': meetupId, 'user_id': _uid});
+    } else {
+      await _db.from('meetup_joins').delete().eq('meetup_id', meetupId).eq('user_id', _uid);
+    }
   }
 
   // ---------- Chats ----------

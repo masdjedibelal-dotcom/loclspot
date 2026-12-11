@@ -1,0 +1,113 @@
+import 'package:flutter/material.dart';
+import '../../design/locl_design.dart';
+import '../data/models.dart';
+import '../routes.dart';
+import 'auth_gate.dart';
+import 'cards.dart';
+import 'common.dart';
+
+String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// Karte für ein "Wer kommt mit?"-Treffen.
+class MeetupCard extends StatelessWidget {
+  const MeetupCard({super.key, required this.meetup, this.showSpot = true, this.width = 260});
+  final LoclMeetup meetup;
+  final bool showSpot;
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final m = meetup;
+    final spot = store.spot(m.spotId);
+    final mine = m.host.id == store.userId;
+    final joined = m.joiners.any((p) => p.id == store.userId);
+    final started = !m.startsAt.isAfter(store.now);
+    final people = [m.host, ...m.joiners];
+    return SizedBox(
+      width: width,
+      child: SoftCard(
+        padding: const EdgeInsets.all(14),
+        onTap: spot == null ? null : () => LoclRoutes.spot(context, spot),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            personAvatarOf(m.host, size: 34),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(mine ? 'Dein Treffen' : '${m.host.name} sucht Leute',
+                  style: LoclType.textStrong.copyWith(fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text(
+            '${started ? 'Seit' : 'Um'} ${_hm(m.startsAt)}${showSpot && spot != null ? ' · ${spot.name}' : ''}',
+            style: LoclType.card.copyWith(fontSize: 17), maxLines: 2, overflow: TextOverflow.ellipsis,
+          ),
+          if (m.note != null) ...[
+            const SizedBox(height: 4),
+            Text(m.note!, style: LoclType.text.copyWith(fontSize: 14), maxLines: 2, overflow: TextOverflow.ellipsis),
+          ],
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+              child: Text(
+                people.length == 1 ? 'Noch niemand dabei' : '${people.length} dabei',
+                style: LoclType.meta,
+              ),
+            ),
+            if (!mine)
+              LoclButton(
+                label: joined ? 'Bin dabei ✓' : 'Bin dabei',
+                height: 38,
+                variant: joined ? LoclButtonVariant.soft : LoclButtonVariant.primary,
+                onPressed: () async {
+                  if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
+                  try {
+                    await store.toggleMeetup(m);
+                    if (context.mounted && !joined) showLoclSnack(context, '${m.host.name} sieht, dass du kommst.');
+                  } catch (_) {
+                    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+                  }
+                },
+              ),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Fragt Zeit und Notiz ab und legt ein Treffen an.
+Future<void> startMeetup(BuildContext context, LoclSpot spot) async {
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um ein Treffen zu starten.')) return;
+  if (!context.mounted) return;
+  final note = TextEditingController();
+  final pick = await showModalBottomSheet<int>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (c) => Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(c).bottom + 20),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Wer kommt mit?', style: LoclType.heading),
+        const SizedBox(height: 4),
+        Text('Leute in der Nähe sehen dein Treffen bei ${spot.name} und können zusagen. 3 Stunden nach Start ist es weg.',
+            style: LoclType.meta),
+        const SizedBox(height: 12),
+        TextField(controller: note, maxLength: 140, decoration: loclInput('Was hast du vor?', hint: 'z. B. Ein Bier und quatschen, bin allein hier')),
+        const SizedBox(height: 4),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final mnt in [0, 30, 60, 120])
+            LoclChip(label: mnt == 0 ? 'Jetzt' : mnt < 60 ? 'In $mnt Min' : 'In ${mnt ~/ 60} Std', onTap: () => Navigator.pop(c, mnt)),
+        ]),
+      ]),
+    ),
+  );
+  if (pick == null || !context.mounted) return;
+  try {
+    await context.store.createMeetup(spot.id, DateTime.now().add(Duration(minutes: pick)), note.text);
+    if (context.mounted) showLoclSnack(context, 'Dein Treffen ist drin. Wir sagen dir, wer mitkommt.');
+  } catch (_) {
+    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+  }
+}

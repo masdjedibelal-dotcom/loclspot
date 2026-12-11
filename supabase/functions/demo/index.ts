@@ -205,6 +205,7 @@ async function tick(count: number) {
   const { count: active } = await db.from("moments").select("id", { count: "exact", head: true }).in("author_id", users);
   const chatter = await groupTick(ids);
   const replies = await dmTick(ids);
+  await meetupTick(ids);
   if ((active ?? 0) >= 60) return { skipped: "genug aktive Momente", active, answered, chatter, replies };
 
   const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Europe/Berlin" }));
@@ -379,6 +380,52 @@ async function groupTick(ids: Record<string, string>) {
 }
 
 /** Bots antworten auf DMs echter Nutzer. */
+const MEETUP_NOTES = [
+  "Bin allein hier, wer hat Lust auf ein Getränk?", "Spontan Feierabendbier, komm dazu!",
+  "Neu in der Stadt und suche Leute zum Quatschen", "Kurze Runde Spazieren, danach Kaffee?",
+  "Sitze draußen, Platz ist noch frei", "Wer mag mit, Brettspiel dabei", "Sonnenuntergang schauen, wer kommt?",
+  "Nach dem Sport noch was essen, wer ist dabei?",
+];
+
+async function meetupTick(ids: Record<string, string>) {
+  const bots = Object.values(ids);
+  const botSet = new Set(bots);
+  const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Europe/Berlin" }));
+  let made = 0, joined = 0;
+  // Bots sagen bei Treffen echter Leute zu (max. 2 Bots pro Treffen).
+  const since = new Date(Date.now() - 3 * 3600e3).toISOString();
+  const { data: open } = await db.from("meetups").select("id, host_id, created_at, joins:meetup_joins(user_id)").gte("starts_at", since);
+  for (const m of open ?? []) {
+    if (botSet.has(m.host_id)) continue;
+    const botJoins = (m.joins ?? []).filter((j: any) => botSet.has(j.user_id)).length;
+    const ageMin = (Date.now() - new Date(m.created_at).getTime()) / 60e3;
+    if (botJoins >= 2 || ageMin < 2 + botJoins * 6) continue;
+    await db.from("meetup_joins").upsert({ meetup_id: m.id, user_id: pick(bots) });
+    joined++;
+  }
+  // Immer ein paar offene Bot-Treffen, außer nachts.
+  if (hour >= 8 && hour < 24) {
+    const botOpen = (open ?? []).filter((m: any) => botSet.has(m.host_id)).length;
+    if (botOpen < 4) {
+      const { data: places } = await db.from("demo_places").select("spot_id");
+      const p = places?.length ? pick(places) : null;
+      if (p) {
+        const host = pick(bots);
+        const { data: mu } = await db.from("meetups").insert({
+          host_id: host, spot_id: p.spot_id, note: pick(MEETUP_NOTES),
+          starts_at: new Date(Date.now() + Math.floor(Math.random() * 90) * 60e3).toISOString(),
+        }).select("id").single();
+        if (mu) {
+          made++;
+          const others = bots.filter((b) => b !== host).sort(() => Math.random() - 0.5).slice(0, Math.floor(Math.random() * 3));
+          for (const o of others) await db.from("meetup_joins").upsert({ meetup_id: mu.id, user_id: o });
+        }
+      }
+    }
+  }
+  return { made, joined };
+}
+
 async function dmTick(ids: Record<string, string>) {
   const bots = new Set(Object.values(ids));
   const since = new Date(Date.now() - 2 * 86400e3).toISOString();
@@ -424,7 +471,7 @@ Deno.serve(async (req) => {
     const out = body.action === "seed" ? await seed()
       : body.action === "clear" ? await clear()
       : body.action === "social" ? await social(typeof body.friend === "string" ? body.friend : undefined)
-      : body.action === "dm" ? { replies: await dmTick(await botIds()) }
+      : body.action === "dm" ? await (async () => { const ids = await botIds(); return { replies: await dmTick(ids), meetups: await meetupTick(ids) }; })()
       : await tick(Math.min(Number(body.count) || 2, 5));
     return Response.json(out);
   } catch (e) {
