@@ -49,6 +49,12 @@
 				</array>
 			</dict>
 		</array>
+		<key>NSPhotoLibraryUsageDescription</key>
+		<string>locl braucht Zugriff auf deine Fotos, damit du ein Profilbild oder Bilder zu Spots hochladen kannst.</string>
+		<key>NSCameraUsageDescription</key>
+		<string>locl braucht die Kamera, damit du ein Profilbild oder Fotos von Spots aufnehmen kannst.</string>
+		<key>NSPhotoLibraryAddUsageDescription</key>
+		<string>locl speichert auf Wunsch Bilder in deiner Fotomediathek.</string>
 		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 		<string>Wir verwenden deinen Standort, um dir nahegelegene Orte, Spaziergänge und Empfehlungen in locl anzuzeigen.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
