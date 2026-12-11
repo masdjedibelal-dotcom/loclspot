@@ -7,7 +7,7 @@
 -- Koordinaten dürfen höchstens 30 Tage zwischengespeichert werden
 -- (location_cached_at). Name, Fotos, Bewertung, Öffnungszeiten lädt die App live.
 
-create extension if not exists pg_trgm;
+-- (pg_trgm wird nicht gebraucht)
 
 -- ───────────────────────── Profile ─────────────────────────
 create table public.profiles (
@@ -317,3 +317,8 @@ create policy moments_upload on storage.objects for insert to authenticated with
 create policy moments_media_read on storage.objects for select to authenticated using (bucket_id = 'moments');
 create policy moments_media_delete on storage.objects for delete using (
   bucket_id = 'moments' and (storage.foldername(name))[1] = auth.uid()::text);
+
+-- Nachgeschärft nach Supabase-Sicherheitscheck (eingespielt als "harden_functions")
+drop extension if exists pg_trgm;
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.add_group_owner() from public, anon, authenticated;
