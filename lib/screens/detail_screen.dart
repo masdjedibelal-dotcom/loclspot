@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'theme.dart';
@@ -1103,7 +1102,7 @@ class _DetailScreenState extends State<DetailScreen> {
     // Instagram chip
     if (place.instagramUrlOrInstagram != null && place.instagramUrlOrInstagram!.isNotEmpty) {
       actions.add(_buildActionIcon(
-        icon: FontAwesomeIcons.instagram,
+        icon: Icons.camera_alt_outlined,
         label: 'Instagram',
         onTap: () => _openInstagram(place.instagramUrlOrInstagram!),
       ));
