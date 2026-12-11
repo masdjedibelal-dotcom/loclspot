@@ -95,7 +95,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('Profil').last);
     await settle(tester);
-    await tester.tap(find.text('Freunde finden').last);
+    await tester.tap(find.bySemanticsLabel('Freunde finden').last);
     await settle(tester);
     await tester.enterText(find.byType(TextField), 'le');
     await tester.pump(const Duration(milliseconds: 500));
