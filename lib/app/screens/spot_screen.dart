@@ -228,7 +228,7 @@ class _SpotScreenState extends State<SpotScreen> {
       s.categoryLabel,
       if (s.distanceText.isNotEmpty) s.distanceText,
       if (info?.openNow != null) info!.openNow! ? 'jetzt offen' : 'gerade zu',
-      if (info?.rating != null) '${info!.rating!.toStringAsFixed(1).replaceAll('.', ',')} bei Google (${info.ratingCount ?? 0})',
+      if (store.isTopSpot(s)) 'Top bei dale',
     ];
 
     return Scaffold(

@@ -7,58 +7,127 @@ import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import 'shell_screen.dart';
 
-/// Home: oben Momente in der Nähe, darunter was gerade los ist.
-/// Suche und Karte liegen oben rechts.
-class HomeScreen extends StatelessWidget {
+/// Home, klar getrennt:
+/// 1. Storys oben: nur Spots, an denen gerade jemand gepostet hat.
+/// 2. Spots um dich herum: vorgefiltert nach Kategorie.
+/// 3. Gerade gepostet: die Momente als großer Feed.
+/// 4. Alle Spots in der Nähe als Liste (gleicher Filter).
+/// Events gibt es nur im Events-Tab.
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+/// Kategorien für den Filter. `null` = alle.
+const homeCategories = <(String?, String)>[
+  (null, 'Alle'),
+  ('food', 'Essen'),
+  ('cafe', 'Kaffee'),
+  ('bar', 'Drinks'),
+  ('outdoor', 'Draußen'),
+  ('culture', 'Kultur'),
+  ('nightlife', 'Nachts'),
+];
+
+class _HomeScreenState extends State<HomeScreen> {
+  String? _cat;
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final bySpot = store.momentsBySpot;
     final momentSpotIds = bySpot.keys.where((id) => store.spot(id) != null).toList();
-    final feedMoments = <LoclMoment>[for (final id in momentSpotIds) bySpot[id]!.first];
-    final spots = store.forYou;
-    final barSpots = [
-      ...momentSpotIds.map(store.spot).whereType<LoclSpot>(),
-      ...spots.where((s) => !bySpot.containsKey(s.id)).take(8),
+    final barSpots = momentSpotIds.map(store.spot).whereType<LoclSpot>().toList();
+    // Orte, an denen Events stattfinden (Konzerthallen o. ä.), gehören in den Events-Tab.
+    final eventSpotIds = store.events.map((e) => e.spotId).toSet();
+    final all = store.forYou.where((s) => s.category != 'other' && !eventSpotIds.contains(s.id)).toList();
+    final spots = _cat == null ? all : all.where((s) => s.category == _cat).toList();
+    final feedMoments = <LoclMoment>[
+      for (final id in momentSpotIds)
+        if (_cat == null || store.spot(id)!.category == _cat) bySpot[id]!.first,
     ];
-    final liveEvents = store.events.where((e) => e.isLive(store.now)).toList();
+    final cats = homeCategories.where((c) => c.$1 == null || all.any((s) => s.category == c.$1)).toList();
 
-    final feed = <Widget>[];
-    void addMoment(LoclMoment m) {
-      final s = store.spot(m.spotId)!;
-      feed.add(MomentCard(
-        moment: m, spot: s, count: bySpot[s.id]!.length, now: store.now,
-        onTap: () => LoclRoutes.moments(context, momentSpotIds, start: momentSpotIds.indexOf(s.id)),
-      ));
-    }
+    Widget title(String t, {String? sub, Widget? trailing}) => Padding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 12, 10),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(t, style: LoclType.heading.copyWith(fontSize: 22)),
+                if (sub != null) Text(sub, style: LoclType.meta.copyWith(fontSize: 13)),
+              ]),
+            ),
+            if (trailing != null) trailing,
+          ]),
+        );
 
-    if (feedMoments.isNotEmpty) addMoment(feedMoments.first);
-    if (feedMoments.isEmpty)
-      feed.add(EmptyCard(
-        icon: Icons.photo_camera_outlined,
-        title: 'Noch keine Momente in deiner Nähe',
-        text: 'Momente kann man nur vor Ort posten, sie verschwinden nach 24 Stunden. Bist du gerade unterwegs? Sei der Erste.',
-        action: 'Moment posten',
-        onAction: () => LoclRoutes.postMoment(context),
-      ));
-    if (spots.isNotEmpty) feed.add(_SpotsBlock(spots: spots.take(12).toList()));
-    for (final e in liveEvents.take(2)) {
-      feed.add(EventCard(event: e, spot: store.spot(e.spotId), live: true, liveMoments: bySpot[e.spotId]?.length ?? 0, going: store.isGoing(e.id)));
-    }
-    for (final m in feedMoments.skip(1)) {
-      addMoment(m);
-    }
-    if (spots.length > 12) {
-      feed.add(Padding(
-        padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
-        child: Text('Mehr in der Nähe', style: LoclType.heading.copyWith(fontSize: 20)),
-      ));
-      for (final s in spots.skip(12).take(10)) {
-        feed.add(_SpotRow(spot: s));
-      }
-    }
+    final body = <Widget>[
+      title('Spots um dich herum',
+          sub: store.hasLocation ? 'Die besten Orte gerade in deiner Nähe' : 'Standort aus, wir zeigen dir München',
+          trailing: TextButton(
+            onPressed: () => LoclRoutes.map(context),
+            child: Text('Karte', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+          )),
+      SizedBox(
+        height: 40,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          itemCount: cats.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 8),
+          itemBuilder: (_, i) => LoclChip(
+            label: cats[i].$2,
+            selected: _cat == cats[i].$1,
+            color: LoclColors.pink,
+            onTap: () => setState(() => _cat = cats[i].$1),
+          ),
+        ),
+      ),
+      const SizedBox(height: 12),
+      if (store.loading && all.isEmpty)
+        const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: LoclColors.pink)))
+      else if (store.error != null && all.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: EmptyCard(title: 'Keine Verbindung', text: store.error!, action: 'Nochmal', onAction: store.load, icon: Icons.wifi_off_rounded),
+        )
+      else if (spots.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          child: Text('Hier gibt es in der Nähe noch nichts aus dieser Kategorie.', style: LoclType.meta),
+        )
+      else ...[
+        SpotCarousel(spots: spots.take(12).toList()),
+        const Padding(padding: EdgeInsets.fromLTRB(18, 8, 18, 0), child: GoogleAttribution()),
+      ],
+      title('Gerade gepostet', sub: 'Momente von Leuten vor Ort, 24 Stunden sichtbar'),
+      if (feedMoments.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: EmptyCard(
+            icon: Icons.photo_camera_outlined,
+            title: 'Noch keine Momente hier',
+            text: 'Momente kann man nur vor Ort posten, sie verschwinden nach 24 Stunden. Bist du gerade unterwegs? Sei der Erste.',
+            action: 'Moment posten',
+            onAction: () => LoclRoutes.postMoment(context),
+          ),
+        )
+      else
+        for (final m in feedMoments)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+            child: MomentCard(
+              moment: m, spot: store.spot(m.spotId)!, count: bySpot[m.spotId]!.length, now: store.now,
+              onTap: () => LoclRoutes.moments(context, momentSpotIds, start: momentSpotIds.indexOf(m.spotId)),
+            ),
+          ),
+      if (spots.length > 12) ...[
+        title('Mehr in der Nähe', sub: _cat == null ? 'Alle Kategorien' : cats.firstWhere((c) => c.$1 == _cat).$2),
+        for (final s in spots.skip(12).take(15))
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 10), child: _SpotRow(spot: s)),
+      ],
+    ];
 
     return Scaffold(
       backgroundColor: LoclColors.white,
@@ -88,23 +157,8 @@ class HomeScreen extends StatelessWidget {
               color: LoclColors.pink,
               onRefresh: store.refreshNearby,
               child: ListView(
-                padding: EdgeInsets.fromLTRB(12, 4, 12, tabBarSpace(context)),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(6, 4, 6, 12),
-                    child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      Expanded(child: Text('Gerade los in deiner Nähe', style: LoclType.heading.copyWith(fontSize: 22))),
-                      if (!store.hasLocation)
-                        Text('Standort aus', style: LoclType.meta.copyWith(fontSize: 13)),
-                    ]),
-                  ),
-                  if (store.loading && spots.isEmpty)
-                    const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: LoclColors.pink)))
-                  else if (store.error != null && spots.isEmpty)
-                    EmptyCard(title: 'Keine Verbindung', text: store.error!, action: 'Nochmal', onAction: store.load, icon: Icons.wifi_off_rounded)
-                  else
-                    for (final w in feed) Padding(padding: const EdgeInsets.only(bottom: 14), child: w),
-                ],
+                padding: EdgeInsets.only(bottom: tabBarSpace(context)),
+                children: body,
               ),
             ),
           ),
@@ -154,14 +208,21 @@ class _MomentsBar extends StatelessWidget {
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(color: bySpot.containsKey(s.id) ? LoclColors.pink : LoclColors.line, width: 3),
                 ),
-                child: Container(
-                  width: 52, height: 52,
-                  decoration: BoxDecoration(color: s.mood.color, borderRadius: BorderRadius.circular(18)),
-                  alignment: Alignment.bottomCenter,
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Text(s.moodWord, maxLines: 1, overflow: TextOverflow.clip,
-                      style: LoclType.card.copyWith(fontSize: 12, color: s.mood.onColor)),
-                ),
+                child: Builder(builder: (_) {
+                  final url = bySpot[s.id]?.where((m) => !m.isVideo && m.mediaUrl != null).map((m) => m.mediaUrl!).firstOrNull;
+                  return Container(
+                    width: 52, height: 52,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(color: s.mood.color, borderRadius: BorderRadius.circular(18)),
+                    alignment: Alignment.bottomCenter,
+                    padding: url == null ? const EdgeInsets.only(bottom: 4) : EdgeInsets.zero,
+                    child: url != null
+                        ? Image.network(url, width: 52, height: 52, fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const SizedBox())
+                        : Text(s.moodWord, maxLines: 1, overflow: TextOverflow.clip,
+                            style: LoclType.card.copyWith(fontSize: 12, color: s.mood.onColor)),
+                  );
+                }),
               ),
             ),
         ],
@@ -196,30 +257,6 @@ class _BarItem extends StatelessWidget {
             ]),
           ),
         ),
-      );
-}
-
-class _SpotsBlock extends StatelessWidget {
-  const _SpotsBlock({required this.spots});
-  final List<LoclSpot> spots;
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(26)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 8, 8),
-            child: Row(children: [
-              Expanded(child: Text('Für dich in der Nähe', style: LoclType.card.copyWith(fontSize: 19))),
-              TextButton(
-                onPressed: () => LoclRoutes.map(context),
-                child: Text('Auf der Karte', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 13)),
-              ),
-            ]),
-          ),
-          SpotCarousel(spots: spots),
-          const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: GoogleAttribution()),
-        ]),
       );
 }
 

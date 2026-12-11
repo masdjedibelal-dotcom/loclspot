@@ -173,6 +173,29 @@ class LoclStore extends ChangeNotifier {
     return out;
   }
 
+  /// Eigenes dale-Ranking. Google-Sterne nur als kleiner Startwert im
+  /// Hintergrund, angezeigt werden sie nicht.
+  double daleScore(LoclSpot s) {
+    final bySpot = momentsBySpot;
+    final moments = (bySpot[s.id] ?? const []).length;
+    final friendMoments = (bySpot[s.id] ?? const []).where((m) => following.contains(m.author.id)).length;
+    final rating = s.info?.rating ?? 0;
+    final votes = s.info?.ratingCount ?? 0;
+    final google = rating >= 4.6 && votes > 200 ? 1.5 : rating >= 4.3 ? 0.8 : 0.0;
+    return moments * 3 + friendMoments * 4 + (live[s.id] ?? 0) * 2 + (visited.contains(s.id) ? 1 : 0)
+        + (saved.contains(s.id) ? 1 : 0) + google;
+  }
+
+  /// Oberes Fünftel der Spots in der Nähe nach dale-Ranking.
+  bool isTopSpot(LoclSpot s) {
+    final list = namedNearby;
+    if (list.length < 5) return false;
+    final scores = list.map(daleScore).toList()..sort((a, b) => b.compareTo(a));
+    final cut = scores[(scores.length / 5).floor()];
+    final mine = daleScore(s);
+    return mine > 0 && mine >= cut;
+  }
+
   List<LoclSpot> get forYou {
     final bySpot = momentsBySpot;
     double score(LoclSpot s) {
