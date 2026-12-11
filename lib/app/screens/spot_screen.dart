@@ -30,6 +30,7 @@ class _SpotScreenState extends State<SpotScreen> {
   List<SpotVisit> _visits = [];
   int _live = 0;
   List<(LoclPerson, DateTime)> _plans = [];
+  String _tab = 'Jetzt';
   List<SpotQuestion> _questions = [];
   bool _checkedIn = false;
   bool _loading = true;
@@ -226,6 +227,9 @@ class _SpotScreenState extends State<SpotScreen> {
     final s = widget.spot;
     final info = _full ?? s.info;
     final photo = info?.photos.isNotEmpty == true ? info!.photos.first : null;
+    final hours = info?.hours ?? const <String>[];
+    final todayLine = hours.length == 7 ? hours[store.now.weekday - 1] : null;
+    final today = todayLine?.contains(':') == true ? todayLine!.substring(todayLine.indexOf(':') + 1).trim() : null;
     final facts = <String>[
       s.categoryLabel,
       if (s.distanceText.isNotEmpty) s.distanceText,
@@ -258,112 +262,107 @@ class _SpotScreenState extends State<SpotScreen> {
                 Text(s.name, style: LoclType.title.copyWith(fontSize: 32)),
                 const SizedBox(height: 6),
                 Text(facts.join(' · '), style: LoclType.meta.copyWith(fontSize: 14)),
+                if (today != null) ...[
+                  const SizedBox(height: 2),
+                  Text('Heute $today', style: LoclType.meta.copyWith(fontSize: 14, color: LoclColors.ink)),
+                ],
                 if (_live > 0) ...[
                   const SizedBox(height: 8),
                   LivePill(count: _live),
                 ],
-                if (info?.address != null || info?.shortAddress != null) ...[
-                  const SizedBox(height: 2),
-                  Text(info!.address ?? info.shortAddress!, style: LoclType.meta.copyWith(fontSize: 14)),
-                ],
-                if (info?.summary != null) ...[
-                  const SizedBox(height: 10),
-                  Text(info!.summary!, style: LoclType.text.copyWith(fontSize: 15)),
-                ],
-                if (_moments.isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  LiveWindow(spot: s, moments: _moments, now: store.now, onTap: () => LoclRoutes.moments(context, [s.id])),
-                ],
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
                 Row(children: [
-                  const Expanded(child: LoclSectionLabel('Momente · letzte 24 Std')),
-                  Text('${_moments.length} live', style: LoclType.meta),
+                  if (info?.reservable == true || info?.website != null)
+                    _ContactAction(
+                      icon: info?.reservable == true ? Icons.event_available_rounded : Icons.language_rounded,
+                      label: info?.reservable == true ? 'Reservieren' : 'Webseite',
+                      onTap: () => launchUrl(Uri.parse(info!.website ?? info.mapsUri!), mode: LaunchMode.externalApplication),
+                    ),
+                  if (info?.phone != null)
+                    _ContactAction(
+                      icon: Icons.call_rounded, label: 'Anrufen',
+                      onTap: () => launchUrl(Uri.parse('tel:${info!.phone!.replaceAll(' ', '')}')),
+                    ),
+                  _ContactAction(icon: Icons.directions_rounded, label: 'Route', onTap: _route),
+                  _ContactAction(
+                    icon: store.hasVisited(s.id) ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
+                    label: store.hasVisited(s.id) ? 'Warst hier' : 'War hier', onTap: _visited,
+                  ),
+                  _ContactAction(icon: Icons.add_rounded, label: 'Event', onTap: () => showCreateEventSheet(context, s)),
                 ]),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 112,
-                  child: ListView(scrollDirection: Axis.horizontal, children: [
-                    for (final m in _moments)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
+                const SizedBox(height: 18),
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(999)),
+                  child: Row(children: [
+                    for (final t in const ['Jetzt', 'Leute', 'Infos'])
+                      Expanded(
                         child: GestureDetector(
-                          onTap: () => LoclRoutes.moments(context, [s.id]),
-                          child: Container(
-                            width: 82,
-                            clipBehavior: Clip.antiAlias,
+                          onTap: () => setState(() => _tab = t),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            padding: const EdgeInsets.symmetric(vertical: 10),
                             decoration: BoxDecoration(
-                              color: s.mood.color, borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: LoclColors.pink, width: 3),
+                              color: _tab == t ? LoclColors.white : Colors.transparent,
+                              borderRadius: BorderRadius.circular(999),
+                              boxShadow: _tab == t ? [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 8)] : null,
                             ),
-                            child: Stack(fit: StackFit.expand, children: [
-                              if (m.mediaUrl != null && !m.isVideo) Image.network(m.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-                              Positioned(left: 5, bottom: 5, child: personAvatarOf(m.author, size: 26)),
-                            ]),
+                            alignment: Alignment.center,
+                            child: Text(t, style: LoclType.textStrong.copyWith(fontSize: 14, color: _tab == t ? LoclColors.ink : LoclColors.grey)),
                           ),
                         ),
                       ),
-                    Semantics(
-                      button: true, label: 'Moment posten, nur vor Ort',
-                      child: GestureDetector(
-                        onTap: () => LoclRoutes.postMoment(context, spot: s),
-                        child: Container(
-                          width: 82,
-                          decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: LoclColors.line, width: 2.5)),
-                          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                            const Icon(Icons.photo_camera_outlined, color: LoclColors.pink),
-                            const SizedBox(height: 4),
-                            Text('Nur vor Ort', textAlign: TextAlign.center, style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800, fontSize: 11)),
-                          ]),
-                        ),
-                      ),
-                    ),
                   ]),
                 ),
-                const SizedBox(height: 18),
-                Row(children: [
-                  const Expanded(child: LoclSectionLabel('Wer kommt mit?')),
-                  TextButton(
-                    onPressed: () => startMeetup(context, s),
-                    child: Text('Treffen starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
-                  ),
-                ]),
-                if (store.meetups.where((m) => m.spotId == s.id).isEmpty)
-                  Text('Allein unterwegs? Starte ein Treffen, Leute in der Nähe können zusagen.', style: LoclType.meta.copyWith(fontSize: 14))
-                else
-                  for (final m in store.meetups.where((m) => m.spotId == s.id))
-                    Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),
-                const SizedBox(height: 18),
-                const LoclSectionLabel('Events hier'),
-                const SizedBox(height: 8),
-                if (_events.isEmpty && !_loading)
-                  Text('Noch nichts geplant. Plan doch was!', style: LoclType.meta.copyWith(fontSize: 14))
-                else
-                  for (final e in _events)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: EventCard(event: e, spot: s, live: e.isLive(store.now), going: store.isGoing(e.id)),
-                    ),
-                if (_plans.isNotEmpty) ...[
-                  const SizedBox(height: 18),
-                  const LoclSectionLabel('Kommen gleich'),
-                  const SizedBox(height: 8),
-                  for (final p in _plans)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
+                if (_tab == 'Jetzt') ...[
+                  const SizedBox(height: 16),
+                  if (_moments.isNotEmpty)
+                    LiveWindow(spot: s, moments: _moments, now: store.now, onTap: () => LoclRoutes.moments(context, [s.id]))
+                  else
+                    SoftCard(
+                      onTap: () => LoclRoutes.postMoment(context, spot: s),
                       child: Row(children: [
-                        personAvatarOf(p.$1, size: 34),
-                        const SizedBox(width: 10),
-                        Expanded(child: Text('${p.$1.firstName} kommt um ${_hm(p.$2)}',
-                            style: LoclType.textStrong.copyWith(fontWeight: FontWeight.w600, fontSize: 14))),
-                        if (p.$1.isDemo) const DemoBadge(),
+                        const Icon(Icons.photo_camera_outlined, color: LoclColors.pink),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text('Noch kein Moment heute. Bist du hier? Zeig, wie es gerade aussieht.', style: LoclType.text.copyWith(fontSize: 14))),
                       ]),
                     ),
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    const Expanded(child: LoclSectionLabel('Wer kommt mit?')),
+                    TextButton(
+                      onPressed: () => startMeetup(context, s),
+                      child: Text('Treffen starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                    ),
+                  ]),
+                  if (store.meetups.where((m) => m.spotId == s.id).isEmpty)
+                    Text('Allein unterwegs? Starte ein Treffen, Leute in der Nähe können zusagen.', style: LoclType.meta.copyWith(fontSize: 14))
+                  else
+                    for (final m in store.meetups.where((m) => m.spotId == s.id))
+                      Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),
+                  if (_plans.isNotEmpty) ...[
+                    const SizedBox(height: 18),
+                    const LoclSectionLabel('Kommen gleich'),
+                    const SizedBox(height: 8),
+                    for (final p in _plans)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Row(children: [
+                          personAvatarOf(p.$1, size: 34),
+                          const SizedBox(width: 10),
+                          Expanded(child: Text('${p.$1.firstName} kommt um ${_hm(p.$2)}',
+                              style: LoclType.textStrong.copyWith(fontWeight: FontWeight.w600, fontSize: 14))),
+                        ]),
+                      ),
+                  ],
                 ],
-                if (!_loading) _questionsSection(),
-                if (_visits.isNotEmpty) ...[
+                if (_tab == 'Leute') ...[
+                  if (!_loading) _questionsSection(),
                   const SizedBox(height: 18),
                   const LoclSectionLabel('Deine Leute waren hier'),
                   const SizedBox(height: 8),
+                  if (_visits.isEmpty)
+                    Text('Noch niemand, dem du folgst.', style: LoclType.meta.copyWith(fontSize: 14)),
                   for (final v in _visits)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
@@ -377,42 +376,32 @@ class _SpotScreenState extends State<SpotScreen> {
                       ]),
                     ),
                 ],
-                if (info != null && (info.website != null || info.phone != null || info.mapsUri != null)) ...[
+                if (_tab == 'Infos') ...[
+                  if (info?.summary != null) ...[
+                    const SizedBox(height: 16),
+                    Text(info!.summary!, style: LoclType.text.copyWith(fontSize: 15)),
+                  ],
+                  if (info?.address != null || info?.shortAddress != null) ...[
+                    const SizedBox(height: 12),
+                    Text(info!.address ?? info.shortAddress!, style: LoclType.meta.copyWith(fontSize: 14)),
+                  ],
                   const SizedBox(height: 18),
-                  Row(children: [
-                    if (info.reservable == true || info.website != null)
-                      _ContactAction(
-                        icon: Icons.event_available_rounded,
-                        label: info.reservable == true ? 'Reservieren' : 'Webseite',
-                        onTap: () => launchUrl(Uri.parse(info.website ?? info.mapsUri!), mode: LaunchMode.externalApplication),
+                  const LoclSectionLabel('Events hier'),
+                  const SizedBox(height: 8),
+                  if (_events.isEmpty && !_loading)
+                    Text('Noch nichts geplant.', style: LoclType.meta.copyWith(fontSize: 14))
+                  else
+                    for (final e in _events)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: EventCard(event: e, spot: s, live: e.isLive(store.now), going: store.isGoing(e.id)),
                       ),
-                    if (info.phone != null)
-                      _ContactAction(
-                        icon: Icons.call_rounded, label: 'Anrufen',
-                        onTap: () => launchUrl(Uri.parse('tel:${info.phone!.replaceAll(' ', '')}')),
-                      ),
-                    if (info.reservable == true && info.website != null)
-                      _ContactAction(
-                        icon: Icons.language_rounded, label: 'Webseite',
-                        onTap: () => launchUrl(Uri.parse(info.website!), mode: LaunchMode.externalApplication),
-                      ),
-                    _ContactAction(icon: Icons.directions_rounded, label: 'Route', onTap: _route),
-                  ]),
-                ],
-                const SizedBox(height: 18),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  LoclChip(
-                    label: store.hasVisited(s.id) ? 'Ich war hier ✓' : 'Ich war hier',
-                    selected: store.hasVisited(s.id), color: LoclColors.mint, onTap: _visited,
-                  ),
-                  LoclChip(label: 'Zur Liste', onTap: () => showAddToListSheet(context, s)),
-                  LoclChip(label: 'Event planen', onTap: () => showCreateEventSheet(context, s)),
-                ]),
-                if (info?.hours.isNotEmpty == true) ...[
-                  const SizedBox(height: 18),
-                  const LoclSectionLabel('Öffnungszeiten'),
-                  const SizedBox(height: 6),
-                  for (final h in info!.hours) Text(h, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
+                  if (info?.hours.isNotEmpty == true) ...[
+                    const SizedBox(height: 18),
+                    const LoclSectionLabel('Öffnungszeiten'),
+                    const SizedBox(height: 6),
+                    for (final h in info!.hours) Text(h, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
+                  ],
                 ],
                 const SizedBox(height: 16),
                 const GoogleAttribution(),
@@ -444,7 +433,7 @@ class _SpotScreenState extends State<SpotScreen> {
         Positioned(
           left: 16, right: 16, bottom: MediaQuery.paddingOf(context).bottom + 16,
           child: Row(children: [
-            Expanded(child: LoclButton(label: 'Route', icon: Icons.directions_walk_rounded, variant: LoclButtonVariant.dark, onPressed: _route)),
+            Expanded(child: LoclButton(label: 'Wer kommt mit?', icon: Icons.group_add_rounded, variant: LoclButtonVariant.dark, onPressed: () => startMeetup(context, s))),
             const SizedBox(width: 10),
             Expanded(
               child: _near
