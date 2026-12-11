@@ -93,6 +93,8 @@ class _ChatScreenState extends State<ChatScreen> {
     return Scaffold(
       backgroundColor: LoclColors.white,
       appBar: AppBar(
+        leadingWidth: 64,
+        leading: const Padding(padding: EdgeInsets.only(left: 12), child: Center(child: BackButtonRound())),
         backgroundColor: LoclColors.white,
         surfaceTintColor: Colors.transparent,
         foregroundColor: LoclColors.ink,
@@ -218,6 +220,8 @@ class _InboxScreenState extends State<InboxScreen> {
     return Scaffold(
       backgroundColor: LoclColors.white,
       appBar: AppBar(
+        leadingWidth: 64,
+        leading: const Padding(padding: EdgeInsets.only(left: 12), child: Center(child: BackButtonRound())),
         backgroundColor: LoclColors.white, surfaceTintColor: Colors.transparent, foregroundColor: LoclColors.ink,
         title: Text('Nachrichten', style: LoclType.heading),
       ),

@@ -28,17 +28,26 @@ Deno.serve(async (req) => {
     return Response.json({ error: "Ungültiger Body" }, { status: 400, headers: cors });
   }
   const full = body.level === "full";
+  const cover = body.level === "cover";
   const ids = (Array.isArray(body.ids) ? body.ids : [])
     .filter((x): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{10,300}$/.test(x))
-    .slice(0, full ? 1 : 20);
+    .slice(0, full ? 1 : cover ? 12 : 20);
   if (!ids.length) return Response.json({ places: [] }, { headers: cors });
 
   const fetchOne = async (id: string) => {
     const res = await fetch(`https://places.googleapis.com/v1/places/${id}?languageCode=de&regionCode=DE`, {
-      headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": full ? FULL : CARD },
+      headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": full ? FULL : cover ? "id,photos" : CARD },
     });
     if (!res.ok) return { id, error: res.status };
     const p = await res.json();
+    if (cover) {
+      // Nur das Titelbild für Spot-Kacheln (kleine Auflösung).
+      const ph: Photo | undefined = (p.photos ?? [])[0];
+      if (!ph) return { id, cover: null };
+      const r = await fetch(`https://places.googleapis.com/v1/${ph.name}/media?maxWidthPx=600&skipHttpRedirect=true&key=${key}`);
+      if (!r.ok) return { id, cover: null };
+      return { id, cover: (await r.json()).photoUri ?? null, by: ph.authorAttributions?.[0]?.displayName ?? null };
+    }
     const out: Record<string, unknown> = {
       id,
       name: p.displayName?.text ?? null,

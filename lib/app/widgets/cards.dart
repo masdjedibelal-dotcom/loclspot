@@ -33,7 +33,7 @@ class SpotCard extends StatelessWidget {
       meta: spot.meta,
       mood: spot.mood,
       moodWord: spot.moodWord,
-      imageUrl: photo,
+      imageUrl: photo ?? store.coverFor(spot),
       width: width,
       friendText: reason,
       liveDot: moments.isNotEmpty || live > 0,

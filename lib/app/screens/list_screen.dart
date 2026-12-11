@@ -62,7 +62,7 @@ class _ListScreenState extends State<ListScreen> {
     final top = MediaQuery.paddingOf(context).top;
     return Scaffold(
       backgroundColor: LoclColors.white,
-      body: ListView(padding: EdgeInsets.zero, children: [
+      body: Stack(children: [ListView(padding: EdgeInsets.zero, children: [
         Container(
           color: _list.color,
           padding: EdgeInsets.fromLTRB(20, top + 70, 20, 22),
@@ -138,6 +138,8 @@ class _ListScreenState extends State<ListScreen> {
             if (_spots.isNotEmpty) const GoogleAttribution(),
           ]),
         ),
+      ]),
+        Positioned(left: 14, top: top + 8, child: const BackButtonRound(glass: true)),
       ]),
     );
   }

@@ -116,6 +116,38 @@ class LoclStore extends ChangeNotifier {
   bool hasVisited(String spotId) => visited.contains(spotId);
 
   // ---------- Laden ----------
+  /// Beliebt in deiner Stadt: größerer Umkreis, nach dale-Ranking und Jahreszeit,
+  /// unabhängig von der Entfernung.
+  List<LoclSpot> cityTop = [];
+
+  Future<void> loadCityTop() async {
+    try {
+      final spots = await api.spotsNearby(lat, lng, radius: 10000);
+      for (final s in spots) {
+        s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
+        _remember(s);
+      }
+      final pool = {for (final s in [...spots, ..._spots.values]) s.id: _spots[s.id] ?? s}.values
+          .where((s) => s.category != 'other' && (s.distanceKm ?? 0) <= 25).toList();
+      final m = now.month;
+      final summer = m >= 5 && m <= 9;
+      final winter = m == 12 || m <= 2;
+      double season(LoclSpot s) => switch (s.category) {
+            'outdoor' => summer ? 3 : winter ? -1 : 1,
+            'culture' => winter ? 2 : 0,
+            'cafe' => winter ? 1 : 0,
+            'bar' => summer ? 1 : 0.5,
+            _ => 0,
+          };
+      pool.sort((a, b) => (daleScore(b) + season(b)).compareTo(daleScore(a) + season(a)));
+      cityTop = pool.take(30).toList();
+      await ensureInfo(cityTop.take(20).toList());
+    } catch (e) {
+      debugPrint('LoclStore.loadCityTop: $e');
+    }
+    notifyListeners();
+  }
+
   /// Offene "Wer kommt mit?"-Treffen in der Nähe (bis 3 km).
   List<LoclMeetup> meetups = [];
 
@@ -135,6 +167,7 @@ class LoclStore extends ChangeNotifier {
             m,
       ];
       await ensureInfo([for (final m in meetups) _spots[m.spotId]!]);
+      unawaited(ensureCovers([for (final m in meetups) _spots[m.spotId]!]));
     } catch (e) {
       debugPrint('LoclStore: Treffen: $e');
     }
@@ -188,6 +221,7 @@ class LoclStore extends ChangeNotifier {
     _nearbyIds = [for (final s in spots) s.id];
     await ensureInfo(spots.take(20).toList());
     await Future.wait([_loadMoments(), _loadEvents(), _loadLive(), loadMeetups()]);
+    unawaited(loadCityTop());
     notifyListeners();
   }
 
@@ -365,6 +399,23 @@ class LoclStore extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       debugPrint('LoclStore.ensureInfo: $e');
+    }
+  }
+
+  final Map<String, String> _covers = {};
+  final Set<String> _coverAsked = {};
+  String? coverFor(LoclSpot s) => _covers[s.placeId];
+
+  /// Lädt Titelbilder nur für sichtbare Kacheln, einmal pro Sitzung.
+  Future<void> ensureCovers(List<LoclSpot> spots) async {
+    final ids = spots.map((s) => s.placeId).where((id) => !_coverAsked.contains(id)).take(12).toList();
+    if (ids.isEmpty) return;
+    _coverAsked.addAll(ids);
+    try {
+      _covers.addAll(await api.placeCovers(ids));
+      notifyListeners();
+    } catch (e) {
+      debugPrint('LoclStore.ensureCovers: $e');
     }
   }
 

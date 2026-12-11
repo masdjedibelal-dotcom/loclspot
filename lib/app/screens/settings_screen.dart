@@ -65,6 +65,8 @@ class SettingsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: LoclColors.white,
       appBar: AppBar(
+        leadingWidth: 64,
+        leading: const Padding(padding: EdgeInsets.only(left: 12), child: Center(child: BackButtonRound())),
         backgroundColor: LoclColors.white,
         surfaceTintColor: Colors.transparent,
         title: Text('Einstellungen', style: LoclType.heading.copyWith(fontSize: 20)),
@@ -235,6 +237,8 @@ class _BlockedScreenState extends State<_BlockedScreen> {
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: LoclColors.white,
         appBar: AppBar(
+        leadingWidth: 64,
+        leading: const Padding(padding: EdgeInsets.only(left: 12), child: Center(child: BackButtonRound())),
           backgroundColor: LoclColors.white,
           surfaceTintColor: Colors.transparent,
           title: Text('Blockiert', style: LoclType.heading.copyWith(fontSize: 20)),

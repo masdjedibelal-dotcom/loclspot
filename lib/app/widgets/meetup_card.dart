@@ -28,7 +28,7 @@ class MeetupCard extends StatelessWidget {
       width: width,
       child: SoftCard(
         padding: const EdgeInsets.all(14),
-        onTap: spot == null ? null : () => LoclRoutes.spot(context, spot),
+        onTap: () => showMeetup(context, m),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Row(children: [
             personAvatarOf(m.host, size: 34),
@@ -111,3 +111,115 @@ Future<void> startMeetup(BuildContext context, LoclSpot spot) async {
     if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
   }
 }
+
+/// Das "Inserat" eines Treffens: wer, wann, wo, was, wer schon dabei ist.
+Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: LoclColors.white,
+      builder: (c) => ListenableBuilder(
+        listenable: context.store,
+        builder: (c, _) {
+          final store = context.store;
+          final spot = store.spot(m.spotId);
+          final mine = m.host.id == store.userId;
+          final joined = m.joiners.any((p) => p.id == store.userId);
+          final started = !m.startsAt.isAfter(store.now);
+          final cover = spot == null ? null : store.coverFor(spot);
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  GestureDetector(onTap: () => LoclRoutes.person(context, m.host), child: personAvatarOf(m.host, size: 54)),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(mine ? 'Dein Treffen' : m.host.name, style: LoclType.heading.copyWith(fontSize: 22)),
+                      Text('${started ? 'Seit' : 'Heute um'} ${_hm(m.startsAt)} · bis ${_hm(m.startsAt.add(const Duration(hours: 3)))}',
+                          style: LoclType.meta.copyWith(fontSize: 14)),
+                    ]),
+                  ),
+                ]),
+                if (m.note != null) ...[
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(18)),
+                    child: Text('„${m.note!}“', style: LoclType.text.copyWith(fontSize: 17)),
+                  ),
+                ],
+                if (spot != null) ...[
+                  const SizedBox(height: 14),
+                  SoftCard(
+                    padding: const EdgeInsets.all(10),
+                    onTap: () => LoclRoutes.spot(context, spot),
+                    child: Row(children: [
+                      Container(
+                        width: 56, height: 56, clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(color: spot.mood.color, borderRadius: BorderRadius.circular(14)),
+                        child: cover != null ? Image.network(cover, fit: BoxFit.cover) : null,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(spot.name, style: LoclType.textStrong),
+                          Text(spot.meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        ]),
+                      ),
+                      const Icon(Icons.chevron_right_rounded),
+                    ]),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                Text(m.joiners.isEmpty ? 'Noch niemand dabei. Sei die erste Person.' : '${m.joiners.length} kommen mit',
+                    style: LoclType.textStrong),
+                if (m.joiners.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(spacing: 8, runSpacing: 8, children: [
+                    for (final p in m.joiners)
+                      GestureDetector(
+                        onTap: () => LoclRoutes.person(context, p),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          personAvatarOf(p, size: 40),
+                          Text(p.name, style: LoclType.meta.copyWith(fontSize: 11)),
+                        ]),
+                      ),
+                  ]),
+                ],
+                const SizedBox(height: 18),
+                if (!mine)
+                  Row(children: [
+                    Expanded(
+                      child: LoclButton(
+                        label: 'Nachricht', variant: LoclButtonVariant.soft, expand: true,
+                        onPressed: () async {
+                          if (!await ensureSignedIn(context, reason: 'Melde dich an, um zu schreiben.')) return;
+                          if (context.mounted) LoclRoutes.dm(context, m.host);
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: LoclButton(
+                        label: joined ? 'Bin dabei ✓' : 'Bin dabei', expand: true,
+                        variant: joined ? LoclButtonVariant.success : LoclButtonVariant.primary,
+                        onPressed: () async {
+                          if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
+                          try {
+                            await store.toggleMeetup(m);
+                          } catch (_) {
+                            if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+                          }
+                        },
+                      ),
+                    ),
+                  ]),
+              ]),
+            ),
+          );
+        },
+      ),
+    );

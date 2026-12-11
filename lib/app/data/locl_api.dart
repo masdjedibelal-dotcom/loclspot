@@ -13,6 +13,8 @@ abstract class LoclApi {
   Future<List<LoclSpot>> spotsNearby(double lat, double lng, {int radius = 1500});
   Future<List<LoclSpot>> spotsByIds(List<String> ids);
   Future<Map<String, PlaceInfo>> placeCards(List<String> placeIds);
+  /// Titelbild-URL pro Google-Place-ID (für Spot-Kacheln).
+  Future<Map<String, String>> placeCovers(List<String> placeIds);
   Future<PlaceInfo?> placeFull(String placeId);
   Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng);
 
@@ -187,6 +189,22 @@ class SupabaseLoclApi implements LoclApi {
         for (final p in data['places'] as List) {
           final m = Map<String, dynamic>.from(p as Map);
           if (m['error'] == null) out['${m['id']}'] = PlaceInfo.fromJson(m);
+        }
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<Map<String, String>> placeCovers(List<String> placeIds) async {
+    final out = <String, String>{};
+    for (var i = 0; i < placeIds.length; i += 12) {
+      final chunk = placeIds.sublist(i, i + 12 > placeIds.length ? placeIds.length : i + 12);
+      final res = await _db.functions.invoke('place-details', body: {'ids': chunk, 'level': 'cover'});
+      final data = res.data;
+      if (data is Map && data['places'] is List) {
+        for (final p in data['places'] as List) {
+          if (p is Map && p['cover'] is String) out['${p['id']}'] = p['cover'] as String;
         }
       }
     }

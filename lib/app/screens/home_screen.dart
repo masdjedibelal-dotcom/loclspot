@@ -42,12 +42,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final barSpots = momentSpotIds.map(store.spot).whereType<LoclSpot>().toList();
     // Orte, an denen Events stattfinden (Konzerthallen o. ä.), gehören in den Events-Tab.
     final eventSpotIds = store.events.map((e) => e.spotId).toSet();
-    final all = store.forYou.where((s) => s.category != 'other' && !eventSpotIds.contains(s.id)).toList();
+    bool isVenue(LoclSpot s) =>
+        RegExp(r'Konzert|Veranstaltung|Event|Theater|Halle|Arena|Stadion|Messe', caseSensitive: false).hasMatch(s.info?.typeLabel ?? '');
+    final all = store.forYou
+        .where((s) => s.category != 'other' && !eventSpotIds.contains(s.id) && !isVenue(s))
+        .toList();
     final spots = _cat == null ? all : all.where((s) => s.category == _cat).toList();
-    final feedMoments = <LoclMoment>[
-      for (final id in momentSpotIds)
-        if (_cat == null || store.spot(id)!.category == _cat) bySpot[id]!.first,
-    ];
+    final feedMoments = momentSpotIds;
     final cats = homeCategories.where((c) => c.$1 == null || all.any((s) => s.category == c.$1)).toList();
 
     Widget title(String t, {String? sub, Widget? trailing}) => Padding(
@@ -63,60 +64,88 @@ class _HomeScreenState extends State<HomeScreen> {
           ]),
         );
 
-    final body = <Widget>[
-      title('Spots um dich herum',
-          sub: store.hasLocation ? 'Die besten Orte gerade in deiner Nähe' : 'Standort aus, wir zeigen dir München',
-          trailing: TextButton(
-            onPressed: () => LoclRoutes.map(context),
-            child: Text('Karte', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
-          )),
-      SizedBox(
-        height: 40,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          itemCount: cats.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 8),
-          itemBuilder: (_, i) => LoclChip(
-            label: cats[i].$2,
-            selected: _cat == cats[i].$1,
-            color: LoclColors.pink,
-            onTap: () => setState(() => _cat = cats[i].$1),
+    WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers(spots.take(12).toList()));
+    final popular = store.cityTop
+        .where((s) => s.hasName && !isVenue(s) && (_cat == null || s.category == _cat) && !spots.take(12).contains(s))
+        .take(12).toList();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers(popular));
+
+    Widget section(List<Widget> children, {Color? color}) => Container(
+          margin: const EdgeInsets.fromLTRB(10, 0, 10, 14),
+          padding: const EdgeInsets.only(bottom: 16),
+          decoration: BoxDecoration(
+            color: color ?? LoclColors.cream,
+            borderRadius: BorderRadius.circular(28),
+            boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 18, offset: const Offset(0, 6))],
           ),
-        ),
-      ),
-      const SizedBox(height: 12),
-      if (store.loading && all.isEmpty)
-        const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: LoclColors.pink)))
-      else if (store.error != null && all.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: EmptyCard(title: 'Keine Verbindung', text: store.error!, action: 'Nochmal', onAction: store.load, icon: Icons.wifi_off_rounded),
-        )
-      else if (spots.isEmpty)
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Text('Hier gibt es in der Nähe noch nichts aus dieser Kategorie.', style: LoclType.meta),
-        )
-      else ...[
-        SpotCarousel(spots: spots.take(12).toList()),
-        const Padding(padding: EdgeInsets.fromLTRB(18, 8, 18, 0), child: GoogleAttribution()),
-      ],
-      if (store.meetups.isNotEmpty) ...[
-        title('Wer kommt mit?', sub: 'Leute in der Nähe suchen Begleitung'),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+        );
+
+    final body = <Widget>[
+      const SizedBox(height: 6),
+      section([
+        title('Spots um dich herum',
+            sub: store.hasLocation ? 'Die besten Orte gerade in deiner Nähe' : 'Standort aus, wir zeigen dir München',
+            trailing: TextButton(
+              onPressed: () => LoclRoutes.map(context),
+              child: Text('Karte', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+            )),
         SizedBox(
-          height: 190,
+          height: 40,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            itemCount: store.meetups.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (_, i) => MeetupCard(meetup: store.meetups[i]),
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: cats.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) => LoclChip(
+              label: cats[i].$2,
+              selected: _cat == cats[i].$1,
+              color: LoclColors.pink,
+              onTap: () => setState(() => _cat = cats[i].$1),
+            ),
           ),
         ),
-      ],
-      title('Gerade gepostet', sub: 'Momente von Leuten vor Ort, 24 Stunden sichtbar'),
-      if (feedMoments.isEmpty)
+        const SizedBox(height: 12),
+        if (store.loading && all.isEmpty)
+          const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: LoclColors.pink)))
+        else if (store.error != null && all.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: EmptyCard(title: 'Keine Verbindung', text: store.error!, action: 'Nochmal', onAction: store.load, icon: Icons.wifi_off_rounded),
+          )
+        else if (spots.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            child: Text('Hier gibt es in der Nähe noch nichts aus dieser Kategorie.', style: LoclType.meta),
+          )
+        else ...[
+          SpotCarousel(spots: spots.take(12).toList()),
+          const Padding(padding: EdgeInsets.fromLTRB(18, 8, 18, 0), child: GoogleAttribution()),
+        ],
+      ]),
+      if (store.meetups.isNotEmpty)
+        section([
+          title('Wer kommt mit?', sub: 'Leute in der Nähe suchen Begleitung'),
+          SizedBox(
+            height: 190,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              itemCount: store.meetups.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => MeetupCard(meetup: store.meetups[i]),
+            ),
+          ),
+        ], color: LoclColors.lilac),
+      if (popular.isNotEmpty)
+        section([
+          title('Beliebt in deiner Stadt',
+              sub: store.now.month >= 5 && store.now.month <= 9 ? 'Wo gerade am meisten los ist, auch für Ausflüge' : 'Wo gerade am meisten los ist'),
+          for (var i = 0; i < popular.length; i++)
+            Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: _SpotRow(spot: popular[i], rank: i + 1)),
+        ]),
+      if (feedMoments.isEmpty && !store.loading)
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: EmptyCard(
@@ -126,21 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
             action: 'Moment posten',
             onAction: () => LoclRoutes.postMoment(context),
           ),
-        )
-      else
-        for (final m in feedMoments)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
-            child: MomentCard(
-              moment: m, spot: store.spot(m.spotId)!, count: bySpot[m.spotId]!.length, now: store.now,
-              onTap: () => LoclRoutes.moments(context, momentSpotIds, start: momentSpotIds.indexOf(m.spotId)),
-            ),
-          ),
-      if (spots.length > 12) ...[
-        title('Mehr in der Nähe', sub: _cat == null ? 'Alle Kategorien' : cats.firstWhere((c) => c.$1 == _cat).$2),
-        for (final s in spots.skip(12).take(15))
-          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 10), child: _SpotRow(spot: s)),
-      ],
+        ),
     ];
 
     return Scaffold(
@@ -151,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 6, 14, 6),
             child: Row(children: [
-              const Expanded(child: Align(alignment: Alignment.centerLeft, child: DaleWordmark(size: 30))),
+              const Expanded(child: Row(children: [DaleGlyph(size: 30), SizedBox(width: 6), DaleWordmark(size: 30)])),
               RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
               const SizedBox(width: 8),
               RoundIconButton(icon: Icons.map_outlined, label: 'Karte', onPressed: () => LoclRoutes.map(context)),
@@ -275,24 +290,32 @@ class _BarItem extends StatelessWidget {
 }
 
 class _SpotRow extends StatelessWidget {
-  const _SpotRow({required this.spot});
+  const _SpotRow({required this.spot, this.rank});
   final LoclSpot spot;
+  final int? rank;
   @override
   Widget build(BuildContext context) => SoftCard(
         padding: const EdgeInsets.all(10),
         onTap: () => LoclRoutes.spot(context, spot),
         child: Row(children: [
+          if (rank != null)
+            SizedBox(width: 28, child: Text('$rank', style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.pink))),
           Container(
             width: 52, height: 52,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(color: spot.mood.color, borderRadius: BorderRadius.circular(16)),
             alignment: Alignment.center,
-            child: Text(spot.moodWord.characters.first, style: LoclType.heading.copyWith(color: spot.mood.onColor)),
+            child: context.store.coverFor(spot) != null
+                ? Image.network(context.store.coverFor(spot)!, width: 52, height: 52, fit: BoxFit.cover)
+                : Text(spot.moodWord.characters.first, style: LoclType.heading.copyWith(color: spot.mood.onColor)),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(spot.name, style: LoclType.card.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
               Text(spot.meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (context.store.isTopSpot(spot))
+                Text('Top bei dale', style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w700)),
             ]),
           ),
           const Icon(Icons.chevron_right_rounded),
