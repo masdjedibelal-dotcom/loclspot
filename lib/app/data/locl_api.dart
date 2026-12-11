@@ -16,6 +16,9 @@ abstract class LoclApi {
   Future<PlaceInfo?> placeFull(String placeId);
   Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng);
 
+  // KI
+  Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots});
+
   // Momente
   Future<List<LoclMoment>> momentsNear(double lat, double lng, double radiusKm);
   Future<List<LoclMoment>> momentsForSpot(String spotId);
@@ -166,6 +169,16 @@ class SupabaseLoclApi implements LoclApi {
       if (m['error'] == null) return PlaceInfo.fromJson(m);
     }
     return null;
+  }
+
+  @override
+  Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots}) async {
+    final res = await _db.functions
+        .invoke('plan-day', body: {'prompt': prompt, 'now': now, 'spots': spots})
+        .timeout(const Duration(seconds: 45));
+    final data = res.data;
+    if (data is! Map || data['stops'] == null) return null;
+    return Map<String, dynamic>.from(data);
   }
 
   @override

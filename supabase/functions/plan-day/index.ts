@@ -1,0 +1,88 @@
+// "Tag planen": Claude wählt 3–5 Stopps aus den Spots, die die App mitschickt.
+// Der API-Key liegt nur hier als Secret ANTHROPIC_API_KEY, nie in der App.
+// Body: {"prompt": "Entspannter Sonntag mit Brunch", "spots": [{"id","name","category","area"}], "now": "Sa 10:30", "weather": "sonnig 12°"}
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import Anthropic from "npm:@anthropic-ai/sdk";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+const schema = {
+  type: "object",
+  properties: {
+    title: { type: "string" },
+    stops: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          time: { type: "string" },
+          kind: { type: "string" },
+          spotId: { type: "string" },
+          note: { type: "string" },
+        },
+        required: ["time", "kind", "spotId", "note"],
+        additionalProperties: false,
+      },
+    },
+  },
+  required: ["title", "stops"],
+  additionalProperties: false,
+};
+
+const system = `Du planst Tage für die App locl ("was gerade wirklich in deiner Nähe los ist").
+Wähle 3 bis 5 Stopps ausschließlich aus der mitgeschickten Spot-Liste und nutze deren id als spotId.
+Achte auf eine sinnvolle Reihenfolge (Frühstück/Kaffee vor Mittag, Bars am Abend), kurze Wege im selben Viertel
+und auf Tageszeit und Wetter, falls angegeben. Titel kurz, z. B. "Dein Sonntag im Glockenbach".
+note: ein konkreter, freundlicher Tipp auf Deutsch, höchstens 90 Zeichen. kind: ein Wort wie Frühstück, Spaziergang, Abendessen.`;
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) {
+    return Response.json({ error: "ANTHROPIC_API_KEY fehlt" }, { status: 500, headers: cors });
+  }
+  let body: any = {};
+  try { body = await req.json(); } catch { /* leer */ }
+  const prompt = String(body.prompt ?? "").slice(0, 300) || "Ein schöner Tag in der Nähe";
+  const spots = (Array.isArray(body.spots) ? body.spots : []).slice(0, 60);
+  if (spots.length < 2) return Response.json({ error: "zu wenige Spots" }, { status: 400, headers: cors });
+  const list = spots
+    .map((s: any) => `${String(s.id)} | ${String(s.name ?? "").slice(0, 60)} | ${String(s.category ?? "")} | ${String(s.area ?? "")}`)
+    .join("\n");
+  const context = [body.now ? `Jetzt: ${String(body.now).slice(0, 40)}` : "", body.weather ? `Wetter: ${String(body.weather).slice(0, 40)}` : ""]
+    .filter(Boolean).join("\n");
+
+  const client = new Anthropic();
+  try {
+    const res = await client.messages.create({
+      model: "claude-opus-5-5",
+      max_tokens: 4000,
+      system,
+      output_config: { effort: "low", format: { type: "json_schema", schema } },
+      messages: [{
+        role: "user",
+        content: `Wunsch: "${prompt}"\n${context}\n\nSpots (id | name | kategorie | viertel):\n${list}`,
+      }],
+    } as any);
+    if (res.stop_reason === "refusal") {
+      return Response.json({ error: "abgelehnt" }, { status: 422, headers: cors });
+    }
+    const text = res.content.find((b: any) => b.type === "text") as any;
+    const plan = JSON.parse(text?.text ?? "{}");
+    const ids = new Set(spots.map((s: any) => String(s.id)));
+    plan.stops = (plan.stops ?? []).filter((s: any) => ids.has(String(s.spotId)));
+    return Response.json(plan, { headers: cors });
+  } catch (e) {
+    if (e instanceof Anthropic.RateLimitError) {
+      return Response.json({ error: "zu viele Anfragen" }, { status: 429, headers: cors });
+    }
+    if (e instanceof Anthropic.APIError) {
+      console.error("Claude-Fehler", e.status, e.message);
+      return Response.json({ error: "Claude nicht erreichbar" }, { status: 502, headers: cors });
+    }
+    console.error(e);
+    return Response.json({ error: "Plan fehlgeschlagen" }, { status: 500, headers: cors });
+  }
+});

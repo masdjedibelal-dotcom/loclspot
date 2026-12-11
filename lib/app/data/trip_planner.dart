@@ -1,27 +1,22 @@
-import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Color;
-import 'package:google_generative_ai/google_generative_ai.dart';
 import '../../design/locl_colors.dart';
 import 'locl_store.dart';
 import 'models.dart';
 
 /// Erstellt einen Tagesplan aus den bekannten Spots.
-/// Mit `GEMINI_API_KEY` plant die KI, sonst ein einfacher Regelplan.
+/// Claude plant über die Edge Function `plan-day` (Key liegt nur auf dem
+/// Server). Ohne Netz oder bei Fehlern gibt es einen einfachen Regelplan.
 class TripPlanner {
   TripPlanner(this.store);
   final LoclStore store;
 
-  static const _apiKey = String.fromEnvironment('GEMINI_API_KEY');
-
   Future<TripPlan> plan(String prompt) async {
-    if (_apiKey.isNotEmpty) {
-      try {
-        final ai = await _planWithAi(prompt);
-        if (ai != null && ai.stops.isNotEmpty) return ai;
-      } catch (e) {
-        debugPrint('TripPlanner: KI-Plan fehlgeschlagen, nutze Regelplan: $e');
-      }
+    try {
+      final ai = await _planWithAi(prompt);
+      if (ai != null && ai.stops.isNotEmpty) return ai;
+    } catch (e) {
+      debugPrint('TripPlanner: KI-Plan fehlgeschlagen, nutze Regelplan: $e');
     }
     return ruleBased(prompt);
   }
@@ -59,30 +54,24 @@ class TripPlanner {
     return TripPlan(title: area.isEmpty ? 'Dein Tag' : 'Dein Tag in $area', prompt: prompt, stops: stops);
   }
 
-  Future<TripPlan?> _planWithAi(String prompt) async {
-    final spots = store.namedNearby.take(40).toList();
-    final index = spots.map((s) => '${s.id} | ${s.name} | ${s.categoryLabel} | ${s.info?.area ?? ''}').join('\n');
-    final model = GenerativeModel(
-      model: 'gemini-2.5-flash',
-      apiKey: _apiKey,
-      generationConfig: GenerationConfig(temperature: 0.4, responseMimeType: 'application/json'),
-    );
-    final res = await model.generateContent([
-      Content.text('''
-Du planst einen Tag in der Nähe für die App locl. Wunsch: "$prompt".
-Wähle 3 bis 5 Stopps NUR aus dieser Liste (id | name | kategorie | viertel):
-$index
+  static const _days = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
-Antworte nur mit JSON:
-{"title": "Dein ... in ...", "stops": [{"time": "10:00", "kind": "Frühstück", "spotId": "<id>", "note": "kurzer Tipp"}]}
-'''),
-    ]).timeout(const Duration(seconds: 20));
-    final text = res.text;
-    if (text == null) return null;
-    final json = jsonDecode(text) as Map<String, dynamic>;
+  Future<TripPlan?> _planWithAi(String prompt) async {
+    final spots = store.namedNearby.take(50).toList();
+    if (spots.length < 2) return null;
+    final now = DateTime.now();
+    final json = await store.api.planDay(
+      prompt: prompt,
+      now: '${_days[now.weekday - 1]} ${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}',
+      spots: [
+        for (final s in spots)
+          {'id': s.id, 'name': s.name, 'category': s.categoryLabel, 'area': s.info?.area ?? ''},
+      ],
+    );
+    if (json == null) return null;
     final stops = <TripStop>[];
     for (final raw in (json['stops'] as List? ?? [])) {
-      final m = raw as Map<String, dynamic>;
+      final m = Map<String, dynamic>.from(raw as Map);
       final s = store.spot('${m['spotId']}');
       if (s == null) continue;
       stops.add(TripStop(
