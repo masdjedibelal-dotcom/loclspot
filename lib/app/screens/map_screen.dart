@@ -56,6 +56,10 @@ class _MapScreenState extends State<MapScreen> {
         Positioned.fill(
           child: SpotMap(
             spots: spots, live: live, heat: store.heat,
+            people: {
+              for (final e in store.momentsBySpot.entries)
+                if (e.value.isNotEmpty) e.key: e.value.first.author,
+            },
             center: (store.lat, store.lng),
             onSpotTap: (s) => LoclRoutes.spot(context, s),
             rank: (s) => store.daleScore(s) - (s.distanceKm ?? 0) * 0.3,

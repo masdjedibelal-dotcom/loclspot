@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
@@ -13,8 +14,10 @@ import '../data/models.dart';
 class SpotMap extends StatefulWidget {
   const SpotMap({
     super.key, required this.spots, required this.onSpotTap, this.center, this.live = const {}, this.heat = const {},
-    this.padding = const EdgeInsets.only(top: 130, bottom: 300), this.rank, this.maxPins = 20, this.onAreaChanged, this.onVisible,
+    this.padding = const EdgeInsets.only(top: 130, bottom: 300), this.rank, this.maxPins = 20, this.onAreaChanged, this.onVisible, this.people = const {},
   });
+  /// Wer gerade an einem Spot ist (z. B. hat dort gepostet): Avatar-Pin statt Punkt.
+  final Map<String, LoclPerson> people;
   final List<LoclSpot> spots;
   final ValueChanged<LoclSpot> onSpotTap;
   final (double, double)? center;
@@ -57,11 +60,88 @@ class _SpotMapState extends State<SpotMap> {
   gm.LatLngBounds? _bounds;
   final Map<String, gm.BitmapDescriptor> _icons = {};
   (double, double)? _lastCenter;
+  final Map<String, gm.BitmapDescriptor> _avatars = {};
+  final Set<String> _avatarAsked = {};
+  Timer? _pulse;
+  double _phase = 0;
 
   @override
   void initState() {
     super.initState();
-    if (SpotMap.useGoogle) _buildIcons();
+    if (SpotMap.useGoogle) {
+      _buildIcons();
+      // Live-Orte pulsieren: Ring wächst und verblasst.
+      _pulse = Timer.periodic(const Duration(milliseconds: 180), (_) {
+        if (!mounted || widget.live.isEmpty) return;
+        setState(() => _phase = (_phase + 0.12) % 1);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse?.cancel();
+    super.dispose();
+  }
+
+  void _ensureAvatars() {
+    for (final p in widget.people.values) {
+      if (_avatarAsked.add(p.id)) _avatarIcon(p).then((i) {
+        if (!mounted) return;
+        setState(() => _avatars[p.id] = i);
+      });
+    }
+  }
+
+  Future<ui.Image?> _load(String url) {
+    final done = Completer<ui.Image?>();
+    final stream = NetworkImage(url).resolve(ImageConfiguration.empty);
+    late ImageStreamListener l;
+    l = ImageStreamListener((info, _) {
+      if (!done.isCompleted) done.complete(info.image);
+      stream.removeListener(l);
+    }, onError: (_, __) {
+      if (!done.isCompleted) done.complete(null);
+      stream.removeListener(l);
+    });
+    stream.addListener(l);
+    return done.future.timeout(const Duration(seconds: 6), onTimeout: () => null);
+  }
+
+  Future<gm.BitmapDescriptor> _avatarIcon(LoclPerson p) async {
+    const size = 120.0;
+    final img = p.avatarUrl == null ? null : await _load(p.avatarUrl!);
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec);
+    const c = Offset(size / 2, size / 2 - 6);
+    canvas.drawCircle(c.translate(0, 4), 40, Paint()..color = const Color(0x40000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5));
+    canvas.drawCircle(c, 40, Paint()..color = LoclColors.pink);
+    canvas.drawCircle(c, 35, Paint()..color = Colors.white);
+    final r = Rect.fromCircle(center: c, radius: 31);
+    if (img != null) {
+      canvas.save();
+      canvas.clipPath(Path()..addOval(r));
+      final src = img.width < img.height
+          ? Rect.fromLTWH(0, (img.height - img.width) / 2, img.width.toDouble(), img.width.toDouble())
+          : Rect.fromLTWH((img.width - img.height) / 2, 0, img.height.toDouble(), img.height.toDouble());
+      canvas.drawImageRect(img, src, r, Paint()..filterQuality = FilterQuality.medium);
+      canvas.restore();
+    } else {
+      canvas.drawCircle(c, 31, Paint()..color = LoclColors.lilac);
+      final tp = TextPainter(
+        text: TextSpan(text: p.name.isEmpty ? '?' : p.name.characters.first.toUpperCase(),
+            style: const TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: Color(0xFF111111))),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+    }
+    // kleine Spitze nach unten, wie bei einem Pin
+    canvas.drawPath(
+        Path()..moveTo(c.dx - 9, c.dy + 36)..lineTo(c.dx + 9, c.dy + 36)..lineTo(c.dx, c.dy + 50)..close(),
+        Paint()..color = LoclColors.pink);
+    final out = await rec.endRecording().toImage(size.toInt(), size.toInt());
+    final bytes = await out.toByteData(format: ui.ImageByteFormat.png);
+    return gm.BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), imagePixelRatio: 2.6);
   }
 
   Future<void> _buildIcons() async {
@@ -120,6 +200,7 @@ class _SpotMapState extends State<SpotMap> {
     }
     final shown = _visible();
     final center = widget.center;
+    _ensureAvatars();
     return gm.GoogleMap(
       initialCameraPosition: gm.CameraPosition(
         target: center != null ? gm.LatLng(center.$1, center.$2) : gm.LatLng(located.first.lat!, located.first.lng!),
@@ -139,6 +220,16 @@ class _SpotMapState extends State<SpotMap> {
       onCameraIdle: _idle,
       circles: {
         for (final s in shown)
+          if (widget.live.contains(s.id))
+            gm.Circle(
+              circleId: gm.CircleId('p_${s.id}'),
+              center: gm.LatLng(s.lat!, s.lng!),
+              radius: 30.0 + 90.0 * _phase,
+              fillColor: LoclColors.pink.withValues(alpha: 0.28 * (1 - _phase)),
+              strokeColor: LoclColors.pink.withValues(alpha: 0.5 * (1 - _phase)),
+              strokeWidth: 2,
+            ),
+        for (final s in shown)
           if ((widget.heat[s.id] ?? 0) > 0)
             gm.Circle(
               circleId: gm.CircleId('h_${s.id}'),
@@ -153,8 +244,11 @@ class _SpotMapState extends State<SpotMap> {
           gm.Marker(
             markerId: gm.MarkerId(s.id),
             position: gm.LatLng(s.lat!, s.lng!),
-            anchor: const Offset(0.5, 0.5),
-            icon: _icons['${s.mood.name}_${widget.live.contains(s.id)}'] ?? gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueRose),
+            icon: _avatars[widget.people[s.id]?.id] ??
+                _icons['${s.mood.name}_${widget.live.contains(s.id)}'] ??
+                gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueRose),
+            anchor: _avatars[widget.people[s.id]?.id] != null ? const Offset(0.5, 0.9) : const Offset(0.5, 0.5),
+            zIndexInt: widget.people.containsKey(s.id) ? 2 : (widget.live.contains(s.id) ? 1 : 0),
             infoWindow: gm.InfoWindow(title: s.name, snippet: s.meta, onTap: () => widget.onSpotTap(s)),
             onTap: () => widget.onVisible?.call([s, ...shown.where((x) => x != s)]),
           ),
