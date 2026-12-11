@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'app/locl_app.dart';
 import 'config/app_config.dart';
 import 'theme/app_theme.dart';
 import 'screens/main_shell.dart';
@@ -26,9 +27,11 @@ void main() async {
     debugPrint('⚠️ Supabase nicht konfiguriert – läuft im Demo-Modus');
   }
 
-  runApp(const MingaLiveApp());
+  runApp(const LoclApp());
 }
 
+/// Alte App-Oberfläche (vor dem Redesign). Wird nicht mehr gestartet
+/// und kann entfernt werden, sobald die neue App im Store ist.
 class MingaLiveApp extends StatelessWidget {
   const MingaLiveApp({super.key});
 

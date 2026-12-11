@@ -50,8 +50,9 @@ class LoclButton extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
+      enabled: onPressed != null,
       child: Material(
-        color: bg,
+        color: onPressed == null ? bg.withValues(alpha: 0.4) : bg,
         shape: const StadiumBorder(),
         child: InkWell(
           customBorder: const StadiumBorder(),

@@ -110,7 +110,7 @@ class _DesignGalleryState extends State<DesignGallery> {
               const LoclSectionLabel('Spot-Karten'),
               const SizedBox(height: 10),
               SizedBox(
-                height: 200,
+                height: 216,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   clipBehavior: Clip.none,

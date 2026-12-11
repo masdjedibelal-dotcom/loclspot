@@ -1,0 +1,86 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../design/locl_design.dart';
+import 'data/locl_store.dart';
+import 'screens/login_screen.dart';
+import 'screens/onboarding_screen.dart';
+import 'screens/shell_screen.dart';
+import 'widgets/common.dart';
+
+/// Die neue locl-App: Login → Interessen → Tabs.
+class LoclApp extends StatelessWidget {
+  const LoclApp({super.key, this.store, this.skipIntro = false});
+  final LoclStore? store;
+  final bool skipIntro;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = store ?? LoclStore.instance;
+    return StoreScope(
+      store: s,
+      child: MaterialApp(
+        title: 'locl',
+        debugShowCheckedModeBanner: false,
+        theme: LoclTheme.light(),
+        locale: const Locale('de'),
+        home: _Gate(skipIntro: skipIntro),
+      ),
+    );
+  }
+}
+
+enum _Step { loading, login, interests, app }
+
+class _Gate extends StatefulWidget {
+  const _Gate({required this.skipIntro});
+  final bool skipIntro;
+
+  @override
+  State<_Gate> createState() => _GateState();
+}
+
+class _GateState extends State<_Gate> {
+  static const _introKey = 'locl_intro_done_v2';
+  _Step _step = _Step.loading;
+
+  @override
+  void initState() {
+    super.initState();
+    _start();
+  }
+
+  Future<void> _start() async {
+    if (widget.skipIntro) {
+      setState(() => _step = _Step.app);
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final done = prefs.getBool(_introKey) ?? false;
+    if (!mounted) return;
+    setState(() => _step = done ? _Step.app : _Step.login);
+    context.store.load();
+  }
+
+  Future<void> _finishIntro() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_introKey, true);
+    if (mounted) setState(() => _step = _Step.app);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 280),
+      child: switch (_step) {
+        _Step.loading => const Scaffold(key: ValueKey('l'), backgroundColor: LoclColors.cream),
+        _Step.login => LoginScreen(key: const ValueKey('login'), onDone: () => setState(() => _step = _Step.interests)),
+        _Step.interests => InterestsScreen(
+            key: const ValueKey('int'),
+            onBack: () => setState(() => _step = _Step.login),
+            onDone: _finishIntro,
+          ),
+        _Step.app => const ShellScreen(key: ValueKey('app')),
+      },
+    );
+  }
+}

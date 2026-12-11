@@ -31,3 +31,32 @@ flutter run -t lib/main_gallery.dart
 ```
 
 Tests: `flutter test`
+
+## App-Aufbau (Redesign Dez. 2026)
+
+`lib/main.dart` startet `LoclApp` aus `lib/app/`:
+
+- `app/data/` – `LoclStore` (zentrale Daten), Modelle, `TripPlanner` (KI-Tagesplan mit Gemini, sonst Regelplan), `DemoData`
+- `app/screens/` – Login, Interessen, Für dich, Karte, Spot, KI-Tripplan, Listen, Liste, Creator-Profil, Community, Treffen, Profil
+- Spots und Creator-Listen kommen aus Supabase. Freunde, Gruppen und Treffen nutzen Beispieldaten, bis `supabase/migrations/20261211000000_social.sql` eingespielt ist.
+- Die alten Screens in `lib/screens/` werden nicht mehr gestartet und können später weg.
+
+## Build und TestFlight
+
+Zwei GitHub-Workflows:
+
+- **CI** (`.github/workflows/ci.yml`): `flutter analyze` und `flutter test` bei jedem Pull Request
+- **iOS → TestFlight** (`.github/workflows/ios-testflight.yml`): bei jedem Push auf `main` oder per „Run workflow“. Baut, signiert über den App Store Connect API Key (kein Zertifikat im Repo) und lädt nach TestFlight hoch.
+
+Benötigte Repo-Secrets (Settings › Secrets and variables › Actions):
+
+| Secret | Woher |
+|---|---|
+| `ASC_KEY_ID`, `ASC_ISSUER_ID` | App Store Connect › Benutzer und Zugriff › Integrationen › Schlüssel (Rolle Admin) |
+| `ASC_KEY_P8` | Inhalt der heruntergeladenen `.p8`-Datei |
+| `APPLE_TEAM_ID` | developer.apple.com › Mitgliedschaft |
+| `GOOGLE_MAPS_API_KEY` | Google Cloud Console, auf iOS-Bundle `com.masdjedi.locl` beschränkt |
+| `GEMINI_API_KEY` (optional) | Google AI Studio, für den KI-Tripplan |
+| `GOOGLE_IOS_CLIENT_ID`, `GOOGLE_REVERSED_CLIENT_ID` (optional) | nur für „Mit Google anmelden“ |
+
+Bundle-ID: `com.masdjedi.locl`. Die App muss in App Store Connect angelegt sein, bevor der erste Upload klappt.

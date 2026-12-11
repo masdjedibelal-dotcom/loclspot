@@ -1,0 +1,112 @@
+name: iOS → TestFlight
+
+# Baut die App bei jedem Push auf main (und auf Knopfdruck) und lädt sie
+# nach TestFlight hoch. Signiert wird über den App Store Connect API Key
+# (Cloud-Signing von Xcode), es braucht keine Zertifikate im Repo.
+#
+# Repo-Secrets: ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8, APPLE_TEAM_ID,
+#               GOOGLE_MAPS_API_KEY, optional GEMINI_API_KEY,
+#               GOOGLE_IOS_CLIENT_ID, GOOGLE_REVERSED_CLIENT_ID
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prüfen, ob alle Secrets da sind
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+        run: |
+          missing=""
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID GOOGLE_MAPS_API_KEY; do
+            [ -z "${!v}" ] && missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Fehlende Repo-Secrets:$missing"
+            exit 1
+          fi
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Keys bereitstellen
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
+          GOOGLE_REVERSED_CLIENT_ID: ${{ secrets.GOOGLE_REVERSED_CLIENT_ID }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+          printf 'GOOGLE_MAPS_API_KEY = %s\nGOOGLE_REVERSED_CLIENT_ID = %s\n' \
+            "$GOOGLE_MAPS_API_KEY" "$GOOGLE_REVERSED_CLIENT_ID" > ios/Flutter/Secrets.xcconfig
+          python3 - <<'PY'
+          import json, os
+          keys = ["GOOGLE_MAPS_API_KEY", "GEMINI_API_KEY", "GOOGLE_IOS_CLIENT_ID"]
+          json.dump({k: os.environ.get(k, "") for k in keys}, open("dart_defines.json", "w"))
+          PY
+          sed -i '' "s/__TEAM_ID__/$APPLE_TEAM_ID/" ios/ExportOptions.plist
+
+      - name: Tests
+        run: |
+          flutter pub get
+          flutter test
+
+      - name: Flutter-Projekt für iOS vorbereiten
+        run: |
+          flutter build ios --release --no-codesign --config-only \
+            --dart-define-from-file=dart_defines.json \
+            --build-number=${{ github.run_number }}
+
+      - name: Archiv bauen (signiert über API Key)
+        run: |
+          xcodebuild archive \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGN_STYLE=Automatic
+
+      - name: Nach TestFlight hochladen
+        run: |
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -exportOptionsPlist ios/ExportOptions.plist \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+
+      - name: Aufräumen
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc" ios/Flutter/Secrets.xcconfig dart_defines.json
