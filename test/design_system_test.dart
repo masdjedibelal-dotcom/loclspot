@@ -42,12 +42,12 @@ void main() {
         ),
       ),
     )));
-    expect(find.text('Für dich'), findsOneWidget);
-    expect(find.text('Karte'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Karte'));
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Events'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Events'));
     await tester.pumpAndSettle();
-    expect(find.text('Karte'), findsOneWidget);
-    expect(find.text('Für dich'), findsNothing);
+    expect(find.text('Events'), findsOneWidget);
+    expect(find.text('Home'), findsNothing);
   });
 
   test('Textfarbe passt zur Fläche', () {

@@ -1,0 +1,152 @@
+import 'package:flutter/material.dart';
+import '../../design/locl_design.dart';
+import '../data/models.dart';
+import '../routes.dart';
+import '../widgets/auth_gate.dart';
+import '../widgets/cards.dart';
+import '../widgets/common.dart';
+
+/// Ein Event: wann, wo, wer kommt, zusagen.
+class EventScreen extends StatefulWidget {
+  const EventScreen({super.key, required this.event});
+  final LoclEvent event;
+
+  @override
+  State<EventScreen> createState() => _EventScreenState();
+}
+
+class _EventScreenState extends State<EventScreen> {
+  late LoclEvent _event = widget.event;
+  LoclSpot? _spot;
+  List<LoclPerson> _people = [];
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    final store = context.store;
+    final spots = await store.fetchSpots([_event.spotId]);
+    final people = await store.api.attendees(_event.id).catchError((_) => <LoclPerson>[]);
+    final fresh = await store.api.event(_event.id).catchError((_) => null);
+    if (!mounted) return;
+    setState(() {
+      _spot = spots.firstOrNull;
+      _people = people;
+      if (fresh != null) _event = fresh;
+    });
+  }
+
+  Future<void> _toggle() async {
+    if (!await ensureSignedIn(context, reason: 'Melde dich an, um zuzusagen.')) return;
+    if (!mounted) return;
+    setState(() => _busy = true);
+    try {
+      await context.store.toggleGoing(_event);
+      await _load();
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final going = store.isGoing(_event.id);
+    final spot = _spot;
+    final color = spot?.mood.color ?? LoclColors.violet;
+    return Scaffold(
+      backgroundColor: LoclColors.white,
+      body: Stack(children: [
+        ListView(padding: EdgeInsets.zero, children: [
+          Container(
+            color: color,
+            padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 70, 20, 28),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (_event.isLive(store.now))
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(999)),
+                  child: Text('Läuft gerade', style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800)),
+                ),
+              Text(_event.title, style: LoclType.title.copyWith(color: LoclColors.onColor(color))),
+              const SizedBox(height: 8),
+              Text('${_event.dateText} · ${_event.timeText}',
+                  style: LoclType.textStrong.copyWith(color: LoclColors.onColor(color))),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 120),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (spot != null)
+                SoftCard(
+                  color: LoclColors.cream,
+                  onTap: () => LoclRoutes.spot(context, spot),
+                  child: Row(children: [
+                    const Icon(Icons.place_outlined),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(spot.name, style: LoclType.card.copyWith(fontSize: 16)),
+                        Text(spot.meta, style: LoclType.meta),
+                      ]),
+                    ),
+                    const Icon(Icons.chevron_right_rounded),
+                  ]),
+                ),
+              if (_event.groupName != null) ...[
+                const SizedBox(height: 10),
+                Text('Gruppe: ${_event.groupName}', style: LoclType.textStrong),
+              ],
+              if (_event.host != null) ...[
+                const SizedBox(height: 10),
+                Row(children: [
+                  personAvatarOf(_event.host!, size: 30),
+                  const SizedBox(width: 8),
+                  Text('Geplant von ${_event.host!.displayName}', style: LoclType.meta.copyWith(fontSize: 14)),
+                ]),
+              ],
+              if (_event.description != null) ...[
+                const SizedBox(height: 14),
+                Text(_event.description!, style: LoclType.text),
+              ],
+              const SizedBox(height: 18),
+              LoclSectionLabel('${_event.going} sind dabei'),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final p in _people)
+                  GestureDetector(
+                    onTap: () => LoclRoutes.person(context, p),
+                    child: Chip(
+                      avatar: personAvatarOf(p, size: 24),
+                      label: Text(p.firstName, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
+                      backgroundColor: LoclColors.lilac,
+                      side: BorderSide.none,
+                      shape: const StadiumBorder(),
+                    ),
+                  ),
+              ]),
+            ]),
+          ),
+        ]),
+        SafeArea(child: const Padding(padding: EdgeInsets.fromLTRB(14, 8, 14, 0), child: BackButtonRound(glass: true))),
+        Positioned(
+          left: 16, right: 16, bottom: MediaQuery.paddingOf(context).bottom + 16,
+          child: LoclButton(
+            label: going ? 'Du bist dabei' : 'Ich bin dabei',
+            icon: going ? Icons.check_rounded : Icons.add_rounded,
+            variant: going ? LoclButtonVariant.success : LoclButtonVariant.primary,
+            expand: true,
+            onPressed: _busy ? null : _toggle,
+          ),
+        ),
+      ]),
+    );
+  }
+}

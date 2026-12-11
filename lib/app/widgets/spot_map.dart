@@ -4,14 +4,16 @@ import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
-import 'common.dart';
 
 /// Karte mit Spots. Nutzt Google Maps, wenn ein Key gesetzt ist,
 /// sonst eine gezeichnete Stadtkarte (Demo, Tests, fehlender Key).
 class SpotMap extends StatelessWidget {
-  const SpotMap({super.key, required this.spots, required this.onSpotTap});
+  const SpotMap({super.key, required this.spots, required this.onSpotTap, this.center, this.live = const {}, this.padding = const EdgeInsets.only(top: 130, bottom: 300)});
   final List<LoclSpot> spots;
   final ValueChanged<LoclSpot> onSpotTap;
+  final (double, double)? center;
+  final Set<String> live;
+  final EdgeInsets padding;
 
   static bool get _useGoogle {
     if (AppConfig.googleMapsApiKey.isEmpty) return false;
@@ -27,17 +29,19 @@ class SpotMap extends StatelessWidget {
     if (_useGoogle && located.isNotEmpty) {
       return gm.GoogleMap(
         initialCameraPosition: gm.CameraPosition(
-          target: gm.LatLng(located.first.lat!, located.first.lng!),
-          zoom: 13.5,
+          target: center != null ? gm.LatLng(center!.$1, center!.$2) : gm.LatLng(located.first.lat!, located.first.lng!),
+          zoom: 14.5,
         ),
+        myLocationEnabled: true,
         myLocationButtonEnabled: false,
         zoomControlsEnabled: false,
-        padding: const EdgeInsets.only(top: 130, bottom: 380),
+        padding: padding,
         markers: {
           for (final s in located)
             gm.Marker(
               markerId: gm.MarkerId(s.id),
               position: gm.LatLng(s.lat!, s.lng!),
+              icon: gm.BitmapDescriptor.defaultMarkerWithHue(live.contains(s.id) ? gm.BitmapDescriptor.hueRose : gm.BitmapDescriptor.hueViolet),
               infoWindow: gm.InfoWindow(title: s.name, snippet: s.meta, onTap: () => onSpotTap(s)),
             ),
         },
@@ -91,7 +95,6 @@ class _Pin extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final friend = spot.friendNotes.isNotEmpty ? spot.friendNotes.first.friend : null;
     return Semantics(
       button: true,
       label: spot.name,
@@ -99,9 +102,7 @@ class _Pin extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          friend != null && !highlight
-              ? personAvatar(friend, size: 34, ring: true)
-              : Container(
+          Container(
                   width: highlight ? 46 : 26,
                   height: highlight ? 46 : 26,
                   decoration: BoxDecoration(
@@ -110,7 +111,7 @@ class _Pin extends StatelessWidget {
                     border: Border.all(color: LoclColors.white, width: 3),
                     boxShadow: const [BoxShadow(color: Color(0x401B1230), blurRadius: 12, offset: Offset(0, 4))],
                   ),
-                  child: highlight ? Icon(Icons.favorite_rounded, size: 20, color: spot.mood.onColor) : null,
+                  child: highlight ? Icon(Icons.place_rounded, size: 20, color: spot.mood.onColor) : null,
                 ),
           if (highlight) ...[
             const SizedBox(height: 4),

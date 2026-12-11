@@ -1,0 +1,89 @@
+// Suche nach Orten per Text ("Brunch", "Café Frischhut") rund um den Standort.
+// 1) Text Search nur mit IDs (kostenlose Stufe), 2) Details für die Treffer (Name, Art, Adresse, Ort),
+// 3) Treffer als Spots speichern (nur place_id + Koordinaten), damit man Momente/Events/Listen anhängen kann.
+// Body: {"q": "Brunch", "lat": 48.15, "lng": 11.58}
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+function category(t: string | null | undefined): string {
+  const x = String(t ?? "");
+  if (/cafe|coffee|bakery|breakfast|brunch|tea_house|dessert/.test(x)) return "cafe";
+  if (/night_club|live_music|concert/.test(x)) return "nightlife";
+  if (/bar|pub|beer_garden/.test(x)) return x === "beer_garden" ? "outdoor" : "bar";
+  if (/park|beach|garden|hiking|lake|playground/.test(x)) return "outdoor";
+  if (/museum|gallery|theater|cinema|movie|library|tourist_attraction/.test(x)) return "culture";
+  if (/restaurant|food|meal|pizza|ramen|sushi|burger|kebab|bistro/.test(x)) return "food";
+  return "other";
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const key = Deno.env.get("GOOGLE_PLACES_KEY");
+  if (!key) return Response.json({ error: "GOOGLE_PLACES_KEY fehlt" }, { status: 500, headers: cors });
+  let q = "", lat = 48.137, lng = 11.575;
+  try {
+    const b = await req.json();
+    q = String(b.q ?? "").trim().slice(0, 80);
+    if (Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng))) {
+      lat = Number(b.lat);
+      lng = Number(b.lng);
+    }
+  } catch { /* leer */ }
+  if (q.length < 2) return Response.json({ results: [] }, { headers: cors });
+
+  const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.id" },
+    body: JSON.stringify({
+      textQuery: q,
+      languageCode: "de",
+      regionCode: "DE",
+      pageSize: 10,
+      locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 20000 } },
+    }),
+  });
+  if (!res.ok) return Response.json({ error: `Google ${res.status}` }, { status: 502, headers: cors });
+  const ids: string[] = ((await res.json()).places ?? []).map((p: { id: string }) => p.id);
+
+  const details = await Promise.all(ids.map(async (id) => {
+    const r = await fetch(`https://places.googleapis.com/v1/places/${id}?languageCode=de&regionCode=DE`, {
+      headers: {
+        "X-Goog-Api-Key": key,
+        "X-Goog-FieldMask": "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location",
+      },
+    });
+    if (!r.ok) return null;
+    const p = await r.json();
+    return {
+      placeId: id,
+      name: p.displayName?.text ?? null,
+      type: p.primaryType ?? null,
+      typeLabel: p.primaryTypeDisplayName?.text ?? null,
+      shortAddress: p.shortFormattedAddress ?? null,
+      lat: p.location?.latitude ?? null,
+      lng: p.location?.longitude ?? null,
+    };
+  }));
+  const found = details.filter((d): d is NonNullable<typeof d> => d !== null);
+  if (!found.length) return Response.json({ results: [] }, { headers: cors });
+
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const now = new Date().toISOString();
+  await db.from("spots").upsert(found.map((d) => ({
+    google_place_id: d.placeId, category: category(d.type), city: "",
+    lat: d.lat, lng: d.lng, location_cached_at: now,
+  })), { onConflict: "google_place_id", ignoreDuplicates: true });
+  const { data: rows } = await db.from("spots").select("id, google_place_id, category, lat, lng")
+    .in("google_place_id", found.map((d) => d.placeId));
+  const byPlace = new Map((rows ?? []).map((r) => [r.google_place_id, r]));
+  const results = found.map((d) => {
+    const r = byPlace.get(d.placeId);
+    return r ? { ...d, spotId: r.id, category: r.category, lat: r.lat ?? d.lat, lng: r.lng ?? d.lng } : null;
+  }).filter(Boolean);
+  return Response.json({ results }, { headers: cors });
+});

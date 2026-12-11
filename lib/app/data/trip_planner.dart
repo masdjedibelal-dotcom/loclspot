@@ -29,7 +29,7 @@ class TripPlanner {
   /// Plan ohne KI: Kaffee am Morgen, Natur mittags, Markt oder Sport
   /// am Nachmittag, Drinks am Abend.
   TripPlan ruleBased(String prompt) {
-    final spots = store.nearby;
+    final spots = store.namedNearby;
     final used = <String>{};
     LoclSpot? pick(List<LoclMood> moods) {
       for (final m in moods) {
@@ -52,16 +52,16 @@ class TripPlanner {
       if (s == null) continue;
       stops.add(TripStop(
         time: time, kind: kind, title: s.name, spotId: s.id, mood: s.mood,
-        note: s.friendLine ?? (s.ratingText.isEmpty ? s.meta : '${s.ratingText} bei Google'),
+        note: s.meta,
       ));
     }
-    final area = spots.isNotEmpty && spots.first.area.isNotEmpty ? spots.first.area : store.city;
-    return TripPlan(title: 'Dein Tag in $area', prompt: prompt, stops: stops);
+    final area = spots.isNotEmpty ? (spots.first.info?.area ?? '') : '';
+    return TripPlan(title: area.isEmpty ? 'Dein Tag' : 'Dein Tag in $area', prompt: prompt, stops: stops);
   }
 
   Future<TripPlan?> _planWithAi(String prompt) async {
-    final spots = store.nearby.take(40).toList();
-    final index = spots.map((s) => '${s.id} | ${s.name} | ${s.category} | ${s.area}').join('\n');
+    final spots = store.namedNearby.take(40).toList();
+    final index = spots.map((s) => '${s.id} | ${s.name} | ${s.categoryLabel} | ${s.info?.area ?? ''}').join('\n');
     final model = GenerativeModel(
       model: 'gemini-2.5-flash',
       apiKey: _apiKey,
@@ -69,7 +69,7 @@ class TripPlanner {
     );
     final res = await model.generateContent([
       Content.text('''
-Du planst einen Tag in ${store.city} für die App locl. Wunsch: "$prompt".
+Du planst einen Tag in der Nähe für die App locl. Wunsch: "$prompt".
 Wähle 3 bis 5 Stopps NUR aus dieser Liste (id | name | kategorie | viertel):
 $index
 

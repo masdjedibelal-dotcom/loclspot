@@ -52,7 +52,9 @@
 		<key>NSPhotoLibraryUsageDescription</key>
 		<string>locl braucht Zugriff auf deine Fotos, damit du ein Profilbild oder Bilder zu Spots hochladen kannst.</string>
 		<key>NSCameraUsageDescription</key>
-		<string>locl braucht die Kamera, damit du ein Profilbild oder Fotos von Spots aufnehmen kannst.</string>
+		<string>locl braucht die Kamera, damit du vor Ort Fotos und Videos als Moment posten kannst.</string>
+		<key>NSMicrophoneUsageDescription</key>
+		<string>locl nimmt beim Video-Moment den Ton mit auf.</string>
 		<key>NSPhotoLibraryAddUsageDescription</key>
 		<string>locl speichert auf Wunsch Bilder in deiner Fotomediathek.</string>
 		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
-import '../../services/auth_service.dart';
+import '../data/apple_sign_in.dart';
 import '../widgets/common.dart';
 
 /// Einstieg: Apple, Google oder erst mal umschauen.
@@ -30,7 +29,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final auth = AuthService.instance;
     return Scaffold(
       backgroundColor: LoclColors.cream,
       body: SafeArea(
@@ -41,23 +39,16 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('locl', style: LoclType.heading.copyWith(color: LoclColors.pink, fontSize: 22)),
               const SizedBox(height: 10),
-              const Text('Raus aus dem Feed. Rein in deine Stadt.', style: LoclType.hero),
+              const Text('Was gerade wirklich in deiner Nähe los ist.', style: LoclType.hero),
               const SizedBox(height: 12),
-              Text('Entdecke Orte, die deine Freunde lieben, und triff Leute, die dasselbe mögen.',
+              Text('Momente gibt es hier nur von Leuten, die gerade vor Ort sind. Keine Werbung, kein Algorithmus.',
                   style: LoclType.text.copyWith(color: LoclColors.grey)),
               const SizedBox(height: 20),
               LoclButton(
                 label: 'Mit Apple fortfahren', icon: Icons.apple, expand: true,
                 variant: LoclButtonVariant.dark,
-                onPressed: _busy ? null : () => _signIn(auth.signInWithApple),
+                onPressed: _busy ? null : () => _signIn(() => signInWithApple(context.store)),
               ),
-              if (AppConfig.googleIosClientId.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              LoclButton(
-                label: 'Mit Google fortfahren', expand: true, variant: LoclButtonVariant.soft,
-                onPressed: _busy ? null : () => _signIn(auth.signInWithGoogle),
-              ),
-              ],
               const SizedBox(height: 4),
               Center(
                 child: TextButton(

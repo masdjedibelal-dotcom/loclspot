@@ -1,0 +1,295 @@
+import 'package:flutter/material.dart';
+import '../../design/locl_design.dart';
+import '../data/models.dart';
+import '../routes.dart';
+import 'common.dart';
+
+LoclAvatar personAvatarOf(LoclPerson p, {double size = 36, bool ring = false}) => LoclAvatar(
+      initials: p.initials, imageUrl: p.avatarUrl, background: p.color, size: size, storyRing: ring,
+    );
+
+/// Spot-Karte im seitlichen Karussell.
+class SpotCard extends StatelessWidget {
+  const SpotCard({super.key, required this.spot, this.width = 200, this.note});
+  final LoclSpot spot;
+  final double width;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) => LoclSpotCard(
+        name: spot.name,
+        meta: spot.meta,
+        mood: spot.mood,
+        moodWord: spot.moodWord,
+        width: width,
+        friendText: note,
+        onTap: () => LoclRoutes.spot(context, spot),
+      );
+}
+
+/// Seitliches Karussell, scrollt nur nach links und rechts.
+class SpotCarousel extends StatelessWidget {
+  const SpotCarousel({super.key, required this.spots, this.height = 196, this.padding = const EdgeInsets.symmetric(horizontal: 16)});
+  final List<LoclSpot> spots;
+  final double height;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: height,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: padding,
+          clipBehavior: Clip.none,
+          itemCount: spots.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (_, i) => SpotCard(spot: spots[i]),
+        ),
+      );
+}
+
+/// Großer Moment im Home-Feed.
+class MomentCard extends StatelessWidget {
+  const MomentCard({super.key, required this.moment, required this.spot, required this.count, required this.now, this.onTap});
+  final LoclMoment moment;
+  final LoclSpot spot;
+  final int count;
+  final DateTime now;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = moment.mediaUrl != null ? LoclColors.white : spot.mood.onColor;
+    return Semantics(
+      button: true,
+      label: 'Moment bei ${spot.name} von ${moment.author.firstName}',
+      child: GestureDetector(
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(30),
+          child: SizedBox(
+            height: 320,
+            child: Stack(fit: StackFit.expand, children: [
+              Container(color: spot.mood.color),
+              if (moment.mediaUrl != null && !moment.isVideo)
+                Image.network(moment.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
+              else
+                _BigWord(word: moment.isVideo ? 'Video' : spot.moodWord, color: spot.mood.onColor),
+              if (moment.mediaUrl != null)
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(begin: Alignment.center, end: Alignment.bottomCenter, colors: [Color(0x001B1230), Color(0xB31B1230)]),
+                  ),
+                ),
+              Positioned(
+                left: 14, top: 14,
+                child: Row(children: [
+                  _Pill(dot: true, text: 'Vor Ort gepostet'),
+                  const SizedBox(width: 6),
+                  _Pill(text: moment.agoText(now), dark: true),
+                ]),
+              ),
+              Positioned(
+                left: 16, right: 16, bottom: 16,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text([spot.meta, if (count > 1) '$count Momente'].join(' · '),
+                      maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: LoclType.meta.copyWith(color: fg, fontSize: 13, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 6),
+                  Text(spot.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: LoclType.title.copyWith(fontSize: 30, color: fg)),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(7, 7, 12, 7),
+                    decoration: BoxDecoration(color: LoclColors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(16)),
+                    child: Row(children: [
+                      personAvatarOf(moment.author, size: 28),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          moment.caption == null ? '${moment.author.firstName} war gerade hier' : '${moment.author.firstName}: „${moment.caption}“',
+                          maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: LoclType.meta.copyWith(color: LoclColors.ink, fontSize: 13),
+                        ),
+                      ),
+                    ]),
+                  ),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BigWord extends StatelessWidget {
+  const _BigWord({required this.word, required this.color});
+  final String word;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => ClipRect(
+        child: OverflowBox(
+          maxWidth: double.infinity,
+          alignment: const Alignment(-1.2, -0.5),
+          child: Transform.rotate(
+            angle: -0.14,
+            child: ExcludeSemantics(
+              child: Text(word, style: LoclType.title.copyWith(fontSize: 110, letterSpacing: -5, color: color.withValues(alpha: 0.22))),
+            ),
+          ),
+        ),
+      );
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.text, this.dot = false, this.dark = false});
+  final String text;
+  final bool dot;
+  final bool dark;
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: dark ? LoclColors.ink.withValues(alpha: 0.35) : LoclColors.white.withValues(alpha: 0.92),
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (dot) ...[
+            Container(width: 8, height: 8, decoration: const BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle)),
+            const SizedBox(width: 6),
+          ],
+          Text(text, style: LoclType.meta.copyWith(color: dark ? LoclColors.white : LoclColors.ink, fontWeight: FontWeight.w800)),
+        ]),
+      );
+}
+
+/// Datumskachel für Events.
+class DateTile extends StatelessWidget {
+  const DateTile({super.key, required this.event, this.color = LoclColors.violet, this.size = 56});
+  final LoclEvent event;
+  final Color color;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: size, height: size * 1.1,
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(18)),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text(event.dayShort, style: LoclType.meta.copyWith(color: LoclColors.onColor(color), fontWeight: FontWeight.w800)),
+          Text('${event.start.day}', style: LoclType.heading.copyWith(color: LoclColors.onColor(color), height: 1)),
+        ]),
+      );
+}
+
+/// Event-Zeile mit Spot, Uhrzeit, Zusagen und „live“-Hinweis.
+class EventCard extends StatelessWidget {
+  const EventCard({super.key, required this.event, this.spot, this.live = false, this.liveMoments = 0, this.going = false});
+  final LoclEvent event;
+  final LoclSpot? spot;
+  final bool live;
+  final int liveMoments;
+  final bool going;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = spot?.mood.color ?? LoclColors.violet;
+    return SoftCard(
+      padding: const EdgeInsets.all(12),
+      onTap: () => LoclRoutes.event(context, event),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        DateTile(event: event, color: color),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(event.title, style: LoclType.card.copyWith(fontSize: 17)),
+            const SizedBox(height: 4),
+            Text([event.timeText, if (spot != null) spot!.name, if (spot?.distanceText.isNotEmpty == true) spot!.distanceText, if (event.groupName != null) event.groupName!].join(' · '),
+                style: LoclType.meta, maxLines: 2, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 6),
+            Row(children: [
+              Icon(going ? Icons.check_circle_rounded : Icons.people_alt_outlined, size: 16, color: going ? LoclColors.mint : LoclColors.ink),
+              const SizedBox(width: 6),
+              Text(going ? 'Du bist dabei · ${event.going} gesamt' : '${event.going} dabei',
+                  style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
+            ]),
+            if (live) ...[
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: const Color(0xFFFFE3EC), borderRadius: BorderRadius.circular(999)),
+                child: Text(liveMoments > 0 ? 'Läuft gerade · $liveMoments Momente' : 'Läuft gerade',
+                    style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800)),
+              ),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Gruppenzeile mit optionalem Knopf rechts.
+class GroupRow extends StatelessWidget {
+  const GroupRow({super.key, required this.group, this.trailing, this.subtitle});
+  final LoclGroup group;
+  final Widget? trailing;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) => SoftCard(
+        padding: const EdgeInsets.all(10),
+        onTap: () => LoclRoutes.group(context, group),
+        child: Row(children: [
+          Container(
+            width: 52, height: 52,
+            decoration: BoxDecoration(color: group.color, borderRadius: BorderRadius.circular(18)),
+            alignment: Alignment.center,
+            child: Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(group.name, style: LoclType.card.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(subtitle ?? '${group.memberCount} Mitglieder${group.about == null ? '' : ' · ${group.about}'}',
+                  style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ]),
+          ),
+          if (trailing != null) trailing!,
+        ]),
+      );
+}
+
+/// Kachel für eine Liste.
+class ListCard extends StatelessWidget {
+  const ListCard({super.key, required this.list, this.mine = false, this.height = 150});
+  final LoclList list;
+  final bool mine;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => LoclListCover(
+        title: list.title,
+        subtitle: '${list.spotIds.length} Spots · ${mine ? 'von dir' : list.owner.displayName}',
+        color: list.color,
+        owner: personAvatarOf(list.owner, size: 28),
+        height: height,
+        onTap: () => LoclRoutes.list(context, list),
+      );
+}
+
+/// Kopfzeile eines Tabs mit Titel und Knöpfen rechts.
+class TabHeader extends StatelessWidget {
+  const TabHeader({super.key, required this.title, this.actions = const []});
+  final String title;
+  final List<Widget> actions;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 16, 8),
+        child: Row(children: [
+          Expanded(child: Semantics(header: true, child: Text(title, style: LoclType.title.copyWith(fontSize: 38)))),
+          for (final a in actions) Padding(padding: const EdgeInsets.only(left: 8), child: a),
+        ]),
+      );
+}

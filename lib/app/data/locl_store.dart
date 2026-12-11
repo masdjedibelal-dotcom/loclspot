@@ -1,144 +1,438 @@
-import 'dart:math';
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../../data/place_repository.dart';
-import '../../design/locl_colors.dart';
-import '../../services/supabase_collabs_repository.dart';
-import '../../services/supabase_gate.dart';
-import 'demo_data.dart';
+import 'locl_api.dart';
 import 'models.dart';
 import 'trip_planner.dart';
 
-/// Zentrale Datenquelle der neuen App.
-///
-/// Spots und Creator-Listen kommen aus Supabase, wenn verfügbar.
-/// Freunde, Gruppen und Treffen kommen aus [DemoData], bis die
-/// Social-Tabellen eingespielt sind. Gespeichertes, Gefolgtes und
-/// Zusagen merkt sich die App lokal.
-class LoclStore extends ChangeNotifier {
-  LoclStore({PlaceRepository? places, SupabaseCollabsRepository? collabs, DateTime Function()? clock})
-      : _places = places ?? PlaceRepository(),
-        _collabs = collabs ?? SupabaseCollabsRepository(),
-        _clock = clock ?? DateTime.now {
-    _spots = {for (final s in DemoData.spots) s.id: s};
-    _lists = {for (final l in DemoData.lists) l.id: l};
-    _meetups = DemoData.meetups(_clock());
+typedef Locator = Future<(double, double)?> Function();
+
+/// Standort über GPS, mit kurzer Wartezeit. Null, wenn nicht erlaubt.
+Future<(double, double)?> deviceLocation() async {
+  try {
+    if (!await Geolocator.isLocationServiceEnabled()) return null;
+    var p = await Geolocator.checkPermission();
+    if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
+    if (p == LocationPermission.denied || p == LocationPermission.deniedForever) return null;
+    final pos = await Geolocator.getCurrentPosition(
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 8)),
+    );
+    return (pos.latitude, pos.longitude);
+  } catch (_) {
+    try {
+      final last = await Geolocator.getLastKnownPosition();
+      return last == null ? null : (last.latitude, last.longitude);
+    } catch (_) {
+      return null;
+    }
   }
+}
+
+double distanceKm(double lat1, double lng1, double lat2, double lng2) {
+  const r = 6371.0;
+  final dLat = (lat2 - lat1) * math.pi / 180;
+  final dLng = (lng2 - lng1) * math.pi / 180;
+  final a = math.pow(math.sin(dLat / 2), 2) +
+      math.cos(lat1 * math.pi / 180) * math.cos(lat2 * math.pi / 180) * math.pow(math.sin(dLng / 2), 2);
+  return 2 * r * math.asin(math.sqrt(a));
+}
+
+/// Zentrale Datenquelle der App. Spots kommen aus Supabase (Google-IDs),
+/// Namen und Details live von Google, alles Soziale aus Supabase.
+class LoclStore extends ChangeNotifier {
+  LoclStore({LoclApi? api, Locator? locator, DateTime Function()? clock})
+      : _api = api,
+        _locator = locator ?? deviceLocation,
+        _clock = clock ?? DateTime.now;
 
   static final LoclStore instance = LoclStore();
 
-  final PlaceRepository _places;
-  final SupabaseCollabsRepository _collabs;
+  LoclApi? _api;
+  LoclApi get api => _api ??= SupabaseLoclApi();
+  final Locator _locator;
   final DateTime Function() _clock;
+  DateTime get now => _clock();
 
-  late Map<String, LoclSpot> _spots;
-  late Map<String, LoclList> _lists;
-  late List<LoclMeetup> _meetups;
-  List<String> _feedOrder = DemoData.spots.map((s) => s.id).toList();
+  /// Marienplatz, falls kein Standort erlaubt ist.
+  static const fallback = (48.1374, 11.5755);
+  double lat = fallback.$1;
+  double lng = fallback.$2;
+  bool hasLocation = false;
 
-  final Set<String> savedSpots = {};
-  final Set<String> likedSpots = {};
-  final Set<String> followedCreators = {'mia'};
-  final Set<String> joinedMeetups = {};
-  final Set<String> joinedGroups = {...DemoData.myGroupIds};
-  final Set<String> visitedSpots = {'demo-frischhut', 'demo-zephyr', 'demo-isar', 'demo-elisabeth', 'demo-monopteros', 'demo-kueche-nord'};
-  Set<String> interests = {'Kaffee', 'Natur', 'Neue Leute'};
-  String city = 'München';
   bool loading = false;
-  bool usingLiveData = false;
+  String? error;
+
+  final Map<String, LoclSpot> _spots = {};
+  final Map<String, PlaceInfo> _info = {};
+  final Map<String, PlaceInfo> _fullInfo = {};
+  List<String> _nearbyIds = [];
+  List<LoclMoment> moments = [];
+  List<LoclEvent> events = [];
+
+  LoclPerson? me;
+  Set<String> following = {};
+  Set<String> saved = {};
+  Set<String> myEventIds = {};
+  Set<String> visited = {};
+  List<LoclList> myLists = [];
+  List<LoclList> followedLists = [];
+  List<LoclList> forYouLists = [];
+  List<LoclGroup> myGroups = [];
+  List<LoclGroup> publicGroups = [];
+  Set<String> interests = {'Kaffee', 'Natur', 'Neue Leute'};
   TripPlan? lastTrip;
 
+  StreamSubscription<void>? _authSub;
+
+  bool get signedIn => api.userId != null;
+  String? get userId => api.userId;
+
   // ---------- Lesen ----------
-  List<LoclSpot> get feed => _feedOrder.map((id) => _spots[id]).whereType<LoclSpot>().toList();
-  List<LoclSpot> get nearby {
-    final l = _spots.values.toList()
-      ..sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
-    return l;
-  }
   LoclSpot? spot(String id) => _spots[id];
-  List<LoclSpot> spotsFor(LoclList list) => list.spotIds.map(spot).whereType<LoclSpot>().toList();
+  List<LoclSpot> get nearby => [for (final id in _nearbyIds) if (_spots[id] != null) _spots[id]!];
+  List<LoclSpot> get namedNearby => nearby.where((s) => s.hasName).toList();
+  PlaceInfo? fullInfo(String placeId) => _fullInfo[placeId];
 
-  List<LoclList> get allLists => _lists.values.toList();
-  List<LoclList> get myLists => _lists.values.where((l) => l.mine).toList();
-  List<LoclList> get creatorLists => _lists.values.where((l) => !l.mine).toList();
-  LoclList? list(String id) => _lists[id];
-  List<LoclList> listsContaining(String spotId) => _lists.values.where((l) => l.spotIds.contains(spotId)).toList();
-  List<LoclList> listsBy(String personId) => _lists.values.where((l) => l.owner.id == personId).toList();
-
-  List<LoclPerson> get friends => DemoData.friends;
-  List<LoclPerson> get creators {
-    final byId = <String, LoclPerson>{for (final c in DemoData.creators) c.id: c};
-    for (final l in _lists.values) {
-      if (!l.mine && l.owner.isCreator) byId.putIfAbsent(l.owner.id, () => l.owner);
+  /// Momente gruppiert nach Spot, neueste zuerst.
+  Map<String, List<LoclMoment>> get momentsBySpot {
+    final out = <String, List<LoclMoment>>{};
+    for (final m in moments) {
+      if (m.expiresAt.isAfter(now)) (out[m.spotId] ??= []).add(m);
     }
-    return byId.values.toList();
+    return out;
   }
-  LoclPerson? person(String id) {
-    for (final p in [...creators, ...friends, DemoData.me]) {
-      if (p.id == id) return p;
+
+  List<LoclEvent> eventsOn(DateTime day) =>
+      events.where((e) => e.start.year == day.year && e.start.month == day.month && e.start.day == day.day).toList();
+
+  bool isGoing(String eventId) => myEventIds.contains(eventId);
+  bool isSaved(String spotId) => saved.contains(spotId);
+  bool isFollowing(String personId) => following.contains(personId);
+  bool isMember(String groupId) => myGroups.any((g) => g.id == groupId);
+  bool followsList(String listId) => followedLists.any((l) => l.id == listId);
+  bool hasVisited(String spotId) => visited.contains(spotId);
+
+  // ---------- Laden ----------
+  Future<void> load() async {
+    loading = true;
+    error = null;
+    notifyListeners();
+    await _restorePrefs();
+    _authSub ??= api.authChanges.listen((_) => _loadUser());
+    final loc = await _locator();
+    if (loc != null) {
+      lat = loc.$1;
+      lng = loc.$2;
+      hasLocation = true;
     }
-    return null;
+    try {
+      await refreshNearby();
+    } catch (e) {
+      error = 'Spots konnten nicht geladen werden.';
+      debugPrint('LoclStore.load: $e');
+    }
+    await _loadUser();
+    loading = false;
+    notifyListeners();
   }
 
-  List<LoclGroup> get groups => DemoData.groups;
-  List<LoclGroup> get myGroups => groups.where((g) => joinedGroups.contains(g.id)).toList();
-  List<LoclGroup> get suggestedGroups => groups.where((g) => !joinedGroups.contains(g.id)).toList();
-  LoclGroup? group(String id) => groups.where((g) => g.id == id).firstOrNull;
-  LoclGroup? groupForList(LoclList l) => l.groupId == null ? null : group(l.groupId!);
-
-  List<LoclMeetup> get upcomingMeetups {
-    final now = _clock();
-    final l = _meetups.where((m) => m.start.isAfter(now)).toList()..sort((a, b) => a.start.compareTo(b.start));
-    return l;
+  Future<void> refreshNearby() async {
+    final spots = await api.spotsNearby(lat, lng, radius: 2000);
+    for (final s in spots) {
+      s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
+      _remember(s);
+    }
+    spots.sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
+    _nearbyIds = [for (final s in spots) s.id];
+    await ensureInfo(spots.take(20).toList());
+    await Future.wait([_loadMoments(), _loadEvents()]);
+    notifyListeners();
   }
-  LoclMeetup? meetup(String id) => _meetups.where((m) => m.id == id).firstOrNull;
-  LoclMeetup? nextMeetupFor(String groupId) => upcomingMeetups.where((m) => m.groupId == groupId).firstOrNull;
 
-  int attendeeCount(LoclMeetup m) => m.attendees.length + (joinedMeetups.contains(m.id) ? 1 : 0);
-  int friendsAttending(LoclMeetup m) => m.attendees.where((a) => DemoData.friends.any((f) => f.id == a.id)).length;
+  Future<void> _loadMoments() async {
+    try {
+      final list = await api.momentsNear(lat, lng, 3);
+      await _attachMedia(list);
+      final missing = list.map((m) => m.spotId).where((id) => !_spots.containsKey(id)).toSet().toList();
+      await fetchSpots(missing);
+      await ensureInfo([for (final m in moments) if (_spots[m.spotId] != null) _spots[m.spotId]!]);
+    } catch (e) {
+      debugPrint('LoclStore: Momente: $e');
+    }
+  }
 
-  bool isSaved(String spotId) => savedSpots.contains(spotId);
-  bool isFollowing(String personId) => followedCreators.contains(personId);
-  bool isJoined(String meetupId) => joinedMeetups.contains(meetupId);
-  int likes(LoclSpot s) => s.likes + (likedSpots.contains(s.id) ? 1 : 0);
-  int followers(LoclPerson p) => p.followers + (isFollowing(p.id) ? 1 : 0);
+  Future<void> _attachMedia(List<LoclMoment> list) async {
+    Map<String, String> urls = {};
+    try {
+      urls = await api.mediaUrls(list.map((m) => m.mediaPath).toList());
+    } catch (_) {}
+    moments = [for (final m in list) m.withUrl(urls[m.mediaPath])];
+  }
+
+  Future<void> _loadEvents() async {
+    try {
+      events = await api.eventsNear(lat, lng, 10);
+      await fetchSpots(events.map((e) => e.spotId).where((id) => !_spots.containsKey(id)).toSet().toList());
+      await ensureInfo([for (final e in events) if (_spots[e.spotId] != null) _spots[e.spotId]!]);
+    } catch (e) {
+      debugPrint('LoclStore: Events: $e');
+    }
+  }
+
+  Future<void> _loadUser() async {
+    final uid = api.userId;
+    if (uid == null) {
+      me = null;
+      following = {};
+      saved = {};
+      myEventIds = {};
+      visited = {};
+      myLists = [];
+      followedLists = [];
+      myGroups = [];
+    } else {
+      try {
+        final results = await Future.wait([
+          api.profile(uid),
+          api.followingIds(),
+          api.savedSpotIds(),
+          api.myEventIds(),
+          api.visitedSpotIds(uid),
+          api.listsOf(uid),
+          api.followedLists(),
+          api.myGroups(),
+        ]);
+        me = results[0] as LoclPerson?;
+        following = results[1] as Set<String>;
+        saved = results[2] as Set<String>;
+        myEventIds = results[3] as Set<String>;
+        visited = (results[4] as List<String>).toSet();
+        myLists = results[5] as List<LoclList>;
+        followedLists = results[6] as List<LoclList>;
+        myGroups = results[7] as List<LoclGroup>;
+      } catch (e) {
+        debugPrint('LoclStore: Nutzerdaten: $e');
+      }
+    }
+    try {
+      forYouLists = await api.publicLists();
+      publicGroups = await api.publicGroups();
+    } catch (e) {
+      debugPrint('LoclStore: Listen/Gruppen: $e');
+    }
+    notifyListeners();
+  }
+
+  void _remember(LoclSpot s) {
+    final known = _spots[s.id];
+    if (known != null) {
+      s.info ??= known.info;
+      s.distanceKm ??= known.distanceKm;
+    }
+    s.info ??= _info[s.placeId];
+    if (s.distanceKm == null && s.lat != null) s.distanceKm = distanceKm(lat, lng, s.lat!, s.lng!);
+    _spots[s.id] = s;
+  }
+
+  /// Lädt fehlende Spots aus der Datenbank (z. B. für Listen oder Momente).
+  Future<List<LoclSpot>> fetchSpots(List<String> ids) async {
+    final missing = ids.where((id) => !_spots.containsKey(id)).toSet().toList();
+    if (missing.isNotEmpty) {
+      try {
+        for (final s in await api.spotsByIds(missing)) {
+          _remember(s);
+        }
+      } catch (e) {
+        debugPrint('LoclStore.fetchSpots: $e');
+      }
+    }
+    final out = [for (final id in ids) if (_spots[id] != null) _spots[id]!];
+    await ensureInfo(out);
+    return out;
+  }
+
+  /// Holt Name und Art von Google für Spots, die noch keinen haben.
+  Future<void> ensureInfo(List<LoclSpot> spots) async {
+    final missing = spots.where((s) => s.info == null).map((s) => s.placeId).toSet().toList();
+    if (missing.isEmpty) return;
+    try {
+      final cards = await api.placeCards(missing);
+      _info.addAll(cards);
+      for (final s in _spots.values) {
+        s.info ??= cards[s.placeId];
+      }
+      notifyListeners();
+    } catch (e) {
+      debugPrint('LoclStore.ensureInfo: $e');
+    }
+  }
+
+  Future<PlaceInfo?> loadFullInfo(LoclSpot s) async {
+    if (_fullInfo[s.placeId] != null) return _fullInfo[s.placeId];
+    try {
+      final info = await api.placeFull(s.placeId);
+      if (info != null) {
+        _fullInfo[s.placeId] = info;
+        s.info = info;
+        notifyListeners();
+      }
+      return info;
+    } catch (e) {
+      debugPrint('LoclStore.loadFullInfo: $e');
+      return null;
+    }
+  }
+
+  Future<List<LoclSpot>> search(String q) async {
+    final results = await api.searchPlaces(q, lat, lng);
+    for (final s in results) {
+      _info[s.placeId] = s.info!;
+      _remember(s);
+    }
+    return [for (final s in results) _spots[s.id]!];
+  }
+
+  Future<List<LoclMoment>> momentsForSpot(String spotId) async {
+    final list = await api.momentsForSpot(spotId);
+    Map<String, String> urls = {};
+    try {
+      urls = await api.mediaUrls(list.map((m) => m.mediaPath).toList());
+    } catch (_) {}
+    return [for (final m in list) m.withUrl(urls[m.mediaPath])];
+  }
+
+  /// Spots im Umkreis von 200 m, an denen man gerade posten darf.
+  Future<List<LoclSpot>> spotsHere() async {
+    final loc = await _locator();
+    if (loc == null) return [];
+    lat = loc.$1;
+    lng = loc.$2;
+    hasLocation = true;
+    final spots = await api.spotsNearby(lat, lng, radius: 300);
+    final here = <LoclSpot>[];
+    for (final s in spots) {
+      if (s.lat == null) continue;
+      s.distanceKm = distanceKm(lat, lng, s.lat!, s.lng!);
+      _remember(s);
+      if (s.distanceKm! <= 0.2) here.add(_spots[s.id]!);
+    }
+    here.sort((a, b) => a.distanceKm!.compareTo(b.distanceKm!));
+    await ensureInfo(here);
+    return here;
+  }
 
   // ---------- Ändern ----------
-  void toggleSave(String spotId) => _toggle(savedSpots, spotId, 'saved');
-  void toggleLike(String spotId) => _toggle(likedSpots, spotId, 'liked');
-  void toggleFollow(String personId) => _toggle(followedCreators, personId, 'follow');
-  void toggleJoin(String meetupId) => _toggle(joinedMeetups, meetupId, 'joined');
-  void toggleGroup(String groupId) => _toggle(joinedGroups, groupId, 'groups');
+  Future<void> postMoment({required LoclSpot spot, String? eventId, required Uint8List bytes, required bool isVideo, required String extension, String? caption}) async {
+    await api.postMoment(
+      spotId: spot.id, eventId: eventId, bytes: bytes, isVideo: isVideo,
+      extension: extension, caption: caption, lat: lat, lng: lng,
+    );
+    if (!visited.contains(spot.id)) {
+      visited.add(spot.id);
+      unawaited(api.setVisited(spot.id, true).catchError((_) {}));
+    }
+    await _loadMoments();
+    notifyListeners();
+  }
+
+  Future<void> toggleSaved(String spotId) async {
+    final now = !saved.contains(spotId);
+    now ? saved.add(spotId) : saved.remove(spotId);
+    notifyListeners();
+    await api.setSaved(spotId, now);
+  }
+
+  Future<void> toggleVisited(String spotId, {String? quote}) async {
+    final now = !visited.contains(spotId);
+    now ? visited.add(spotId) : visited.remove(spotId);
+    notifyListeners();
+    await api.setVisited(spotId, now, quote: quote);
+  }
+
+  Future<void> toggleFollow(String personId) async {
+    final now = !following.contains(personId);
+    now ? following.add(personId) : following.remove(personId);
+    notifyListeners();
+    await api.setFollow(personId, now);
+  }
+
+  Future<void> toggleGoing(LoclEvent e) async {
+    final now = !myEventIds.contains(e.id);
+    now ? myEventIds.add(e.id) : myEventIds.remove(e.id);
+    notifyListeners();
+    await api.setGoing(e.id, now);
+    final fresh = await api.event(e.id);
+    if (fresh != null) {
+      events = [for (final x in events) x.id == e.id ? fresh : x];
+      notifyListeners();
+    }
+  }
+
+  Future<LoclEvent> createEvent({required LoclSpot spot, required String title, required DateTime start, String? description, String? groupId}) async {
+    final e = await api.createEvent(spotId: spot.id, title: title, start: start, description: description, groupId: groupId);
+    myEventIds.add(e.id);
+    events = [...events, e]..sort((a, b) => a.start.compareTo(b.start));
+    notifyListeners();
+    return e;
+  }
+
+  Future<LoclList> createList(String title) async {
+    final l = await api.createList(title);
+    myLists = [l, ...myLists];
+    notifyListeners();
+    return l;
+  }
+
+  Future<void> addToList(LoclList list, String spotId) async {
+    await api.addToList(list.id, spotId);
+    if (userId != null) myLists = await api.listsOf(userId!);
+    notifyListeners();
+  }
+
+  Future<void> toggleListFollow(LoclList list) async {
+    final follow = !followsList(list.id);
+    await api.setListFollow(list.id, follow);
+    followedLists = follow ? [...followedLists, list] : followedLists.where((l) => l.id != list.id).toList();
+    notifyListeners();
+  }
+
+  Future<LoclGroup> createGroup(String name, {String? about}) async {
+    final g = await api.createGroup(name, about: about, city: '');
+    myGroups = [...myGroups, g];
+    publicGroups = [g, ...publicGroups];
+    notifyListeners();
+    return g;
+  }
+
+  Future<void> toggleMember(LoclGroup g) async {
+    final join = !isMember(g.id);
+    await api.setMember(g.id, join);
+    myGroups = join ? [...myGroups, g] : myGroups.where((x) => x.id != g.id).toList();
+    notifyListeners();
+  }
+
+  Future<void> updateProfile({String? displayName, String? username}) async {
+    await api.updateProfile(displayName: displayName, username: username);
+    if (userId != null) me = await api.profile(userId!);
+    notifyListeners();
+  }
 
   void setInterests(Set<String> value) {
     interests = value;
-    _persist('interests', value);
+    SharedPreferences.getInstance().then((p) => p.setStringList('locl_interests', value.toList())).catchError((_) => true);
+    if (signedIn) unawaited(api.updateProfile(interests: value.toList()).catchError((_) {}));
     notifyListeners();
   }
 
-  void addToList(String listId, String spotId) {
-    final l = _lists[listId];
-    if (l == null) return;
-    savedSpots.add(spotId);
-    _persist('saved', savedSpots);
-    if (l.spotIds.contains(spotId)) {
-      notifyListeners();
-      return;
-    }
-    _lists[listId] = LoclList(id: l.id, title: l.title, owner: l.owner, color: l.color,
-        spotIds: [...l.spotIds, spotId], description: l.description, notes: l.notes,
-        groupId: l.groupId, mine: l.mine);
-    notifyListeners();
-  }
-
-  LoclList createList(String title, {List<String> spotIds = const []}) {
-    const colors = [LoclColors.sun, LoclColors.violet, LoclColors.mint, LoclColors.sky, LoclColors.hotPink];
-    final id = 'mine-${_clock().microsecondsSinceEpoch}';
-    final l = LoclList(id: id, title: title, owner: DemoData.me,
-        color: colors[_lists.length % colors.length], spotIds: spotIds, mine: true);
-    _lists[id] = l;
-    notifyListeners();
-    return l;
+  Future<void> _restorePrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final i = prefs.getStringList('locl_interests');
+      if (i != null) interests = i.toSet();
+    } catch (_) {}
   }
 
   Future<TripPlan> planTrip(String prompt) async {
@@ -147,84 +441,31 @@ class LoclStore extends ChangeNotifier {
     return lastTrip!;
   }
 
-  LoclList saveTripAsList(TripPlan plan) =>
-      createList(plan.title, spotIds: plan.stops.map((s) => s.spotId).whereType<String>().toList());
-
-  void _toggle(Set<String> set, String id, String key) {
-    set.contains(id) ? set.remove(id) : set.add(id);
-    _persist(key, set);
+  Future<LoclList> saveTripAsList(TripPlan plan) async {
+    final l = await api.createList(plan.title);
+    for (final s in plan.stops) {
+      if (s.spotId != null) await api.addToList(l.id, s.spotId!);
+    }
+    if (userId != null) myLists = await api.listsOf(userId!);
     notifyListeners();
+    return l;
   }
 
-  Future<void> _persist(String key, Set<String> value) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setStringList('locl_$key', value.toList());
-    } catch (_) {}
+  Future<void> signedInChanged() => _loadUser();
+
+  Future<void> signOut() async {
+    await api.signOut();
+    await _loadUser();
   }
 
-  // ---------- Laden ----------
-  Future<void> load() async {
-    loading = true;
-    notifyListeners();
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      void restore(Set<String> set, String key) {
-        final v = prefs.getStringList('locl_$key');
-        if (v != null) set..clear()..addAll(v);
-      }
-      restore(savedSpots, 'saved');
-      restore(likedSpots, 'liked');
-      restore(followedCreators, 'follow');
-      restore(joinedMeetups, 'joined');
-      restore(joinedGroups, 'groups');
-      final i = prefs.getStringList('locl_interests');
-      if (i != null) interests = i.toSet();
-    } catch (_) {}
-
-    if (SupabaseGate.isEnabled) {
-      await _loadLive();
-    }
-    loading = false;
-    notifyListeners();
+  Future<void> deleteAccount() async {
+    await api.deleteAccount();
+    await _loadUser();
   }
 
-  Future<void> _loadLive() async {
-    try {
-      final places = await _places.fetchPlacesPage(offset: 0, limit: 60);
-      if (places.isEmpty) return;
-      final live = places.map(LoclSpot.fromPlace).toList();
-      // Bis echte Freundesdaten da sind: Beispiel-Empfehlungen an die ersten Spots hängen.
-      final demoNotes = DemoData.spots.map((s) => s.friendNotes).where((n) => n.isNotEmpty).toList();
-      for (var i = 0; i < min(demoNotes.length, live.length); i++) {
-        live[i] = live[i].withFriendNotes(demoNotes[i]);
-      }
-      for (final s in live) {
-        _spots[s.id] = s;
-      }
-      _feedOrder = [...live.map((s) => s.id), ..._feedOrder];
-      usingLiveData = true;
-    } catch (e) {
-      debugPrint('LoclStore: Spots konnten nicht geladen werden: $e');
-    }
-    try {
-      final collabs = await _collabs.fetchPublicCollabs();
-      const colors = [LoclColors.violet, LoclColors.sun, LoclColors.mint, LoclColors.sky, LoclColors.hotPink];
-      var i = 0;
-      for (final c in collabs.take(12)) {
-        final ids = await _collabs.fetchCollabPlaceIds(collabId: c.id);
-        final known = ids.where(_spots.containsKey).toList();
-        if (known.isEmpty) continue;
-        final name = c.creatorDisplayName ?? c.creatorUsername ?? 'Creator';
-        _lists[c.id] = LoclList(
-          id: c.id, title: c.title, description: c.description,
-          color: colors[i++ % colors.length], spotIds: known,
-          owner: LoclPerson(id: c.ownerId, name: name, handle: c.creatorUsername,
-              avatarUrl: c.creatorAvatarUrl, color: LoclColors.lavender, isCreator: true),
-        );
-      }
-    } catch (e) {
-      debugPrint('LoclStore: Listen konnten nicht geladen werden: $e');
-    }
+  @override
+  void dispose() {
+    _authSub?.cancel();
+    super.dispose();
   }
 }

@@ -3,13 +3,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/app/data/locl_store.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'fake_api.dart';
 
 void main() {
+  late FakeLoclApi api;
   late LoclStore store;
+
+  LoclStore makeStore({String? uid}) {
+    api = FakeLoclApi(uid: uid);
+    return LoclStore(api: api, locator: () async => (48.1374, 11.5755), clock: () => DateTime(2026, 12, 10, 12));
+  }
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    store = LoclStore(clock: () => DateTime(2026, 12, 10, 12));
+    store = makeStore();
   });
 
   Future<void> phone(WidgetTester tester) async {
@@ -18,98 +25,84 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  testWidgets('Einstieg: Login → Interessen → Für dich', (tester) async {
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  testWidgets('Einstieg: Login → Interessen → Home', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store));
-    await tester.pumpAndSettle();
-    expect(find.text('Raus aus dem Feed. Rein in deine Stadt.'), findsOneWidget);
+    await settle(tester);
+    expect(find.text('Was gerade wirklich in deiner Nähe los ist.'), findsOneWidget);
 
     await tester.tap(find.text('Erst mal umschauen'));
-    await tester.pumpAndSettle();
+    await settle(tester);
     expect(find.text('Worauf hast du Lust?'), findsOneWidget);
-    expect(find.text('3 ausgewählt'), findsOneWidget);
-
-    await tester.tap(find.text('Bars'));
+    await tester.tap(find.text('Drinks'));
     await tester.pump();
     expect(find.text('4 ausgewählt'), findsOneWidget);
 
     await tester.tap(find.text('Weiter'));
-    await tester.pumpAndSettle();
-    expect(find.text('Tag planen'), findsOneWidget);
+    await settle(tester);
+    expect(find.text('locl'), findsWidgets);
     expect(find.text('Café Frischhut'), findsWidgets);
-    expect(store.interests.contains('Bars'), isTrue);
+    expect(store.interests.contains('Drinks'), isTrue);
   });
 
   testWidgets('Alle Tabs öffnen ohne Layout-Fehler', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
-    await tester.pumpAndSettle();
-    for (final tab in ['Karte', 'Listen', 'Community', 'Profil', 'Für dich']) {
+    await settle(tester);
+    for (final tab in ['Events', 'Listen', 'Gruppen', 'Profil', 'Home']) {
       await tester.tap(find.bySemanticsLabel(tab).last);
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(tester.takeException(), isNull, reason: tab);
     }
   });
 
-  testWidgets('Spot speichern über Liste und Treffen zusagen', (tester) async {
+  testWidgets('Angemeldet: Event zusagen und Gruppe beitreten', (tester) async {
+    store = makeStore(uid: 'u1');
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
-    await tester.pumpAndSettle();
+    await settle(tester);
 
-    await tester.tap(find.text('Spot ansehen').first);
-    await tester.pumpAndSettle();
-    expect(find.text('Deine Freunde'.toUpperCase()), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Zur Liste'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Zur Liste'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Laptop-Cafés').last);
-    await tester.pumpAndSettle();
-    expect(store.isSaved('demo-frischhut'), isTrue);
-
-    await tester.ensureVisible(find.text('Zum Treffen'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Zum Treffen'));
-    await tester.pumpAndSettle();
-    expect(find.text('Frühstücksrunde'), findsOneWidget);
-    expect(find.text('9 sind dabei'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Events').last);
+    await settle(tester);
+    expect(find.text('Feierabend-Drinks'), findsWidgets);
+    await tester.tap(find.text('Feierabend-Drinks').first);
+    await settle(tester);
     await tester.tap(find.text('Ich bin dabei'));
-    await tester.pumpAndSettle();
+    await settle(tester);
+    expect(api.going.contains('e1'), isTrue);
     expect(find.text('Du bist dabei'), findsOneWidget);
-    expect(find.text('10 sind dabei'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Zurück').last);
+    await settle(tester);
+
+    await tester.tap(find.bySemanticsLabel('Gruppen').last);
+    await settle(tester);
+    await tester.tap(find.text('Beitreten').first);
+    await settle(tester);
+    expect(api.members.contains('g1'), isTrue);
+    expect(store.isMember('g1'), isTrue);
   });
 
-  testWidgets('Creator-Liste: folgen und Profil öffnen', (tester) async {
+  testWidgets('Freunde finden per Nutzername', (tester) async {
+    store = makeStore(uid: 'u1');
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Listen').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel(RegExp('Rooftops im Sommer')));
-    await tester.pumpAndSettle();
-    expect(find.text('Folgen'), findsOneWidget);
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Profil').last);
+    await settle(tester);
+    await tester.tap(find.text('Freunde finden').last);
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'le');
+    await tester.pump(const Duration(milliseconds: 500));
+    await settle(tester);
+    expect(find.text('Lena'), findsOneWidget);
     await tester.tap(find.text('Folgen'));
-    await tester.pump();
-    expect(store.isFollowing('jo'), isTrue);
-    await tester.tap(find.text('Jo Weber'));
-    await tester.pumpAndSettle();
-    expect(find.text('@jo.oben'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('KI-Tripplan ohne Key erstellt Regelplan und speichert Liste', (tester) async {
-    await phone(tester);
-    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Tag planen'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Dein Tag in'), findsOneWidget);
-    expect(find.text('FRÜHSTÜCK'), findsOneWidget);
-    final before = store.myLists.length;
-    await tester.tap(find.text('Als Liste speichern'));
-    await tester.pumpAndSettle();
-    expect(store.myLists.length, before + 1);
-    expect(tester.takeException(), isNull);
+    await settle(tester);
+    expect(api.follows.contains('u2'), isTrue);
   });
 }

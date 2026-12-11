@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
-import '../data/demo_data.dart';
 import '../widgets/common.dart';
 
 /// Interessen wählen, daraus wird der Feed.
@@ -49,17 +48,14 @@ class _InterestsScreenState extends State<InterestsScreen> {
             const SizedBox(height: 18),
             const Text('Worauf hast du Lust?', style: LoclType.title),
             const SizedBox(height: 10),
-            Text.rich(TextSpan(style: LoclType.text.copyWith(color: LoclColors.grey), children: [
-              const TextSpan(text: 'Wähl mindestens drei. Daraus bauen wir deinen Feed in '),
-              TextSpan(text: store.city, style: const TextStyle(color: LoclColors.ink, fontWeight: FontWeight.w800)),
-              const TextSpan(text: '.'),
-            ])),
+            Text('Wähl mindestens drei. Daraus sortieren wir die Spots in deiner Nähe.',
+                style: LoclType.text.copyWith(color: LoclColors.grey)),
             const SizedBox(height: 18),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Wrap(spacing: 10, runSpacing: 10, children: [
-              for (final (name, color) in DemoData.interests)
+              for (final (name, color) in loclInterests)
                 LoclChip(
                   label: name, color: color, height: 48, tilt: true,
                   selected: _selected.contains(name),
@@ -86,3 +82,19 @@ class _InterestsScreenState extends State<InterestsScreen> {
     );
   }
 }
+
+/// Interessen zur Auswahl beim Start.
+const loclInterests = [
+  ('Kaffee', LoclColors.sun),
+  ('Brunch', LoclColors.blush),
+  ('Natur', LoclColors.mint),
+  ('Drinks', LoclColors.violet),
+  ('Essen gehen', LoclColors.hotPink),
+  ('Kultur', LoclColors.sky),
+  ('Sport', LoclColors.ice),
+  ('Neue Leute', LoclColors.lilac),
+  ('Musik', LoclColors.sun),
+  ('Flohmarkt', LoclColors.mint),
+  ('Laufen', LoclColors.sky),
+  ('Rooftops', LoclColors.violet),
+];

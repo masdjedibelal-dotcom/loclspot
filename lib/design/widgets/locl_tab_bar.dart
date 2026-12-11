@@ -21,10 +21,10 @@ class LoclTabBar extends StatelessWidget {
 
   /// Standard-Tabs laut Prototyp.
   static const defaultItems = [
-    LoclTabItem(icon: Icons.home_rounded, label: 'Für dich'),
-    LoclTabItem(icon: Icons.map_outlined, label: 'Karte'),
+    LoclTabItem(icon: Icons.home_rounded, label: 'Home'),
+    LoclTabItem(icon: Icons.event_outlined, label: 'Events'),
     LoclTabItem(icon: Icons.format_list_bulleted_rounded, label: 'Listen'),
-    LoclTabItem(icon: Icons.groups_outlined, label: 'Community'),
+    LoclTabItem(icon: Icons.groups_outlined, label: 'Gruppen'),
     LoclTabItem(icon: Icons.person_outline_rounded, label: 'Profil'),
   ];
 

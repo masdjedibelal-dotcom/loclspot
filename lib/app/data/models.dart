@@ -1,238 +1,401 @@
 import 'package:flutter/widgets.dart';
 import '../../design/locl_colors.dart';
-import '../../models/place.dart';
 
-/// Eine Person (Freund oder Creator).
+/// Farben für Avatare ohne Bild, fest pro Person.
+const _avatarColors = [
+  LoclColors.blush, LoclColors.butter, LoclColors.ice, LoclColors.mintLight, LoclColors.lavender,
+];
+Color avatarColorFor(String id) => _avatarColors[id.hashCode.abs() % _avatarColors.length];
+
+const _coverColors = [
+  LoclColors.sun, LoclColors.violet, LoclColors.mint, LoclColors.sky, LoclColors.hotPink,
+];
+Color coverColorFor(String id) => _coverColors[id.hashCode.abs() % _coverColors.length];
+
+DateTime? _date(dynamic v) => v == null ? null : DateTime.tryParse('$v')?.toLocal();
+double? _d(dynamic v) => v == null ? null : (v as num).toDouble();
+
+/// Ein Nutzerprofil.
 class LoclPerson {
   const LoclPerson({
     required this.id,
     required this.name,
-    required this.color,
-    this.handle,
+    this.username,
     this.avatarUrl,
     this.bio,
-    this.followers = 0,
     this.isCreator = false,
+    this.followers = 0,
   });
 
   final String id;
   final String name;
-  final Color color;
-  final String? handle;
+  final String? username;
   final String? avatarUrl;
   final String? bio;
-  final int followers;
   final bool isCreator;
+  final int followers;
 
-  String get initials {
-    final parts = name.trim().split(RegExp(r'\s+'));
-    if (parts.isEmpty || parts.first.isEmpty) return '?';
-    return parts.first.characters.first.toUpperCase();
-  }
+  Color get color => avatarColorFor(id);
+  String get displayName => name.trim().isNotEmpty ? name.trim() : (username ?? 'Jemand');
+  String get firstName => displayName.split(' ').first;
+  String get initials => displayName.characters.first.toUpperCase();
+  String get handle => username == null ? '' : '@$username';
 
-  String get firstName => name.split(' ').first;
+  factory LoclPerson.fromJson(Map<String, dynamic> j) => LoclPerson(
+        id: '${j['id']}',
+        name: '${j['display_name'] ?? ''}',
+        username: j['username'] as String?,
+        avatarUrl: j['avatar_url'] as String?,
+        bio: j['bio'] as String?,
+        isCreator: j['is_creator'] == true,
+      );
 }
 
-/// Was ein Freund zu einem Spot sagt.
-class FriendNote {
-  const FriendNote({required this.friend, this.quote, this.visits = 1});
-  final LoclPerson friend;
-  final String? quote;
-  final int visits;
-
-  String get headline => visits > 1
-      ? '${friend.firstName} war $visits× hier'
-      : '${friend.firstName} war hier';
-}
-
-class LoclSpot {
-  const LoclSpot({
-    required this.id,
+/// Live-Daten von Google zu einem Ort. Werden nie gespeichert.
+class PlaceInfo {
+  const PlaceInfo({
     required this.name,
-    required this.category,
-    required this.area,
-    required this.mood,
-    required this.moodWord,
-    this.distanceKm,
+    this.typeLabel,
+    this.shortAddress,
+    this.address,
     this.rating,
     this.ratingCount,
-    this.openText,
-    this.imageUrl,
+    this.openNow,
+    this.hours = const [],
+    this.mapsUri,
+    this.website,
+    this.summary,
+    this.photos = const [],
     this.lat,
     this.lng,
-    this.friendNotes = const [],
-    this.likes = 0,
-    this.place,
+  });
+
+  final String name;
+  final String? typeLabel;
+  final String? shortAddress;
+  final String? address;
+  final double? rating;
+  final int? ratingCount;
+  final bool? openNow;
+  final List<String> hours;
+  final String? mapsUri;
+  final String? website;
+  final String? summary;
+  final List<PlacePhoto> photos;
+  final double? lat;
+  final double? lng;
+
+  bool get isFull => address != null || rating != null || photos.isNotEmpty || hours.isNotEmpty;
+
+  /// Stadtteil oder Stadt aus der Kurzadresse ("Wilhelmstraße 43, München" → "München").
+  String get area {
+    final parts = (shortAddress ?? '').split(',');
+    return parts.length > 1 ? parts.last.trim() : '';
+  }
+
+  factory PlaceInfo.fromJson(Map<String, dynamic> j) => PlaceInfo(
+        name: '${j['name'] ?? 'Unbekannter Ort'}',
+        typeLabel: j['typeLabel'] as String?,
+        shortAddress: j['shortAddress'] as String?,
+        address: j['address'] as String?,
+        rating: _d(j['rating']),
+        ratingCount: (j['ratingCount'] as num?)?.toInt(),
+        openNow: j['openNow'] as bool?,
+        hours: [for (final h in (j['hours'] as List? ?? const [])) '$h'],
+        mapsUri: j['mapsUri'] as String?,
+        website: j['website'] as String?,
+        summary: j['summary'] as String?,
+        photos: [
+          for (final p in (j['photos'] as List? ?? const []))
+            if (p is Map && p['url'] != null)
+              PlacePhoto(url: '${p['url']}', by: p['by'] as String?, byUri: p['byUri'] as String?),
+        ],
+        lat: _d(j['lat']),
+        lng: _d(j['lng']),
+      );
+}
+
+class PlacePhoto {
+  const PlacePhoto({required this.url, this.by, this.byUri});
+  final String url;
+  final String? by;
+  final String? byUri;
+}
+
+/// Ein echter Ort. Wir speichern nur die Google-ID und Koordinaten,
+/// Name und Details kommen live als [info].
+class LoclSpot {
+  LoclSpot({
+    required this.id,
+    required this.placeId,
+    required this.category,
+    this.lat,
+    this.lng,
+    this.info,
+    this.distanceKm,
   });
 
   final String id;
-  final String name;
+  final String placeId;
   final String category;
-  final String area;
-  final LoclMood mood;
-  final String moodWord;
-  final double? distanceKm;
-  final double? rating;
-  final int? ratingCount;
-  final String? openText;
-  final String? imageUrl;
   final double? lat;
   final double? lng;
-  final List<FriendNote> friendNotes;
-  final int likes;
-  final Place? place;
+  PlaceInfo? info;
+  double? distanceKm;
+
+  String get name => info?.name ?? '…';
+  bool get hasName => info != null;
+
+  LoclMood get mood => switch (category) {
+        'cafe' => LoclMood.coffee,
+        'bar' || 'nightlife' => LoclMood.evening,
+        'outdoor' => LoclMood.nature,
+        'culture' => LoclMood.sport,
+        _ => LoclMood.food,
+      };
+
+  String get moodWord => switch (category) {
+        'cafe' => 'Kaffee',
+        'bar' => 'Drinks',
+        'nightlife' => 'Nacht',
+        'outdoor' => 'Draußen',
+        'culture' => 'Kultur',
+        'food' => 'Essen',
+        _ => 'Spot',
+      };
+
+  String get categoryLabel => info?.typeLabel ?? switch (category) {
+        'cafe' => 'Café',
+        'bar' => 'Bar',
+        'nightlife' => 'Nachtleben',
+        'outdoor' => 'Draußen',
+        'culture' => 'Kultur',
+        'food' => 'Essen',
+        _ => 'Spot',
+      };
 
   String get distanceText {
     final d = distanceKm;
     if (d == null) return '';
-    if (d < 1) return '${(d * 1000).round()} m';
+    if (d < 1) return '${((d * 1000) / 10).round() * 10} m';
     return '${d.toStringAsFixed(1).replaceAll('.', ',')} km';
   }
 
-  String get meta =>
-      [category, area, distanceText].where((e) => e.isNotEmpty).join(' · ');
+  String get meta => [categoryLabel, info?.area ?? '', distanceText].where((e) => e.isNotEmpty).join(' · ');
 
-  String get ratingText =>
-      rating == null ? '' : rating!.toStringAsFixed(1).replaceAll('.', ',');
-
-  String? get friendLine {
-    if (friendNotes.isEmpty) return null;
-    if (friendNotes.length == 1) return friendNotes.first.headline;
-    final names = friendNotes.take(2).map((n) => n.friend.firstName).join(' und ');
-    return friendNotes.length > 2
-        ? '$names und ${friendNotes.length - 2} weitere waren hier'
-        : '$names waren hier';
-  }
-
-  /// Ordnet eine Kategorie aus der Datenbank einer Stimmung zu.
-  static (LoclMood, String) moodFor(String category) {
-    final c = category.toLowerCase();
-    bool has(List<String> words) => words.any(c.contains);
-    if (has(['café', 'cafe', 'kaffee', 'coffee', 'bäcker', 'baecker', 'frühstück', 'brunch'])) {
-      return (LoclMood.coffee, 'Kaffee');
-    }
-    if (has(['bar', 'club', 'cocktail', 'wein', 'bier', 'pub', 'nacht'])) {
-      return (LoclMood.evening, 'Drinks');
-    }
-    if (has(['park', 'garten', 'natur', 'see', 'markt', 'flohmarkt'])) {
-      return (LoclMood.nature, 'Draußen');
-    }
-    if (has(['sport', 'fitness', 'yoga', 'lauf', 'kletter', 'bad', 'schwimm'])) {
-      return (LoclMood.sport, 'Sport');
-    }
-    return (LoclMood.food, 'Essen');
-  }
-
-  factory LoclSpot.fromPlace(Place p) {
-    final (mood, word) = moodFor('${p.category} ${p.kind ?? ''}');
-    final area = (p.address ?? '').split(',').length > 1
-        ? (p.address!.split(',')[1].replaceAll(RegExp(r'\d'), '').trim())
-        : '';
-    return LoclSpot(
-      id: p.id,
-      name: p.name,
-      category: p.category,
-      area: area,
-      mood: mood,
-      moodWord: word,
-      distanceKm: p.distanceKm,
-      rating: p.rating > 0 ? p.rating : null,
-      ratingCount: p.ratingCount > 0 ? p.ratingCount : null,
-      openText: p.shortStatus.isNotEmpty ? p.shortStatus : null,
-      imageUrl: p.imageUrl.startsWith('http') ? p.imageUrl : null,
-      lat: p.lat,
-      lng: p.lng,
-      likes: p.favoritesCount,
-      place: p,
-    );
-  }
-
-  LoclSpot withFriendNotes(List<FriendNote> notes) => LoclSpot(
-        id: id, name: name, category: category, area: area, mood: mood,
-        moodWord: moodWord, distanceKm: distanceKm, rating: rating,
-        ratingCount: ratingCount, openText: openText, imageUrl: imageUrl,
-        lat: lat, lng: lng, friendNotes: notes, likes: likes, place: place,
+  factory LoclSpot.fromJson(Map<String, dynamic> j) => LoclSpot(
+        id: '${j['id']}',
+        placeId: '${j['google_place_id']}',
+        category: '${j['category'] ?? 'other'}',
+        lat: _d(j['lat']),
+        lng: _d(j['lng']),
       );
 }
 
-/// Eine Liste: eigene Liste, Creator-Liste oder KI-Plan.
-class LoclList {
-  const LoclList({
+/// Ein Moment: Foto oder Video, nur vor Ort gepostet, 24 Stunden sichtbar.
+class LoclMoment {
+  const LoclMoment({
     required this.id,
-    required this.title,
-    required this.owner,
-    required this.color,
-    required this.spotIds,
-    this.description,
-    this.notes = const {},
-    this.groupId,
-    this.mine = false,
-  });
-
-  final String id;
-  final String title;
-  final LoclPerson owner;
-  final Color color;
-  final List<String> spotIds;
-  final String? description;
-  final Map<String, String> notes;
-  final String? groupId;
-  final bool mine;
-
-  String get subtitle => '${spotIds.length} Spots · ${mine ? 'von dir' : owner.name}';
-}
-
-class ChatMessage {
-  const ChatMessage({required this.author, required this.text, this.mine = false});
-  final LoclPerson author;
-  final String text;
-  final bool mine;
-}
-
-class LoclGroup {
-  const LoclGroup({
-    required this.id,
-    required this.name,
-    required this.color,
-    required this.memberCount,
-    required this.about,
-    this.listId,
-  });
-  final String id;
-  final String name;
-  final Color color;
-  final int memberCount;
-  final String about;
-  final String? listId;
-
-  String get shortName => name.length <= 11 ? name : '${name.substring(0, 10)}…';
-}
-
-class LoclMeetup {
-  const LoclMeetup({
-    required this.id,
-    required this.title,
-    required this.groupId,
-    required this.start,
     required this.spotId,
-    required this.attendees,
-    required this.note,
-    this.messages = const [],
+    required this.author,
+    required this.mediaPath,
+    required this.isVideo,
+    required this.createdAt,
+    required this.expiresAt,
+    this.caption,
+    this.eventId,
+    this.mediaUrl,
   });
+
   final String id;
-  final String title;
-  final String groupId;
-  final DateTime start;
   final String spotId;
-  final List<LoclPerson> attendees;
-  final String note;
-  final List<ChatMessage> messages;
+  final LoclPerson author;
+  final String mediaPath;
+  final bool isVideo;
+  final DateTime createdAt;
+  final DateTime expiresAt;
+  final String? caption;
+  final String? eventId;
+  final String? mediaUrl;
+
+  LoclMoment withUrl(String? url) => LoclMoment(
+        id: id, spotId: spotId, author: author, mediaPath: mediaPath, isVideo: isVideo,
+        createdAt: createdAt, expiresAt: expiresAt, caption: caption, eventId: eventId, mediaUrl: url,
+      );
+
+  String agoText(DateTime now) {
+    final m = now.difference(createdAt).inMinutes;
+    if (m < 1) return 'gerade eben';
+    if (m < 60) return 'vor $m Min';
+    return 'vor ${m ~/ 60} Std';
+  }
+
+  String leftText(DateTime now) {
+    final h = expiresAt.difference(now).inHours;
+    return h < 1 ? 'läuft bald ab' : 'noch $h Std';
+  }
+
+  factory LoclMoment.fromJson(Map<String, dynamic> j) => LoclMoment(
+        id: '${j['id']}',
+        spotId: '${j['spot_id']}',
+        eventId: j['event_id'] as String?,
+        author: j['author'] is Map
+            ? LoclPerson.fromJson(Map<String, dynamic>.from(j['author'] as Map))
+            : LoclPerson(id: '${j['author_id']}', name: ''),
+        mediaPath: '${j['media_path']}',
+        isVideo: j['media_type'] == 'video',
+        caption: j['caption'] as String?,
+        createdAt: _date(j['created_at']) ?? DateTime.now(),
+        expiresAt: _date(j['expires_at']) ?? DateTime.now().add(const Duration(hours: 24)),
+      );
+}
+
+/// Ein Event gehört immer zu einem Spot.
+class LoclEvent {
+  const LoclEvent({
+    required this.id,
+    required this.spotId,
+    required this.title,
+    required this.start,
+    this.end,
+    this.description,
+    this.host,
+    this.groupId,
+    this.groupName,
+    this.capacity,
+    this.going = 0,
+  });
+
+  final String id;
+  final String spotId;
+  final String title;
+  final DateTime start;
+  final DateTime? end;
+  final String? description;
+  final LoclPerson? host;
+  final String? groupId;
+  final String? groupName;
+  final int? capacity;
+  final int going;
 
   static const _days = ['MO', 'DI', 'MI', 'DO', 'FR', 'SA', 'SO'];
   static const _daysLong = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
   String get dayShort => _days[start.weekday - 1];
   String get dayLong => _daysLong[start.weekday - 1];
   String get timeText => '${start.hour}${start.minute == 0 ? '' : ':${start.minute.toString().padLeft(2, '0')}'} Uhr';
+  String get dateText => '$dayLong, ${start.day}.${start.month}.';
+
+  bool isLive(DateTime now) =>
+      !start.isAfter(now) && now.isBefore(end ?? start.add(const Duration(hours: 3)));
+
+  factory LoclEvent.fromJson(Map<String, dynamic> j) {
+    final attendees = j['event_attendees'];
+    var going = 0;
+    if (attendees is List && attendees.isNotEmpty && attendees.first is Map && (attendees.first as Map).containsKey('count')) {
+      going = ((attendees.first as Map)['count'] as num?)?.toInt() ?? 0;
+    }
+    final group = j['group'];
+    return LoclEvent(
+      id: '${j['id']}',
+      spotId: '${j['spot_id']}',
+      title: '${j['title']}',
+      description: j['description'] as String?,
+      start: _date(j['starts_at']) ?? DateTime.now(),
+      end: _date(j['ends_at']),
+      host: j['host'] is Map ? LoclPerson.fromJson(Map<String, dynamic>.from(j['host'] as Map)) : null,
+      groupId: j['group_id'] as String?,
+      groupName: group is Map ? group['name'] as String? : null,
+      capacity: (j['capacity'] as num?)?.toInt(),
+      going: going,
+    );
+  }
+}
+
+/// Eine Liste mit Spots (eigene Liste oder Creator-Liste).
+class LoclList {
+  const LoclList({
+    required this.id,
+    required this.title,
+    required this.owner,
+    this.description,
+    this.spotIds = const [],
+    this.isPublic = true,
+    this.followers = 0,
+  });
+
+  final String id;
+  final String title;
+  final LoclPerson owner;
+  final String? description;
+  final List<String> spotIds;
+  final bool isPublic;
+  final int followers;
+
+  Color get color => coverColorFor(id);
+
+  factory LoclList.fromJson(Map<String, dynamic> j) {
+    final spots = (j['list_spots'] as List? ?? const [])
+        .whereType<Map>()
+        .toList()
+      ..sort((a, b) => ((a['position'] as num?) ?? 0).compareTo((b['position'] as num?) ?? 0));
+    final follows = j['list_follows'];
+    return LoclList(
+      id: '${j['id']}',
+      title: '${j['title']}',
+      description: j['description'] as String?,
+      isPublic: j['is_public'] != false,
+      owner: j['owner'] is Map
+          ? LoclPerson.fromJson(Map<String, dynamic>.from(j['owner'] as Map))
+          : LoclPerson(id: '${j['owner_id']}', name: ''),
+      spotIds: [for (final s in spots) '${s['spot_id']}'],
+      followers: follows is List && follows.isNotEmpty && follows.first is Map
+          ? (((follows.first as Map)['count'] as num?)?.toInt() ?? 0)
+          : 0,
+    );
+  }
+}
+
+/// Eine Gruppe, die sich an Spots trifft.
+class LoclGroup {
+  const LoclGroup({
+    required this.id,
+    required this.name,
+    required this.ownerId,
+    this.about,
+    this.city = '',
+    this.memberCount = 0,
+  });
+
+  final String id;
+  final String name;
+  final String ownerId;
+  final String? about;
+  final String city;
+  final int memberCount;
+
+  Color get color => coverColorFor(id);
+
+  factory LoclGroup.fromJson(Map<String, dynamic> j) {
+    final m = j['group_members'];
+    return LoclGroup(
+      id: '${j['id']}',
+      name: '${j['name']}',
+      ownerId: '${j['owner_id']}',
+      about: j['about'] as String?,
+      city: '${j['city'] ?? ''}',
+      memberCount: m is List && m.isNotEmpty && m.first is Map
+          ? (((m.first as Map)['count'] as num?)?.toInt() ?? 0)
+          : 0,
+    );
+  }
+}
+
+/// Wer von den Leuten, denen ich folge, war an einem Spot.
+class SpotVisit {
+  const SpotVisit({required this.person, this.quote, this.recommended = false});
+  final LoclPerson person;
+  final String? quote;
+  final bool recommended;
 }
 
 class TripStop {
