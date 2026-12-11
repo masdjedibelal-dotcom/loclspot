@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:image_picker/image_picker.dart';
 import 'theme.dart';
 import '../models/app_user.dart';
@@ -328,7 +327,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  FaIcon(FontAwesomeIcons.apple, color: Colors.white, size: 22),
+                  Icon(Icons.apple, color: Colors.white, size: 22),
                   SizedBox(width: 12),
                   Text('Mit Apple anmelden', style: MingaTheme.body),
                 ],
