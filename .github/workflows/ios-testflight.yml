@@ -25,13 +25,16 @@ jobs:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      # Übergangsweise für TestFlight-Tests: alter Maps-Key (war schon öffentlich im Repo).
+      # Sobald das Secret GOOGLE_MAPS_API_KEY gesetzt ist, wird dieses ersetzt. Vor dem Store-Release entfernen.
+      TEST_MAPS_KEY: AIzaSyAFKjeD3q01MzDBWdubuhtFRhi3u4QbCfs
     steps:
       - uses: actions/checkout@v4
 
       - name: Prüfen, ob alle Secrets da sind
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY || env.TEST_MAPS_KEY }}
         run: |
           missing=""
           for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID GOOGLE_MAPS_API_KEY; do
@@ -54,7 +57,7 @@ jobs:
       - name: Keys bereitstellen
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY || env.TEST_MAPS_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
           GOOGLE_REVERSED_CLIENT_ID: ${{ secrets.GOOGLE_REVERSED_CLIENT_ID }}
