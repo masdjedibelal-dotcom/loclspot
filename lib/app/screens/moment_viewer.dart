@@ -22,6 +22,32 @@ class _MomentViewerState extends State<MomentViewer> {
   late int _spot = widget.start.clamp(0, widget.spotIds.length - 1);
   int _i = 0;
   VideoPlayerController? _video;
+  final Map<String, (Map<String, int>, String?)> _reactions = {};
+  final Set<String> _asked = {};
+
+  static const _emojis = ['🔥', '😍', '👀', '🙌'];
+
+  void _loadReactions(String momentId) {
+    if (!context.store.signedIn || !_asked.add(momentId)) return;
+    context.store.api.reactions([momentId]).then((r) {
+      if (mounted) setState(() => _reactions.addAll(r));
+    }).catchError((_) {});
+  }
+
+  Future<void> _react(LoclMoment m, String emoji) async {
+    if (!await ensureSignedIn(context, reason: 'Melde dich an, um zu reagieren.')) return;
+    final cur = _reactions[m.id] ?? (<String, int>{}, null);
+    final counts = Map<String, int>.from(cur.$1);
+    final mine = cur.$2 == emoji ? null : emoji;
+    if (cur.$2 != null) counts[cur.$2!] = (counts[cur.$2!] ?? 1) - 1;
+    if (mine != null) counts[mine] = (counts[mine] ?? 0) + 1;
+    setState(() => _reactions[m.id] = (counts, mine));
+    try {
+      await context.store.api.react(m.id, mine);
+    } catch (_) {
+      if (mounted) setState(() => _reactions[m.id] = cur);
+    }
+  }
 
   List<LoclMoment> get _moments => context.store.momentsBySpot[widget.spotIds[_spot]] ?? const [];
 
@@ -227,6 +253,30 @@ class _MomentViewerState extends State<MomentViewer> {
                 ),
               ]),
             ),
+            const SizedBox(height: 10),
+            Builder(builder: (_) {
+              _loadReactions(m.id);
+              final r = _reactions[m.id];
+              return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                for (final e in _emojis)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: GestureDetector(
+                      onTap: () => _react(m, e),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: r?.$2 == e ? LoclColors.pink : LoclColors.pureWhite.withValues(alpha: 0.22),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text((r?.$1[e] ?? 0) > 0 ? '$e ${r!.$1[e]}' : e,
+                            style: const TextStyle(fontSize: 18, color: Color(0xFFFFFFFF), fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                  ),
+              ]);
+            }),
             const SizedBox(height: 10),
             LoclButton(
               label: 'Zum Spot', icon: Icons.place_outlined, expand: true, variant: LoclButtonVariant.dark,

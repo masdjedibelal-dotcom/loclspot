@@ -26,6 +26,7 @@ class _SpotScreenState extends State<SpotScreen> {
   List<LoclEvent> _events = [];
   List<SpotVisit> _visits = [];
   int _live = 0;
+  List<(LoclPerson, DateTime)> _plans = [];
   bool _checkedIn = false;
   bool _loading = true;
 
@@ -44,6 +45,7 @@ class _SpotScreenState extends State<SpotScreen> {
       store.api.eventsForSpot(s.id).catchError((_) => <LoclEvent>[]),
       store.api.visitsForSpot(s.id, store.following).catchError((_) => <SpotVisit>[]),
       store.api.liveCounts([s.id]).catchError((_) => <String, int>{}),
+      store.signedIn ? store.api.plansForSpot(s.id).catchError((_) => <(LoclPerson, DateTime)>[]) : Future.value(<(LoclPerson, DateTime)>[]),
     ]);
     if (!mounted) return;
     setState(() {
@@ -52,6 +54,7 @@ class _SpotScreenState extends State<SpotScreen> {
       _events = results[2] as List<LoclEvent>;
       _visits = results[3] as List<SpotVisit>;
       _live = (results[4] as Map<String, int>)[s.id] ?? 0;
+      _plans = results[5] as List<(LoclPerson, DateTime)>;
       _loading = false;
     });
   }
@@ -79,6 +82,42 @@ class _SpotScreenState extends State<SpotScreen> {
       if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
     }
   }
+
+  Future<void> _comingBy() async {
+    if (!await ensureSignedIn(context, reason: 'Melde dich an, damit andere sehen, dass du kommst.')) return;
+    if (!mounted) return;
+    final now = DateTime.now();
+    final pick = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text('Wann bist du da?', style: LoclType.heading)),
+          for (final m in [15, 30, 60, 120])
+            ListTile(
+              title: Text(m < 60 ? 'In $m Minuten' : (m == 60 ? 'In einer Stunde' : 'In zwei Stunden'), style: LoclType.textStrong),
+              onTap: () => Navigator.pop(c, m),
+            ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+    );
+    if (pick == null || !mounted) return;
+    final at = now.add(Duration(minutes: pick));
+    try {
+      await context.store.api.planVisit(widget.spot.id, at);
+      if (!mounted) return;
+      final me = context.store.me;
+      setState(() {
+        _plans = [if (me != null) (me, at), ..._plans.where((p) => p.$1.id != me?.id)];
+      });
+      showLoclSnack(context, 'Alles klar. Freunde sehen, dass du um ${_hm(at)} kommst.');
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    }
+  }
+
+  String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
   Future<void> _visited() async {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um Orte abzuhaken.')) return;
@@ -198,6 +237,22 @@ class _SpotScreenState extends State<SpotScreen> {
                       padding: const EdgeInsets.only(bottom: 8),
                       child: EventCard(event: e, spot: s, live: e.isLive(store.now), going: store.isGoing(e.id)),
                     ),
+                if (_plans.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  const LoclSectionLabel('Kommen gleich'),
+                  const SizedBox(height: 8),
+                  for (final p in _plans)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(children: [
+                        personAvatarOf(p.$1, size: 34),
+                        const SizedBox(width: 10),
+                        Expanded(child: Text('${p.$1.firstName} kommt um ${_hm(p.$2)}',
+                            style: LoclType.textStrong.copyWith(fontWeight: FontWeight.w600, fontSize: 14))),
+                        if (p.$1.isDemo) const DemoBadge(),
+                      ]),
+                    ),
+                ],
                 if (_visits.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   const LoclSectionLabel('Deine Leute waren hier'),
@@ -222,6 +277,7 @@ class _SpotScreenState extends State<SpotScreen> {
                     selected: store.hasVisited(s.id), color: LoclColors.mint, onTap: _visited,
                   ),
                   LoclChip(label: 'Zur Liste', onTap: () => showAddToListSheet(context, s)),
+                  LoclChip(label: 'Event planen', onTap: () => showCreateEventSheet(context, s)),
                   if (info?.website != null)
                     LoclChip(label: 'Webseite', onTap: () => launchUrl(Uri.parse(info!.website!), mode: LaunchMode.externalApplication)),
                 ]),
@@ -266,7 +322,7 @@ class _SpotScreenState extends State<SpotScreen> {
             Expanded(
               child: _near
                   ? LoclButton(label: _checkedIn ? 'Du bist hier' : 'Ich bin hier', icon: _checkedIn ? Icons.check_rounded : Icons.where_to_vote_rounded, onPressed: _checkedIn ? null : _checkIn)
-                  : LoclButton(label: 'Event planen', icon: Icons.add_rounded, onPressed: () => showCreateEventSheet(context, s)),
+                  : LoclButton(label: 'Ich komm vorbei', icon: Icons.directions_run_rounded, onPressed: _comingBy),
             ),
           ]),
         ),

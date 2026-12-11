@@ -75,6 +75,12 @@ abstract class LoclApi {
   Future<void> checkIn(String spotId);
   /// Wie viele Leute in den letzten 2 Stunden hier eingecheckt haben.
   Future<Map<String, int>> liveCounts(List<String> spotIds);
+  /// "Ich komm vorbei": geplante Ankunft an einem Spot.
+  Future<void> planVisit(String spotId, DateTime arriveAt);
+  Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
+  /// Reaktionen auf Momente: Emoji → Anzahl, plus die eigene.
+  Future<Map<String, (Map<String, int>, String?)>> reactions(List<String> momentIds);
+  Future<void> react(String momentId, String? emoji);
   Future<Set<String>> savedSpotIds();
   Future<void> setSaved(String spotId, bool saved);
 
@@ -532,6 +538,48 @@ class SupabaseLoclApi implements LoclApi {
             recommended: r['recommended'] == true,
           ),
     ];
+  }
+
+  @override
+  Future<void> planVisit(String spotId, DateTime arriveAt) async {
+    await _db.from('spot_plans').upsert({'user_id': _uid, 'spot_id': spotId, 'arrive_at': arriveAt.toUtc().toIso8601String()});
+  }
+
+  @override
+  Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId) async {
+    final since = DateTime.now().toUtc().subtract(const Duration(minutes: 30)).toIso8601String();
+    final data = await _db.from('spot_plans')
+        .select('arrive_at, user:profiles!spot_plans_user_id_fkey($_personCols)')
+        .eq('spot_id', spotId).gte('arrive_at', since).order('arrive_at').limit(20);
+    return [
+      for (final r in _rows(data))
+        if (r['user'] is Map)
+          (LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)), DateTime.parse('${r['arrive_at']}').toLocal()),
+    ];
+  }
+
+  @override
+  Future<Map<String, (Map<String, int>, String?)>> reactions(List<String> momentIds) async {
+    if (momentIds.isEmpty) return {};
+    final data = await _db.from('moment_reactions').select('moment_id, user_id, emoji').inFilter('moment_id', momentIds);
+    final out = <String, (Map<String, int>, String?)>{};
+    for (final r in _rows(data)) {
+      final id = '${r['moment_id']}';
+      final cur = out[id] ?? (<String, int>{}, null);
+      final e = '${r['emoji']}';
+      cur.$1[e] = (cur.$1[e] ?? 0) + 1;
+      out[id] = (cur.$1, r['user_id'] == userId ? e : cur.$2);
+    }
+    return out;
+  }
+
+  @override
+  Future<void> react(String momentId, String? emoji) async {
+    if (emoji == null) {
+      await _db.from('moment_reactions').delete().eq('moment_id', momentId).eq('user_id', _uid);
+    } else {
+      await _db.from('moment_reactions').upsert({'moment_id': momentId, 'user_id': _uid, 'emoji': emoji});
+    }
   }
 
   @override

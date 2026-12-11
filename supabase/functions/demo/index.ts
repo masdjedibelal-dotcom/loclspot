@@ -207,8 +207,22 @@ async function tick(count: number) {
         last_visit_at: new Date().toISOString(), checked_in_at: new Date().toISOString(),
       }, { onConflict: "user_id,spot_id" });
     }
+    // Andere Bots reagieren
+    const { data: mom } = await db.from("moments").select("id").eq("media_path", path).maybeSingle();
+    if (mom?.id) {
+      const fans = users.filter((u) => u !== uid && Math.random() < 0.25)
+        .map((u) => ({ moment_id: mom.id, user_id: u, emoji: pick(["🔥", "😍", "👀", "🙌"]) }));
+      if (fans.length) await db.from("moment_reactions").upsert(fans, { onConflict: "moment_id,user_id" });
+    }
     made.push(p.name);
   }
+  // "Ich komm vorbei": ein, zwei Bots planen einen passenden Spot
+  for (let k = 0; k < 2 && fitting.length; k++) {
+    const p: any = pick(fitting);
+    const arrive = new Date(Date.now() + (15 + Math.floor(Math.random() * 75)) * 60e3).toISOString();
+    await db.from("spot_plans").upsert({ user_id: pick(users), spot_id: p.spot.id, arrive_at: arrive }, { onConflict: "user_id,spot_id" });
+  }
+  await db.from("spot_plans").delete().lt("arrive_at", new Date(Date.now() - 3 * 3600e3).toISOString());
   return { posted: made, why };
 }
 
