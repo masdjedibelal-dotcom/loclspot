@@ -93,6 +93,10 @@ abstract class LoclApi {
   Future<void> report(String type, String id, String reason);
   Future<void> block(String userId);
   Future<void> signInWithAppleIdToken(String idToken, String rawNonce, {String? fullName});
+  Future<void> signInWithGoogleIdToken(String idToken, String? accessToken, {String? fullName});
+  /// Schickt einen 6-stelligen Code per E-Mail (legt das Konto bei Bedarf an).
+  Future<void> sendEmailCode(String email);
+  Future<void> verifyEmailCode(String email, String code);
   Future<void> signOut();
   Future<void> deleteAccount();
 }
@@ -689,6 +693,23 @@ class SupabaseLoclApi implements LoclApi {
         await updateProfile(displayName: fullName);
       }
     }
+  }
+
+  @override
+  Future<void> signInWithGoogleIdToken(String idToken, String? accessToken, {String? fullName}) async {
+    await _db.auth.signInWithIdToken(provider: OAuthProvider.google, idToken: idToken, accessToken: accessToken);
+    if (fullName != null && fullName.trim().isNotEmpty) {
+      final me = await profile(_uid);
+      if (me != null && me.name.trim().isEmpty) await updateProfile(displayName: fullName);
+    }
+  }
+
+  @override
+  Future<void> sendEmailCode(String email) => _db.auth.signInWithOtp(email: email, shouldCreateUser: true);
+
+  @override
+  Future<void> verifyEmailCode(String email, String code) async {
+    await _db.auth.verifyOTP(email: email, token: code, type: OtpType.email);
   }
 
   @override

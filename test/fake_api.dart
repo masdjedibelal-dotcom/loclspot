@@ -189,4 +189,10 @@ class FakeLoclApi implements LoclApi {
   }
   @override
   Future<void> deleteAccount() async => signOut();
+  @override
+  Future<void> signInWithGoogleIdToken(String idToken, String? accessToken, {String? fullName}) async {}
+  @override
+  Future<void> sendEmailCode(String email) async {}
+  @override
+  Future<void> verifyEmailCode(String email, String code) async {}
 }

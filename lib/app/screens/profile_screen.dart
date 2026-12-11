@@ -3,12 +3,12 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
-import '../data/apple_sign_in.dart';
 import '../data/models.dart';
 import '../data/locl_store.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/login_options.dart';
 import '../widgets/text_prompt.dart';
 import 'shell_screen.dart';
 
@@ -24,7 +24,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String _tab = 'Besucht';
   List<LoclSpot> _spots = [];
   Set<String> _loadedFor = {};
-  bool _busy = false;
 
   Future<void> _ensureSpots(Set<String> ids) async {
     if (ids.length == _loadedFor.length && ids.containsAll(_loadedFor)) return;
@@ -33,17 +32,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final spots = await store.fetchSpots(ids.toList());
     await store.ensureInfo(spots);
     if (mounted) setState(() => _spots = spots);
-  }
-
-  Future<void> _signIn() async {
-    setState(() => _busy = true);
-    try {
-      await signInWithApple(context.store);
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Anmeldung hat nicht geklappt.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   Future<void> _edit() async {
@@ -181,8 +169,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Text('Mit Konto kannst du Momente vor Ort posten, Listen anlegen, Gruppen beitreten und Freunden folgen.',
                 style: LoclType.text),
             const SizedBox(height: 20),
-            LoclButton(label: 'Mit Apple anmelden', icon: Icons.apple, variant: LoclButtonVariant.dark, expand: true,
-                onPressed: _busy ? null : _signIn),
+            LoginOptions(onDone: () {}),
             const SizedBox(height: 20),
             TextButton(
               onPressed: () => launchUrl(Uri.parse('https://locl.app/privacy'), mode: LaunchMode.externalApplication),

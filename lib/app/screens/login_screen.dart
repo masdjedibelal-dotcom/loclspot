@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
-import '../data/apple_sign_in.dart';
-import '../widgets/common.dart';
+import '../widgets/login_options.dart';
 
 /// Einstieg: Apple, Google oder erst mal umschauen.
 class LoginScreen extends StatefulWidget {
@@ -13,20 +12,6 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  bool _busy = false;
-
-  Future<void> _signIn(Future<void> Function() method) async {
-    setState(() => _busy = true);
-    try {
-      await method();
-      if (mounted) widget.onDone();
-    } catch (e) {
-      if (mounted) showLoclSnack(context, 'Anmeldung hat nicht geklappt. Versuch es nochmal.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -44,15 +29,11 @@ class _LoginScreenState extends State<LoginScreen> {
               Text('Momente gibt es hier nur von Leuten, die gerade vor Ort sind. Keine Werbung, kein Algorithmus.',
                   style: LoclType.text.copyWith(color: LoclColors.grey)),
               const SizedBox(height: 20),
-              LoclButton(
-                label: 'Mit Apple fortfahren', icon: Icons.apple, expand: true,
-                variant: LoclButtonVariant.dark,
-                onPressed: _busy ? null : () => _signIn(() => signInWithApple(context.store)),
-              ),
+              LoginOptions(onDone: widget.onDone),
               const SizedBox(height: 4),
               Center(
                 child: TextButton(
-                  onPressed: _busy ? null : widget.onDone,
+                  onPressed: widget.onDone,
                   child: Text('Erst mal umschauen', style: LoclType.textStrong.copyWith(color: LoclColors.ink)),
                 ),
               ),
