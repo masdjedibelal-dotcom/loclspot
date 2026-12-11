@@ -29,7 +29,7 @@ create policy "antworten lesen" on public.spot_answers for select to authenticat
 create policy "antwort vor ort" on public.spot_answers for insert to authenticated with check (
   user_id = auth.uid() and exists (
     select 1 from public.spot_visits v
-    join public.spot_questions q on q.id = question_id
+    join public.spot_questions q on q.id = spot_answers.question_id
     where v.user_id = auth.uid() and v.spot_id = q.spot_id
       and v.checked_in_at > now() - interval '2 hours'
   )
