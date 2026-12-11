@@ -779,7 +779,7 @@ class SupabaseLoclApi implements LoclApi {
     final e = ext.toLowerCase() == 'png' ? 'png' : 'jpg';
     final path = '$_uid/avatar-${DateTime.now().millisecondsSinceEpoch}.$e';
     await _db.storage.from('avatars').uploadBinary(path, Uint8List.fromList(bytes),
-        fileOptions: FileOptions(contentType: e == 'png' ? 'image/png' : 'image/jpeg', upsert: true));
+        fileOptions: FileOptions(contentType: e == 'png' ? 'image/png' : 'image/jpeg'));
     final url = _db.storage.from('avatars').getPublicUrl(path);
     await _db.from('profiles').update({'avatar_url': url}).eq('id', _uid);
   }
