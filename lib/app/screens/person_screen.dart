@@ -109,6 +109,7 @@ class _PersonScreenState extends State<PersonScreen> {
           const SizedBox(height: 12),
           Center(child: Text(_p.displayName, style: LoclType.title.copyWith(fontSize: 30))),
           if (_p.handle.isNotEmpty) Center(child: Text(_p.handle, style: LoclType.meta)),
+          if (_p.isDemo) const Padding(padding: EdgeInsets.only(top: 6), child: Center(child: DemoBadge())),
           if (_p.bio != null && _p.bio!.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(_p.bio!, textAlign: TextAlign.center, style: LoclType.text),

@@ -218,3 +218,15 @@ class GoogleAttribution extends StatelessWidget {
   Widget build(BuildContext context) =>
       Text('Ortsdaten: Google', style: LoclType.meta.copyWith(fontSize: 11));
 }
+
+/// Kleines Abzeichen für Test-Profile (Demo-Bots).
+class DemoBadge extends StatelessWidget {
+  const DemoBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(6)),
+        child: Text('Demo', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.ink)),
+      );
+}

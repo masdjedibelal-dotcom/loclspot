@@ -24,6 +24,7 @@ class LoclPerson {
     this.avatarUrl,
     this.bio,
     this.isCreator = false,
+    this.isDemo = false,
     this.followers = 0,
   });
 
@@ -33,6 +34,8 @@ class LoclPerson {
   final String? avatarUrl;
   final String? bio;
   final bool isCreator;
+  /// Test-Profil (Demo-Bot), in der App mit "Demo" gekennzeichnet.
+  final bool isDemo;
   final int followers;
 
   Color get color => avatarColorFor(id);
@@ -48,6 +51,7 @@ class LoclPerson {
         avatarUrl: j['avatar_url'] as String?,
         bio: j['bio'] as String?,
         isCreator: j['is_creator'] == true,
+        isDemo: j['is_demo'] == true,
       );
 }
 
@@ -205,6 +209,7 @@ class LoclMoment {
     this.caption,
     this.eventId,
     this.mediaUrl,
+    this.credit,
   });
 
   final String id;
@@ -217,10 +222,12 @@ class LoclMoment {
   final String? caption;
   final String? eventId;
   final String? mediaUrl;
+  /// Bildnachweis, z. B. bei Demo-Fotos von Wikimedia Commons.
+  final String? credit;
 
   LoclMoment withUrl(String? url) => LoclMoment(
         id: id, spotId: spotId, author: author, mediaPath: mediaPath, isVideo: isVideo,
-        createdAt: createdAt, expiresAt: expiresAt, caption: caption, eventId: eventId, mediaUrl: url,
+        createdAt: createdAt, expiresAt: expiresAt, caption: caption, eventId: eventId, mediaUrl: url, credit: credit,
       );
 
   String agoText(DateTime now) {
@@ -245,6 +252,7 @@ class LoclMoment {
         mediaPath: '${j['media_path']}',
         isVideo: j['media_type'] == 'video',
         caption: j['caption'] as String?,
+        credit: j['media_credit'] as String?,
         createdAt: _date(j['created_at']) ?? DateTime.now(),
         expiresAt: _date(j['expires_at']) ?? DateTime.now().add(const Duration(hours: 24)),
       );

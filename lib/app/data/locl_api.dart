@@ -88,7 +88,7 @@ class SupabaseLoclApi implements LoclApi {
   final SupabaseClient _db;
 
   static const _spotCols = 'id, google_place_id, category, lat, lng';
-  static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator';
+  static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo';
   static const _eventCols =
       'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(count)';
   static const _listCols =
@@ -202,7 +202,7 @@ class SupabaseLoclApi implements LoclApi {
 
   // ---------- Momente ----------
   static const _momentCols =
-      'id, spot_id, event_id, author_id, media_path, media_type, caption, created_at, expires_at, author:profiles!moments_author_id_fkey($_personCols)';
+      'id, spot_id, event_id, author_id, media_path, media_type, caption, media_credit, created_at, expires_at, author:profiles!moments_author_id_fkey($_personCols)';
 
   @override
   Future<List<LoclMoment>> momentsNear(double lat, double lng, double radiusKm) async {

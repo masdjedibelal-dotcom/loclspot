@@ -1,6 +1,6 @@
 // Demo-Modus zum Testen: Bot-Profile (profiles.is_demo), kuratierte Listen und
 // Momente mit Fotos von Wikimedia Commons (mit Bildnachweis in media_credit).
-// Nur mit Header x-demo-secret (Secret DEMO_SECRET) aufrufbar.
+// Nur mit Header x-demo-secret aufrufbar (geprüft über SHA-256).
 // Body: {"action": "seed" | "tick" | "clear", "count"?: 3}
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -9,7 +9,9 @@ import { BOTS, LISTS, PLACES, QUOTES, CAPTIONS } from "./data.ts";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
 });
-const UA = { "User-Agent": "locl-demo/1.0 (test content)" };
+// SHA-256 des Demo-Schlüssels (der Schlüssel selbst steht nicht im Code)
+const SECRET_SHA256 = "1853170d0c4ff26e7587b9365754339779eab57366234be95fd6238127bcc5fa";
+const UA = { "User-Agent": "locl-demo/1.0 (https://github.com/masdjedibelal-dotcom/loclspot)" };
 
 function category(t: string): string {
   const x = t ?? "";
@@ -63,10 +65,12 @@ async function commonsPhoto(query: string): Promise<{ url: string; credit: strin
     gsrsearch: `${query} filetype:bitmap`, prop: "imageinfo", iiprop: "url|extmetadata|size", iiurlwidth: "1080",
   }).forEach(([k, v]) => u.searchParams.set(k, v));
   const r = await fetch(u, { headers: UA });
+  if (!r.ok) throw new Error(`Commons ${r.status}`);
   const pages = Object.values((await r.json()).query?.pages ?? {}) as any[];
   const ok = pages
     .map((p) => p.imageinfo?.[0])
-    .filter((i) => i?.thumburl && i.width >= 800 && /jpe?g$/i.test(i.url))
+    .filter((i) => i?.thumburl && i.width >= 800 && /\.jpe?g$/i.test(new URL(i.url).pathname))
+    .filter((i) => !/abfall|m%C3%BCll|muell|map|karte|plan|logo|schild|sign/i.test(new URL(i.url).pathname))
     .filter((i) => !/^(cc-by-nd|nc)/i.test(i.extmetadata?.LicenseShortName?.value ?? ""));
   if (!ok.length) return null;
   const i = ok[Math.floor(Math.random() * ok.length)];
@@ -175,25 +179,26 @@ async function tick(count: number) {
   const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Europe/Berlin" }));
   if (hour >= 1 && hour < 7) return { skipped: "Nachtruhe" };
   const cats = slotFor(hour);
-  const { data: places } = await db.from("demo_places").select("name, spot:spots(id, lat, lng, category)");
+  const { data: places, error: perr } = await db.from("demo_places").select("name, spot:spots(id, lat, lng, category)");
   const fitting = (places ?? []).filter((p: any) => p.spot && cats.includes(p.spot.category));
   const made: string[] = [];
+  const why: string[] = perr ? [`Orte: ${perr.message}`] : fitting.length ? [] : [`keine passenden Orte (${(places ?? []).length})`];
   for (let n = 0; n < count && fitting.length; n++) {
     const p: any = pick(fitting);
     const uid = pick(users);
     const photo = (await commonsPhoto(p.name + " München")) ?? (await commonsPhoto(`Munich ${p.spot.category}`));
-    if (!photo) continue;
+    if (!photo) { why.push(`kein Foto: ${p.name}`); continue; }
     const img = await fetch(photo.url, { headers: UA });
-    if (!img.ok) continue;
+    if (!img.ok) { why.push(`Bild ${img.status}`); continue; }
     const path = `${uid}/demo-${Date.now()}.jpg`;
     const up = await db.storage.from("moments").upload(path, await img.arrayBuffer(), { contentType: "image/jpeg" });
-    if (up.error) continue;
+    if (up.error) { why.push(`Upload: ${up.error.message}`); continue; }
     const { error } = await db.from("moments").insert({
       author_id: uid, spot_id: p.spot.id, media_path: path, media_type: "image",
       caption: pick(CAPTIONS[p.spot.category] ?? CAPTIONS.other), media_credit: photo.credit,
       posted_lat: p.spot.lat, posted_lng: p.spot.lng,
     });
-    if (error) { await db.storage.from("moments").remove([path]); continue; }
+    if (error) { why.push(`Moment: ${error.message}`); await db.storage.from("moments").remove([path]); continue; }
     // "Ich bin hier" für ein, zwei andere Bots am selben Ort
     const others = users.filter((u) => u !== uid && Math.random() < 0.15);
     for (const o of [uid, ...others]) {
@@ -204,7 +209,7 @@ async function tick(count: number) {
     }
     made.push(p.name);
   }
-  return { posted: made };
+  return { posted: made, why };
 }
 
 async function clear() {
@@ -217,8 +222,10 @@ async function clear() {
 }
 
 Deno.serve(async (req) => {
-  const secret = Deno.env.get("DEMO_SECRET");
-  if (!secret || req.headers.get("x-demo-secret") !== secret) {
+  const given = new TextEncoder().encode(req.headers.get("x-demo-secret") ?? "");
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", given)))
+    .map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (hash !== SECRET_SHA256) {
     return Response.json({ error: "nicht erlaubt" }, { status: 401 });
   }
   let body: any = {};

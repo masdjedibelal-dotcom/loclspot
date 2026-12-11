@@ -217,8 +217,12 @@ class _MomentViewerState extends State<MomentViewer> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${m.author.firstName} · ${m.agoText(store.now)}, vor Ort', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
+                    Row(children: [
+                      Flexible(child: Text('${m.author.firstName} · ${m.agoText(store.now)}, vor Ort', overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800))),
+                      if (m.author.isDemo) const Padding(padding: EdgeInsets.only(left: 6), child: DemoBadge()),
+                    ]),
                     if (m.caption != null) Text(m.caption!, style: LoclType.textStrong.copyWith(fontWeight: FontWeight.w600)),
+                    if (m.credit != null) Text(m.credit!, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 10)),
                   ]),
                 ),
               ]),
