@@ -10,6 +10,7 @@ import '../widgets/common.dart';
 import '../widgets/badges_view.dart';
 import '../data/badges.dart';
 import '../widgets/login_options.dart';
+import '../widgets/spot_map.dart';
 import 'settings_screen.dart';
 import 'shell_screen.dart';
 
@@ -77,9 +78,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(width: 18),
             Expanded(
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-                _stat('${store.visited.length}', 'Spots'),
-                _stat('${store.myLists.length}', 'Listen'),
-                _stat('${store.following.length}', 'Folge ich'),
+                _stat('${store.visited.length}', 'Orte'),
+                _stat('${computeBadges(store.myStats).where((b) => b.tier > 0).length}', 'Badges'),
+                _stat(store.streak > 0 ? '🔥${store.streak}' : '0', 'Streak'),
               ]),
             ),
           ]),
@@ -104,6 +105,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onPressed: () => SharePlus.instance.share(ShareParams(
                     text: me?.username != null ? 'Folg mir auf dale: @${me!.username}' : 'Komm zu dale und zeig mir deine Lieblingsorte!')))),
           ]),
+          const SizedBox(height: 16),
+          _WhereIWas(store: store),
           const SizedBox(height: 16),
           _NeighbourhoodProgress(store: store),
           BadgesSection(badges: computeBadges(store.myStats), streak: store.streak),
@@ -220,6 +223,71 @@ class _NeighbourhoodProgress extends StatelessWidget {
               style: LoclType.meta.copyWith(color: LoclColors.grey)),
         ]),
       ),
+    );
+  }
+}
+
+/// „Wo ich war“: alle besuchten Orte auf einer eigenen Karte statt Follower-Zahlen.
+class _WhereIWas extends StatefulWidget {
+  const _WhereIWas({required this.store});
+  final LoclStore store;
+  @override
+  State<_WhereIWas> createState() => _WhereIWasState();
+}
+
+class _WhereIWasState extends State<_WhereIWas> {
+  List<LoclSpot> _spots = [];
+  Set<String> _for = {};
+
+  Future<void> _load() async {
+    final ids = widget.store.visited;
+    if (ids.length == _for.length && ids.containsAll(_for)) return;
+    _for = Set.of(ids);
+    final spots = await widget.store.fetchSpots(ids.toList());
+    if (mounted) setState(() => _spots = spots.where((s) => s.lat != null && s.lng != null).toList());
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    final areas = _spots.map((s) => s.categoryLabel).toSet().length;
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: LoclColors.cream,
+        borderRadius: BorderRadius.circular(26),
+        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 16, offset: const Offset(0, 6))],
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          child: Row(children: [
+            Expanded(child: Text('Wo ich war', style: LoclType.heading.copyWith(fontSize: 20))),
+            Text('${_spots.length} Orte · $areas Arten', style: LoclType.meta),
+          ]),
+        ),
+        SizedBox(
+          height: 210,
+          child: _spots.isEmpty
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Text('Deine Karte füllt sich, sobald du an Spots eincheckst oder „War hier“ tippst.',
+                        textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 14)),
+                  ),
+                )
+              : IgnorePointer(
+                  ignoring: false,
+                  child: SpotMap(
+                    spots: _spots,
+                    live: const {},
+                    maxPins: 60,
+                    padding: const EdgeInsets.all(20),
+                    onSpotTap: (s) => LoclRoutes.spot(context, s),
+                  ),
+                ),
+        ),
+      ]),
     );
   }
 }
