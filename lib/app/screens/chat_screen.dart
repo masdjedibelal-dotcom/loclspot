@@ -1,0 +1,268 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../../design/locl_design.dart';
+import '../data/models.dart';
+import '../routes.dart';
+import '../widgets/cards.dart';
+import '../widgets/common.dart';
+
+/// Chat-Verlauf für eine Gruppe oder eine Direktnachricht.
+/// Lädt alle paar Sekunden neu, solange der Chat offen ist.
+class ChatScreen extends StatefulWidget {
+  const ChatScreen.dm({super.key, required LoclPerson this.partner}) : group = null;
+  const ChatScreen.group({super.key, required LoclGroup this.group}) : partner = null;
+  final LoclPerson? partner;
+  final LoclGroup? group;
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  final _text = TextEditingController();
+  final _scroll = ScrollController();
+  List<ChatMessage> _messages = [];
+  bool _loading = true;
+  bool _sending = false;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _text.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final api = context.store.api;
+    try {
+      final list = widget.partner != null
+          ? await api.conversation(widget.partner!.id)
+          : await api.groupMessages(widget.group!.id);
+      if (widget.partner != null) unawaited(api.markRead(widget.partner!.id).catchError((_) {}));
+      if (!mounted) return;
+      final grew = list.length != _messages.length;
+      setState(() { _messages = list; _loading = false; });
+      if (grew) _toEnd();
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      });
+
+  Future<void> _send() async {
+    final body = _text.text.trim();
+    if (body.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    final api = context.store.api;
+    try {
+      widget.partner != null ? await api.sendDm(widget.partner!.id, body) : await api.sendGroupMessage(widget.group!.id, body);
+      _text.clear();
+      await _load();
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Nachricht konnte nicht gesendet werden.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  String _time(DateTime t) {
+    final now = DateTime.now();
+    final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    if (t.year == now.year && t.month == now.month && t.day == now.day) return hm;
+    return '${t.day}.${t.month}. $hm';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final me = store.me?.id;
+    final title = widget.partner?.name ?? widget.group!.name;
+    final isGroup = widget.group != null;
+    return Scaffold(
+      backgroundColor: LoclColors.white,
+      appBar: AppBar(
+        backgroundColor: LoclColors.white,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: LoclColors.ink,
+        titleSpacing: 0,
+        title: GestureDetector(
+          onTap: widget.partner != null ? () => LoclRoutes.person(context, widget.partner!) : null,
+          child: Row(children: [
+            if (widget.partner != null) ...[personAvatarOf(widget.partner!, size: 34), const SizedBox(width: 10)],
+            Flexible(child: Text(title, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 18))),
+            if (widget.partner?.isDemo == true) ...[const SizedBox(width: 6), const DemoBadge()],
+          ]),
+        ),
+      ),
+      body: Column(children: [
+        Expanded(
+          child: _loading
+              ? const Center(child: CircularProgressIndicator(color: LoclColors.pink))
+              : _messages.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text(isGroup ? 'Noch keine Nachrichten. Sag hallo!' : 'Schreib die erste Nachricht.',
+                            textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey)),
+                      ),
+                    )
+                  : ListView.builder(
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                      itemCount: _messages.length,
+                      itemBuilder: (_, i) {
+                        final m = _messages[i];
+                        final mine = m.sender.id == me;
+                        final showName = isGroup && !mine && (i == 0 || _messages[i - 1].sender.id != m.sender.id);
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            mainAxisAlignment: mine ? MainAxisAlignment.end : MainAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              if (isGroup && !mine) ...[
+                                GestureDetector(onTap: () => LoclRoutes.person(context, m.sender), child: personAvatarOf(m.sender, size: 28)),
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: Container(
+                                  constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.74),
+                                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                                  decoration: BoxDecoration(
+                                    color: mine ? LoclColors.pink : LoclColors.cream,
+                                    borderRadius: BorderRadius.circular(18),
+                                  ),
+                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                    if (showName)
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 2),
+                                        child: Text(m.sender.firstName, style: LoclType.meta.copyWith(fontWeight: FontWeight.w800, color: LoclColors.pink)),
+                                      ),
+                                    Text(m.body, style: LoclType.text.copyWith(color: mine ? LoclColors.pureWhite : LoclColors.ink, fontSize: 15)),
+                                    const SizedBox(height: 2),
+                                    Text(_time(m.createdAt),
+                                        style: LoclType.meta.copyWith(fontSize: 11, color: mine ? LoclColors.pureWhite.withValues(alpha: 0.75) : LoclColors.grey)),
+                                  ]),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+            child: Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _text,
+                  minLines: 1, maxLines: 4, maxLength: 1000,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: loclInput('Nachricht …').copyWith(counterText: ''),
+                  onSubmitted: (_) => _send(),
+                ),
+              ),
+              const SizedBox(width: 8),
+              RoundIconButton(icon: Icons.send_rounded, label: 'Senden', onPressed: _sending ? null : _send),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Übersicht aller Direktnachrichten.
+class InboxScreen extends StatefulWidget {
+  const InboxScreen({super.key});
+  @override
+  State<InboxScreen> createState() => _InboxScreenState();
+}
+
+class _InboxScreenState extends State<InboxScreen> {
+  List<Conversation> _items = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final list = await context.store.api.inbox();
+      if (mounted) setState(() { _items = list; _loading = false; });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: LoclColors.white,
+      appBar: AppBar(
+        backgroundColor: LoclColors.white, surfaceTintColor: Colors.transparent, foregroundColor: LoclColors.ink,
+        title: Text('Nachrichten', style: LoclType.heading),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator(color: LoclColors.pink))
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: _items.isEmpty
+                  ? ListView(children: [
+                      Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Text('Noch keine Nachrichten. Öffne ein Profil und tipp auf „Nachricht“.',
+                            textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey)),
+                      ),
+                    ])
+                  : ListView.separated(
+                      itemCount: _items.length,
+                      separatorBuilder: (_, __) => Divider(height: 1, color: LoclColors.line, indent: 72),
+                      itemBuilder: (_, i) {
+                        final c = _items[i];
+                        return ListTile(
+                          leading: personAvatarOf(c.partner, size: 46),
+                          title: Row(children: [
+                            Flexible(child: Text(c.partner.name, style: LoclType.textStrong, overflow: TextOverflow.ellipsis)),
+                            if (c.partner.isDemo) ...[const SizedBox(width: 6), const DemoBadge()],
+                          ]),
+                          subtitle: Text(c.last.body, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: LoclType.meta.copyWith(
+                                  color: c.unread > 0 ? LoclColors.ink : LoclColors.grey,
+                                  fontWeight: c.unread > 0 ? FontWeight.w800 : FontWeight.w500)),
+                          trailing: c.unread > 0
+                              ? Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(999)),
+                                  child: Text('${c.unread}', style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontWeight: FontWeight.w800)),
+                                )
+                              : null,
+                          onTap: () async {
+                            await LoclRoutes.dm(context, c.partner);
+                            _load();
+                          },
+                        );
+                      },
+                    ),
+            ),
+    );
+  }
+}

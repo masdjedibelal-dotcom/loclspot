@@ -398,6 +398,24 @@ class LoclGroup {
   }
 }
 
+/// Eine Chat-Nachricht (Gruppe oder DM).
+class ChatMessage {
+  const ChatMessage({required this.id, required this.sender, required this.body, required this.createdAt, this.readAt});
+  final String id;
+  final LoclPerson sender;
+  final String body;
+  final DateTime createdAt;
+  final DateTime? readAt;
+}
+
+/// Eine DM-Unterhaltung in der Übersicht: letzte Nachricht, ungelesen.
+class Conversation {
+  const Conversation({required this.partner, required this.last, this.unread = 0});
+  final LoclPerson partner;
+  final ChatMessage last;
+  final int unread;
+}
+
 /// "Frag vor Ort": Frage an Leute, die gerade am Spot sind.
 class SpotQuestion {
   const SpotQuestion({required this.id, required this.person, required this.body, required this.createdAt, this.answers = const []});

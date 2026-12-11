@@ -78,6 +78,13 @@ abstract class LoclApi {
   /// "Ich komm vorbei": geplante Ankunft an einem Spot.
   Future<void> planVisit(String spotId, DateTime arriveAt);
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
+  // Chats
+  Future<List<ChatMessage>> groupMessages(String groupId);
+  Future<void> sendGroupMessage(String groupId, String body);
+  Future<List<Conversation>> inbox();
+  Future<List<ChatMessage>> conversation(String partnerId);
+  Future<void> sendDm(String partnerId, String body);
+  Future<void> markRead(String partnerId);
   /// Fragen der letzten 3 h an einem Spot, mit Antworten.
   Future<List<SpotQuestion>> questionsForSpot(String spotId);
   Future<void> askQuestion(String spotId, String body);
@@ -565,6 +572,73 @@ class SupabaseLoclApi implements LoclApi {
         if (r['user'] is Map)
           (LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)), DateTime.parse('${r['arrive_at']}').toLocal()),
     ];
+  }
+
+  // ---------- Chats ----------
+  ChatMessage _msg(Map<String, dynamic> r) => ChatMessage(
+        id: '${r['id']}',
+        sender: LoclPerson.fromJson(Map<String, dynamic>.from(r['sender'] as Map)),
+        body: '${r['body']}',
+        createdAt: DateTime.parse('${r['created_at']}').toLocal(),
+        readAt: r['read_at'] == null ? null : DateTime.tryParse('${r['read_at']}')?.toLocal(),
+      );
+
+  @override
+  Future<List<ChatMessage>> groupMessages(String groupId) async {
+    final data = await _db.from('group_messages')
+        .select('id, body, created_at, sender:profiles!group_messages_user_id_fkey($_personCols)')
+        .eq('group_id', groupId).order('created_at', ascending: false).limit(100);
+    return [for (final r in _rows(data).reversed) if (r['sender'] is Map) _msg(r)];
+  }
+
+  @override
+  Future<void> sendGroupMessage(String groupId, String body) async {
+    await _db.from('group_messages').insert({'group_id': groupId, 'user_id': _uid, 'body': body});
+  }
+
+  @override
+  Future<List<Conversation>> inbox() async {
+    final me = _uid;
+    final data = await _db.from('direct_messages')
+        .select('id, body, created_at, read_at, sender_id, recipient_id, '
+            'sender:profiles!direct_messages_sender_id_fkey($_personCols), '
+            'recipient:profiles!direct_messages_recipient_id_fkey($_personCols)')
+        .or('sender_id.eq.$me,recipient_id.eq.$me')
+        .order('created_at', ascending: false).limit(300);
+    final byPartner = <String, Conversation>{};
+    final unread = <String, int>{};
+    for (final r in _rows(data)) {
+      final mine = r['sender_id'] == me;
+      final partner = r[mine ? 'recipient' : 'sender'];
+      if (partner is! Map || r['sender'] is! Map) continue;
+      final pid = '${r[mine ? 'recipient_id' : 'sender_id']}';
+      if (!mine && r['read_at'] == null) unread[pid] = (unread[pid] ?? 0) + 1;
+      byPartner.putIfAbsent(pid, () => Conversation(partner: LoclPerson.fromJson(Map<String, dynamic>.from(partner)), last: _msg(r)));
+    }
+    return [
+      for (final c in byPartner.entries) Conversation(partner: c.value.partner, last: c.value.last, unread: unread[c.key] ?? 0),
+    ];
+  }
+
+  @override
+  Future<List<ChatMessage>> conversation(String partnerId) async {
+    final me = _uid;
+    final data = await _db.from('direct_messages')
+        .select('id, body, created_at, read_at, sender:profiles!direct_messages_sender_id_fkey($_personCols)')
+        .or('and(sender_id.eq.$me,recipient_id.eq.$partnerId),and(sender_id.eq.$partnerId,recipient_id.eq.$me)')
+        .order('created_at', ascending: false).limit(100);
+    return [for (final r in _rows(data).reversed) if (r['sender'] is Map) _msg(r)];
+  }
+
+  @override
+  Future<void> sendDm(String partnerId, String body) async {
+    await _db.from('direct_messages').insert({'sender_id': _uid, 'recipient_id': partnerId, 'body': body});
+  }
+
+  @override
+  Future<void> markRead(String partnerId) async {
+    await _db.from('direct_messages').update({'read_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('recipient_id', _uid).eq('sender_id', partnerId).isFilter('read_at', null);
   }
 
   @override

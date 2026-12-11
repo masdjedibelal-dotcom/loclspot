@@ -94,6 +94,14 @@ class _GroupScreenState extends State<GroupScreen> {
                   onPressed: () => SharePlus.instance.share(ShareParams(text: 'Komm in die Gruppe „${_group.name}“ auf dale.')),
                 ),
               ]),
+              if (member) ...[
+                const SizedBox(height: 12),
+                LoclButton(
+                  label: 'Zum Gruppen-Chat', icon: Icons.forum_outlined, expand: true,
+                  variant: LoclButtonVariant.soft,
+                  onPressed: () => LoclRoutes.groupChat(context, _group),
+                ),
+              ],
               const SizedBox(height: 22),
               Row(children: [
                 const Expanded(child: LoclSectionLabel('Treffen der Gruppe')),

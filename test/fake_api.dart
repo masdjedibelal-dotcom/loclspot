@@ -195,4 +195,16 @@ class FakeLoclApi implements LoclApi {
   Future<void> sendEmailCode(String email) async {}
   @override
   Future<void> verifyEmailCode(String email, String code) async {}
+  @override
+  Future<List<ChatMessage>> groupMessages(String groupId) async => [];
+  @override
+  Future<void> sendGroupMessage(String groupId, String body) async {}
+  @override
+  Future<List<Conversation>> inbox() async => [];
+  @override
+  Future<List<ChatMessage>> conversation(String partnerId) async => [];
+  @override
+  Future<void> sendDm(String partnerId, String body) async {}
+  @override
+  Future<void> markRead(String partnerId) async {}
 }

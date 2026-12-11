@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
+import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
@@ -122,13 +123,28 @@ class _PersonScreenState extends State<PersonScreen> {
           ]),
           const SizedBox(height: 14),
           if (!me)
-            LoclButton(
-              label: following ? 'Du folgst' : 'Folgen',
-              icon: following ? Icons.check_rounded : Icons.person_add_alt_1_rounded,
-              variant: following ? LoclButtonVariant.soft : LoclButtonVariant.primary,
-              expand: true,
-              onPressed: _follow,
-            ),
+            Row(children: [
+              Expanded(
+                child: LoclButton(
+                  label: following ? 'Du folgst' : 'Folgen',
+                  icon: following ? Icons.check_rounded : Icons.person_add_alt_1_rounded,
+                  variant: following ? LoclButtonVariant.soft : LoclButtonVariant.primary,
+                  expand: true,
+                  onPressed: _follow,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: LoclButton(
+                  label: 'Nachricht', icon: Icons.chat_bubble_outline_rounded,
+                  variant: LoclButtonVariant.soft, expand: true,
+                  onPressed: () async {
+                    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu schreiben.')) return;
+                    if (context.mounted) LoclRoutes.dm(context, _p);
+                  },
+                ),
+              ),
+            ]),
           const SizedBox(height: 22),
           if (_lists.isNotEmpty) ...[
             const LoclSectionLabel('Listen'),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import 'shell_screen.dart';
@@ -71,6 +72,14 @@ class HomeScreen extends StatelessWidget {
               RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
               const SizedBox(width: 8),
               RoundIconButton(icon: Icons.map_outlined, label: 'Karte', onPressed: () => LoclRoutes.map(context)),
+              const SizedBox(width: 8),
+              RoundIconButton(
+                icon: Icons.chat_bubble_outline_rounded, label: 'Nachrichten',
+                onPressed: () async {
+                  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu sehen.')) return;
+                  if (context.mounted) LoclRoutes.inbox(context);
+                },
+              ),
             ]),
           ),
           _MomentsBar(spots: barSpots, bySpot: bySpot, momentSpotIds: momentSpotIds),
