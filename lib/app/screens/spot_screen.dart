@@ -244,35 +244,56 @@ class _SpotScreenState extends State<SpotScreen> {
       backgroundColor: LoclColors.white,
       body: Stack(children: [
         ListView(padding: EdgeInsets.zero, children: [
-          Stack(children: [
-            SpotHero(spot: s, imageUrl: photo?.url, height: 320),
-            if (photo?.by != null)
-              Positioned(
-                right: 10, bottom: 40,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(999)),
-                  child: Text('Foto: ${photo!.by}', style: LoclType.meta.copyWith(color: LoclColors.white, fontSize: 11)),
+          // Vollbild-Titelbild, Name und Fakten liegen direkt auf dem Bild.
+          SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.6,
+            child: Stack(fit: StackFit.expand, children: [
+              Container(color: s.mood.color),
+              if ((photo?.url ?? store.coverFor(s)) != null)
+                Image.network(photo?.url ?? store.coverFor(s)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                    stops: [0, 0.25, 0.55, 1],
+                    colors: [Color(0x55000000), Color(0x00000000), Color(0x00000000), Color(0xDD000000)],
+                  ),
                 ),
               ),
-          ]),
+              Positioned(
+                left: 18, right: 18, bottom: 46,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (_live > 0) ...[LivePill(count: _live), const SizedBox(height: 10)],
+                  Text(s.name, style: LoclType.title.copyWith(fontSize: 34, color: Colors.white, height: 1.02)),
+                  const SizedBox(height: 6),
+                  Text(facts.join(' · '), style: LoclType.meta.copyWith(fontSize: 14, color: Colors.white.withValues(alpha: 0.9))),
+                  if (today != null)
+                    Text('Heute $today', style: LoclType.meta.copyWith(fontSize: 14, color: Colors.white.withValues(alpha: 0.9))),
+                ]),
+              ),
+              if (photo?.by != null)
+                Positioned(
+                  right: 10, bottom: 40,
+                  child: Text('Foto: ${photo!.by}', style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.7), fontSize: 10)),
+                ),
+            ]),
+          ),
           Transform.translate(
             offset: const Offset(0, -28),
             child: Container(
-              padding: const EdgeInsets.fromLTRB(18, 22, 18, 120),
+              padding: const EdgeInsets.fromLTRB(18, 20, 18, 60),
               decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(s.name, style: LoclType.title.copyWith(fontSize: 32)),
-                const SizedBox(height: 6),
-                Text(facts.join(' · '), style: LoclType.meta.copyWith(fontSize: 14)),
-                if (today != null) ...[
-                  const SizedBox(height: 2),
-                  Text('Heute $today', style: LoclType.meta.copyWith(fontSize: 14, color: LoclColors.ink)),
-                ],
-                if (_live > 0) ...[
-                  const SizedBox(height: 8),
-                  LivePill(count: _live),
-                ],
+                // Die zwei Haupt-Aktionen ganz oben.
+                Row(children: [
+                  Expanded(child: LoclButton(label: 'Wer kommt mit?', icon: Icons.group_add_rounded, variant: LoclButtonVariant.dark, onPressed: () => startMeetup(context, s))),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _near
+                        ? LoclButton(label: _checkedIn ? 'Du bist hier' : 'Ich bin hier', icon: _checkedIn ? Icons.check_rounded : Icons.where_to_vote_rounded, onPressed: _checkedIn ? null : _checkIn)
+                        : LoclButton(label: 'Ich komm vorbei', icon: Icons.directions_run_rounded, onPressed: _comingBy),
+                  ),
+                ]),
                 const SizedBox(height: 14),
                 Row(children: [
                   if (info?.reservable == true || info?.website != null)
@@ -432,18 +453,6 @@ class _SpotScreenState extends State<SpotScreen> {
               ),
             ]),
           ),
-        ),
-        Positioned(
-          left: 16, right: 16, bottom: MediaQuery.paddingOf(context).bottom + 16,
-          child: Row(children: [
-            Expanded(child: LoclButton(label: 'Wer kommt mit?', icon: Icons.group_add_rounded, variant: LoclButtonVariant.dark, onPressed: () => startMeetup(context, s))),
-            const SizedBox(width: 10),
-            Expanded(
-              child: _near
-                  ? LoclButton(label: _checkedIn ? 'Du bist hier' : 'Ich bin hier', icon: _checkedIn ? Icons.check_rounded : Icons.where_to_vote_rounded, onPressed: _checkedIn ? null : _checkIn)
-                  : LoclButton(label: 'Ich komm vorbei', icon: Icons.directions_run_rounded, onPressed: _comingBy),
-            ),
-          ]),
         ),
       ]),
     );
