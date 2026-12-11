@@ -1,14 +1,20 @@
 import 'dart:io' show Platform;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 
-/// Karte mit Spots. Nutzt Google Maps, wenn ein Key gesetzt ist,
-/// sonst eine gezeichnete Stadtkarte (Demo, Tests, fehlender Key).
-class SpotMap extends StatelessWidget {
-  const SpotMap({super.key, required this.spots, required this.onSpotTap, this.center, this.live = const {}, this.heat = const {}, this.padding = const EdgeInsets.only(top: 130, bottom: 300)});
+/// Karte mit Spots. Nutzt Google Maps (eigener ruhiger Look), wenn ein Key
+/// gesetzt ist, sonst eine gezeichnete Stadtkarte (Demo, Tests, fehlender Key).
+/// Es werden nur die [maxPins] besten Spots im sichtbaren Ausschnitt gezeigt;
+/// beim Verschieben meldet [onAreaChanged] die neue Mitte zum Nachladen.
+class SpotMap extends StatefulWidget {
+  const SpotMap({
+    super.key, required this.spots, required this.onSpotTap, this.center, this.live = const {}, this.heat = const {},
+    this.padding = const EdgeInsets.only(top: 130, bottom: 300), this.rank, this.maxPins = 20, this.onAreaChanged, this.onVisible,
+  });
   final List<LoclSpot> spots;
   final ValueChanged<LoclSpot> onSpotTap;
   final (double, double)? center;
@@ -16,8 +22,12 @@ class SpotMap extends StatelessWidget {
   /// Aktivität pro Spot (Check-ins + Momente), zeichnet die Heatmap.
   final Map<String, int> heat;
   final EdgeInsets padding;
+  final double Function(LoclSpot)? rank;
+  final int maxPins;
+  final void Function(double lat, double lng)? onAreaChanged;
+  final ValueChanged<List<LoclSpot>>? onVisible;
 
-  static bool get _useGoogle {
+  static bool get useGoogle {
     if (AppConfig.googleMapsApiKey.isEmpty) return false;
     try {
       if (Platform.environment.containsKey('FLUTTER_TEST')) return false;
@@ -26,49 +36,130 @@ class SpotMap extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final located = spots.where((s) => s.lat != null && s.lng != null).toList();
-    if (_useGoogle && located.isNotEmpty) {
-      return gm.GoogleMap(
-        initialCameraPosition: gm.CameraPosition(
-          target: center != null ? gm.LatLng(center!.$1, center!.$2) : gm.LatLng(located.first.lat!, located.first.lng!),
-          zoom: 14.5,
-        ),
-        myLocationEnabled: true,
-        myLocationButtonEnabled: false,
-        zoomControlsEnabled: false,
-        padding: padding,
-        circles: {
-          for (final s in located)
-            if ((heat[s.id] ?? 0) > 0) ...[
-              gm.Circle(
-                circleId: gm.CircleId('h2_${s.id}'),
-                center: gm.LatLng(s.lat!, s.lng!),
-                radius: 60.0 + 35.0 * (heat[s.id]!.clamp(1, 8)),
-                fillColor: LoclColors.pink.withValues(alpha: 0.10),
-                strokeWidth: 0,
-              ),
-              gm.Circle(
-                circleId: gm.CircleId('h1_${s.id}'),
-                center: gm.LatLng(s.lat!, s.lng!),
-                radius: 30.0 + 12.0 * (heat[s.id]!.clamp(1, 8)),
-                fillColor: LoclColors.pink.withValues(alpha: 0.18 + 0.03 * heat[s.id]!.clamp(1, 8)),
-                strokeWidth: 0,
-              ),
-            ],
-        },
-        markers: {
-          for (final s in located)
-            gm.Marker(
-              markerId: gm.MarkerId(s.id),
-              position: gm.LatLng(s.lat!, s.lng!),
-              icon: gm.BitmapDescriptor.defaultMarkerWithHue(live.contains(s.id) ? gm.BitmapDescriptor.hueRose : gm.BitmapDescriptor.hueViolet),
-              infoWindow: gm.InfoWindow(title: s.name, snippet: s.meta, onTap: () => onSpotTap(s)),
-            ),
-        },
-      );
+  State<SpotMap> createState() => _SpotMapState();
+}
+
+const _mapStyle = '[{"elementType":"geometry","stylers":[{"color":"#f5f3f4"}]},'
+    '{"elementType":"labels.icon","stylers":[{"visibility":"off"}]},'
+    '{"elementType":"labels.text.fill","stylers":[{"color":"#6b6b6b"}]},'
+    '{"elementType":"labels.text.stroke","stylers":[{"color":"#ffffff"}]},'
+    '{"featureType":"poi","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"poi.park","elementType":"geometry","stylers":[{"visibility":"on"},{"color":"#dcebd9"}]},'
+    '{"featureType":"road","elementType":"geometry","stylers":[{"color":"#ffffff"}]},'
+    '{"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#f7e3ea"}]},'
+    '{"featureType":"road.local","elementType":"labels","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"transit","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"water","elementType":"geometry","stylers":[{"color":"#d6e4ee"}]},'
+    '{"featureType":"administrative.neighborhood","elementType":"labels.text.fill","stylers":[{"color":"#c8466e"}]}]';
+
+class _SpotMapState extends State<SpotMap> {
+  gm.GoogleMapController? _ctrl;
+  gm.LatLngBounds? _bounds;
+  final Map<String, gm.BitmapDescriptor> _icons = {};
+  (double, double)? _lastCenter;
+
+  @override
+  void initState() {
+    super.initState();
+    if (SpotMap.useGoogle) _buildIcons();
+  }
+
+  Future<void> _buildIcons() async {
+    for (final mood in LoclMood.values) {
+      for (final live in [false, true]) {
+        _icons['${mood.name}_$live'] = await _pinIcon(mood.color, live);
+      }
     }
-    return _DrawnMap(spots: located.isEmpty ? spots : located, onSpotTap: onSpotTap);
+    if (mounted) setState(() {});
+  }
+
+  Future<gm.BitmapDescriptor> _pinIcon(Color c, bool live) async {
+    const size = 96.0;
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec);
+    const center = Offset(size / 2, size / 2);
+    if (live) canvas.drawCircle(center, 44, Paint()..color = LoclColors.pink.withValues(alpha: 0.25));
+    canvas.drawCircle(center.translate(0, 3), 26, Paint()..color = const Color(0x33000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+    canvas.drawCircle(center, 26, Paint()..color = Colors.white);
+    canvas.drawCircle(center, 20, Paint()..color = live ? LoclColors.pink : c);
+    canvas.drawCircle(center, 7, Paint()..color = Colors.white);
+    final img = await rec.endRecording().toImage(size.toInt(), size.toInt());
+    final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+    return gm.BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), imagePixelRatio: 2.4);
+  }
+
+  Future<void> _idle() async {
+    final ctrl = _ctrl;
+    if (ctrl == null) return;
+    final b = await ctrl.getVisibleRegion();
+    if (!mounted) return;
+    setState(() => _bounds = b);
+    final c = ((b.northeast.latitude + b.southwest.latitude) / 2, (b.northeast.longitude + b.southwest.longitude) / 2);
+    final last = _lastCenter;
+    if (last == null || (last.$1 - c.$1).abs() + (last.$2 - c.$2).abs() > 0.006) {
+      _lastCenter = c;
+      widget.onAreaChanged?.call(c.$1, c.$2);
+    }
+    widget.onVisible?.call(_visible());
+  }
+
+  List<LoclSpot> _visible() {
+    final located = widget.spots.where((s) => s.lat != null && s.lng != null);
+    final b = _bounds;
+    final inView = b == null ? located.toList() : located.where((s) => b.contains(gm.LatLng(s.lat!, s.lng!))).toList();
+    final rank = widget.rank;
+    if (rank != null) inView.sort((x, y) => rank(y).compareTo(rank(x)));
+    return inView.take(widget.maxPins).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final located = widget.spots.where((s) => s.lat != null && s.lng != null).toList();
+    if (!SpotMap.useGoogle || located.isEmpty) {
+      return _DrawnMap(spots: located.isEmpty ? widget.spots : located, onSpotTap: widget.onSpotTap);
+    }
+    final shown = _visible();
+    final center = widget.center;
+    return gm.GoogleMap(
+      initialCameraPosition: gm.CameraPosition(
+        target: center != null ? gm.LatLng(center.$1, center.$2) : gm.LatLng(located.first.lat!, located.first.lng!),
+        zoom: 14.5,
+      ),
+      style: LoclTheme.dark.value ? null : _mapStyle,
+      myLocationEnabled: true,
+      myLocationButtonEnabled: false,
+      zoomControlsEnabled: false,
+      mapToolbarEnabled: false,
+      buildingsEnabled: false,
+      padding: widget.padding,
+      onMapCreated: (c) {
+        _ctrl = c;
+        Future.delayed(const Duration(milliseconds: 400), _idle);
+      },
+      onCameraIdle: _idle,
+      circles: {
+        for (final s in shown)
+          if ((widget.heat[s.id] ?? 0) > 0)
+            gm.Circle(
+              circleId: gm.CircleId('h_${s.id}'),
+              center: gm.LatLng(s.lat!, s.lng!),
+              radius: 50.0 + 30.0 * (widget.heat[s.id]!.clamp(1, 8)),
+              fillColor: LoclColors.pink.withValues(alpha: 0.12),
+              strokeWidth: 0,
+            ),
+      },
+      markers: {
+        for (final s in shown)
+          gm.Marker(
+            markerId: gm.MarkerId(s.id),
+            position: gm.LatLng(s.lat!, s.lng!),
+            anchor: const Offset(0.5, 0.5),
+            icon: _icons['${s.mood.name}_${widget.live.contains(s.id)}'] ?? gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueRose),
+            infoWindow: gm.InfoWindow(title: s.name, snippet: s.meta, onTap: () => widget.onSpotTap(s)),
+            onTap: () => widget.onVisible?.call([s, ...shown.where((x) => x != s)]),
+          ),
+      },
+    );
   }
 }
 

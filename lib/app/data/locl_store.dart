@@ -116,6 +116,24 @@ class LoclStore extends ChangeNotifier {
   bool hasVisited(String spotId) => visited.contains(spotId);
 
   // ---------- Laden ----------
+  /// Alle bekannten Spots mit Ort (für die Karte).
+  List<LoclSpot> get located => _spots.values.where((s) => s.lat != null && s.category != 'other').toList();
+
+  /// Lädt Spots rund um einen Kartenausschnitt nach.
+  Future<void> exploreArea(double la, double ln) async {
+    try {
+      final spots = await api.spotsNearby(la, ln, radius: 1500);
+      for (final s in spots) {
+        s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
+        _remember(s);
+      }
+      await ensureInfo(spots.take(20).toList());
+      notifyListeners();
+    } catch (e) {
+      debugPrint('LoclStore.exploreArea: $e');
+    }
+  }
+
   /// Beliebt in deiner Stadt: größerer Umkreis, nach dale-Ranking und Jahreszeit,
   /// unabhängig von der Entfernung.
   List<LoclSpot> cityTop = [];

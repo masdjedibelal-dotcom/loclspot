@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
+import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
@@ -16,6 +17,7 @@ class MapScreen extends StatefulWidget {
 
 class _MapScreenState extends State<MapScreen> {
   String _filter = 'Alle';
+  List<LoclSpot> _visible = [];
 
   static const _filters = {
     'Alle': null,
@@ -41,13 +43,13 @@ class _MapScreenState extends State<MapScreen> {
     final store = context.store;
     final live = store.momentsBySpot.keys.toSet();
     final f = _filters[_filter];
-    final spots = store.nearby.where((s) {
+    final spots = store.located.where((s) {
       if (f == null) return true;
       if (f == 'live') return live.contains(s.id);
       if (f == 'bar') return s.category == 'bar' || s.category == 'nightlife';
       return s.category == f;
-    }).take(60).toList();
-    final named = spots.where((s) => s.hasName).toList();
+    }).toList();
+    final named = (_visible.isEmpty ? spots.where((s) => s.hasName).take(20) : _visible.where((s) => s.hasName)).toList();
 
     return Scaffold(
       body: Stack(children: [
@@ -56,6 +58,11 @@ class _MapScreenState extends State<MapScreen> {
             spots: spots, live: live, heat: store.heat,
             center: (store.lat, store.lng),
             onSpotTap: (s) => LoclRoutes.spot(context, s),
+            rank: (s) => store.daleScore(s) - (s.distanceKm ?? 0) * 0.3,
+            onAreaChanged: (la, ln) => store.exploreArea(la, ln),
+            onVisible: (v) {
+              if (mounted) setState(() => _visible = v);
+            },
           ),
         ),
         SafeArea(
@@ -108,7 +115,7 @@ class _MapScreenState extends State<MapScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: EmptyCard(title: 'Hier ist gerade nichts', text: 'Probier einen anderen Filter.', icon: Icons.map_outlined),
                 )
-              : SpotCarousel(spots: named),
+              : SpotCarousel(key: ValueKey(named.first.id), spots: named),
         ),
       ]),
     );
