@@ -50,15 +50,15 @@
 			</dict>
 		</array>
 		<key>NSPhotoLibraryUsageDescription</key>
-		<string>locl braucht Zugriff auf deine Fotos, damit du ein Profilbild oder Bilder zu Spots hochladen kannst.</string>
+		<string>dale braucht Zugriff auf deine Fotos, damit du ein Profilbild oder Bilder zu Spots hochladen kannst.</string>
 		<key>NSCameraUsageDescription</key>
-		<string>locl braucht die Kamera, damit du vor Ort Fotos und Videos als Moment posten kannst.</string>
+		<string>dale braucht die Kamera, damit du vor Ort Fotos und Videos als Moment posten kannst.</string>
 		<key>NSMicrophoneUsageDescription</key>
-		<string>locl nimmt beim Video-Moment den Ton mit auf.</string>
+		<string>dale nimmt beim Video-Moment den Ton mit auf.</string>
 		<key>NSPhotoLibraryAddUsageDescription</key>
-		<string>locl speichert auf Wunsch Bilder in deiner Fotomediathek.</string>
+		<string>dale speichert auf Wunsch Bilder in deiner Fotomediathek.</string>
 		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-		<string>Wir verwenden deinen Standort, um dir nahegelegene Orte, Spaziergänge und Empfehlungen in locl anzuzeigen.</string>
+		<string>Wir verwenden deinen Standort, um dir nahegelegene Orte, Spaziergänge und Empfehlungen in dale anzuzeigen.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
 		<string>Wir verwenden deinen Standort, um dir Orte und Empfehlungen in deiner Nähe anzuzeigen.</string>
 		<key>UIApplicationSceneManifest</key>

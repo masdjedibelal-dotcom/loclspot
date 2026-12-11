@@ -479,6 +479,12 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> uploadAvatar(List<int> bytes, String ext) async {
+    await api.uploadAvatar(bytes, ext);
+    if (userId != null) me = await api.profile(userId!);
+    notifyListeners();
+  }
+
   void setInterests(Set<String> value) {
     interests = value;
     SharedPreferences.getInstance().then((p) => p.setStringList('locl_interests', value.toList())).catchError((_) => true);

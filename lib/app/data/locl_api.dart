@@ -99,6 +99,10 @@ abstract class LoclApi {
   // Moderation und Konto
   Future<void> report(String type, String id, String reason);
   Future<void> block(String userId);
+  Future<void> unblock(String userId);
+  Future<List<LoclPerson>> blockedPeople();
+  /// Lädt ein Profilbild hoch und setzt avatar_url.
+  Future<void> uploadAvatar(List<int> bytes, String ext);
   Future<void> signInWithAppleIdToken(String idToken, String rawNonce, {String? fullName});
   Future<void> signInWithGoogleIdToken(String idToken, String? accessToken, {String? fullName});
   /// Schickt einen 6-stelligen Code per E-Mail (legt das Konto bei Bedarf an).
@@ -757,6 +761,28 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<void> block(String userId) => _db.from('blocks').upsert({'blocker_id': _uid, 'blocked_id': userId});
+
+  @override
+  Future<void> unblock(String userId) => _db.from('blocks').delete().eq('blocker_id', _uid).eq('blocked_id', userId);
+
+  @override
+  Future<List<LoclPerson>> blockedPeople() async {
+    final rows = await _db.from('blocks').select('blocked_id').eq('blocker_id', _uid);
+    final ids = [for (final r in rows) '${r['blocked_id']}'];
+    if (ids.isEmpty) return [];
+    final data = await _db.from('profiles').select(_personCols).inFilter('id', ids);
+    return [for (final r in data) LoclPerson.fromJson(Map<String, dynamic>.from(r))];
+  }
+
+  @override
+  Future<void> uploadAvatar(List<int> bytes, String ext) async {
+    final e = ext.toLowerCase() == 'png' ? 'png' : 'jpg';
+    final path = '$_uid/avatar-${DateTime.now().millisecondsSinceEpoch}.$e';
+    await _db.storage.from('avatars').uploadBinary(path, Uint8List.fromList(bytes),
+        fileOptions: FileOptions(contentType: e == 'png' ? 'image/png' : 'image/jpeg', upsert: true));
+    final url = _db.storage.from('avatars').getPublicUrl(path);
+    await _db.from('profiles').update({'avatar_url': url}).eq('id', _uid);
+  }
 
   @override
   Future<void> signInWithAppleIdToken(String idToken, String rawNonce, {String? fullName}) async {

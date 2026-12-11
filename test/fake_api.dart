@@ -178,6 +178,12 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> block(String userId) async {}
   @override
+  Future<void> unblock(String userId) async {}
+  @override
+  Future<List<LoclPerson>> blockedPeople() async => [];
+  @override
+  Future<void> uploadAvatar(List<int> bytes, String ext) async {}
+  @override
   Future<void> signInWithAppleIdToken(String idToken, String rawNonce, {String? fullName}) async {
     uid = 'u1';
     _auth.add(null);
