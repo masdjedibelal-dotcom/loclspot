@@ -9,6 +9,7 @@ import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/create_event_sheet.dart';
+import '../widgets/text_prompt.dart';
 
 /// Spot-Seite: Google-Details live, Momente der letzten 24 Stunden,
 /// Events hier und wer von deinen Leuten schon da war.
@@ -27,6 +28,7 @@ class _SpotScreenState extends State<SpotScreen> {
   List<SpotVisit> _visits = [];
   int _live = 0;
   List<(LoclPerson, DateTime)> _plans = [];
+  List<SpotQuestion> _questions = [];
   bool _checkedIn = false;
   bool _loading = true;
 
@@ -46,6 +48,7 @@ class _SpotScreenState extends State<SpotScreen> {
       store.api.visitsForSpot(s.id, store.following).catchError((_) => <SpotVisit>[]),
       store.api.liveCounts([s.id]).catchError((_) => <String, int>{}),
       store.signedIn ? store.api.plansForSpot(s.id).catchError((_) => <(LoclPerson, DateTime)>[]) : Future.value(<(LoclPerson, DateTime)>[]),
+      store.signedIn ? store.api.questionsForSpot(s.id).catchError((_) => <SpotQuestion>[]) : Future.value(<SpotQuestion>[]),
     ]);
     if (!mounted) return;
     setState(() {
@@ -55,6 +58,7 @@ class _SpotScreenState extends State<SpotScreen> {
       _visits = results[3] as List<SpotVisit>;
       _live = (results[4] as Map<String, int>)[s.id] ?? 0;
       _plans = results[5] as List<(LoclPerson, DateTime)>;
+      _questions = results[6] as List<SpotQuestion>;
       _loading = false;
     });
   }
@@ -116,6 +120,89 @@ class _SpotScreenState extends State<SpotScreen> {
       if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
     }
   }
+
+  Future<void> _ask() async {
+    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Leuten vor Ort eine Frage zu stellen.')) return;
+    if (!mounted) return;
+    final r = await showTextPrompt(context, title: 'Frag die Leute vor Ort', label: 'Deine Frage',
+        hint: 'Ist es gerade voll? Gibt es noch Plätze draußen?', action: 'Fragen', maxLength: 200);
+    if (r == null || r.$1.length < 3 || !mounted) return;
+    final store = context.store;
+    try {
+      await store.api.askQuestion(widget.spot.id, r.$1);
+      final q = await store.api.questionsForSpot(widget.spot.id);
+      if (!mounted) return;
+      setState(() => _questions = q);
+      showLoclSnack(context, 'Gefragt. Wer gerade hier ist, kann antworten.');
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    }
+  }
+
+  Future<void> _answer(SpotQuestion q) async {
+    if (!_checkedIn) {
+      showLoclSnack(context, 'Antworten kann nur, wer gerade hier eingecheckt ist.');
+      return;
+    }
+    final r = await showTextPrompt(context, title: q.body, label: 'Deine Antwort', action: 'Antworten', maxLength: 200);
+    if (r == null || !mounted) return;
+    final store = context.store;
+    try {
+      await store.api.answerQuestion(q.id, r.$1);
+      final list = await store.api.questionsForSpot(widget.spot.id);
+      if (mounted) setState(() => _questions = list);
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Antworten geht nur, wenn du in den letzten 2 Stunden hier eingecheckt hast.');
+    }
+  }
+
+  Widget _questionsSection() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const SizedBox(height: 18),
+        Row(children: [
+          const Expanded(child: LoclSectionLabel('Frag vor Ort')),
+          GestureDetector(
+            onTap: _ask,
+            child: Text('+ Frage stellen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        if (_questions.isEmpty)
+          Text(_live > 0 ? 'Gerade sind Leute hier. Frag, wie es ist.' : 'Frag, ob es voll ist oder sich lohnt. Wer hier eincheckt, sieht deine Frage.',
+              style: LoclType.meta.copyWith(color: LoclColors.grey)),
+        for (final q in _questions)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: SoftCard(
+              padding: const EdgeInsets.all(12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  personAvatarOf(q.person, size: 26),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(q.body, style: LoclType.textStrong.copyWith(fontSize: 14))),
+                  if (q.person.isDemo) const DemoBadge(),
+                ]),
+                for (final a in q.answers)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 34, top: 8),
+                    child: Row(children: [
+                      personAvatarOf(a.$1, size: 22),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('${a.$1.firstName}: ${a.$2}', style: LoclType.text.copyWith(fontSize: 14))),
+                      if (a.$1.isDemo) const DemoBadge(),
+                    ]),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 34, top: 8),
+                  child: GestureDetector(
+                    onTap: () => _answer(q),
+                    child: Text(_checkedIn ? 'Antworten' : 'Antworten, wenn du hier bist',
+                        style: LoclType.meta.copyWith(color: _checkedIn ? LoclColors.pink : LoclColors.grey, fontWeight: FontWeight.w700)),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+      ]);
 
   String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
@@ -253,6 +340,7 @@ class _SpotScreenState extends State<SpotScreen> {
                       ]),
                     ),
                 ],
+                if (!_loading) _questionsSection(),
                 if (_visits.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   const LoclSectionLabel('Deine Leute waren hier'),

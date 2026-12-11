@@ -398,6 +398,16 @@ class LoclGroup {
   }
 }
 
+/// "Frag vor Ort": Frage an Leute, die gerade am Spot sind.
+class SpotQuestion {
+  const SpotQuestion({required this.id, required this.person, required this.body, required this.createdAt, this.answers = const []});
+  final String id;
+  final LoclPerson person;
+  final String body;
+  final DateTime createdAt;
+  final List<(LoclPerson, String)> answers;
+}
+
 /// Wer von den Leuten, denen ich folge, war an einem Spot.
 class SpotVisit {
   const SpotVisit({required this.person, this.quote, this.recommended = false});

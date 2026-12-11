@@ -78,6 +78,11 @@ abstract class LoclApi {
   /// "Ich komm vorbei": geplante Ankunft an einem Spot.
   Future<void> planVisit(String spotId, DateTime arriveAt);
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
+  /// Fragen der letzten 3 h an einem Spot, mit Antworten.
+  Future<List<SpotQuestion>> questionsForSpot(String spotId);
+  Future<void> askQuestion(String spotId, String body);
+  /// Klappt nur, wenn man in den letzten 2 h dort eingecheckt hat.
+  Future<void> answerQuestion(String questionId, String body);
   /// Reaktionen auf Momente: Emoji → Anzahl, plus die eigene.
   Future<Map<String, (Map<String, int>, String?)>> reactions(List<String> momentIds);
   Future<void> react(String momentId, String? emoji);
@@ -556,6 +561,39 @@ class SupabaseLoclApi implements LoclApi {
         if (r['user'] is Map)
           (LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)), DateTime.parse('${r['arrive_at']}').toLocal()),
     ];
+  }
+
+  @override
+  Future<List<SpotQuestion>> questionsForSpot(String spotId) async {
+    final since = DateTime.now().toUtc().subtract(const Duration(hours: 3)).toIso8601String();
+    final data = await _db.from('spot_questions')
+        .select('id, body, created_at, user:profiles!spot_questions_user_id_fkey($_personCols), '
+            'answers:spot_answers(body, created_at, user:profiles!spot_answers_user_id_fkey($_personCols))')
+        .eq('spot_id', spotId).gte('created_at', since).order('created_at', ascending: false).limit(10);
+    return [
+      for (final r in _rows(data))
+        if (r['user'] is Map)
+          SpotQuestion(
+            id: '${r['id']}',
+            person: LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)),
+            body: '${r['body']}',
+            createdAt: DateTime.parse('${r['created_at']}').toLocal(),
+            answers: [
+              for (final a in (_rows(r['answers'])..sort((x, y) => '${x['created_at']}'.compareTo('${y['created_at']}'))))
+                if (a['user'] is Map) (LoclPerson.fromJson(Map<String, dynamic>.from(a['user'] as Map)), '${a['body']}'),
+            ],
+          ),
+    ];
+  }
+
+  @override
+  Future<void> askQuestion(String spotId, String body) async {
+    await _db.from('spot_questions').insert({'spot_id': spotId, 'user_id': _uid, 'body': body});
+  }
+
+  @override
+  Future<void> answerQuestion(String questionId, String body) async {
+    await _db.from('spot_answers').insert({'question_id': questionId, 'user_id': _uid, 'body': body});
   }
 
   @override

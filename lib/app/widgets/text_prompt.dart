@@ -12,6 +12,7 @@ Future<(String, String)?> showTextPrompt(
   String initial = '',
   String secondInitial = '',
   String action = 'Speichern',
+  int maxLength = 60,
 }) {
   final a = TextEditingController(text: initial);
   final b = TextEditingController(text: secondInitial);
@@ -25,7 +26,7 @@ Future<(String, String)?> showTextPrompt(
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(title, style: LoclType.heading),
         const SizedBox(height: 14),
-        TextField(controller: a, autofocus: true, maxLength: 60, decoration: loclInput(label, hint: hint)),
+        TextField(controller: a, autofocus: true, maxLength: maxLength, decoration: loclInput(label, hint: hint)),
         if (secondLabel != null) ...[
           const SizedBox(height: 10),
           TextField(controller: b, maxLength: 200, maxLines: 3, minLines: 1, decoration: loclInput(secondLabel)),

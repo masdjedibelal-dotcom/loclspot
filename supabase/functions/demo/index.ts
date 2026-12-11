@@ -162,6 +162,33 @@ async function seed() {
   return { bots: all.length, spots: Object.keys(spotOf).length, visits: visits.length, log };
 }
 
+// "Frag vor Ort": offene Fragen der letzten 3 h bekommt eine Demo-Antwort (als Demo markiert)
+const ANSWERS = [
+  "Gerade entspannt, ihr bekommt sicher einen Platz.",
+  "Ziemlich voll im Moment, in einer halben Stunde wird's ruhiger.",
+  "Draußen sind noch ein paar Tische frei.",
+  "Lohnt sich, die Stimmung ist gut!",
+  "Kleine Schlange, geht aber schnell.",
+];
+async function answerQuestions(users: string[]) {
+  const since = new Date(Date.now() - 3 * 3600e3).toISOString();
+  const { data: qs, error } = await db.from("spot_questions")
+    .select("id, spot_id, user_id, answers:spot_answers(user_id)").gte("created_at", since).limit(20);
+  if (error || !qs) return 0;
+  let n = 0;
+  for (const q of qs as any[]) {
+    if (users.includes(q.user_id)) continue;
+    if ((q.answers ?? []).some((a: any) => users.includes(a.user_id))) continue;
+    const bot = pick(users);
+    await db.from("spot_visits").upsert({
+      user_id: bot, spot_id: q.spot_id, last_visit_at: new Date().toISOString(), checked_in_at: new Date().toISOString(),
+    }, { onConflict: "user_id,spot_id" });
+    const { error: e } = await db.from("spot_answers").insert({ question_id: q.id, user_id: bot, body: pick(ANSWERS) });
+    if (!e) n++;
+  }
+  return n;
+}
+
 async function tick(count: number) {
   const ids = await botIds();
   const users = Object.values(ids);
@@ -173,8 +200,9 @@ async function tick(count: number) {
     await db.storage.from("moments").remove(old.map((m: any) => m.media_path));
     await db.from("moments").delete().in("id", old.map((m: any) => m.id));
   }
+  const answered = await answerQuestions(users);
   const { count: active } = await db.from("moments").select("id", { count: "exact", head: true }).in("author_id", users);
-  if ((active ?? 0) >= 30) return { skipped: "genug aktive Momente", active };
+  if ((active ?? 0) >= 30) return { skipped: "genug aktive Momente", active, answered };
 
   const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Europe/Berlin" }));
   if (hour >= 1 && hour < 7) return { skipped: "Nachtruhe" };
@@ -223,7 +251,7 @@ async function tick(count: number) {
     await db.from("spot_plans").upsert({ user_id: pick(users), spot_id: p.spot.id, arrive_at: arrive }, { onConflict: "user_id,spot_id" });
   }
   await db.from("spot_plans").delete().lt("arrive_at", new Date(Date.now() - 3 * 3600e3).toISOString());
-  return { posted: made, why };
+  return { posted: made, answered, why };
 }
 
 async function clear() {
