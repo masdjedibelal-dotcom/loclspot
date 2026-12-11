@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -19,6 +18,7 @@ class GroupScreen extends StatefulWidget {
 class _GroupScreenState extends State<GroupScreen> {
   late LoclGroup _group = widget.group;
   List<LoclEvent> _events = [];
+  List<ChatMessage> _chat = [];
   bool _loading = true;
 
   @override
@@ -32,12 +32,14 @@ class _GroupScreenState extends State<GroupScreen> {
     try {
       final g = await store.api.group(_group.id);
       final ev = await store.api.eventsForGroup(_group.id);
+      final chat = store.isMember(_group.id) ? await store.api.groupMessages(_group.id).catchError((_) => <ChatMessage>[]) : <ChatMessage>[];
       await store.fetchSpots(ev.map((e) => e.spotId).toList());
       await store.ensureInfo([for (final e in ev) if (store.spot(e.spotId) != null) store.spot(e.spotId)!]);
       if (!mounted) return;
       setState(() {
         if (g != null) _group = g;
         _events = ev;
+        _chat = chat;
       });
     } catch (_) {
       // Offline: zeigen, was wir haben.
@@ -64,69 +66,116 @@ class _GroupScreenState extends State<GroupScreen> {
         ListView(padding: EdgeInsets.zero, children: [
           Container(
             color: c,
-            padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 70, 20, 26),
+            padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 62, 20, 18),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_group.name, style: LoclType.title.copyWith(color: LoclColors.onColor(c))),
-              const SizedBox(height: 6),
-              Text('${_group.memberCount} Mitglieder', style: LoclType.textStrong.copyWith(color: LoclColors.onColor(c))),
-              if (_group.about != null && _group.about!.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Text(_group.about!, style: LoclType.text.copyWith(color: LoclColors.onColor(c))),
-              ],
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(child: Text(_group.name, style: LoclType.title.copyWith(fontSize: 28, color: LoclColors.onColor(c)))),
+                GestureDetector(
+                  onTap: _toggle,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: member ? Colors.white.withValues(alpha: 0.85) : LoclColors.ink,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(member ? 'Mitglied ✓' : 'Beitreten',
+                        style: LoclType.textStrong.copyWith(fontSize: 13, color: member ? LoclColors.ink : Colors.white)),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 4),
+              Text('${_group.memberCount} Mitglieder${_group.about != null && _group.about!.isNotEmpty ? ' · ${_group.about}' : ''}',
+                  maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.onColor(c))),
             ]),
           ),
+          if (_events.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Row(children: [
+                const Icon(Icons.push_pin_rounded, size: 16, color: LoclColors.pink),
+                const SizedBox(width: 6),
+                const Expanded(child: LoclSectionLabel('Angepinnt: Treffen')),
+                Text('${_events.length}', style: LoclType.meta),
+              ]),
+            ),
+            SizedBox(
+              height: 150,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: _events.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 10),
+                itemBuilder: (_, i) => SizedBox(
+                  width: 280,
+                  child: EventCard(event: _events[i], spot: store.spot(_events[i].spotId), going: store.isGoing(_events[i].id), live: _events[i].isLive(store.now)),
+                ),
+              ),
+            ),
+          ],
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 16, 120),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(
-                  child: LoclButton(
-                    label: member ? 'Du bist Mitglied' : 'Beitreten',
-                    icon: member ? Icons.check_rounded : Icons.add_rounded,
-                    variant: member ? LoclButtonVariant.success : LoclButtonVariant.primary,
-                    expand: true,
-                    onPressed: _toggle,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                RoundIconButton(
-                  icon: Icons.ios_share_rounded, label: 'Teilen',
-                  onPressed: () => SharePlus.instance.share(ShareParams(text: 'Komm in die Gruppe „${_group.name}“ auf dale.')),
-                ),
-              ]),
-              if (member) ...[
-                const SizedBox(height: 12),
-                LoclButton(
-                  label: 'Zum Gruppen-Chat', icon: Icons.forum_outlined, expand: true,
-                  variant: LoclButtonVariant.soft,
-                  onPressed: () => LoclRoutes.groupChat(context, _group),
-                ),
-              ],
-              const SizedBox(height: 22),
-              Row(children: [
-                const Expanded(child: LoclSectionLabel('Treffen der Gruppe')),
-                if (member)
-                  TextButton.icon(
-                    onPressed: () {
-                      showLoclSnack(context, 'Such einen Spot aus und tipp auf „Event planen“.');
-                      LoclRoutes.search(context);
-                    },
-                    icon: const Icon(Icons.add_rounded, color: LoclColors.pink),
-                    label: Text('Treffen planen', style: LoclType.textStrong.copyWith(color: LoclColors.pink)),
-                  ),
-              ]),
-              const SizedBox(height: 8),
-              if (_loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: LoclColors.pink))),
-              if (!_loading && _events.isEmpty)
-                Text('Noch kein Treffen geplant.', style: LoclType.meta),
-              for (final e in _events)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: EventCard(event: e, spot: store.spot(e.spotId), going: store.isGoing(e.id), live: e.isLive(store.now)),
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
+            child: Row(children: [
+              const Expanded(child: LoclSectionLabel('Chat · letzte 6 Stunden')),
+              if (member)
+                TextButton(
+                  onPressed: () async {
+                    await LoclRoutes.groupChat(context, _group);
+                    _load();
+                  },
+                  child: Text('Alle', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
                 ),
             ]),
           ),
+          if (_loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: LoclColors.pink))),
+          if (!_loading && !member)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: SoftCard(
+                child: Text('Tritt bei, um mitzulesen und mitzureden. Nachrichten verschwinden nach 6 Stunden, es bleibt also immer frisch.',
+                    style: LoclType.text.copyWith(fontSize: 14)),
+              ),
+            ),
+          if (!_loading && member && _chat.isEmpty)
+            Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text('Gerade ist es ruhig. Schreib die erste Nachricht.', style: LoclType.meta)),
+          if (member)
+            for (final m in _chat.length > 12 ? _chat.sublist(_chat.length - 12) : _chat)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  personAvatarOf(m.sender, size: 30),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(color: m.sender.id == store.userId ? LoclColors.lilac : LoclColors.cream, borderRadius: BorderRadius.circular(16)),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(m.sender.firstName, style: LoclType.meta.copyWith(fontWeight: FontWeight.w800, color: LoclColors.ink, fontSize: 12)),
+                        Text(m.body, style: LoclType.text.copyWith(fontSize: 14)),
+                      ]),
+                    ),
+                  ),
+                ]),
+              ),
+          const SizedBox(height: 120),
         ]),
+        Positioned(
+          left: 16, right: 16, bottom: MediaQuery.paddingOf(context).bottom + 12,
+          child: LoclButton(
+            label: member ? 'Nachricht schreiben' : 'Beitreten und mitreden',
+            icon: member ? Icons.chat_bubble_rounded : Icons.group_add_rounded,
+            expand: true,
+            onPressed: () async {
+              if (!member) {
+                await _toggle();
+                if (!mounted || !context.store.isMember(_group.id)) return;
+              }
+              if (!mounted) return;
+              await LoclRoutes.groupChat(context, _group);
+              _load();
+            },
+          ),
+        ),
         const SafeArea(child: Padding(padding: EdgeInsets.fromLTRB(14, 8, 14, 0), child: BackButtonRound(glass: true))),
       ]),
     );

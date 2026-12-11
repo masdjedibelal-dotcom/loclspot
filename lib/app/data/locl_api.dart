@@ -653,7 +653,10 @@ class SupabaseLoclApi implements LoclApi {
   Future<List<ChatMessage>> groupMessages(String groupId) async {
     final data = await _db.from('group_messages')
         .select('id, body, created_at, sender:profiles!group_messages_user_id_fkey($_personCols)')
-        .eq('group_id', groupId).order('created_at', ascending: false).limit(100);
+        .eq('group_id', groupId)
+        // Gruppen-Chats sind flüchtig: nur die letzten 6 Stunden.
+        .gte('created_at', DateTime.now().toUtc().subtract(const Duration(hours: 6)).toIso8601String())
+        .order('created_at', ascending: false).limit(100);
     return [for (final r in _rows(data).reversed) if (r['sender'] is Map) _msg(r)];
   }
 
