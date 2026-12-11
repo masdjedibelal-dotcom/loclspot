@@ -142,15 +142,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (store.meetups.isNotEmpty)
         section([
           title('Wer kommt mit?', sub: 'Leute in der Nähe suchen Begleitung'),
-          SizedBox(
+          SwipeCards(
+            count: store.meetups.length,
             height: 190,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              itemCount: store.meetups.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (_, i) => MeetupCard(meetup: store.meetups[i]),
-            ),
+            itemBuilder: (_, i) => MeetupCard(meetup: store.meetups[i], width: double.infinity),
           ),
         ], color: LoclColors.lilac),
       if (popular.isNotEmpty)

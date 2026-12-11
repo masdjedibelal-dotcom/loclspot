@@ -99,18 +99,11 @@ class _GroupScreenState extends State<GroupScreen> {
                 Text('${_events.length}', style: LoclType.meta),
               ]),
             ),
-            SizedBox(
+            SwipeCards(
+              count: _events.length,
               height: 150,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: _events.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 10),
-                itemBuilder: (_, i) => SizedBox(
-                  width: 280,
-                  child: EventCard(event: _events[i], spot: store.spot(_events[i].spotId), going: store.isGoing(_events[i].id), live: _events[i].isLive(store.now)),
-                ),
-              ),
+              fraction: 0.88,
+              itemBuilder: (_, i) => EventCard(event: _events[i], spot: store.spot(_events[i].spotId), going: store.isGoing(_events[i].id), live: _events[i].isLive(store.now)),
             ),
           ],
           Padding(

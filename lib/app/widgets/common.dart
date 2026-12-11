@@ -245,3 +245,69 @@ class LivePill extends StatelessWidget {
         ]),
       );
 }
+
+/// Wischkarten: eine Karte im Fokus, die Nachbarn schauen klein hervor.
+class SwipeCards extends StatefulWidget {
+  const SwipeCards({super.key, required this.count, required this.itemBuilder, this.height = 190, this.fraction = 0.86});
+  final int count;
+  final IndexedWidgetBuilder itemBuilder;
+  final double height;
+  final double fraction;
+  @override
+  State<SwipeCards> createState() => _SwipeCardsState();
+}
+
+class _SwipeCardsState extends State<SwipeCards> {
+  late final PageController _ctrl = PageController(viewportFraction: widget.fraction);
+  double _page = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl.addListener(() => setState(() => _page = _ctrl.page ?? 0));
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(mainAxisSize: MainAxisSize.min, children: [
+        SizedBox(
+          height: widget.height,
+          child: PageView.builder(
+            controller: _ctrl,
+            padEnds: widget.count == 1,
+            itemCount: widget.count,
+            itemBuilder: (c, i) {
+              final d = (_page - i).abs().clamp(0.0, 1.0);
+              return Transform.scale(
+                scale: 1 - 0.06 * d,
+                child: Opacity(
+                  opacity: 1 - 0.35 * d,
+                  child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5), child: widget.itemBuilder(c, i)),
+                ),
+              );
+            },
+          ),
+        ),
+        if (widget.count > 1) ...[
+          const SizedBox(height: 8),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var i = 0; i < widget.count && i < 8; i++)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: _page.round() == i ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: _page.round() == i ? LoclColors.ink : LoclColors.ink.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+          ]),
+        ],
+      ]);
+}

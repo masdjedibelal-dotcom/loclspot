@@ -35,6 +35,8 @@ class _ListScreenState extends State<ListScreen> {
       final spots = await store.fetchSpots(_list.spotIds);
       await store.ensureInfo(spots);
       if (mounted) setState(() => _spots = spots);
+      await store.ensureCovers(spots);
+      if (mounted) setState(() {});
     } catch (_) {
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -45,6 +47,12 @@ class _ListScreenState extends State<ListScreen> {
     await context.store.api.removeFromList(_list.id, s.id);
     await _load();
   }
+
+  void _openStory(int start) => Navigator.of(context).push(PageRouteBuilder(
+        opaque: false,
+        pageBuilder: (_, __, ___) => _ListStory(list: _list, spots: _spots, start: start),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(a), child: child)),
+      ));
 
   Future<void> _follow() async {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen zu folgen.')) return;
@@ -58,18 +66,40 @@ class _ListScreenState extends State<ListScreen> {
     final store = context.store;
     final mine = _list.owner.id == store.userId;
     final follows = store.followsList(_list.id);
-    final fg = LoclColors.onColor(_list.color);
     final top = MediaQuery.paddingOf(context).top;
     return Scaffold(
       backgroundColor: LoclColors.white,
       body: Stack(children: [ListView(padding: EdgeInsets.zero, children: [
-        Container(
-          color: _list.color,
-          padding: EdgeInsets.fromLTRB(20, top + 70, 20, 22),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('LISTE · ${_list.spotIds.length} SPOTS', style: LoclType.label.copyWith(color: fg)),
-            const SizedBox(height: 6),
-            Text(_list.title, style: LoclType.title.copyWith(fontSize: 34, color: fg)),
+        // Magazin-Kopf: großes Titelbild des ersten Spots, Titel darüber.
+        SizedBox(
+          height: 360,
+          child: Stack(fit: StackFit.expand, children: [
+            Container(color: _list.color),
+            if (_spots.isNotEmpty && store.coverFor(_spots.first) != null)
+              Image.network(store.coverFor(_spots.first)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                  colors: [Colors.black.withValues(alpha: 0.35), Colors.transparent, Colors.black.withValues(alpha: 0.75)],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 20, right: 20, bottom: 22,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('LISTE · ${_list.spotIds.length} SPOTS', style: LoclType.label.copyWith(color: Colors.white, letterSpacing: 1.6)),
+                const SizedBox(height: 6),
+                Text(_list.title, style: LoclType.title.copyWith(fontSize: 38, color: Colors.white, height: 1.0)),
+                if (_spots.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  LoclButton(
+                    label: 'Als Story ansehen', icon: Icons.play_arrow_rounded,
+                    onPressed: () => _openStory(0),
+                  ),
+                ],
+              ]),
+            ),
           ]),
         ),
         Padding(
@@ -109,29 +139,37 @@ class _ListScreenState extends State<ListScreen> {
                   style: LoclType.meta),
             for (var i = 0; i < _spots.length; i++)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: SoftCard(
-                  padding: const EdgeInsets.all(8),
-                  onTap: () => LoclRoutes.spot(context, _spots[i]),
-                  child: Row(children: [
-                    Container(
-                      width: 56, height: 56, alignment: Alignment.center,
-                      decoration: BoxDecoration(color: _spots[i].mood.color, borderRadius: BorderRadius.circular(16)),
-                      child: Text('${i + 1}', style: LoclType.heading.copyWith(color: _spots[i].mood.onColor)),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(_spots[i].name, style: LoclType.card.copyWith(fontSize: 17), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        Text(_spots[i].meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ]),
-                    ),
-                    if (mine)
-                      IconButton(
-                        tooltip: 'Aus Liste entfernen',
-                        icon: Icon(Icons.close_rounded, color: LoclColors.grey),
-                        onPressed: () => _remove(_spots[i]),
+                padding: const EdgeInsets.only(bottom: 18),
+                child: Pressable(
+                  onTap: () => _openStory(i),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    AspectRatio(
+                      aspectRatio: i == 0 ? 4 / 3 : 16 / 10,
+                      child: Container(
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(color: _spots[i].mood.color, borderRadius: BorderRadius.circular(24)),
+                        child: Stack(fit: StackFit.expand, children: [
+                          if (store.coverFor(_spots[i]) != null)
+                            Image.network(store.coverFor(_spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                          Positioned(
+                            left: 12, top: 12,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(999)),
+                              child: Text((i + 1).toString().padLeft(2, '0'), style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.ink)),
+                            ),
+                          ),
+                          if (mine)
+                            Positioned(
+                              right: 6, top: 6,
+                              child: RoundIconButton(icon: Icons.close_rounded, label: 'Aus Liste entfernen', glass: true, onPressed: () => _remove(_spots[i])),
+                            ),
+                        ]),
                       ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(_spots[i].name, style: LoclType.title.copyWith(fontSize: 22), maxLines: 2, overflow: TextOverflow.ellipsis),
+                    Text(_spots[i].meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
                   ]),
                 ),
               ),
@@ -145,3 +183,115 @@ class _ListScreenState extends State<ListScreen> {
   }
 }
 
+
+/// Liste wie eine Story: ein Spot pro Seite, antippen rechts/links blättert.
+class _ListStory extends StatefulWidget {
+  const _ListStory({required this.list, required this.spots, required this.start});
+  final LoclList list;
+  final List<LoclSpot> spots;
+  final int start;
+  @override
+  State<_ListStory> createState() => _ListStoryState();
+}
+
+class _ListStoryState extends State<_ListStory> {
+  late int _i = widget.start;
+
+  void _go(int d) {
+    final n = _i + d;
+    if (n < 0) return;
+    if (n >= widget.spots.length) {
+      Navigator.of(context).maybePop();
+      return;
+    }
+    setState(() => _i = n);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final s = widget.spots[_i];
+    final img = store.coverFor(s);
+    final top = MediaQuery.paddingOf(context).top;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: GestureDetector(
+        onVerticalDragEnd: (d) {
+          if ((d.primaryVelocity ?? 0) > 300) Navigator.of(context).maybePop();
+        },
+        child: Stack(fit: StackFit.expand, children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 280),
+            child: Container(
+              key: ValueKey(s.id),
+              color: s.mood.color,
+              child: img == null ? null : Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+            ),
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                colors: [Color(0x88000000), Color(0x00000000), Color(0x00000000), Color(0xCC000000)],
+                stops: [0, 0.2, 0.55, 1],
+              ),
+            ),
+          ),
+          Row(children: [
+            Expanded(flex: 35, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _go(-1))),
+            Expanded(flex: 65, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _go(1))),
+          ]),
+          Positioned(
+            left: 14, right: 14, top: top + 8,
+            child: Column(children: [
+              Row(children: [
+                for (var k = 0; k < widget.spots.length; k++) ...[
+                  if (k > 0) const SizedBox(width: 4),
+                  Expanded(
+                    child: Container(
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: k <= _i ? 1 : 0.35),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                ],
+              ]),
+              const SizedBox(height: 10),
+              Row(children: [
+                personAvatarOf(widget.list.owner, size: 36),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(widget.list.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(color: Colors.white)),
+                    Text(widget.list.owner.displayName, style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.85))),
+                  ]),
+                ),
+                IconButton(
+                  tooltip: 'Schließen',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                ),
+              ]),
+            ]),
+          ),
+          Positioned(
+            left: 18, right: 18, bottom: MediaQuery.paddingOf(context).bottom + 18,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text((_i + 1).toString().padLeft(2, '0'), style: LoclType.title.copyWith(fontSize: 18, color: LoclColors.pink)),
+              Text(s.name, style: LoclType.title.copyWith(fontSize: 34, color: Colors.white, height: 1.02)),
+              const SizedBox(height: 4),
+              Text(s.meta, style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.9), fontSize: 14)),
+              const SizedBox(height: 14),
+              LoclButton(
+                label: 'Zum Spot', icon: Icons.place_outlined, expand: true, variant: LoclButtonVariant.dark,
+                onPressed: () => LoclRoutes.spot(context, s),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
