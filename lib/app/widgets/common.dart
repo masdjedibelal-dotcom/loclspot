@@ -1,0 +1,173 @@
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import '../../design/locl_design.dart';
+import '../data/locl_store.dart';
+import '../data/models.dart';
+
+/// Stellt den [LoclStore] im Baum bereit und baut bei Änderungen neu.
+class StoreScope extends InheritedNotifier<LoclStore> {
+  const StoreScope({super.key, required LoclStore store, required super.child})
+      : super(notifier: store);
+
+  static LoclStore of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;
+}
+
+extension StoreContext on BuildContext {
+  LoclStore get store => StoreScope.of(this);
+}
+
+/// Runder Icon-Button, 44 px. [glass] für Knöpfe über Bildern.
+class RoundIconButton extends StatelessWidget {
+  const RoundIconButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.onPressed,
+    this.glass = false,
+    this.background = LoclColors.lilac,
+    this.foreground = LoclColors.ink,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool glass;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) {
+    final button = Material(
+      color: glass ? LoclColors.white.withValues(alpha: 0.75) : background,
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onPressed,
+        child: SizedBox(width: 44, height: 44, child: Icon(icon, size: 22, color: foreground)),
+      ),
+    );
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: glass
+          ? ClipOval(child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20), child: button))
+          : button,
+    );
+  }
+}
+
+class BackButtonRound extends StatelessWidget {
+  const BackButtonRound({super.key, this.glass = false});
+  final bool glass;
+  @override
+  Widget build(BuildContext context) => RoundIconButton(
+        icon: Icons.arrow_back_ios_new_rounded,
+        label: 'Zurück',
+        glass: glass,
+        onPressed: () => Navigator.of(context).maybePop(),
+      );
+}
+
+/// Große Farbfläche mit Stichwort oder Foto für Hero-Bereiche.
+class SpotHero extends StatelessWidget {
+  const SpotHero({super.key, required this.spot, this.height = 330, this.wordSize = 132});
+  final LoclSpot spot;
+  final double height;
+  final double wordSize;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      width: double.infinity,
+      color: spot.mood.color,
+      child: spot.imageUrl != null
+          ? Image.network(spot.imageUrl!, fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => _word())
+          : _word(),
+    );
+  }
+
+  Widget _word() => ClipRect(
+        child: OverflowBox(
+          maxWidth: double.infinity,
+          alignment: Alignment.centerLeft,
+          child: Transform.rotate(
+            angle: -0.12,
+            child: ExcludeSemantics(
+              child: Text(spot.moodWord,
+                  style: LoclType.title.copyWith(
+                      fontSize: wordSize,
+                      letterSpacing: -6,
+                      color: spot.mood.onColor.withValues(alpha: 0.2))),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Kleine Info-Pille (Bewertung, Öffnungszeit, Entfernung).
+class InfoPill extends StatelessWidget {
+  const InfoPill(this.text, {super.key, this.color = LoclColors.lilac});
+  final String text;
+  final Color color;
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(999)),
+        child: Text(text, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700, fontSize: 13)),
+      );
+}
+
+LoclAvatar personAvatar(LoclPerson p, {double size = 36, bool ring = false}) => LoclAvatar(
+      initials: p.initials,
+      imageUrl: p.avatarUrl,
+      background: p.color,
+      size: size,
+      storyRing: ring,
+    );
+
+/// Weißer Kasten mit weichem Schatten.
+class SoftCard extends StatelessWidget {
+  const SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), this.color = LoclColors.white, this.onTap, this.radius = 22});
+  final Widget child;
+  final EdgeInsets padding;
+  final Color color;
+  final VoidCallback? onTap;
+  final double radius;
+  @override
+  Widget build(BuildContext context) => Material(
+        color: color,
+        borderRadius: BorderRadius.circular(radius),
+        elevation: 0,
+        shadowColor: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(radius),
+          onTap: onTap,
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(radius),
+              boxShadow: color == LoclColors.white
+                  ? const [BoxShadow(color: Color(0x0F1B1230), blurRadius: 14, offset: Offset(0, 4))]
+                  : null,
+            ),
+            child: child,
+          ),
+        ),
+      );
+}
+
+void showLoclSnack(BuildContext context, String text) {
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      content: Text(text, style: LoclType.textStrong.copyWith(color: LoclColors.white)),
+      backgroundColor: LoclColors.ink,
+      behavior: SnackBarBehavior.floating,
+      shape: const StadiumBorder(),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+    ));
+}

@@ -40,6 +40,12 @@ class AppConfig {
     return _defaultGoogleIosClientId;
   }
 
+  /// Google Maps / Places / Geocoding key.
+  /// Kommt nur noch per `--dart-define=GOOGLE_MAPS_API_KEY=...`
+  /// (oder `--dart-define-from-file=dart_defines.json`), nie aus dem Code.
+  static String get googleMapsApiKey =>
+      const String.fromEnvironment('GOOGLE_MAPS_API_KEY');
+
   static String get oauthRedirectUri =>
       '$_oauthRedirectScheme://$_oauthRedirectHost';
 

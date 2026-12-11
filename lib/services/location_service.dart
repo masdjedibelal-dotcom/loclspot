@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
+import '../config/app_config.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_location.dart';
 
@@ -15,7 +16,7 @@ class LatLng {
 class LocationService {
   static const String _geocodeBaseUrl =
       'https://maps.googleapis.com/maps/api/geocode/json';
-  final String _apiKey = 'AIzaSyAFKjeD3q01MzDBWdubuhtFRhi3u4QbCfs';
+  String get _apiKey => AppConfig.googleMapsApiKey;
   static const String _keyLat = 'location_lat';
   static const String _keyLng = 'location_lng';
   static const String _keyManual = 'location_manual';

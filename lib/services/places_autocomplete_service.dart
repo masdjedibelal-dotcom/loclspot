@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 import 'package:http/http.dart' as http;
+import '../config/app_config.dart';
 
 class PlaceSuggestion {
   final String placeId;
@@ -16,7 +17,7 @@ class PlaceSuggestion {
 
 class PlacesAutocompleteService {
   static const String _baseUrl = 'https://maps.googleapis.com/maps/api/place';
-  final String _apiKey = 'AIzaSyAFKjeD3q01MzDBWdubuhtFRhi3u4QbCfs';
+  String get _apiKey => AppConfig.googleMapsApiKey;
   String? _lastErrorMessage;
 
   String? get lastErrorMessage => _lastErrorMessage;
