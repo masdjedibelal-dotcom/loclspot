@@ -68,6 +68,9 @@ class PlaceInfo {
     this.hours = const [],
     this.mapsUri,
     this.website,
+    this.phone,
+    this.phoneLabel,
+    this.reservable,
     this.summary,
     this.photos = const [],
     this.lat,
@@ -84,6 +87,9 @@ class PlaceInfo {
   final List<String> hours;
   final String? mapsUri;
   final String? website;
+  final String? phone;
+  final String? phoneLabel;
+  final bool? reservable;
   final String? summary;
   final List<PlacePhoto> photos;
   final double? lat;
@@ -108,6 +114,9 @@ class PlaceInfo {
         hours: [for (final h in (j['hours'] as List? ?? const [])) '$h'],
         mapsUri: j['mapsUri'] as String?,
         website: j['website'] as String?,
+        phone: j['phone'] as String?,
+        phoneLabel: j['phoneLabel'] as String?,
+        reservable: j['reservable'] as bool?,
         summary: j['summary'] as String?,
         photos: [
           for (final p in (j['photos'] as List? ?? const []))

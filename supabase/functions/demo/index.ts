@@ -5,6 +5,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { BOTS, LISTS, PLACES, QUOTES, CAPTIONS } from "./data.ts";
+import { extraBots, GROUPS, groupChatter, dmReply, OPENERS } from "./social.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -202,7 +203,9 @@ async function tick(count: number) {
   }
   const answered = await answerQuestions(users);
   const { count: active } = await db.from("moments").select("id", { count: "exact", head: true }).in("author_id", users);
-  if ((active ?? 0) >= 30) return { skipped: "genug aktive Momente", active, answered };
+  const chatter = await groupTick(ids);
+  const replies = await dmTick(ids);
+  if ((active ?? 0) >= 60) return { skipped: "genug aktive Momente", active, answered, chatter, replies };
 
   const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Europe/Berlin" }));
   if (hour >= 1 && hour < 7) return { skipped: "Nachtruhe" };
@@ -251,7 +254,152 @@ async function tick(count: number) {
     await db.from("spot_plans").upsert({ user_id: pick(users), spot_id: p.spot.id, arrive_at: arrive }, { onConflict: "user_id,spot_id" });
   }
   await db.from("spot_plans").delete().lt("arrive_at", new Date(Date.now() - 3 * 3600e3).toISOString());
-  return { posted: made, answered, why };
+  return { posted: made, answered, chatter, replies, why };
+}
+
+// ---------- Soziales: mehr Bots, Gruppen, Chats, Freunde ----------
+async function createBot(b: { username: string; name: string; bio: string; interests: string[] }) {
+  const { data, error } = await db.auth.admin.createUser({
+    email: `${b.username}@demo.locl.invalid`, email_confirm: true,
+    user_metadata: { full_name: b.name, demo: true },
+  });
+  if (error || !data.user) return null;
+  await db.from("profiles").update({
+    username: b.username, display_name: b.name, bio: b.bio, interests: b.interests, is_demo: true,
+    avatar_url: `https://api.dicebear.com/9.x/notionists/png?seed=${b.username}&size=256`,
+  }).eq("id", data.user.id);
+  return data.user.id;
+}
+
+const LIST_TITLES = ["Meine Lieblingscafés", "Date-Spots", "Sonntagsrunde", "Für Besuch von außerhalb", "Nach dem Sport", "Regenwetter-Plan"];
+
+async function social(friendId?: string) {
+  const log: string[] = [];
+  let ids = await botIds();
+  for (const b of extraBots()) if (!ids[b.username]) { if (!(await createBot(b))) log.push(`Bot ${b.username} fehlgeschlagen`); }
+  ids = await botIds();
+  const users = Object.values(ids);
+  const { data: places } = await db.from("demo_places").select("name, spot_id");
+  const spotIds = (places ?? []).map((p: any) => p.spot_id);
+  // Besuche + Listen der neuen Bots
+  const extra = extraBots().map((b) => ids[b.username]).filter(Boolean);
+  const visits = [];
+  for (const u of extra) for (const sid of spotIds) if (Math.random() < 0.12) visits.push({
+    user_id: u, spot_id: sid, recommended: Math.random() < 0.7, quote: Math.random() < 0.5 ? pick(QUOTES) : null,
+    last_visit_at: new Date(Date.now() - Math.random() * 40 * 86400e3).toISOString(),
+  });
+  if (visits.length) await db.from("spot_visits").upsert(visits, { onConflict: "user_id,spot_id" });
+  for (let i = 0; i < LIST_TITLES.length; i++) {
+    const owner = extra[(i * 5) % extra.length];
+    if (!owner) continue;
+    const { data: ex } = await db.from("lists").select("id").eq("owner_id", owner).eq("title", LIST_TITLES[i]).maybeSingle();
+    if (ex) continue;
+    const { data: l } = await db.from("lists").insert({ owner_id: owner, title: LIST_TITLES[i], is_public: true, emoji: pick(["☕", "💘", "🌿", "🍻", "🏃", "🌧️"]) }).select("id").single();
+    if (!l) continue;
+    const picks = spotIds.filter(() => Math.random() < 0.15).slice(0, 7);
+    if (picks.length) await db.from("list_spots").upsert(picks.map((sid: string, k: number) => ({ list_id: l.id, spot_id: sid, position: k })), { onConflict: "list_id,spot_id" });
+    const fans = users.filter((x) => x !== owner && Math.random() < 0.3).map((x) => ({ user_id: x, list_id: l.id }));
+    if (fans.length) await db.from("list_follows").upsert(fans, { ignoreDuplicates: true });
+  }
+  // Bots folgen sich gegenseitig (dichter)
+  const follows = [];
+  for (const a of extra) for (const b of users) if (a !== b && Math.random() < 0.2) follows.push({ follower_id: a, followee_id: b });
+  if (follows.length) await db.from("follows").upsert(follows, { ignoreDuplicates: true });
+  // Gruppen mit Mitgliedern und erstem Chat-Verlauf
+  const placeNames = (places ?? []).map((p: any) => p.name);
+  const chats: Promise<number>[] = [];
+  for (const g of GROUPS) {
+    let { data: grp } = await db.from("groups").select("id").eq("name", g.name).maybeSingle();
+    if (!grp) {
+      const owner = pick(users);
+      const { data: created } = await db.from("groups").insert({ owner_id: owner, name: g.name, about: g.about, city: "München", is_public: true }).select("id").single();
+      grp = created;
+      if (!grp) { log.push(`Gruppe ${g.name} fehlgeschlagen`); continue; }
+      await db.from("group_members").upsert({ group_id: grp.id, user_id: owner, role: "host" }, { ignoreDuplicates: true });
+    }
+    const members = users.filter(() => Math.random() < 0.35);
+    if (members.length) await db.from("group_members").upsert(members.map((u) => ({ group_id: grp!.id, user_id: u, role: "member" })), { ignoreDuplicates: true });
+    const { count } = await db.from("group_messages").select("id", { count: "exact", head: true }).eq("group_id", grp.id);
+    if ((count ?? 0) < 5) chats.push(postChatter(grp.id, g, 14, placeNames, true));
+  }
+  const posted = (await Promise.all(chats)).reduce((x, y) => x + y, 0);
+  log.push(`Chat-Nachrichten: ${posted}`);
+  // Freundschaften und erste DMs für einen echten Nutzer (nur auf ausdrücklichen Wunsch)
+  if (friendId) {
+    const { data: real } = await db.from("profiles").select("id, is_demo").eq("id", friendId).maybeSingle();
+    if (real && !real.is_demo) {
+      const friends = [...users].sort(() => Math.random() - 0.5).slice(0, 12);
+      await db.from("follows").upsert(friends.flatMap((b) => [
+        { follower_id: b, followee_id: friendId }, { follower_id: friendId, followee_id: b },
+      ]), { ignoreDuplicates: true });
+      for (const g of ["Neu in München", "Brunch Club", "Afterwork Drinks"]) {
+        const { data: grp } = await db.from("groups").select("id").eq("name", g).maybeSingle();
+        if (grp) await db.from("group_members").upsert({ group_id: grp.id, user_id: friendId, role: "member" }, { ignoreDuplicates: true });
+      }
+      const { count: dms } = await db.from("direct_messages").select("id", { count: "exact", head: true }).eq("recipient_id", friendId);
+      if (!dms) for (let k = 0; k < 3; k++) {
+        await db.from("direct_messages").insert({ sender_id: friends[k], recipient_id: friendId, body: OPENERS[k % OPENERS.length],
+          created_at: new Date(Date.now() - (k + 1) * 17 * 60e3).toISOString() });
+      }
+      log.push(`Freunde: ${friends.length}`);
+    }
+  }
+  return { bots: users.length, log };
+}
+
+async function postChatter(groupId: string, g: { name: string; vibe: string }, n: number, places: string[], backfill = false) {
+  const { data: mem } = await db.from("group_members").select("user_id, profile:profiles(display_name, is_demo)").eq("group_id", groupId);
+  const bots = (mem ?? []).filter((m: any) => m.profile?.is_demo);
+  if (bots.length < 2) return 0;
+  const cast = [...bots].sort(() => Math.random() - 0.5).slice(0, 8);
+  const { data: recent } = await db.from("group_messages").select("body, sender:profiles!group_messages_user_id_fkey(display_name)")
+    .eq("group_id", groupId).order("created_at", { ascending: false }).limit(12);
+  const hist = (recent ?? []).reverse().map((r: any) => `${r.sender?.display_name ?? "?"}: ${r.body}`);
+  const msgs = await groupChatter(g, cast.map((c: any) => c.profile.display_name), n, hist, places);
+  const now = Date.now();
+  const rows = msgs.map((m: any, i: number) => ({
+    group_id: groupId, user_id: cast[m.who].user_id, body: String(m.text).slice(0, 1000),
+    created_at: new Date(backfill ? now - (msgs.length - i) * (8 + Math.random() * 20) * 60e3 : now - (msgs.length - i) * 40e3).toISOString(),
+  }));
+  if (rows.length) await db.from("group_messages").insert(rows);
+  return rows.length;
+}
+
+async function groupTick(ids: Record<string, string>) {
+  const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Europe/Berlin" }));
+  if (hour >= 1 && hour < 8) return 0;
+  const { data: places } = await db.from("demo_places").select("name");
+  const names = (places ?? []).map((p: any) => p.name);
+  let n = 0;
+  for (const g of [...GROUPS].sort(() => Math.random() - 0.5).slice(0, 2)) {
+    const { data: grp } = await db.from("groups").select("id").eq("name", g.name).maybeSingle();
+    if (grp) n += await postChatter(grp.id, g, 2 + Math.floor(Math.random() * 3), names);
+  }
+  return n;
+}
+
+/** Bots antworten auf DMs echter Nutzer. */
+async function dmTick(ids: Record<string, string>) {
+  const bots = new Set(Object.values(ids));
+  const since = new Date(Date.now() - 2 * 86400e3).toISOString();
+  const { data: incoming } = await db.from("direct_messages").select("sender_id, recipient_id, created_at")
+    .in("recipient_id", [...bots]).gte("created_at", since).order("created_at", { ascending: false }).limit(50);
+  const pairs = new Map<string, any>();
+  for (const m of incoming ?? []) if (!bots.has(m.sender_id)) pairs.set(`${m.recipient_id}|${m.sender_id}`, m);
+  let n = 0;
+  for (const [key] of pairs) {
+    const [bot, human] = key.split("|");
+    const { data: conv } = await db.from("direct_messages").select("sender_id, body, created_at")
+      .or(`and(sender_id.eq.${bot},recipient_id.eq.${human}),and(sender_id.eq.${human},recipient_id.eq.${bot})`)
+      .order("created_at", { ascending: true }).limit(30);
+    const last = conv?.[conv.length - 1];
+    if (!last || last.sender_id === bot) continue;
+    const { data: prof } = await db.from("profiles").select("display_name, bio").eq("id", bot).single();
+    const reply = await dmReply({ name: prof?.display_name ?? "Bot", bio: prof?.bio ?? "" },
+      (conv ?? []).map((c: any) => ({ mine: c.sender_id === bot, text: c.body })));
+    if (reply) { await db.from("direct_messages").insert({ sender_id: bot, recipient_id: human, body: reply }); n++; }
+  }
+  return n;
 }
 
 async function clear() {
@@ -275,6 +423,8 @@ Deno.serve(async (req) => {
   try {
     const out = body.action === "seed" ? await seed()
       : body.action === "clear" ? await clear()
+      : body.action === "social" ? await social(typeof body.friend === "string" ? body.friend : undefined)
+      : body.action === "dm" ? { replies: await dmTick(await botIds()) }
       : await tick(Math.min(Number(body.count) || 2, 5));
     return Response.json(out);
   } catch (e) {

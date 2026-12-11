@@ -7,7 +7,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 const CARD = "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location";
 const FULL = CARD +
   ",formattedAddress,rating,userRatingCount,currentOpeningHours.openNow,regularOpeningHours.weekdayDescriptions," +
-  "googleMapsUri,websiteUri,editorialSummary,photos";
+  "googleMapsUri,websiteUri,editorialSummary,photos,internationalPhoneNumber,nationalPhoneNumber,reservable";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -56,6 +56,9 @@ Deno.serve(async (req) => {
       out.hours = p.regularOpeningHours?.weekdayDescriptions ?? [];
       out.mapsUri = p.googleMapsUri ?? null;
       out.website = p.websiteUri ?? null;
+      out.phone = p.internationalPhoneNumber ?? null;
+      out.phoneLabel = p.nationalPhoneNumber ?? null;
+      out.reservable = p.reservable ?? null;
       out.summary = p.editorialSummary?.text ?? null;
       const photos: Photo[] = (p.photos ?? []).slice(0, 3);
       out.photos = (await Promise.all(photos.map(async (ph) => {

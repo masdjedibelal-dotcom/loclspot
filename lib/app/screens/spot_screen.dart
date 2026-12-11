@@ -358,6 +358,28 @@ class _SpotScreenState extends State<SpotScreen> {
                       ]),
                     ),
                 ],
+                if (info != null && (info.website != null || info.phone != null || info.mapsUri != null)) ...[
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    if (info.reservable == true || info.website != null)
+                      _ContactAction(
+                        icon: Icons.event_available_rounded,
+                        label: info.reservable == true ? 'Reservieren' : 'Webseite',
+                        onTap: () => launchUrl(Uri.parse(info.website ?? info.mapsUri!), mode: LaunchMode.externalApplication),
+                      ),
+                    if (info.phone != null)
+                      _ContactAction(
+                        icon: Icons.call_rounded, label: 'Anrufen',
+                        onTap: () => launchUrl(Uri.parse('tel:${info.phone!.replaceAll(' ', '')}')),
+                      ),
+                    if (info.reservable == true && info.website != null)
+                      _ContactAction(
+                        icon: Icons.language_rounded, label: 'Webseite',
+                        onTap: () => launchUrl(Uri.parse(info.website!), mode: LaunchMode.externalApplication),
+                      ),
+                    _ContactAction(icon: Icons.directions_rounded, label: 'Route', onTap: _route),
+                  ]),
+                ],
                 const SizedBox(height: 18),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   LoclChip(
@@ -366,8 +388,6 @@ class _SpotScreenState extends State<SpotScreen> {
                   ),
                   LoclChip(label: 'Zur Liste', onTap: () => showAddToListSheet(context, s)),
                   LoclChip(label: 'Event planen', onTap: () => showCreateEventSheet(context, s)),
-                  if (info?.website != null)
-                    LoclChip(label: 'Webseite', onTap: () => launchUrl(Uri.parse(info!.website!), mode: LaunchMode.externalApplication)),
                 ]),
                 if (info?.hours.isNotEmpty == true) ...[
                   const SizedBox(height: 18),
@@ -417,4 +437,35 @@ class _SpotScreenState extends State<SpotScreen> {
       ]),
     );
   }
+}
+
+
+class _ContactAction extends StatelessWidget {
+  const _ContactAction({required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Material(
+            color: LoclColors.lilac,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Column(children: [
+                  Icon(icon, color: LoclColors.pink),
+                  const SizedBox(height: 4),
+                  Text(label, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
 }
