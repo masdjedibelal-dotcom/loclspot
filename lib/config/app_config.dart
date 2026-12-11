@@ -1,6 +1,10 @@
 class AppConfig {
   AppConfig._();
 
+  /// E-Mail-Code-Login braucht eigenen Mail-Versand (SMTP mit eigener Domain).
+  /// Erst einschalten, wenn der in Supabase eingerichtet ist.
+  static const bool emailCodeLogin = bool.fromEnvironment('EMAIL_CODE_LOGIN');
+
   static const String _oauthRedirectScheme = 'com.masdjedi.loclspots';
   static const String _oauthRedirectHost = 'login-callback';
   static const String _defaultSupabaseUrl = 'https://udawplxnzxhichyrjtii.supabase.co';
