@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
@@ -62,6 +63,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  Future<void> _editBio() async {
+    final r = await showTextPrompt(context,
+        title: 'Über dich', label: 'Kurzbeschreibung', hint: 'z. B. Kaffee-Fan aus dem Glockenbach',
+        initial: context.store.me?.bio ?? '');
+    if (r == null || !mounted) return;
+    try {
+      await context.store.updateProfile(bio: r.$1.length > 150 ? r.$1.substring(0, 150) : r.$1);
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Speichern hat nicht geklappt.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -95,6 +108,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ]),
           const SizedBox(height: 12),
           Text(me?.displayName ?? '', style: LoclType.heading.copyWith(fontSize: 22)),
+          if (me?.bio != null) ...[
+            const SizedBox(height: 4),
+            Text(me!.bio!, style: LoclType.text.copyWith(fontSize: 15)),
+          ] else
+            TextButton(onPressed: _editBio, style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
+                child: Text('+ Kurzbeschreibung hinzufügen', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
           if (me?.username == null)
             TextButton(onPressed: _edit, style: TextButton.styleFrom(padding: EdgeInsets.zero),
                 child: Text('Nutzernamen wählen, damit Freunde dich finden', style: LoclType.textStrong.copyWith(color: LoclColors.pink))),
@@ -104,7 +123,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Row(children: [
             Expanded(child: LoclButton(label: 'Profil bearbeiten', expand: true, height: 46, variant: LoclButtonVariant.soft, onPressed: _edit)),
             const SizedBox(width: 10),
-            Expanded(child: LoclButton(label: 'Freunde finden', expand: true, height: 46, onPressed: () => LoclRoutes.friends(context))),
+            Expanded(child: LoclButton(label: 'Profil teilen', expand: true, height: 46, variant: LoclButtonVariant.soft,
+                onPressed: () => SharePlus.instance.share(ShareParams(
+                    text: me?.username != null ? 'Folg mir auf locl: @${me!.username}' : 'Komm zu locl und zeig mir deine Lieblingsorte!')))),
           ]),
           const SizedBox(height: 16),
           Row(children: [

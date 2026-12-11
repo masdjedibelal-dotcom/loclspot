@@ -63,7 +63,7 @@ abstract class LoclApi {
 
   // Leute
   Future<LoclPerson?> profile(String id);
-  Future<void> updateProfile({String? displayName, String? username, List<String>? interests});
+  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio});
   Future<List<LoclPerson>> searchPeople(String q);
   Future<Set<String>> followingIds();
   Future<void> setFollow(String personId, bool follow);
@@ -465,11 +465,12 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<void> updateProfile({String? displayName, String? username, List<String>? interests}) async {
+  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio}) async {
     final patch = <String, dynamic>{
       if (displayName != null) 'display_name': displayName.trim(),
       if (username != null) 'username': username.trim().toLowerCase(),
       if (interests != null) 'interests': interests,
+      if (bio != null) 'bio': bio.trim().isEmpty ? null : bio.trim(),
     };
     if (patch.isEmpty) return;
     await _db.from('profiles').update(patch).eq('id', _uid);

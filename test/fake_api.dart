@@ -139,7 +139,7 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<LoclPerson?> profile(String id) async => id == 'u1' ? me : lena;
   @override
-  Future<void> updateProfile({String? displayName, String? username, List<String>? interests}) async {}
+  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio}) async {}
   @override
   Future<List<LoclPerson>> searchPeople(String q) async => [lena, me].where((p) => p.username!.startsWith(q)).toList();
   @override
