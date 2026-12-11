@@ -3,8 +3,8 @@ class AppConfig {
 
   static const String _oauthRedirectScheme = 'com.masdjedi.loclspots';
   static const String _oauthRedirectHost = 'login-callback';
-  static const String _defaultSupabaseUrl = 'https://gsdkquzddlpzxgwxigmf.supabase.co';
-  static const String _defaultSupabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdzZGtxdXpkZGxwenhnd3hpZ21mIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjgyNDUwMzUsImV4cCI6MjA4MzgyMTAzNX0.rlAoxRf-Zv-OINSjJOHhNsx2ndmhnMERldvTeMwAHJA';
+  static const String _defaultSupabaseUrl = 'https://udawplxnzxhichyrjtii.supabase.co';
+  static const String _defaultSupabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVkYXdwbHhuenhoaWNoeXJqdGlpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NzgyNDcsImV4cCI6MjExMjU1NDI0N30.1HLPtE_8c6SWqAKal_KZPCBZup3Ktr4DeE9PlziuFZY';
   static const String _defaultGoogleWebClientId = '';
   static const String _defaultGoogleIosClientId = '';
 

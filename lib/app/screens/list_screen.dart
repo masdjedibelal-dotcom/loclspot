@@ -1,136 +1,145 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
+import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/auth_gate.dart';
+import '../widgets/cards.dart';
 import '../widgets/common.dart';
 
-/// Detail einer Liste: Cover, Creator, Gruppe zur Liste, nummerierte Spots.
-class ListScreen extends StatelessWidget {
-  const ListScreen({super.key, required this.listId});
-  final String listId;
+/// Eine Liste mit ihren Spots in Reihenfolge.
+class ListScreen extends StatefulWidget {
+  const ListScreen({super.key, required this.list});
+  final LoclList list;
+
+  @override
+  State<ListScreen> createState() => _ListScreenState();
+}
+
+class _ListScreenState extends State<ListScreen> {
+  late LoclList _list = widget.list;
+  List<LoclSpot> _spots = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    final store = context.store;
+    try {
+      final fresh = await store.api.list(_list.id);
+      if (fresh != null) _list = fresh;
+      final spots = await store.fetchSpots(_list.spotIds);
+      await store.ensureInfo(spots);
+      if (mounted) setState(() => _spots = spots);
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _remove(LoclSpot s) async {
+    await context.store.api.removeFromList(_list.id, s.id);
+    await _load();
+  }
+
+  Future<void> _follow() async {
+    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen zu folgen.')) return;
+    if (!mounted) return;
+    await context.store.toggleListFollow(_list);
+    setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final list = store.list(listId);
-    if (list == null) {
-      return const Scaffold(body: Center(child: Text('Liste nicht gefunden', style: LoclType.text)));
-    }
-    final fg = LoclColors.onColor(list.color);
-    final spots = store.spotsFor(list);
-    final group = store.groupForList(list);
-    final meetup = group == null ? null : store.nextMeetupFor(group.id);
-    final following = store.isFollowing(list.owner.id);
+    final mine = _list.owner.id == store.userId;
+    final follows = store.followsList(_list.id);
+    final fg = LoclColors.onColor(_list.color);
     final top = MediaQuery.paddingOf(context).top;
     return Scaffold(
+      backgroundColor: LoclColors.white,
       body: ListView(padding: EdgeInsets.zero, children: [
         Container(
-          height: 230 + top,
-          color: list.color,
-          child: Stack(clipBehavior: Clip.hardEdge, children: [
-            Positioned(right: -30, top: 60 + top * 0.5, child: Container(width: 170, height: 170,
-                decoration: BoxDecoration(color: LoclColors.white.withValues(alpha: 0.25), shape: BoxShape.circle))),
-            Positioned(right: 60, top: 150 + top * 0.5, child: Transform.rotate(angle: 0.25,
-                child: Container(width: 80, height: 80, decoration: BoxDecoration(
-                    color: LoclColors.ink.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(24))))),
-            Positioned(left: 16, top: top + 8, child: const BackButtonRound(glass: true)),
-            Positioned(
-              left: 20, right: 120, bottom: 20,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('LISTE · ${spots.length} SPOTS', style: LoclType.label.copyWith(color: fg)),
-                const SizedBox(height: 6),
-                Text(list.title, style: LoclType.title.copyWith(fontSize: 34, color: fg)),
-              ]),
-            ),
+          color: _list.color,
+          padding: EdgeInsets.fromLTRB(20, top + 70, 20, 22),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('LISTE · ${_list.spotIds.length} SPOTS', style: LoclType.label.copyWith(color: fg)),
+            const SizedBox(height: 6),
+            Text(_list.title, style: LoclType.title.copyWith(fontSize: 34, color: fg)),
           ]),
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 40),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 40),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              GestureDetector(
-                onTap: list.mine ? null : () => LoclRoutes.creator(context, list.owner.id),
-                child: personAvatar(list.owner, size: 44, ring: !list.mine),
-              ),
+              GestureDetector(onTap: mine ? null : () => LoclRoutes.person(context, _list.owner), child: personAvatarOf(_list.owner, size: 44)),
               const SizedBox(width: 10),
               Expanded(
-                child: GestureDetector(
-                  onTap: list.mine ? null : () => LoclRoutes.creator(context, list.owner.id),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(list.mine ? 'Deine Liste' : list.owner.name, style: LoclType.textStrong),
-                    Text(list.mine ? 'Nur du kannst sie bearbeiten' : '${store.followers(list.owner)} folgen',
-                        style: LoclType.meta),
-                  ]),
-                ),
-              ),
-              if (!list.mine)
-                LoclButton(
-                  label: following ? 'Folgst du' : 'Folgen',
-                  height: 42,
-                  variant: following ? LoclButtonVariant.soft : LoclButtonVariant.primary,
-                  onPressed: () => store.toggleFollow(list.owner.id),
-                ),
-            ]),
-            if (list.description != null && list.description!.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(list.description!, style: LoclType.text.copyWith(color: LoclColors.grey)),
-            ],
-            if (group != null) ...[
-              const SizedBox(height: 14),
-              SoftCard(
-                color: LoclColors.violet,
-                onTap: meetup != null ? () => LoclRoutes.meetup(context, meetup.id) : null,
-                child: Row(children: [
-                  Container(width: 44, height: 44,
-                      decoration: BoxDecoration(color: LoclColors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(14)),
-                      child: const Icon(Icons.groups_rounded, color: LoclColors.white)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Gruppe zur Liste · ${group.memberCount}', style: LoclType.textStrong.copyWith(color: LoclColors.white)),
-                      Text(meetup == null ? group.about : 'Treffen: ${meetup.dayLong}, ${meetup.timeText}',
-                          style: LoclType.meta.copyWith(color: LoclColors.white.withValues(alpha: 0.9))),
-                    ]),
-                  ),
-                  const Icon(Icons.chevron_right_rounded, color: LoclColors.white),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(mine ? 'Deine Liste' : _list.owner.displayName, style: LoclType.textStrong),
+                  Text('${_list.followers} folgen dieser Liste', style: LoclType.meta),
                 ]),
               ),
-            ],
-            const SizedBox(height: 14),
-            if (spots.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 30),
-                child: Center(child: Text('Noch leer. Speichere Spots über „Zur Liste“.',
-                    style: LoclType.text.copyWith(color: LoclColors.grey))),
+              RoundIconButton(
+                icon: Icons.ios_share_rounded, label: 'Teilen',
+                onPressed: () => SharePlus.instance.share(ShareParams(
+                    text: '${_list.title} auf locl:\n${_spots.where((s) => s.hasName).map((s) => '• ${s.name}').join('\n')}')),
               ),
-            for (var i = 0; i < spots.length; i++)
+              if (!mine) ...[
+                const SizedBox(width: 8),
+                LoclButton(
+                  label: follows ? 'Gefolgt' : 'Folgen',
+                  variant: follows ? LoclButtonVariant.soft : LoclButtonVariant.primary,
+                  onPressed: _follow,
+                ),
+              ],
+            ]),
+            if (_list.description != null && _list.description!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(_list.description!, style: LoclType.text),
+            ],
+            const SizedBox(height: 16),
+            if (_loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: LoclColors.pink))),
+            if (!_loading && _spots.isEmpty)
+              Text(mine ? 'Noch leer. Speichere Spots über das Lesezeichen auf einer Spot-Seite.' : 'Diese Liste ist noch leer.',
+                  style: LoclType.meta),
+            for (var i = 0; i < _spots.length; i++)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: SoftCard(
                   padding: const EdgeInsets.all(8),
-                  onTap: () => LoclRoutes.spot(context, spots[i].id),
+                  onTap: () => LoclRoutes.spot(context, _spots[i]),
                   child: Row(children: [
                     Container(
                       width: 56, height: 56, alignment: Alignment.center,
-                      decoration: BoxDecoration(color: spots[i].mood.color, borderRadius: BorderRadius.circular(16)),
-                      child: Text('${i + 1}', style: LoclType.heading.copyWith(color: spots[i].mood.onColor)),
+                      decoration: BoxDecoration(color: _spots[i].mood.color, borderRadius: BorderRadius.circular(16)),
+                      child: Text('${i + 1}', style: LoclType.heading.copyWith(color: _spots[i].mood.onColor)),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(spots[i].name, style: LoclType.card.copyWith(fontSize: 17), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        Text(
-                          [list.notes[spots[i].id], spots[i].friendLine, spots[i].ratingText.isEmpty ? null : '${spots[i].ratingText} bei Google']
-                              .whereType<String>().join(' · '),
-                          style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        ),
+                        Text(_spots[i].name, style: LoclType.card.copyWith(fontSize: 17), maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text(_spots[i].meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ]),
                     ),
+                    if (mine)
+                      IconButton(
+                        tooltip: 'Aus Liste entfernen',
+                        icon: const Icon(Icons.close_rounded, color: LoclColors.grey),
+                        onPressed: () => _remove(_spots[i]),
+                      ),
                   ]),
                 ),
               ),
+            if (_spots.isNotEmpty) const GoogleAttribution(),
           ]),
         ),
       ]),
     );
   }
 }
+

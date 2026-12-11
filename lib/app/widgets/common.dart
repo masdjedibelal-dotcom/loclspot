@@ -72,8 +72,9 @@ class BackButtonRound extends StatelessWidget {
 
 /// Große Farbfläche mit Stichwort oder Foto für Hero-Bereiche.
 class SpotHero extends StatelessWidget {
-  const SpotHero({super.key, required this.spot, this.height = 330, this.wordSize = 132});
+  const SpotHero({super.key, required this.spot, this.imageUrl, this.height = 330, this.wordSize = 132});
   final LoclSpot spot;
+  final String? imageUrl;
   final double height;
   final double wordSize;
 
@@ -83,8 +84,8 @@ class SpotHero extends StatelessWidget {
       height: height,
       width: double.infinity,
       color: spot.mood.color,
-      child: spot.imageUrl != null
-          ? Image.network(spot.imageUrl!, fit: BoxFit.cover,
+      child: imageUrl != null
+          ? Image.network(imageUrl!, fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => _word())
           : _word(),
     );
@@ -170,4 +171,50 @@ void showLoclSnack(BuildContext context, String text) {
       shape: const StadiumBorder(),
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 100),
     ));
+}
+
+/// Eingabefeld im locl-Look (Flieder, rund).
+InputDecoration loclInput(String label, {String? hint}) => InputDecoration(
+      labelText: label,
+      hintText: hint,
+      counterText: '',
+      filled: true,
+      fillColor: LoclColors.lilac,
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+    );
+
+/// Hinweis-Kachel, wenn es noch nichts zu zeigen gibt.
+class EmptyCard extends StatelessWidget {
+  const EmptyCard({super.key, required this.title, required this.text, this.action, this.onAction, this.icon = Icons.auto_awesome_rounded});
+  final String title;
+  final String text;
+  final String? action;
+  final VoidCallback? onAction;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(24)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(icon, color: LoclColors.pink),
+          const SizedBox(height: 8),
+          Text(title, style: LoclType.card),
+          const SizedBox(height: 4),
+          Text(text, style: LoclType.meta.copyWith(fontSize: 14, height: 1.4)),
+          if (action != null) ...[
+            const SizedBox(height: 12),
+            LoclButton(label: action!, height: 44, onPressed: onAction),
+          ],
+        ]),
+      );
+}
+
+/// Kleines Hinweisfeld „Daten von Google“ (Pflicht bei Places-Daten ohne Karte).
+class GoogleAttribution extends StatelessWidget {
+  const GoogleAttribution({super.key});
+  @override
+  Widget build(BuildContext context) =>
+      Text('Ortsdaten: Google', style: LoclType.meta.copyWith(fontSize: 11));
 }

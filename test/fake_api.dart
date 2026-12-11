@@ -1,0 +1,172 @@
+import 'dart:async';
+import 'dart:typed_data';
+import 'package:mingalive/app/data/locl_api.dart';
+import 'package:mingalive/app/data/models.dart';
+
+/// Backend-Attrappe für Widget-Tests.
+class FakeLoclApi implements LoclApi {
+  FakeLoclApi({this.uid});
+  String? uid;
+  final _auth = StreamController<void>.broadcast();
+
+  static final me = const LoclPerson(id: 'u1', name: 'Belal', username: 'belal');
+  static final lena = const LoclPerson(id: 'u2', name: 'Lena', username: 'lena');
+
+  final spots = [
+    LoclSpot(id: 's1', placeId: 'p1', category: 'cafe', lat: 48.1375, lng: 11.5756),
+    LoclSpot(id: 's2', placeId: 'p2', category: 'bar', lat: 48.139, lng: 11.578),
+    LoclSpot(id: 's3', placeId: 'p3', category: 'outdoor', lat: 48.14, lng: 11.58),
+  ];
+  final names = {'p1': 'Café Frischhut', 'p2': 'Schumann’s Bar', 'p3': 'Englischer Garten'};
+  final Set<String> going = {};
+  final Set<String> follows = {};
+  final List<LoclList> lists = [];
+  final List<LoclGroup> groups = [const LoclGroup(id: 'g1', name: 'Isarläufer', ownerId: 'u2', memberCount: 12, about: 'Laufen am Fluss')];
+  final Set<String> members = {};
+  int momentsPosted = 0;
+
+  DateTime get _now => DateTime(2026, 12, 10, 12);
+
+  late final events = [
+    LoclEvent(id: 'e1', spotId: 's2', title: 'Feierabend-Drinks', start: _now.add(const Duration(hours: 6)), host: lena, going: 3),
+  ];
+  late final moments = [
+    LoclMoment(
+      id: 'm1', spotId: 's1', author: lena, mediaPath: 'u2/1.jpg', isVideo: false,
+      createdAt: _now.subtract(const Duration(minutes: 20)), expiresAt: _now.add(const Duration(hours: 23)), caption: 'Sonne!',
+    ),
+  ];
+
+  @override
+  String? get userId => uid;
+  @override
+  Stream<void> get authChanges => _auth.stream;
+
+  @override
+  Future<List<LoclSpot>> spotsNearby(double lat, double lng, {int radius = 1500}) async =>
+      [for (final s in spots) LoclSpot(id: s.id, placeId: s.placeId, category: s.category, lat: s.lat, lng: s.lng)];
+  @override
+  Future<List<LoclSpot>> spotsByIds(List<String> ids) async => spots.where((s) => ids.contains(s.id)).toList();
+  @override
+  Future<Map<String, PlaceInfo>> placeCards(List<String> placeIds) async =>
+      {for (final p in placeIds) if (names[p] != null) p: PlaceInfo(name: names[p]!, typeLabel: 'Café', shortAddress: 'Altstadt, München')};
+  @override
+  Future<PlaceInfo?> placeFull(String placeId) async =>
+      PlaceInfo(name: names[placeId] ?? '?', typeLabel: 'Café', shortAddress: 'Altstadt, München', rating: 4.6, ratingCount: 820, openNow: true);
+  @override
+  Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng) async =>
+      spots.where((s) => names[s.placeId]!.toLowerCase().contains(q.toLowerCase())).toList();
+
+  @override
+  Future<List<LoclMoment>> momentsNear(double lat, double lng, double radiusKm) async => moments;
+  @override
+  Future<List<LoclMoment>> momentsForSpot(String spotId) async => moments.where((m) => m.spotId == spotId).toList();
+  @override
+  Future<Map<String, String>> mediaUrls(List<String> paths) async => {};
+  @override
+  Future<void> postMoment({required String spotId, String? eventId, required Uint8List bytes, required bool isVideo, required String extension, String? caption, required double lat, required double lng}) async =>
+      momentsPosted++;
+
+  @override
+  Future<List<LoclEvent>> eventsNear(double lat, double lng, double radiusKm) async => events;
+  @override
+  Future<List<LoclEvent>> eventsForSpot(String spotId) async => events.where((e) => e.spotId == spotId).toList();
+  @override
+  Future<List<LoclEvent>> eventsForGroup(String groupId) async => events.where((e) => e.groupId == groupId).toList();
+  @override
+  Future<LoclEvent?> event(String id) async => events.where((e) => e.id == id).firstOrNull;
+  @override
+  Future<LoclEvent> createEvent({required String spotId, required String title, required DateTime start, String? description, String? groupId}) async {
+    final e = LoclEvent(id: 'e${events.length + 1}', spotId: spotId, title: title, start: start, host: me, going: 1, groupId: groupId);
+    events.add(e);
+    going.add(e.id);
+    return e;
+  }
+  @override
+  Future<Set<String>> myEventIds() async => {...going};
+  @override
+  Future<void> setGoing(String eventId, bool g) async => g ? going.add(eventId) : going.remove(eventId);
+  @override
+  Future<List<LoclPerson>> attendees(String eventId) async => [lena, if (going.contains(eventId)) me];
+
+  @override
+  Future<List<LoclList>> listsOf(String userId) async => lists.where((l) => l.owner.id == userId).toList();
+  @override
+  Future<List<LoclList>> followedLists() async => [];
+  @override
+  Future<List<LoclList>> publicLists({int limit = 30}) async => [];
+  @override
+  Future<LoclList?> list(String id) async => lists.where((l) => l.id == id).firstOrNull;
+  @override
+  Future<LoclList> createList(String title, {String? description}) async {
+    final l = LoclList(id: 'l${lists.length + 1}', title: title, owner: me);
+    lists.add(l);
+    return l;
+  }
+  @override
+  Future<void> addToList(String listId, String spotId) async {
+    final i = lists.indexWhere((l) => l.id == listId);
+    final l = lists[i];
+    lists[i] = LoclList(id: l.id, title: l.title, owner: l.owner, spotIds: [...l.spotIds, spotId]);
+  }
+  @override
+  Future<void> removeFromList(String listId, String spotId) async {}
+  @override
+  Future<void> setListFollow(String listId, bool follow) async {}
+
+  @override
+  Future<List<LoclGroup>> myGroups() async => groups.where((g) => members.contains(g.id)).toList();
+  @override
+  Future<List<LoclGroup>> publicGroups({int limit = 30}) async => groups;
+  @override
+  Future<LoclGroup?> group(String id) async => groups.where((g) => g.id == id).firstOrNull;
+  @override
+  Future<LoclGroup> createGroup(String name, {String? about, String city = ''}) async {
+    final g = LoclGroup(id: 'g${groups.length + 1}', name: name, ownerId: 'u1', about: about, memberCount: 1);
+    groups.add(g);
+    members.add(g.id);
+    return g;
+  }
+  @override
+  Future<void> setMember(String groupId, bool member) async => member ? members.add(groupId) : members.remove(groupId);
+
+  @override
+  Future<LoclPerson?> profile(String id) async => id == 'u1' ? me : lena;
+  @override
+  Future<void> updateProfile({String? displayName, String? username, List<String>? interests}) async {}
+  @override
+  Future<List<LoclPerson>> searchPeople(String q) async => [lena, me].where((p) => p.username!.startsWith(q)).toList();
+  @override
+  Future<Set<String>> followingIds() async => {...follows};
+  @override
+  Future<void> setFollow(String personId, bool follow) async => follow ? follows.add(personId) : follows.remove(personId);
+  @override
+  Future<int> followerCount(String personId) async => 4;
+  @override
+  Future<List<String>> visitedSpotIds(String userId) async => ['s1'];
+  @override
+  Future<List<SpotVisit>> visitsForSpot(String spotId, Set<String> people) async => [];
+  @override
+  Future<void> setVisited(String spotId, bool visited, {String? quote}) async {}
+  @override
+  Future<Set<String>> savedSpotIds() async => {};
+  @override
+  Future<void> setSaved(String spotId, bool saved) async {}
+
+  @override
+  Future<void> report(String type, String id, String reason) async {}
+  @override
+  Future<void> block(String userId) async {}
+  @override
+  Future<void> signInWithAppleIdToken(String idToken, String rawNonce, {String? fullName}) async {
+    uid = 'u1';
+    _auth.add(null);
+  }
+  @override
+  Future<void> signOut() async {
+    uid = null;
+    _auth.add(null);
+  }
+  @override
+  Future<void> deleteAccount() async => signOut();
+}

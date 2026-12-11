@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/auth_gate.dart';
 import '../widgets/common.dart';
+import 'package:share_plus/share_plus.dart';
 
 /// KI-Tripplan: Wunsch eingeben, Zeitleiste mit Stopps bekommen.
 class TripScreen extends StatefulWidget {
@@ -105,15 +107,22 @@ class _TripScreenState extends State<TripScreen> {
                 Expanded(
                   child: LoclButton(
                     label: 'Als Liste speichern', expand: true,
-                    onPressed: () {
-                      final l = context.store.saveTripAsList(plan);
-                      LoclRoutes.list(context, l.id);
+                    onPressed: () async {
+                      if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen zu speichern.')) return;
+                      if (!context.mounted) return;
+                      try {
+                        final l = await context.store.saveTripAsList(plan);
+                        if (context.mounted) LoclRoutes.list(context, l);
+                      } catch (_) {
+                        if (context.mounted) showLoclSnack(context, 'Speichern hat nicht geklappt.');
+                      }
                     },
                   ),
                 ),
                 const SizedBox(width: 10),
                 LoclButton(label: 'Teilen', variant: LoclButtonVariant.soft,
-                    onPressed: () => showLoclSnack(context, 'Plan-Link kopiert')),
+                    onPressed: () => SharePlus.instance.share(ShareParams(
+                        text: '${plan.title}\n${plan.stops.map((s) => '${s.time} ${s.title}').join('\n')}'))),
               ]),
             ),
         ]),
@@ -143,7 +152,7 @@ class _TripScreenState extends State<TripScreen> {
             child: SoftCard(
               radius: 20,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              onTap: s.spotId == null ? null : () => LoclRoutes.spot(context, s.spotId!),
+              onTap: context.store.spot(s.spotId ?? '') == null ? null : () => LoclRoutes.spot(context, context.store.spot(s.spotId!)!),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(s.kind.toUpperCase(), style: LoclType.meta.copyWith(fontWeight: FontWeight.w800)),
                 const SizedBox(height: 2),

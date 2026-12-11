@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../design/locl_design.dart';
 import 'data/locl_store.dart';
@@ -23,6 +24,12 @@ class LoclApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: LoclTheme.light(),
         locale: const Locale('de'),
+        supportedLocales: const [Locale('de'), Locale('en')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
         home: _Gate(skipIntro: skipIntro),
       ),
     );
@@ -51,7 +58,10 @@ class _GateState extends State<_Gate> {
 
   Future<void> _start() async {
     if (widget.skipIntro) {
-      setState(() => _step = _Step.app);
+      _step = _Step.app;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) context.store.load();
+      });
       return;
     }
     final prefs = await SharedPreferences.getInstance();

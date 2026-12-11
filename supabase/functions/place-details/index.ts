@@ -1,0 +1,79 @@
+// Lädt Spot-Details live aus der Google Places API (New). Nichts davon wird gespeichert.
+// Body: {"ids": ["<google_place_id>", ...], "level": "card" | "full"}
+//  - card: Name, Art, Kurzadresse (Pro-SKU), bis zu 20 IDs pro Aufruf
+//  - full: zusätzlich Bewertung, Öffnungszeiten, Links und bis zu 3 Fotos (1 ID)
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+const CARD = "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location";
+const FULL = CARD +
+  ",formattedAddress,rating,userRatingCount,currentOpeningHours.openNow,regularOpeningHours.weekdayDescriptions," +
+  "googleMapsUri,websiteUri,editorialSummary,photos";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+};
+
+type Photo = { name: string; authorAttributions?: { displayName?: string; uri?: string }[] };
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const key = Deno.env.get("GOOGLE_PLACES_KEY");
+  if (!key) return Response.json({ error: "GOOGLE_PLACES_KEY fehlt" }, { status: 500, headers: cors });
+
+  let body: { ids?: unknown; level?: unknown };
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: "Ungültiger Body" }, { status: 400, headers: cors });
+  }
+  const full = body.level === "full";
+  const ids = (Array.isArray(body.ids) ? body.ids : [])
+    .filter((x): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{10,300}$/.test(x))
+    .slice(0, full ? 1 : 20);
+  if (!ids.length) return Response.json({ places: [] }, { headers: cors });
+
+  const fetchOne = async (id: string) => {
+    const res = await fetch(`https://places.googleapis.com/v1/places/${id}?languageCode=de&regionCode=DE`, {
+      headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": full ? FULL : CARD },
+    });
+    if (!res.ok) return { id, error: res.status };
+    const p = await res.json();
+    const out: Record<string, unknown> = {
+      id,
+      name: p.displayName?.text ?? null,
+      type: p.primaryType ?? null,
+      typeLabel: p.primaryTypeDisplayName?.text ?? null,
+      shortAddress: p.shortFormattedAddress ?? null,
+      lat: p.location?.latitude ?? null,
+      lng: p.location?.longitude ?? null,
+    };
+    if (full) {
+      out.address = p.formattedAddress ?? null;
+      out.rating = p.rating ?? null;
+      out.ratingCount = p.userRatingCount ?? null;
+      out.openNow = p.currentOpeningHours?.openNow ?? null;
+      out.hours = p.regularOpeningHours?.weekdayDescriptions ?? [];
+      out.mapsUri = p.googleMapsUri ?? null;
+      out.website = p.websiteUri ?? null;
+      out.summary = p.editorialSummary?.text ?? null;
+      const photos: Photo[] = (p.photos ?? []).slice(0, 3);
+      out.photos = (await Promise.all(photos.map(async (ph) => {
+        const r = await fetch(
+          `https://places.googleapis.com/v1/${ph.name}/media?maxWidthPx=1200&skipHttpRedirect=true&key=${key}`,
+        );
+        if (!r.ok) return null;
+        const j = await r.json();
+        return {
+          url: j.photoUri,
+          by: ph.authorAttributions?.[0]?.displayName ?? null,
+          byUri: ph.authorAttributions?.[0]?.uri ?? null,
+        };
+      }))).filter(Boolean);
+    }
+    return out;
+  };
+
+  const places = await Promise.all(ids.map(fetchOne));
+  return Response.json({ places }, { headers: cors });
+});
