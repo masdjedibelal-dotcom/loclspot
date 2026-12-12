@@ -144,8 +144,10 @@ class MeetupCard extends StatelessWidget {
 
 /// Kompakte Gesuch-Karte für die Feed-Reihe: pinker Kopf (wie Events schwarz).
 class MeetupMini extends StatelessWidget {
-  const MeetupMini({super.key, required this.meetup, this.width = 240});
+  const MeetupMini({super.key, required this.meetup, this.width = 240, this.lines = 3});
   final LoclMeetup meetup;
+  /// Zeilen für den Text (im Profil kompakt 1).
+  final int lines;
   final double width;
 
   @override
@@ -187,8 +189,12 @@ class MeetupMini extends StatelessWidget {
                 ),
               ]),
               const SizedBox(height: 4),
-              Text(m.note?.isNotEmpty == true ? m.note! : meetupWhenWhere(context, m),
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
+              // Der Text ist das Wichtigste: drei Zeilen, gut lesbar.
+              SizedBox(
+                height: textScaled(context, 20.0 * lines),
+                child: Text(m.note?.isNotEmpty == true ? m.note! : meetupWhenWhere(context, m),
+                    maxLines: lines, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 14, height: 1.3)),
+              ),
               const SizedBox(height: 8),
               Row(children: [
                 Expanded(child: Align(alignment: Alignment.centerLeft, child: AvatarStack(people: [m.host, ...m.joiners], total: count, size: 24, max: 4))),

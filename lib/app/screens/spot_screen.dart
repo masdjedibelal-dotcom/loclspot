@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'meetups_screen.dart';
 import '../widgets/story_share.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
@@ -125,9 +126,20 @@ class _SpotScreenState extends State<SpotScreen> {
     return out.take(3).toList();
   }
 
+  /// Aktivitäten an diesem Ort, egal ob die Seite aus Feed oder Karte kommt
+  /// (nicht nur die im 3-km-Umkreis geladenen).
+  List<LoclMeetup> _spotMeetups(LoclSpot s) {
+    final store = context.store;
+    final seen = <String>{};
+    return [
+      for (final m in [...store.meetups, ...store.allMeetups])
+        if (m.spotId == s.id && seen.add(m.id)) m,
+    ];
+  }
+
   bool _hasNow(LoclSpot s) {
     final store = context.store;
-    return _moments.isNotEmpty || store.meetups.any((m) => m.spotId == s.id) || _plans.isNotEmpty || _coming > 0 ||
+    return _moments.isNotEmpty || _spotMeetups(s).isNotEmpty || _plans.isNotEmpty || _coming > 0 ||
         (store.live[s.id] ?? 0) > 0 || (LiveNow(store).friends[s.id]?.isNotEmpty ?? false);
   }
 
@@ -168,7 +180,7 @@ class _SpotScreenState extends State<SpotScreen> {
 
   bool _allEmpty(LoclSpot s) {
     final store = context.store;
-    return _moments.isEmpty && _spotEvents(s).isEmpty && !store.meetups.any((m) => m.spotId == s.id) &&
+    return _moments.isEmpty && _spotEvents(s).isEmpty && _spotMeetups(s).isEmpty &&
         _plans.isEmpty && _coming == 0 && _visits.isEmpty && (store.live[s.id] ?? 0) == 0;
   }
 
@@ -362,16 +374,17 @@ class _SpotScreenState extends State<SpotScreen> {
                     LiveWindow(spot: s, moments: _moments, now: store.now, onTap: () => LoclRoutes.moments(context, [s.id])),
                   ],
                   _hereNow(s),
-                  if (store.meetups.any((m) => m.spotId == s.id)) ...[
+                  if (_spotMeetups(s).isNotEmpty) ...[
                     const SizedBox(height: 18),
                     Row(children: [
                       const Expanded(child: LoclSectionLabel('Aktivitäten')),
+                      // Übersicht aller Aktivitäten hier, dort lässt sich auch eine starten.
                       TextButton(
-                        onPressed: () => startMeetup(context, s),
-                        child: Text('+ Starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                        onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupsScreen(spot: s))),
+                        child: Text('Alle', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
                       ),
                     ]),
-                    for (final m in store.meetups.where((m) => m.spotId == s.id))
+                    for (final m in _spotMeetups(s).take(2))
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),
                   ],
                   if (_plans.isNotEmpty || _coming > 0) ...[
@@ -400,8 +413,8 @@ class _SpotScreenState extends State<SpotScreen> {
                       ),
                   ],
                 ],
-                // 2) Leute: Freunde, die hier waren, und Gruppen, die oft hier sind.
-                if (_visits.isNotEmpty || _groups.isNotEmpty) ...[
+                // 2) Leute, die hier waren. Gruppen bekommen einen eigenen Abschnitt.
+                if (_visits.isNotEmpty) ...[
                   _Heading('Leute'),
                   for (final v in _visits)
                     Padding(
@@ -415,12 +428,15 @@ class _SpotScreenState extends State<SpotScreen> {
                         ),
                       ]),
                     ),
+                ],
+                if (_groups.isNotEmpty) ...[
+                  _Heading('Gruppen, die oft hier sind'),
                   for (final (g, n) in _groups)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: GroupRow(
                         group: g,
-                        subtitle: 'Oft hier · ${n == 1 ? '1 Mitglied war' : '$n Mitglieder waren'} schon da',
+                        subtitle: '${n == 1 ? '1 Mitglied war' : '$n Mitglieder waren'} schon hier',
                         trailing: store.isMember(g.id)
                             ? null
                             : LoclButton(

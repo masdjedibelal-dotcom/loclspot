@@ -13,6 +13,8 @@ abstract class LoclApi {
   // Spots
   Future<List<LoclSpot>> spotsNearby(double lat, double lng, {int radius = 1500});
   Future<List<LoclSpot>> spotsByIds(List<String> ids);
+  /// Bekannte Spots aus der eigenen Datenbank im Umkreis (ohne Google-Kosten).
+  Future<List<LoclSpot>> spotsInArea(double lat, double lng, double km);
   Future<Map<String, PlaceInfo>> placeCards(List<String> placeIds);
   /// Titelbild-URL pro Google-Place-ID (für Spot-Kacheln).
   Future<Map<String, String>> placeCovers(List<String> placeIds);
@@ -291,6 +293,16 @@ class SupabaseLoclApi implements LoclApi {
         .gte('lat', lat - b.dLat).lte('lat', lat + b.dLat)
         .gte('lng', lng - b.dLng).lte('lng', lng + b.dLng)
         .limit(200);
+    return [for (final r in _rows(data)) LoclSpot.fromJson(r)];
+  }
+
+  @override
+  Future<List<LoclSpot>> spotsInArea(double lat, double lng, double km) async {
+    final dLat = km / 111.0, dLng = km / (111.0 * math.cos(lat * math.pi / 180));
+    final data = await _db.from('spots').select(_spotCols)
+        .gte('lat', lat - dLat).lte('lat', lat + dLat)
+        .gte('lng', lng - dLng).lte('lng', lng + dLng)
+        .limit(600);
     return [for (final r in _rows(data)) LoclSpot.fromJson(r)];
   }
 

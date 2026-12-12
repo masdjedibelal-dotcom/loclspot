@@ -498,7 +498,7 @@ class _HomeScreenState extends State<HomeScreen> {
               )
             else
               SizedBox(
-                height: textScaled(context, 188),
+                height: textScaled(context, 240),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -512,7 +512,7 @@ class _HomeScreenState extends State<HomeScreen> {
             if (live.weekend() case final we when we.isNotEmpty) ...[
               _SectionTitle(title: 'Dein Wochenende'),
               SizedBox(
-                height: textScaled(context, 188),
+                height: textScaled(context, 240),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),

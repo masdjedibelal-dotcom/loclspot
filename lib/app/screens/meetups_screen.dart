@@ -1,27 +1,32 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
+import '../data/models.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 
 /// Alle Gesuche ("Leute finden") mit Filtern: Umkreis und Aktivität.
 class MeetupsScreen extends StatelessWidget {
-  const MeetupsScreen({super.key});
+  const MeetupsScreen({super.key, this.spot});
+
+  /// Nur Aktivitäten an diesem Ort; "+" startet eine hier.
+  final LoclSpot? spot;
 
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: LoclColors.cream,
-        appBar: loclAppBar('Aktivitäten', background: LoclColors.cream, actions: [
-          AddButtonRound(label: 'Aktivität starten', onPressed: () => startMeetupAnywhere(context)),
+        appBar: loclAppBar(spot == null ? 'Aktivitäten' : 'Aktivitäten hier', background: LoclColors.cream, actions: [
+          AddButtonRound(label: 'Aktivität starten', onPressed: () => spot == null ? startMeetupAnywhere(context) : startMeetup(context, spot)),
         ]),
-        body: const MeetupsList(),
+        body: MeetupsList(spot: spot),
       );
 }
 
 /// Liste aller Gesuche mit Filter-Chips (auch als Tab in Community).
 class MeetupsList extends StatefulWidget {
-  const MeetupsList({super.key, this.padding = const EdgeInsets.fromLTRB(14, 0, 14, 24)});
+  const MeetupsList({super.key, this.padding = const EdgeInsets.fromLTRB(14, 0, 14, 24), this.spot});
   final EdgeInsets padding;
+  final LoclSpot? spot;
   @override
   State<MeetupsList> createState() => _MeetupsListState();
 }
@@ -45,6 +50,7 @@ class _MeetupsListState extends State<MeetupsList> {
     final max = _areas[_area]!;
     final all = (store.allMeetups.isEmpty ? store.meetups : store.allMeetups).where((m) {
       if (_activity != null && m.activity != _activity) return false;
+      if (widget.spot != null) return m.spotId == widget.spot!.id;
       final d = store.meetupDistance(m);
       if (m.host.id == store.userId) return true;
       if (d == null) return _area != 'Nähe' || store.myGroups.any((g) => g.id == m.groupId);
@@ -66,7 +72,7 @@ class _MeetupsListState extends State<MeetupsList> {
                 onTap: () async {
                   final a = await showGlassMenu<String>(b, [
                     for (final a in _areas.keys)
-                      GlassMenuItem(a, Icons.near_me_outlined, a == 'Nähe' ? 'In der Nähe (3 km)' : a == 'Stadt' ? 'Ganze Stadt' : 'Überall', selected: a == _area),
+                      GlassMenuItem(a, a == 'Nähe' ? Icons.near_me_outlined : a == 'Stadt' ? Icons.location_city_rounded : Icons.public_rounded, a == 'Nähe' ? 'In der Nähe (3 km)' : a == 'Stadt' ? 'Ganze Stadt' : 'Überall', selected: a == _area),
                   ]);
                   if (a != null) setState(() => _area = a);
                 },
@@ -96,9 +102,11 @@ class _MeetupsListState extends State<MeetupsList> {
         if (all.isEmpty)
           EmptyCard(
             title: 'Gerade keine Aktivitäten hier',
-            text: _area == 'Nähe' ? 'Schau in der ganzen Stadt oder starte selbst was.' : 'Starte selbst was, z. B. Tennis, Laufen oder ein Konzert.',
+            text: widget.spot != null
+                ? 'Starte die erste hier, z. B. auf ein Bier oder eine Runde Tischtennis.'
+                : _area == 'Nähe' ? 'Schau in der ganzen Stadt oder starte selbst was.' : 'Starte selbst was, z. B. Tennis, Laufen oder ein Konzert.',
             action: 'Aktivität starten',
-            onAction: () => startMeetupAnywhere(context),
+            onAction: () => widget.spot == null ? startMeetupAnywhere(context) : startMeetup(context, widget.spot),
           ),
         for (final m in all) Padding(padding: const EdgeInsets.only(bottom: 10), child: MeetupCard(meetup: m, width: null)),
       ]),

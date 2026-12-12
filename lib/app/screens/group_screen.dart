@@ -554,7 +554,7 @@ class _GroupScreenState extends State<GroupScreen> {
             )
           else
             SizedBox(
-              height: 178,
+              height: textScaled(context, 240),
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),

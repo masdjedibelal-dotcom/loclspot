@@ -157,7 +157,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 for (final l in store.myLists)
                   Padding(padding: const EdgeInsets.only(left: 10), child: SizedBox(width: 150, child: ListCard(list: l, mine: true, height: 168))),
                 for (final m in myMeetups)
-                  Padding(padding: const EdgeInsets.only(left: 10), child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m, width: 220))),
+                  Padding(padding: const EdgeInsets.only(left: 10), child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m, width: 220, lines: 1))),
               ]),
             ),
             _heading('Wo ich war', action: store.visited.isEmpty ? null : 'Alle ansehen',

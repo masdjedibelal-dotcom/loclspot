@@ -551,13 +551,24 @@ class _SpotMapState extends State<SpotMap> {
     if (DateTime.now().isBefore(_frozenUntil)) return;
     final b = await ctrl.getVisibleRegion();
     if (!mounted) return;
-    // Pins und Karussell folgen dem Ausschnitt automatisch (kein "Hier suchen").
+    // Pins und Karussell folgen sofort dem Ausschnitt, aus den schon
+    // geladenen Spots (kein Nachladen, also kein Springen und keine Lücken).
     setState(() => _bounds = b);
     final c = ((b.northeast.latitude + b.southwest.latitude) / 2, (b.northeast.longitude + b.southwest.longitude) / 2);
     final last = _lastCenter;
-    if (last == null || (last.$1 - c.$1).abs() + (last.$2 - c.$2).abs() > 0.006) {
+    if (last == null) {
       _lastCenter = c;
       widget.onAreaChanged?.call(c.$1, c.$2);
+    } else if ((last.$1 - c.$1).abs() + (last.$2 - c.$2).abs() > 0.006) {
+      // Neue Gegend: erst auf Wunsch laden ("In diesem Bereich suchen").
+      if (widget.searchButton) {
+        setState(() => _pending = b);
+      } else {
+        _lastCenter = c;
+        widget.onAreaChanged?.call(c.$1, c.$2);
+      }
+    } else if (_pending != null) {
+      setState(() => _pending = null);
     }
   }
 
@@ -767,7 +778,7 @@ class _SpotMapState extends State<SpotMap> {
           ),
       },
     );
-    // Kein "In diesem Bereich suchen" mehr: alles lädt beim Verschieben.
+    // Neue Gegend lädt erst auf Knopfdruck (Belal 12.12. spät).
     if (!widget.searchButton || _pending == null) return map;
     return Stack(children: [
       Positioned.fill(child: map),

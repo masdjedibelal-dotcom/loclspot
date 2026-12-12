@@ -214,7 +214,12 @@ class LoclStore extends ChangeNotifier {
 
   Future<void> loadCityTop() async {
     try {
-      final spots = await api.spotsNearby(lat, lng, radius: 10000);
+      // Google-Suche reicht nur 5 km weit; für "Ganze Stadt" zusätzlich alle
+      // schon bekannten Spots bis 25 km aus der eigenen Datenbank.
+      final spots = [
+        ...await api.spotsNearby(lat, lng, radius: 5000),
+        ...await api.spotsInArea(lat, lng, 25).catchError((_) => <LoclSpot>[]),
+      ];
       for (final s in spots) {
         s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
         _remember(s);
@@ -247,12 +252,18 @@ class LoclStore extends ChangeNotifier {
         .where((s) => s.category == category &&
             (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm && !s.isVenue)
         .toList()
-      // Umgebung: Nähe zählt stark (jeder km kostet deutlich), Stadt: kaum.
+      // Umgebung: Nähe zählt stark (jeder km kostet deutlich), Stadt: gar nicht.
       ..sort((a, b) {
-        final w = maxKm < 25 ? 2.5 : 0.15;
+        final w = maxKm < 25 ? 2.5 : 0.0;
         double sc(LoclSpot s) => daleScore(s) - (s.distanceKm ?? maxKm) * w;
         return sc(b).compareTo(sc(a));
       });
+    if (maxKm >= 25) {
+      // Ganze Stadt: höchstens 3 Spots aus der eigenen Umgebung, damit sich
+      // die Liste spürbar von "In deiner Umgebung" unterscheidet.
+      final near = pool.where((s) => (s.distanceKm ?? 99) <= 4).take(3).toSet();
+      return [...pool.where((s) => near.contains(s) || (s.distanceKm ?? 99) > 4)].take(n).toList();
+    }
     return pool.take(n).toList();
   }
 

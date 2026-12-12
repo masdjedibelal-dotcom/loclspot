@@ -46,6 +46,8 @@ class FakeLoclApi implements LoclApi {
   Future<List<LoclSpot>> spotsNearby(double lat, double lng, {int radius = 1500}) async =>
       [for (final s in spots) LoclSpot(id: s.id, placeId: s.placeId, category: s.category, lat: s.lat, lng: s.lng)];
   @override
+  Future<List<LoclSpot>> spotsInArea(double lat, double lng, double km) async => spots;
+  @override
   Future<List<LoclSpot>> spotsByIds(List<String> ids) async => spots.where((s) => ids.contains(s.id)).toList();
   @override
   Future<Map<String, String>> placeCovers(List<String> placeIds) async => {};

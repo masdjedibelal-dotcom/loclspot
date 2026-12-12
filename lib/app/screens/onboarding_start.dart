@@ -173,7 +173,7 @@ class _StarterScreenState extends State<StarterScreen> {
                   Text('Gerade noch keine in deiner Nähe. Starte die erste, sobald du drin bist.', style: LoclType.meta.copyWith(fontSize: 14))
                 else
                   SizedBox(
-                    height: textScaled(context, 188),
+                    height: textScaled(context, 240),
                     child: ListView(scrollDirection: Axis.horizontal, children: [
                       for (final m in acts.take(3))
                         Padding(padding: const EdgeInsets.only(right: 10), child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m))),
