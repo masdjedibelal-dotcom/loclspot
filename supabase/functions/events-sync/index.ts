@@ -161,6 +161,15 @@ async function fetchDestinationOne(lat: number, lng: number, radiusKm: number): 
   return out;
 }
 
+// Ortszeit München (mit Sommerzeit) für ein Datum.
+function berlinParts(d: Date) {
+  const f = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  const p = Object.fromEntries(f.formatToParts(d).map((x) => [x.type, x.value]));
+  const y = Number(p.year), mo = Number(p.month) - 1, day = Number(p.day), h = Number(p.hour), m = Number(p.minute);
+  const off = Math.round((Date.UTC(y, mo, day, h, m) - Math.floor(d.getTime() / 60000) * 60000) / 60000);
+  return { y, mo, d: day, h, m, off };
+}
+
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 // Nächster Termin ab jetzt (innerhalb von `days`). Laufende mehrtägige Events (Märkte) zählen ab heute.
@@ -179,10 +188,10 @@ function nextOccurrence(it: DoItem, days: number): { start: Date; end: Date | nu
       if (s >= now) take(s, e);
       else if (e && e > now) {
         // Läuft schon (z. B. Weihnachtsmarkt): heute zur gleichen Uhrzeit wie der erste Tag, sonst 10 Uhr.
-        const today = new Date(now);
-        const hh = s.getUTCHours(), mm = s.getUTCMinutes();
-        if (hh === 23 && mm === 0) today.setUTCHours(9, 0, 0, 0); // 0 Uhr Ortszeit -> 10 Uhr
-        else today.setUTCHours(hh, mm, 0, 0);
+        const local = berlinParts(s);
+        const [hh, mm] = local.h === 0 && local.m === 0 ? [10, 0] : [local.h, local.m]; // 0 Uhr -> 10 Uhr
+        const t0 = berlinParts(now);
+        const today = new Date(Date.UTC(t0.y, t0.mo, t0.d, hh, mm) - t0.off * 60000);
         take(today < e ? today : now, e);
       }
       continue;
@@ -257,7 +266,7 @@ function doRow(it: DoItem, spotId: string, days: number, now: string) {
 
 async function syncDestinationOne(gkey: string, lat: number, lng: number, radiusKm: number, days: number, dryRun: boolean) {
   const items = (await fetchDestinationOne(lat, lng, radiusKm))
-    .filter((it) => OPEN.test(attr(it, "license") ?? "") && it.geo?.main?.latitude);
+    .filter((it) => OPEN.test(attr(it, "license") ?? "") && it.geo?.main?.latitude && !/\bonline\b/i.test(it.title));
   const now = new Date().toISOString();
   if (dryRun) {
     const rows = items.map((it) => doRow(it, "-", days, now)).filter(Boolean);
