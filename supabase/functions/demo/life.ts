@@ -446,8 +446,9 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
   }
 
   async function makeList(owner: string, l: any, people: any[], log: string[]) {
-    const { data: ex } = await db.from("lists").select("id").eq("owner_id", owner).eq("title", l.title).maybeSingle();
-    if (ex) return;
+    // Kein Titel doppelt, auch nicht bei verschiedenen Bots.
+    const { data: ex } = await db.from("lists").select("id").ilike("title", String(l.title).slice(0, 60)).limit(1);
+    if (ex?.length) return;
     const budget = { n: 6 };
     const me = people.find((p) => p.user_id === owner);
     const rows: any[] = [];

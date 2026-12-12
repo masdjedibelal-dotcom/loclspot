@@ -18,15 +18,28 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const SECRET_SHA256 = "1853170d0c4ff26e7587b9365754339779eab57366234be95fd6238127bcc5fa";
 const UA = { "User-Agent": "locl-demo/1.0 (https://github.com/masdjedibelal-dotcom/loclspot)" };
 
-function category(t: string): string {
-  const x = t ?? "";
-  if (/cafe|coffee|bakery|breakfast|brunch|tea_house|dessert|confectionery/.test(x)) return "cafe";
-  if (/night_club|live_music/.test(x)) return "nightlife";
-  if (/beer_garden/.test(x)) return "outdoor";
-  if (/bar|pub/.test(x)) return "bar";
-  if (/park|beach|garden|hiking|lake|river|market|plaza|tourist_attraction|observation/.test(x)) return "outdoor";
-  if (/museum|gallery|theater|cinema/.test(x)) return "culture";
-  if (/restaurant|food|meal/.test(x)) return "food";
+// Kategorie aus Google-Typen: zuerst der Haupttyp (primaryType), erst dann die übrigen Typen.
+// Früher wurden alle Typen zusammengeworfen, dadurch landeten Museen unter "outdoor"
+// (tourist_attraction) und Bars mit Biergarten unter "outdoor".
+const PRIMARY: Record<string, string> = {
+  cafe: "cafe", coffee_shop: "cafe", bakery: "cafe", breakfast_restaurant: "cafe", brunch_restaurant: "cafe",
+  tea_house: "cafe", dessert_shop: "cafe", confectionery: "cafe", ice_cream_shop: "cafe", cafeteria: "cafe",
+  bar: "bar", pub: "bar", wine_bar: "bar", cocktail_bar: "bar", lounge_bar: "bar", sports_bar: "bar", irish_pub: "bar", hookah_bar: "bar",
+  beer_garden: "outdoor", brewery: "food", brewpub: "food",
+  night_club: "nightlife", live_music_venue: "nightlife", dance_hall: "nightlife", karaoke: "nightlife", concert_hall: "nightlife",
+  museum: "culture", art_gallery: "culture", art_museum: "culture", history_museum: "culture", movie_theater: "culture",
+  performing_arts_theater: "culture", opera_house: "culture", cultural_center: "culture", library: "culture",
+  park: "outdoor", city_park: "outdoor", garden: "outdoor", botanical_garden: "outdoor", beach: "outdoor", lake: "outdoor",
+  river: "outdoor", hiking_area: "outdoor", observation_deck: "outdoor", plaza: "outdoor", market: "outdoor", farmers_market: "outdoor",
+  gym: "sport", fitness_center: "sport", climbing_gym: "sport", sports_complex: "sport", sports_club: "sport", yoga_studio: "sport",
+  swimming_pool: "sport", tennis_court: "sport", bowling_alley: "sport", ice_skating_rink: "sport", sports_activity_location: "sport",
+};
+function category(primary: string | undefined, types: string[] = []): string {
+  if (primary && PRIMARY[primary]) return PRIMARY[primary];
+  if (primary && /restaurant/.test(primary)) return "food";
+  for (const t of types) if (PRIMARY[t]) return PRIMARY[t];
+  if (types.some((t) => /restaurant|food|meal/.test(t))) return "food";
+  if (types.includes("tourist_attraction")) return "outdoor";
   return "other";
 }
 
@@ -52,7 +65,7 @@ async function resolvePlace(name: string): Promise<{ id: string; lat: number; ln
   });
   const p = (await res.json()).places?.[0];
   if (!p?.location) return null;
-  const cat = category([p.primaryType, ...(p.types ?? [])].join(" "));
+  const cat = category(p.primaryType, p.types ?? []);
   const { data: spot, error } = await db.from("spots").upsert({
     google_place_id: p.id, category: cat, city: "München",
     lat: p.location.latitude, lng: p.location.longitude, location_cached_at: new Date().toISOString(),
@@ -301,7 +314,6 @@ async function createBot(b: { username: string; name: string; bio: string; inter
   return data.user.id;
 }
 
-const LIST_TITLES = ["Meine Lieblingscafés", "Date-Spots", "Sonntagsrunde", "Für Besuch von außerhalb", "Nach dem Sport", "Regenwetter-Plan"];
 
 async function social(friendId?: string) {
   const log: string[] = [];
@@ -319,18 +331,7 @@ async function social(friendId?: string) {
     last_visit_at: new Date(Date.now() - Math.random() * 40 * 86400e3).toISOString(),
   });
   if (visits.length) await db.from("spot_visits").upsert(visits, { onConflict: "user_id,spot_id" });
-  for (let i = 0; i < LIST_TITLES.length; i++) {
-    const owner = extra[(i * 5) % extra.length];
-    if (!owner) continue;
-    const { data: ex } = await db.from("lists").select("id").eq("owner_id", owner).eq("title", LIST_TITLES[i]).maybeSingle();
-    if (ex) continue;
-    const { data: l } = await db.from("lists").insert({ owner_id: owner, title: LIST_TITLES[i], is_public: true, emoji: pick(["☕", "💘", "🌿", "🍻", "🏃", "🌧️"]) }).select("id").single();
-    if (!l) continue;
-    const picks = spotIds.filter(() => Math.random() < 0.15).slice(0, 7);
-    if (picks.length) await db.from("list_spots").upsert(picks.map((sid: string, k: number) => ({ list_id: l.id, spot_id: sid, position: k })), { onConflict: "list_id,spot_id" });
-    const fans = users.filter((x) => x !== owner && Math.random() < 0.3).map((x) => ({ user_id: x, list_id: l.id }));
-    if (fans.length) await db.from("list_follows").upsert(fans, { ignoreDuplicates: true });
-  }
+  // Keine Zufallslisten mehr: Listen nur noch mit passenden Orten (LISTS oder Tagespläne).
   // Bots folgen sich gegenseitig (dichter)
   const follows = [];
   for (const a of extra) for (const b of users) if (a !== b && Math.random() < 0.2) follows.push({ follower_id: a, followee_id: b });

@@ -540,8 +540,9 @@ class SupabaseLoclApi implements LoclApi {
   Future<List<LoclList>> publicLists({int limit = 30}) async {
     var q = _db.from('lists').select(_listCols).eq('is_public', true);
     if (userId != null) q = q.neq('owner_id', userId!);
-    final data = await q.order('updated_at', ascending: false).limit(limit);
-    return [for (final r in _rows(data)) LoclList.fromJson(r)];
+    final data = await q.order('updated_at', ascending: false).limit(limit + 20);
+    // Leere oder fast leere Listen nicht zeigen (wirken wie Datenmüll).
+    return [for (final r in _rows(data)) LoclList.fromJson(r)].where((l) => l.spotIds.length >= 3).take(limit).toList();
   }
 
   @override
