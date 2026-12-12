@@ -214,7 +214,7 @@ class _HomeScreenState extends State<HomeScreen> {
           me: store.me,
           myPosition: store.hasLocation ? (store.lat, store.lng) : null,
           focus: _focus,
-          padding: EdgeInsets.only(top: top + 150, bottom: 250),
+          padding: EdgeInsets.only(top: top + 212, bottom: 250),
           maxPins: 12,
           searchButton: true,
           onSpotTap: (s) => LoclRoutes.spot(context, s),

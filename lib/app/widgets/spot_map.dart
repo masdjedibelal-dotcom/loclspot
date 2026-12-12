@@ -430,7 +430,21 @@ class _SpotMapState extends State<SpotMap> {
   List<LoclSpot> _visible() {
     final located = widget.spots.where((s) => s.lat != null && s.lng != null);
     final b = _bounds;
-    final inView = b == null ? located.toList() : located.where((s) => b.contains(gm.LatLng(s.lat!, s.lng!))).toList();
+    // Nur Spots im freien Bereich: nicht unter Kopfzeile/Filtern oben und
+    // nicht unter den Karten unten (Pin ragt ~90 pt nach oben).
+    final size = MediaQuery.sizeOf(context);
+    final pad = widget.padding;
+    List<LoclSpot> inView;
+    if (b == null) {
+      inView = located.toList();
+    } else {
+      final latSpan = (b.northeast.latitude - b.southwest.latitude).abs();
+      final north = b.northeast.latitude - latSpan * ((pad.top + 90) / size.height);
+      final south = b.southwest.latitude + latSpan * (pad.bottom / size.height);
+      inView = located
+          .where((s) => b.contains(gm.LatLng(s.lat!, s.lng!)) && s.lat! <= north && s.lat! >= south)
+          .toList();
+    }
     final rank = widget.rank;
     if (rank != null) inView.sort((x, y) => rank(y).compareTo(rank(x)));
     // Nie zwei Pins übereinander: liegt ein Spot fast auf einem besser
@@ -444,8 +458,9 @@ class _SpotMapState extends State<SpotMap> {
     final limit = liveCount >= 4 ? widget.maxPins : 4;
     final out = <LoclSpot>[];
     final me = widget.myPosition;
-    final dLat = b == null ? 0.0004 : (b.northeast.latitude - b.southwest.latitude).abs() * 0.09;
-    final dLng = b == null ? 0.0005 : (b.northeast.longitude - b.southwest.longitude).abs() * 0.15;
+    // Ein Pin braucht ~95 x 95 pt (Kachel + Avatar-Leiste): so weit auseinander.
+    final dLat = b == null ? 0.0006 : (b.northeast.latitude - b.southwest.latitude).abs() * (95 / size.height);
+    final dLng = b == null ? 0.0008 : (b.northeast.longitude - b.southwest.longitude).abs() * (95 / size.width);
     for (final s in ordered) {
       if (out.length >= limit) break;
       // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich
@@ -546,7 +561,7 @@ class _SpotMapState extends State<SpotMap> {
     return Stack(children: [
       Positioned.fill(child: map),
       Positioned(
-        top: widget.padding.top + 4, left: 0, right: 0,
+        top: widget.padding.top - 58, left: 0, right: 0,
         child: Center(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),

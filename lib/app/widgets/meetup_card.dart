@@ -64,7 +64,7 @@ class MeetupCard extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
               decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(999)),
-              child: Text('GESUCHT', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite)),
+              child: Text('AKTIVITÄT', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite)),
             ),
             const SizedBox(width: 6),
             Expanded(

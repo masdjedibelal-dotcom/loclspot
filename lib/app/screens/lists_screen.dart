@@ -22,7 +22,7 @@ class ListsScreen extends StatefulWidget {
 }
 
 class _ListsScreenState extends State<ListsScreen> {
-  String _tab = 'Meine & gefolgt';
+  String _tab = 'Für dich';
   bool _nearOnly = false;
   double get _maxKm => _nearOnly ? 4 : 25;
 
@@ -149,7 +149,7 @@ class _ListsScreenState extends State<ListsScreen> {
                   const SizedBox(height: 18),
                 ],
                 Row(children: [
-                  for (final t in ['Meine & gefolgt', 'Für dich'])
+                  for (final t in ['Für dich', 'Meine & gefolgt'])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t)),
