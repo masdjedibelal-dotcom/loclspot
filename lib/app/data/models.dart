@@ -459,11 +459,13 @@ class LoclGroup {
     this.about,
     this.city = '',
     this.memberCount = 0,
+    this.coverUrl,
   });
 
   final String id;
   final String name;
   final String ownerId;
+  final String? coverUrl;
   final String? about;
   final String city;
   final int memberCount;
@@ -478,6 +480,7 @@ class LoclGroup {
       ownerId: '${j['owner_id']}',
       about: j['about'] as String?,
       city: '${j['city'] ?? ''}',
+      coverUrl: (j['cover_url'] as String?)?.trim().isEmpty == true ? null : j['cover_url'] as String?,
       memberCount: m is List && m.isNotEmpty && m.first is Map
           ? (((m.first as Map)['count'] as num?)?.toInt() ?? 0)
           : 0,

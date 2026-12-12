@@ -149,7 +149,7 @@ class SupabaseLoclApi implements LoclApi {
       'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(count)';
   static const _listCols =
       'id, title, description, is_public, owner_id, cover_url, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position, note, media_url, media_type, media_credit), list_follows(count)';
-  static const _groupCols = 'id, name, about, city, owner_id, group_members(count)';
+  static const _groupCols = 'id, name, about, city, owner_id, cover_url, group_members(count)';
 
   @override
   String? get userId => _db.auth.currentUser?.id;

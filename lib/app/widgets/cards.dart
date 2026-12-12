@@ -259,9 +259,13 @@ class GroupRow extends StatelessWidget {
         child: Row(children: [
           Container(
             width: 52, height: 52,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(color: group.color, borderRadius: BorderRadius.circular(18)),
             alignment: Alignment.center,
-            child: Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))),
+            child: group.coverUrl != null
+                ? Image.network(group.coverUrl!, width: 52, height: 52, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))))
+                : Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))),
           ),
           const SizedBox(width: 12),
           Expanded(

@@ -61,16 +61,27 @@ class _GroupScreenState extends State<GroupScreen> {
     final store = context.store;
     final member = store.isMember(_group.id);
     final c = _group.color;
+    final on = _group.coverUrl != null ? Colors.white : LoclColors.onColor(c);
     return Scaffold(
       backgroundColor: LoclColors.white,
       body: Stack(children: [
         ListView(padding: EdgeInsets.zero, children: [
           Container(
-            color: c,
-            padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 62, 20, 18),
+            decoration: BoxDecoration(
+              color: c,
+              image: _group.coverUrl == null
+                  ? null
+                  : DecorationImage(
+                      image: NetworkImage(_group.coverUrl!),
+                      fit: BoxFit.cover,
+                      colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.45), BlendMode.darken),
+                      onError: (_, __) {},
+                    ),
+            ),
+            padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + (_group.coverUrl == null ? 62 : 150), 20, 18),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Expanded(child: Text(_group.name, style: LoclType.title.copyWith(fontSize: 28, color: LoclColors.onColor(c)))),
+                Expanded(child: Text(_group.name, style: LoclType.title.copyWith(fontSize: 28, color: on))),
                 GestureDetector(
                   onTap: _toggle,
                   child: Container(
@@ -87,7 +98,7 @@ class _GroupScreenState extends State<GroupScreen> {
               const SizedBox(height: 4),
               Text('${_group.memberCount} Mitglieder${_group.about != null && _group.about!.isNotEmpty ? ' · ${_group.about}' : ''}',
                   maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.onColor(c))),
+                  style: LoclType.meta.copyWith(fontSize: 13, color: on)),
             ]),
           ),
           if (_events.isNotEmpty) ...[
