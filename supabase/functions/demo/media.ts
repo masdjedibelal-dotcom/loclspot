@@ -157,11 +157,12 @@ export async function listMedia(db: any, opts: { videos?: number; force?: boolea
       if (it.media_url && !opts.force) continue;
       const name = nameOf.get(it.spot_id);
       if (!name) continue;
-      if (!videoDone && videosLeft > 0 && tries < 4) {
+      if (!videoDone && videosLeft > 0 && tries < 4 && catOf.get(it.spot_id) === "outdoor") {
         tries++;
         // Nur Videos, die wirklich den Ort zeigen (keine Ersatzmotive)
-        const key = String(name).split(/[\s'-]+/).filter((w) => w.length >= 5 && !/^(münchen|munich|restaurant|terrace)$/i.test(w)).sort((a, b) => b.length - a.length)[0];
-        const v = key ? (await video(String(name), key) ?? await video(`${key} Munich`, key)) : null;
+        // Freie Videos gibt es praktisch nur von bekannten öffentlichen Orten (Eisbach, Märkte, Parks)
+        const key = catOf.get(it.spot_id) === "outdoor" ? String(name).split(/[\s'-]+/).find((w) => w.length >= 6)?.slice(0, 6) : undefined;
+        const v = key ? (await video(String(name), key) ?? await video(`${key} München`, key)) : null;
         if (v) {
           await db.from("list_spots").update({ media_url: v.url, media_type: "video", media_credit: v.credit }).eq("list_id", l.id).eq("spot_id", it.spot_id);
           videoDone = true; videosLeft--; log.push(`Video: ${name}`);
