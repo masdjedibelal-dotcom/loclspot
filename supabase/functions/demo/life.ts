@@ -116,8 +116,8 @@ const planSchema = {
         properties: { from: str, to: str, place: str, category: { type: "string", enum: CATS }, activity: str, moment: { type: "boolean" }, caption: str },
       } },
       gesuche: { type: "array", items: {
-        type: "object", additionalProperties: false, required: ["post_at", "activity", "note", "place", "starts_at", "group"],
-        properties: { post_at: str, activity: { type: "string", enum: ACTIVITIES }, note: str, place: str, starts_at: str, group: str },
+        type: "object", additionalProperties: false, required: ["post_at", "activity", "note", "place", "starts_in_days", "starts_at", "group"],
+        properties: { post_at: str, activity: { type: "string", enum: ACTIVITIES }, note: str, place: str, starts_in_days: { type: "integer" }, starts_at: str, group: str },
       } },
       lists: { type: "array", items: {
         type: "object", additionalProperties: false, required: ["title", "emoji", "description", "places"],
@@ -227,7 +227,7 @@ Regeln:
 - place = echter Ortsname (bekannte Orte bevorzugt: ${(known ?? []).map((k: any) => k.name).slice(0, 120).join(", ")}). Kein Ort außerhalb Münchens außer bei Ausflügen.
 - activity = kurz, was die Person dort macht ("Flat White und Laptop", "Feierabendbier mit Kollegen").
 - moment = true nur, wenn die Person dort wirklich ein Foto posten würde (ca. jeder 4. Stop). caption = kurze, echte Bildunterschrift (max. 80 Zeichen, gern Emoji), sonst "".
-- gesuche: nur ca. jeder 6. Nutzer, höchstens 1. Wie ein echter Mensch, der Leute sucht ("Suche Tennispartner für Samstag, eher Anfänger 🎾", "Wer kommt heute mit zum Pubquiz?"). post_at = wann gepostet, starts_at = Treffzeit "HH:MM" oder "" (offen), place = Ortsname oder "" (ohne Ort), group = Name einer bestehenden Community oder "". note max. 120 Zeichen.
+- gesuche: nur ca. jeder 6. Nutzer, höchstens 1. Wie ein echter Mensch, der Leute sucht ("Suche Tennispartner für Samstag, eher Anfänger 🎾", "Wer kommt heute mit zum Pubquiz?"). post_at = wann gepostet. starts_in_days = 0 für heute, 1 für morgen usw. (max. 6), starts_at = Treffzeit "HH:MM" auf volle oder halbe Stunde (z. B. "08:00", "19:30"); wenn der Text eine Zeit nennt ("morgen früh", "ab 15 Uhr"), MUSS starts_at dazu passen; "" nur wenn wirklich offen (z. B. "irgendwann unter der Woche"). place = konkreter echter Ort (Tennisplatz, Boulderhalle, Bar, Park, Laufstrecke-Startpunkt) in etwa 3 von 4 Gesuchen, sonst "". group = Name einer bestehenden Community oder "". note max. 120 Zeichen, passt zu Zeit und Ort.
 - lists: nur ca. jeder 20. Nutzer, höchstens 1, aus echten eigenen Lieblingsorten (4-7 Orte, je kurze persönliche Notiz).
 - groups: sehr selten (höchstens 1 im ganzen Block), nur wenn eine passende Community fehlt. Bestehende: ${(groups ?? []).map((g: any) => g.name).join(", ")}.
 Offene Gesuche anderer gerade: ${(openG ?? []).map((g: any) => `${g.activity ?? ""} ${g.note ?? ""}`.trim()).join(" / ") || "keine"}.
@@ -254,9 +254,18 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
       }
       const gesuche = [];
       for (const g of (p.gesuche ?? []).slice(0, 1)) {
-        const spot = g.place ? await spotFor(g.place, "other", per.home_lat, per.home_lng, budget) : null;
+        const spot = g.place ? await spotFor(g.place, ["Tennis", "Padel", "Laufen", "Fußball", "Yoga"].includes(g.activity) ? "outdoor" : g.activity === "Kaffee" ? "cafe" : "bar", per.home_lat, per.home_lng, budget) : null;
+        // Treffzeit auf 15 Minuten runden, Tag-Versatz (morgen, übermorgen) beachten
+        let starts: string | null = null;
+        if (/^\d\d?:\d\d$/.test(g.starts_at)) {
+          const [hh, mm] = g.starts_at.split(":").map(Number);
+          const rounded = `${String(hh).padStart(2, "0")}:${String(Math.round(mm / 15) * 15 % 60).padStart(2, "0")}`;
+          const plus = Math.max(0, Math.min(6, Number(g.starts_in_days) || 0));
+          const d0 = new Date(Date.parse(`${day}T12:00:00Z`) + plus * 86400e3).toISOString().slice(0, 10);
+          starts = at(d0, rounded).toISOString();
+        }
         gesuche.push({ post_at: at(day, /^\d\d?:\d\d$/.test(g.post_at) ? g.post_at : "18:00").toISOString(), activity: g.activity,
-          note: String(g.note).slice(0, 140), spot_id: spot?.id ?? null, starts_at: /^\d\d?:\d\d$/.test(g.starts_at) ? at(day, g.starts_at).toISOString() : null, group: g.group || null });
+          note: String(g.note).slice(0, 140), spot_id: spot?.id ?? null, starts_at: starts, group: g.group || null });
       }
       await db.from("demo_days").upsert({ user_id: per.user_id, day, plan: { stops, gesuche, lists: (p.lists ?? []).slice(0, 1), groups: (p.groups ?? []).slice(0, 1) } });
       n++;
