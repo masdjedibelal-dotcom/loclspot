@@ -78,14 +78,26 @@ class _ListMediaState extends State<ListMedia> {
 }
 
 /// Kleine Quellenangabe für freie Fotos/Videos.
+/// Bildnachweis für frei lizenzierte Fotos (z. B. CC BY von Wikimedia):
+/// nur ein kleines "i", der volle Nachweis erscheint beim Antippen.
 class MediaCredit extends StatelessWidget {
-  const MediaCredit(this.text, {super.key});
+  const MediaCredit(this.text, {super.key, this.light = false});
   final String text;
+  final bool light;
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(6)),
-        child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: Colors.white, fontSize: 10)),
+  Widget build(BuildContext context) => Semantics(
+        button: true, label: 'Bildnachweis: $text', excludeSemantics: true,
+        child: GestureDetector(
+          onTap: () => ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text('Bildnachweis: $text'), duration: const Duration(seconds: 4))),
+          child: Container(
+            width: 22, height: 22,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: Colors.black.withValues(alpha: light ? 0.25 : 0.4), shape: BoxShape.circle),
+            child: const Icon(Icons.info_outline_rounded, size: 14, color: Colors.white),
+          ),
+        ),
       );
 }
 

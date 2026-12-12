@@ -7,6 +7,7 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/list_media.dart' show MediaCredit;
 import '../widgets/badges_view.dart';
 import '../widgets/report_sheet.dart';
 
@@ -165,6 +166,8 @@ class _MomentViewerState extends State<MomentViewer> {
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (m.credit != null)
+            ListTile(leading: const Icon(Icons.info_outline_rounded), title: const Text('Bildnachweis'), subtitle: Text(m.credit!), onTap: () => Navigator.pop(c)),
           ListTile(leading: const Icon(Icons.flag_outlined), title: const Text('Moment melden'), onTap: () => Navigator.pop(c, 'report')),
           ListTile(leading: const Icon(Icons.block_rounded), title: Text('${m.author.firstName} blockieren'), onTap: () => Navigator.pop(c, 'block')),
         ]),
@@ -361,11 +364,11 @@ class _MomentViewerState extends State<MomentViewer> {
                     color: LoclColors.pureWhite, fontSize: 18, height: 1.3,
                     shadows: const [Shadow(color: Color(0x99000000), blurRadius: 8)],
                   )),
+            // Bildnachweis (CC-Lizenz) nur als kleines "i", Text auf Antippen.
             if (m.credit != null)
               Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(m.credit!, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.pureWhite.withValues(alpha: 0.7))),
+                padding: const EdgeInsets.only(top: 6),
+                child: MediaCredit(m.credit!, light: true),
               ),
             const SizedBox(height: 12),
             GestureDetector(
