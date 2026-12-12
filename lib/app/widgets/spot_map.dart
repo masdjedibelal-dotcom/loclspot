@@ -190,7 +190,12 @@ class _SpotMapState extends State<SpotMap> {
     final f = widget.focus;
     if (f != null && f != old.focus) {
       final s = widget.spots.where((x) => x.id == f && x.lat != null).firstOrNull;
-      if (s != null) _ctrl?.animateCamera(gm.CameraUpdate.newLatLng(gm.LatLng(s.lat!, s.lng!)));
+      if (s != null) {
+        // Kamerafahrt vom Karussell: Pins und Karussell bleiben dabei stehen,
+        // sonst flackern beim schnellen Wischen kurz andere Pins auf.
+        _frozenUntil = DateTime.now().add(const Duration(milliseconds: 1400));
+        _ctrl?.animateCamera(gm.CameraUpdate.newLatLng(gm.LatLng(s.lat!, s.lng!)));
+      }
     }
   }
 
@@ -398,6 +403,7 @@ class _SpotMapState extends State<SpotMap> {
 
   gm.LatLngBounds? _pending;
   String _shownKey = '';
+  DateTime _frozenUntil = DateTime(2000);
 
   void _searchHere() {
     final p = _pending;
@@ -415,6 +421,7 @@ class _SpotMapState extends State<SpotMap> {
   Future<void> _idle() async {
     final ctrl = _ctrl;
     if (ctrl == null) return;
+    if (DateTime.now().isBefore(_frozenUntil)) return;
     final b = await ctrl.getVisibleRegion();
     if (!mounted) return;
     // Pins und Karussell folgen dem Ausschnitt automatisch (kein "Hier suchen").
@@ -473,7 +480,7 @@ class _SpotMapState extends State<SpotMap> {
     final hl = widget._hl;
     if (hl != null && !out.any((o) => o.id == hl)) {
       final h = located.where((x) => x.id == hl).firstOrNull;
-      if (h != null && (b == null || b.contains(gm.LatLng(h.lat!, h.lng!)))) {
+      if (h != null) {
         out.removeWhere((o) => (o.lat! - h.lat!).abs() < dLat && (o.lng! - h.lng!).abs() < dLng);
         out.add(h);
       }
@@ -555,7 +562,10 @@ class _SpotMapState extends State<SpotMap> {
       },
       markers: {
         for (final s in shown)
-          if (_pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id == widget._hl}'] case final icon?)
+          // Fehlt das Symbol im neuen Zustand noch, das alte zeigen (kein Aufblitzen).
+          if (_pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id == widget._hl}'] ??
+                  _pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id != widget._hl}']
+              case final icon?)
             gm.Marker(
               markerId: gm.MarkerId(s.id),
               position: gm.LatLng(s.lat!, s.lng!),

@@ -68,7 +68,7 @@ class MeetupCard extends StatelessWidget {
             ),
             const SizedBox(width: 6),
             Expanded(
-              child: Text(mine ? 'Dein Gesuch' : m.activity == null ? '${m.host.name} sucht Leute' : '${m.host.name} · ${m.activity}',
+              child: Text(mine ? 'Deine Aktivität' : m.activity == null ? '${m.host.name} · Aktivität' : '${m.host.name} · ${m.activity}',
                   style: LoclType.textStrong.copyWith(fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ]),
@@ -138,7 +138,7 @@ class MeetupMini extends StatelessWidget {
               Expanded(
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('AKTIVITÄT', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite.withValues(alpha: 0.85))),
-                  Text(m.activity ?? 'Wer kommt mit?', maxLines: 1, overflow: TextOverflow.ellipsis,
+                  Text(m.activity ?? 'Aktivität', maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.pureWhite)),
                 ]),
               ),
@@ -152,7 +152,7 @@ class MeetupMini extends StatelessWidget {
                 personAvatarOf(m.host, size: 24),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(mine ? 'Dein Gesuch' : m.host.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14)),
+                  child: Text(mine ? 'Deine Aktivität' : m.host.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14)),
                 ),
               ]),
               const SizedBox(height: 4),
@@ -208,7 +208,7 @@ Future<bool> startMeetupAnywhere(BuildContext context, {LoclGroup? group}) => st
 /// Legt ein Gesuch an: Aktivität, Text, optional Ort, Zeit und Gruppe.
 /// true, wenn es angelegt wurde.
 Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group, LoclEvent? event}) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Leute zu suchen.')) return false;
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Aktivität zu starten.')) return false;
   if (!context.mounted) return false;
   final r = await Navigator.of(context).push<_Gesuch>(MaterialPageRoute(
     fullscreenDialog: true,
@@ -217,7 +217,7 @@ Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group
   if (r == null || !context.mounted) return false;
   try {
     await context.store.createMeetup(spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id);
-    if (context.mounted) showLoclSnack(context, 'Dein Gesuch ist drin. Wir sagen dir, wer mitmacht.');
+    if (context.mounted) showLoclSnack(context, 'Deine Aktivität ist online. Wir sagen dir, wer mitmacht.');
     return true;
   } catch (_) {
     if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
@@ -468,7 +468,7 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(mine ? 'Dein Gesuch' : m.host.name, style: LoclType.heading.copyWith(fontSize: 22)),
+                      Text(mine ? 'Deine Aktivität' : m.host.name, style: LoclType.heading.copyWith(fontSize: 22)),
                       Text(
                           [
                             if (m.activity != null) m.activity!,
@@ -541,7 +541,7 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
                   ),
                 ],
                 const SizedBox(height: 14),
-                Text(m.joiners.isEmpty ? 'Noch niemand dabei. Sei die erste Person.' : '${m.joiners.length} kommen mit',
+                Text(m.joiners.isEmpty ? 'Noch niemand dabei. Mach den Anfang.' : '${m.joiners.length} kommen mit',
                     style: LoclType.textStrong),
                 if (m.joiners.isNotEmpty) ...[
                   const SizedBox(height: 8),

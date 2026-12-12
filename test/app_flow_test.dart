@@ -36,7 +36,7 @@ void main() {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
-    expect(find.text('Was gerade wirklich in deiner Nähe los ist.'), findsOneWidget);
+    expect(find.text('Sieh, was jetzt um dich los ist. Und geh hin.'), findsOneWidget);
 
     await tester.tap(find.text('Erst mal umschauen'));
     await settle(tester);

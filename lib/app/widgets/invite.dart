@@ -205,7 +205,7 @@ class _InviteSheetState extends State<_InviteSheet> {
       child: SafeArea(
         top: false,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Mit Freunden hingehen', style: LoclType.heading),
+          Text('Freunde einladen', style: LoclType.heading),
           Text('Schick ${widget.spot.name} als Einladung.', style: LoclType.meta),
           const SizedBox(height: 14),
           Text('Wen?', style: LoclType.textStrong),

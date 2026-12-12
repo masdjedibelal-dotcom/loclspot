@@ -159,7 +159,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
               for (final g in mineShown) Padding(padding: const EdgeInsets.only(bottom: 10), child: GroupRow(group: g)),
             ] else ...[
               if (discoverShown.isEmpty)
-                Text(discover.isEmpty ? 'Noch keine weiteren Gruppen. Sei die erste Person, die eine gründet.' : 'Gerade keine Gruppe zu „$_filter“. Gründe doch eine.', style: LoclType.meta),
+                Text(discover.isEmpty ? 'Noch keine weiteren Gruppen. Gründ doch die erste.' : 'Gerade keine Gruppe zu „$_filter“. Gründe doch eine.', style: LoclType.meta),
               for (final g in discoverShown)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),

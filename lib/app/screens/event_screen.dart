@@ -129,7 +129,7 @@ class _EventScreenState extends State<EventScreen> {
               Builder(builder: (context) {
                 final gesuche = store.meetups.where((m) => m.eventId == _event.id).toList();
                 if (gesuche.isEmpty) {
-                  return Text('Noch niemand sucht Begleitung. Du willst nicht allein hin? Such Leute.', style: LoclType.meta.copyWith(fontSize: 14));
+                  return Text('Noch keine Aktivität dazu. Du willst nicht allein hin? Starte eine.', style: LoclType.meta.copyWith(fontSize: 14));
                 }
                 return Column(children: [
                   for (final m in gesuche) Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),

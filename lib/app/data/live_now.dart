@@ -42,10 +42,10 @@ class LiveNow {
       final t = m.startsAt;
       if (t != null && t.isBefore(now.subtract(const Duration(hours: 3)))) continue; // abgelaufen
       final label = t == null
-          ? '${m.activity ?? 'Leute'} gesucht'
+          ? m.activity ?? 'Aktivität'
           : t.isAfter(now)
-              ? '${hm(t)} · ${m.activity ?? 'Wer kommt mit?'}'
-              : (m.activity ?? 'Wer kommt mit?');
+              ? '${hm(t)} · ${m.activity ?? 'Aktivität'}'
+              : (m.activity ?? 'Aktivität');
       (plans[sid] ??= []).add((1, t ?? now.add(const Duration(days: 30)), label, true, null));
       for (final p in [m.host, ...m.joiners]) {
         if (store.following.contains(p.id) && !(friends[sid] ?? const []).any((x) => x.id == p.id)) {

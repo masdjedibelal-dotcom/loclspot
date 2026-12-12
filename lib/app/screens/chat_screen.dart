@@ -215,7 +215,7 @@ class _ChatScreenState extends State<ChatScreen> {
       await _load(force: true);
     } catch (_) {
       if (mounted)
-        showLoclSnack(context, 'Reaktionen kommen mit dem nächsten Update.');
+        showLoclSnack(context, 'Das klappt gerade nicht. Versuch es gleich nochmal.');
     }
   }
 

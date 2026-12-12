@@ -360,14 +360,14 @@ class _SpotScreenState extends State<SpotScreen> {
                 if (_tab == 'Leute') ...[
                   const SizedBox(height: 18),
                   Row(children: [
-                    const Expanded(child: LoclSectionLabel('Wer hier Leute sucht')),
+                    const Expanded(child: LoclSectionLabel('Aktivitäten hier')),
                     TextButton(
                       onPressed: () => startMeetup(context, s),
                       child: Text('+ Starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
                     ),
                   ]),
                   if (store.meetups.where((m) => m.spotId == s.id).isEmpty)
-                    Text('Gerade sucht hier niemand. Such Mitspieler oder Begleitung, z. B. für Tennis oder ein Bier.', style: LoclType.meta.copyWith(fontSize: 14))
+                    Text('Hier läuft noch keine Aktivität. Starte eine, z. B. Tennis oder ein Bier.', style: LoclType.meta.copyWith(fontSize: 14))
                   else
                     for (final m in store.meetups.where((m) => m.spotId == s.id))
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),

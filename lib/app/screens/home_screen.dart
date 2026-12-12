@@ -297,8 +297,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: _NowCard(
                         item: _NowItem(
-                            kind: 'Ruhig gerade',
-                            title: 'Sei der Erste vor Ort',
+                            kind: 'Gerade ruhig',
+                            title: 'Sei als Erstes da',
                             sub: 'Poste einen Moment, damit andere sehen, was los ist',
                             onTap: () => LoclRoutes.camera(context))),
                   )
@@ -334,7 +334,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final s = m.spotId == null ? null : store.spot(m.spotId!);
       out.add((
         [
-          '${m.host.firstName} sucht ${m.activity == null ? 'Leute' : 'Leute für ${m.activity}'}',
+          '${m.host.firstName} startet ${m.activity ?? 'eine Aktivität'}',
           if (s != null && s.hasName) s.name,
           meetupWhen(m, now),
         ].join(' · '),
@@ -598,7 +598,7 @@ class _TickerState extends State<_Ticker> {
             const SizedBox(height: 4),
             Text(widget.total > 0 ? '${widget.total} Leute und Momente live' : 'Hier ist es gerade ruhig.', style: LoclType.meta),
             const SizedBox(height: 8),
-            if (lines.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text('Sei der Erste vor Ort und poste einen Moment.', style: LoclType.text)),
+            if (lines.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text('Sei als Erstes da und poste einen Moment.', style: LoclType.text)),
             for (final (text, onTap) in lines)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -622,7 +622,7 @@ class _TickerState extends State<_Ticker> {
   Widget build(BuildContext context) {
     final lines = widget.lines;
     final line = lines.isEmpty ? null : lines[_i % lines.length];
-    final text = line?.$1 ?? 'Hier ist es gerade ruhig. Sei der Erste vor Ort.';
+    final text = line?.$1 ?? 'Hier ist es gerade ruhig. Sei als Erstes da.';
     return Semantics(
       button: true,
       label: 'Live-Ticker öffnen',
@@ -796,7 +796,7 @@ class _PeopleStories extends StatelessWidget {
     }
 
     void invite() => SharePlus.instance.share(ShareParams(
-          text: 'Ich bin auf dale: sehen, was gerade wirklich in deiner Nähe los ist.\nhttps://apps.apple.com/app/id6845815702',
+          text: 'Ich bin auf dale. Da siehst du, was gerade um dich los ist, und gehst einfach hin.\nhttps://apps.apple.com/app/id6845815702',
           subject: 'Komm zu dale',
         ));
 
@@ -844,7 +844,7 @@ class _PeopleStories extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('Hier ist es gerade ruhig', style: LoclType.textStrong),
-                Text('Sei der Erste und poste einen Moment vor Ort.', style: LoclType.meta),
+                Text('Sei als Erstes da und poste einen Moment vor Ort.', style: LoclType.meta),
                 const SizedBox(height: 8),
                 LoclButton(label: 'Freunde einladen', height: 36, variant: LoclButtonVariant.soft, onPressed: invite),
               ]),

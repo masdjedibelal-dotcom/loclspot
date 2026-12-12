@@ -17,7 +17,7 @@ const badgeDefs = [
   BadgeDef('moment', '📸', 'Erste:r vor Ort', 'Momente gepostet', [1, 10, 50]),
   BadgeDef('streak', '🔥', 'Dranbleiber', 'Tage in Folge unterwegs', [3, 7, 30]),
   BadgeDef('kurator', '📋', 'Kurator:in', 'eigene Listen', [1, 3, 10]),
-  BadgeDef('mitnehmer', '🤝', 'Mitnehmer:in', 'Treffen gestartet oder mitgemacht', [1, 5, 20]),
+  BadgeDef('mitnehmer', '🤝', 'Mitnehmer:in', 'Aktivitäten gestartet oder mitgemacht', [1, 5, 20]),
 ];
 
 const tierNames = ['Bronze', 'Silber', 'Beere'];

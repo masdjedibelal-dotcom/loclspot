@@ -11,11 +11,14 @@ import '../data/models.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/common.dart';
 
-/// Zwei schlichte Filter, die ein Foto schöner machen (plus Original).
+/// Zwei Filter, die zu einem Moment vor Ort passen (plus Original):
+/// draußen am Abend (Golden Hour) und drinnen/nachts (Nacht).
 const momentFilters = <(String, List<double>?)>[
   ('Original', null),
-  ('Golden', [1.08, 0.04, 0, 0, 8, 0.02, 1.02, 0, 0, 4, 0, 0, 0.88, 0, -4, 0, 0, 0, 1, 0]),
-  ('Klar', [1.16, -0.04, -0.04, 0, -4, -0.04, 1.16, -0.04, 0, -4, -0.04, -0.04, 1.16, 0, -2, 0, 0, 0, 1, 0]),
+  // Warmes Abendlicht: mehr Rot/Gelb, weniger Blau, leicht aufgehellt.
+  ('Golden Hour', [1.22, 0.10, 0, 0, 12, 0.06, 1.06, 0, 0, 6, 0, 0, 0.74, 0, -12, 0, 0, 0, 1, 0]),
+  // Nacht/Bar: kühler, mehr Kontrast, leicht violett, satte Schwarztöne.
+  ('Nacht', [1.18, 0, 0.10, 0, -30, 0, 1.08, 0.06, 0, -34, 0.08, 0.04, 1.38, 0, -18, 0, 0, 0, 1, 0]),
 ];
 
 Uint8List _encodeJpg((Uint8List, int, int) a) => Uint8List.fromList(imglib.encodeJpg(
@@ -75,10 +78,15 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
       if (_cams.isEmpty) _cams = await availableCameras();
       if (_cams.isEmpty) throw StateError('keine Kamera');
       _camIndex = index ?? _cams.indexWhere((c) => c.lensDirection == CameraLensDirection.back).clamp(0, _cams.length - 1);
+      // Erst die alte Kamera freigeben: iOS mag zwei offene Kameras nicht,
+      // das machte den Wechsel zur Selfie-Kamera ruckelig.
       final old = _cam;
+      if (old != null) {
+        setState(() => _cam = null);
+        await old.dispose();
+      }
       final c = CameraController(_cams[_camIndex], ResolutionPreset.high, enableAudio: true);
       await c.initialize();
-      await old?.dispose();
       if (!mounted) {
         await c.dispose();
         return;
@@ -92,7 +100,22 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
     }
   }
 
+  bool _switching = false;
+
+  /// Vorne/hinten wechseln (nicht durch alle Rück-Objektive schalten).
+  Future<void> _flipCamera() async {
+    if (_cams.length < 2 || _switching || _recording) return;
+    final cur = _cams[_camIndex].lensDirection;
+    final want = cur == CameraLensDirection.front ? CameraLensDirection.back : CameraLensDirection.front;
+    final i = _cams.indexWhere((c) => c.lensDirection == want);
+    if (i < 0) return;
+    setState(() => _switching = true);
+    await _initCamera(index: i);
+    if (mounted) setState(() => _switching = false);
+  }
+
   Future<void> _shoot() async {
+    if (_switching) return;
     final c = _cam;
     if (c == null || !c.value.isInitialized) return _capture();
     try {
@@ -401,14 +424,14 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
             if (!hasShot && _cams.length > 1 && !_recording)
               RoundIconButton(
                 icon: Icons.cameraswitch_outlined, label: 'Kamera wechseln', glass: true,
-                onPressed: () => _initCamera(index: (_camIndex + 1) % _cams.length),
+                onPressed: _switching ? null : _flipCamera,
               ),
             if (hasShot)
               RoundIconButton(
                 icon: Icons.refresh_rounded, label: 'Neu aufnehmen', glass: true,
                 onPressed: () {
                   setState(() => _bytes = null);
-                  if (_cam == null) _capture();
+                  if (_cam == null && !_switching) _capture();
                 },
               ),
           ]),

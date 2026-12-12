@@ -574,7 +574,7 @@ class LoclMeetup {
   bool get isOpen => startsAt == null;
 
   /// Überschrift, z. B. "Tennis-Partner gesucht".
-  String get headline => activity == null || activity!.isEmpty ? 'Wer kommt mit?' : '$activity: Leute gesucht';
+  String get headline => activity == null || activity!.isEmpty ? 'Aktivität' : activity!;
 }
 
 /// Aktivitäten für Gesuche (Auswahl beim Anlegen, Filter in Gruppen).

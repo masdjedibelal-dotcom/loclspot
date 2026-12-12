@@ -7,7 +7,7 @@ import 'common.dart';
 
 /// Event an einem Spot planen: Titel, Tag, Uhrzeit, optional Gruppe.
 Future<void> showCreateEventSheet(BuildContext context, LoclSpot spot, {LoclGroup? group}) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Events zu planen.')) return;
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Aktivität zu starten.')) return;
   if (!context.mounted) return;
   final store = context.store;
   final event = await showModalBottomSheet<LoclEvent>(

@@ -193,7 +193,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Padding(
               padding: const EdgeInsets.all(20),
               child: Center(
-                child: Text(_tab == 'Besucht' ? 'Markier Spots mit „Ich war hier“ oder poste einen Moment vor Ort.' : 'Noch nichts gespeichert.',
+                child: Text(_tab == 'Besucht' ? 'Check an Spots ein oder poste einen Moment vor Ort.' : 'Noch nichts gespeichert.',
                     textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey)),
               ),
             ),
@@ -284,7 +284,7 @@ class _NeighbourhoodProgress extends StatelessWidget {
           ]),
           const SizedBox(height: 6),
           Text(done == 0
-              ? 'Alles im Umkreis von 1 km. Markier Spots mit „Ich bin hier“.'
+              ? 'Alles im Umkreis von 1 km. Check vor Ort ein, dann füllt sich dein Viertel.'
               : pct >= 1 ? 'Du kennst dein Viertel komplett.' : 'Noch ${around.length - done} Spots in deiner Nähe warten auf dich.',
               style: LoclType.meta.copyWith(color: LoclColors.grey)),
         ]),
@@ -338,7 +338,7 @@ class _WhereIWasState extends State<_WhereIWas> {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
-                    child: Text('Deine Karte füllt sich, sobald du an Spots eincheckst oder „War hier“ tippst.',
+                    child: Text('Deine Karte füllt sich, sobald du an Spots eincheckst oder Momente postest.',
                         textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 14)),
                   ),
                 )
