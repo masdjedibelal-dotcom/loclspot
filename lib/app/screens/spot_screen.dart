@@ -31,6 +31,7 @@ class _SpotScreenState extends State<SpotScreen> {
   List<LoclEvent> _events = [];
   List<SpotVisit> _visits = [];
   int _live = 0;
+  int _coming = 0;
   List<(LoclPerson, DateTime)> _plans = [];
   String _tab = 'Jetzt';
   List<SpotQuestion> _questions = [];
@@ -51,7 +52,7 @@ class _SpotScreenState extends State<SpotScreen> {
       store.momentsForSpot(s.id).catchError((_) => <LoclMoment>[]),
       store.api.eventsForSpot(s.id).catchError((_) => <LoclEvent>[]),
       store.api.visitsForSpot(s.id, store.following).catchError((_) => <SpotVisit>[]),
-      store.api.liveCounts([s.id]).catchError((_) => <String, int>{}),
+      store.api.spotStats(s.id).catchError((_) => (0, 0)),
       store.signedIn ? store.api.plansForSpot(s.id).catchError((_) => <(LoclPerson, DateTime)>[]) : Future.value(<(LoclPerson, DateTime)>[]),
       store.signedIn ? store.api.questionsForSpot(s.id).catchError((_) => <SpotQuestion>[]) : Future.value(<SpotQuestion>[]),
     ]);
@@ -61,7 +62,9 @@ class _SpotScreenState extends State<SpotScreen> {
       _moments = results[1] as List<LoclMoment>;
       _events = results[2] as List<LoclEvent>;
       _visits = results[3] as List<SpotVisit>;
-      _live = (results[4] as Map<String, int>)[s.id] ?? 0;
+      final stats = results[4] as (int, int);
+      _live = stats.$1;
+      _coming = stats.$2;
       _plans = results[5] as List<(LoclPerson, DateTime)>;
       _questions = results[6] as List<SpotQuestion>;
       _loading = false;
@@ -364,10 +367,20 @@ class _SpotScreenState extends State<SpotScreen> {
                   else
                     for (final m in store.meetups.where((m) => m.spotId == s.id))
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),
-                  if (_plans.isNotEmpty) ...[
+                  if (_plans.isNotEmpty || _coming > 0) ...[
                     const SizedBox(height: 18),
                     const LoclSectionLabel('Kommen gleich'),
                     const SizedBox(height: 8),
+                    // Namen sehen nur Freunde (folgen sich gegenseitig), alle anderen nur die Zahl.
+                    if (_coming > _plans.length)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                            _plans.isEmpty
+                                ? '${_coming == 1 ? '1 Person kommt' : '$_coming Leute kommen'} gleich vorbei'
+                                : '+ ${_coming - _plans.length} weitere kommen gleich vorbei',
+                            style: LoclType.meta.copyWith(fontSize: 14)),
+                      ),
                     for (final p in _plans)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),

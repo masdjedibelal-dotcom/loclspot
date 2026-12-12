@@ -3,6 +3,8 @@
 // Body: {"prompt": "Entspannter Sonntag mit Brunch", "spots": [{"id","name","category","area"}], "now": "Sa 10:30", "weather": "sonnig 12°"}
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { guard } from "../_shared/guard.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -43,6 +45,9 @@ Deno.serve(async (req) => {
   if (!Deno.env.get("ANTHROPIC_API_KEY")) {
     return Response.json({ error: "ANTHROPIC_API_KEY fehlt" }, { status: 500, headers: cors });
   }
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const blocked = await guard(req, db, cors, { fn: "plan-day", userMax: 15, requireUser: true });
+  if (blocked) return blocked;
   let body: any = {};
   try { body = await req.json(); } catch { /* leer */ }
   const prompt = String(body.prompt ?? "").slice(0, 300) || "Ein schöner Tag in der Nähe";

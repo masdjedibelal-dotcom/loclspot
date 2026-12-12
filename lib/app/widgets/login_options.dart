@@ -4,6 +4,7 @@ import '../../design/locl_design.dart';
 import '../data/apple_sign_in.dart';
 import '../data/google_sign_in.dart';
 import 'common.dart';
+import 'legal_links.dart';
 
 /// Anmelde-Knöpfe: Apple, Google (wenn eingerichtet) und E-Mail-Code.
 class LoginOptions extends StatefulWidget {
@@ -82,6 +83,8 @@ class _LoginOptionsState extends State<LoginOptions> {
                       }),
             ),
           ],
+          const SizedBox(height: 12),
+          const LegalConsentNote(),
         ]);
   }
 }

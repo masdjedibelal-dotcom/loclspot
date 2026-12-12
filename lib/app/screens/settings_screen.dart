@@ -7,6 +7,8 @@ import '../data/models.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/text_prompt.dart';
+import '../../config/app_config.dart';
+import '../widgets/legal_links.dart';
 
 /// Profilbild aus der Mediathek wählen und hochladen.
 Future<void> changeAvatar(BuildContext context) async {
@@ -106,9 +108,11 @@ class SettingsScreen extends StatelessWidget {
           const _Explain(Icons.photo_camera_outlined, 'Deine Momente',
               'Sehen alle angemeldeten Leute. Sie verschwinden nach 24 Stunden von selbst. Du kannst sie vorher löschen.'),
           const _Explain(Icons.location_on_outlined, 'Dein Standort',
-              'Wir nutzen ihn nur, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Niemand sieht, wo du gerade bist.'),
+              'Wir nutzen ihn nur, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Deine genaue Position speichern wir nicht sichtbar, niemand sieht, wo du gerade bist.'),
+          const _Explain(Icons.groups_2_outlined, 'Wer wo ist',
+              'Andere sehen an einem Spot nur, wie viele Leute gerade da sind oder gleich kommen. Namen, Check-ins und „Ich komm vorbei“ sehen nur Freunde, also Leute, mit denen ihr euch gegenseitig folgt.'),
           const _Explain(Icons.chat_bubble_outline_rounded, 'Nachrichten',
-              'Direktnachrichten sehen nur du und die andere Person. Gruppen-Chats sehen nur Mitglieder der Gruppe.'),
+              'Direktnachrichten sehen nur du und die andere Person. Wer dir nicht folgt, kann dir nur eine Anfrage schicken, bis du antwortest. Gruppen-Chats sehen nur Mitglieder der Gruppe.'),
           _Tile(Icons.block_rounded, 'Blockierte Personen', 'Sie können dir nicht schreiben', () {
             Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _BlockedScreen()));
           }),
@@ -117,9 +121,13 @@ class SettingsScreen extends StatelessWidget {
         ]),
         _Section('Hilfe', [
           _Tile(Icons.flag_outlined, 'Problem melden', 'Schreib uns, was nicht klappt',
-              () => launchUrl(Uri.parse('mailto:hallo@dale.app?subject=Problem%20in%20dale'))),
-          _Tile(Icons.privacy_tip_outlined, 'Datenschutzerklärung', null,
-              () => launchUrl(Uri.parse('https://locl.app/privacy'), mode: LaunchMode.externalApplication)),
+              () => launchUrl(Uri.parse('mailto:${AppConfig.supportEmail}?subject=Problem%20in%20dale'))),
+        ]),
+        _Section('Rechtliches', [
+          _Tile(Icons.privacy_tip_outlined, LegalPage.privacy.title, null, LegalPage.privacy.open),
+          _Tile(Icons.description_outlined, LegalPage.terms.title, null, LegalPage.terms.open),
+          _Tile(Icons.handshake_outlined, LegalPage.community.title, 'Was bei dale okay ist und was nicht', LegalPage.community.open),
+          _Tile(Icons.info_outline_rounded, LegalPage.imprint.title, null, LegalPage.imprint.open),
         ]),
         _Section('Konto', [
           _Tile(Icons.logout_rounded, 'Abmelden', null, () async {

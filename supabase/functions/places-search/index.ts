@@ -4,6 +4,7 @@
 // Body: {"q": "Brunch", "lat": 48.15, "lng": 11.58}
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { guard } from "../_shared/guard.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -35,6 +36,10 @@ Deno.serve(async (req) => {
     }
   } catch { /* leer */ }
   if (q.length < 2) return Response.json({ results: [] }, { headers: cors });
+
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const blocked = await guard(req, db, cors, { fn: "places-search", userMax: 80, anonMax: 20 });
+  if (blocked) return blocked;
 
   const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
@@ -72,7 +77,6 @@ Deno.serve(async (req) => {
   const found = details.filter((d): d is NonNullable<typeof d> => d !== null);
   if (!found.length) return Response.json({ results: [] }, { headers: cors });
 
-  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const now = new Date().toISOString();
   await db.from("spots").upsert(found.map((d) => ({
     google_place_id: d.placeId, category: category(d.type), city: "",

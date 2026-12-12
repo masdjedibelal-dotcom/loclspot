@@ -7,6 +7,7 @@ import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../data/badges.dart';
 import '../widgets/badges_view.dart';
+import '../widgets/report_sheet.dart';
 
 /// Profil einer anderen Person: folgen, Listen, besuchte Spots.
 class PersonScreen extends StatefulWidget {
@@ -69,9 +70,7 @@ class _PersonScreenState extends State<PersonScreen> {
             title: const Text('Melden'),
             onTap: () async {
               Navigator.pop(ctx);
-              if (!await ensureSignedIn(context)) return;
-              await store.api.report('profile', _p.id, 'Unangemessen');
-              if (mounted) showLoclSnack(context, 'Danke, wir schauen uns das an.');
+              await reportContent(context, type: 'profile', id: _p.id, what: 'Profil');
             },
           ),
           ListTile(

@@ -90,6 +90,35 @@ class LoclStore extends ChangeNotifier {
   StreamSubscription<void>? _authSub;
 
   bool get signedIn => api.userId != null;
+
+  /// Altersprüfung: unknown = noch nicht geladen oder nicht prüfbar (dann kein Sperrbildschirm),
+  /// needed = Geburtsdatum fehlt, adult = ab 18, minor = unter 18.
+  AgeStatus age = AgeStatus.unknown;
+
+  static bool isAdultOn(DateTime birth, DateTime today) {
+    final eighteen = DateTime(birth.year + 18, birth.month, birth.day);
+    return !eighteen.isAfter(DateTime(today.year, today.month, today.day));
+  }
+
+  Future<void> _loadAge() async {
+    if (api.userId == null) {
+      age = AgeStatus.unknown;
+      return;
+    }
+    try {
+      final b = await api.birthdate();
+      age = b == null ? AgeStatus.needed : (isAdultOn(b, DateTime.now()) ? AgeStatus.adult : AgeStatus.minor);
+    } catch (e) {
+      debugPrint('LoclStore: Alter: $e');
+      age = AgeStatus.unknown;
+    }
+  }
+
+  Future<void> setBirthdate(DateTime date) async {
+    await api.setBirthdate(date);
+    age = isAdultOn(date, DateTime.now()) ? AgeStatus.adult : AgeStatus.minor;
+    notifyListeners();
+  }
   String? get userId => api.userId;
 
   // ---------- Lesen ----------
@@ -336,6 +365,7 @@ class LoclStore extends ChangeNotifier {
   }
 
   Future<void> _loadUser() async {
+    await _loadAge();
     final uid = api.userId;
     if (uid == null) {
       me = null;
@@ -673,3 +703,5 @@ class LoclStore extends ChangeNotifier {
     super.dispose();
   }
 }
+
+enum AgeStatus { unknown, needed, adult, minor }

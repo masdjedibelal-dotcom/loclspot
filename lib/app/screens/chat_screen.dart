@@ -7,6 +7,7 @@ import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/badges_view.dart';
+import '../widgets/report_sheet.dart';
 
 /// Chat-Verlauf für eine Gruppe oder eine Direktnachricht.
 /// Lädt alle paar Sekunden neu, solange der Chat offen ist.
@@ -105,8 +106,16 @@ class _ChatScreenState extends State<ChatScreen> {
       _text.clear();
       await _load();
     } catch (_) {
-      if (mounted)
-        showLoclSnack(context, 'Nachricht konnte nicht gesendet werden.');
+      if (!mounted) return;
+      final me = context.store.userId;
+      final waiting = widget.partner != null &&
+          _messages.any((m) => m.sender.id == me) &&
+          !_messages.any((m) => m.sender.id != me);
+      showLoclSnack(
+          context,
+          waiting
+              ? 'Du kannst weiterschreiben, sobald ${widget.partner!.firstName} antwortet oder dir folgt.'
+              : 'Nachricht konnte nicht gesendet werden.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -123,7 +132,7 @@ class _ChatScreenState extends State<ChatScreen> {
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-          child:
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
               Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
             for (final e in _quick)
               GestureDetector(
@@ -140,10 +149,25 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
           ]),
+              if (m.sender.id != context.store.userId) ...[
+                const SizedBox(height: 8),
+                ListTile(
+                  leading: const Icon(Icons.flag_outlined),
+                  title: const Text('Nachricht melden'),
+                  onTap: () => Navigator.pop(ctx, '__report'),
+                ),
+              ],
+          ]),
         ),
       ),
     );
     if (pick == null || !mounted) return;
+    if (pick == '__report') {
+      return reportContent(context,
+          type: _kind == 'dm' ? 'direct_message' : 'group_message',
+          id: m.id,
+          what: 'Nachricht');
+    }
     try {
       await context.store.api
           .reactMessage(m.id, _kind, pick == m.myReaction ? null : pick);
@@ -176,6 +200,46 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<void> _menu(String choice) async {
+    if (choice == 'report') {
+      return widget.partner != null
+          ? reportContent(context, type: 'profile', id: widget.partner!.id, what: 'Person')
+          : reportContent(context, type: 'group', id: widget.group!.id, what: 'Gruppe');
+    }
+    if (choice == 'block' && widget.partner != null) {
+      final done = await blockPerson(context, id: widget.partner!.id, name: widget.partner!.firstName);
+      if (done && mounted) Navigator.maybePop(context);
+    }
+  }
+
+  /// Nachrichtenanfrage: Jemand, dem ich nicht folge, hat geschrieben, und ich habe noch nicht geantwortet.
+  bool get _isRequest {
+    final p = widget.partner;
+    if (p == null || _messages.isEmpty) return false;
+    final me = context.store.userId;
+    return !context.store.isFollowing(p.id) && !_messages.any((m) => m.sender.id == me);
+  }
+
+  Widget _requestBanner() {
+    final p = widget.partner!;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(18)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Nachrichtenanfrage', style: LoclType.textStrong),
+        const SizedBox(height: 4),
+        Text('Du folgst ${p.firstName} nicht. Antworte nur, wenn du die Person kennst. Triff dich nur an öffentlichen Orten.',
+            style: LoclType.meta.copyWith(fontSize: 14, color: LoclColors.ink)),
+        const SizedBox(height: 8),
+        Row(children: [
+          TextButton(onPressed: () => _menu('block'), child: const Text('Blockieren')),
+          TextButton(onPressed: () => _menu('report'), child: const Text('Melden')),
+        ]),
+      ]),
+    );
+  }
+
   String _time(DateTime t) {
     final now = DateTime.now();
     final hm =
@@ -202,6 +266,18 @@ class _ChatScreenState extends State<ChatScreen> {
         surfaceTintColor: Colors.transparent,
         foregroundColor: LoclColors.ink,
         titleSpacing: 0,
+        actions: [
+          PopupMenuButton<String>(
+            tooltip: 'Mehr',
+            icon: const Icon(Icons.more_horiz_rounded),
+            onSelected: _menu,
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'report', child: Text(isGroup ? 'Gruppe melden' : 'Melden')),
+              if (!isGroup) PopupMenuItem(value: 'block', child: Text('${widget.partner!.firstName} blockieren')),
+            ],
+          ),
+          const SizedBox(width: 6),
+        ],
         title: GestureDetector(
           onTap: widget.partner != null
               ? () => LoclRoutes.person(context, widget.partner!)
@@ -223,6 +299,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       ),
       body: Column(children: [
+        if (!_loading && _isRequest) _requestBanner(),
         Expanded(
           child: _loading
               ? const Center(
@@ -485,8 +562,12 @@ class InboxScreen extends StatefulWidget {
 }
 
 class _InboxScreenState extends State<InboxScreen> {
-  List<Conversation> _items = [];
+  List<Conversation> _all = [];
   bool _loading = true;
+  bool _requests = false;
+
+  bool _isRequest(Conversation c) => !c.iSent && !context.store.isFollowing(c.partner.id);
+  List<Conversation> get _items => [for (final c in _all) if (_isRequest(c) == _requests) c];
 
   @override
   void initState() {
@@ -499,7 +580,7 @@ class _InboxScreenState extends State<InboxScreen> {
       final list = await context.store.api.inbox();
       if (mounted)
         setState(() {
-          _items = list;
+          _all = list;
           _loading = false;
         });
     } catch (_) {
@@ -519,7 +600,16 @@ class _InboxScreenState extends State<InboxScreen> {
         backgroundColor: LoclColors.white,
         surfaceTintColor: Colors.transparent,
         foregroundColor: LoclColors.ink,
-        title: Text('Nachrichten', style: LoclType.heading),
+        title: Text(_requests ? 'Anfragen' : 'Nachrichten', style: LoclType.heading),
+        actions: [
+          if (_requests || _all.any(_isRequest))
+            TextButton(
+              onPressed: () => setState(() => _requests = !_requests),
+              child: Text(_requests ? 'Chats' : 'Anfragen (${_all.where(_isRequest).length})',
+                  style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+            ),
+          const SizedBox(width: 6),
+        ],
       ),
       body: _loading
           ? const Center(
@@ -531,7 +621,9 @@ class _InboxScreenState extends State<InboxScreen> {
                       Padding(
                         padding: const EdgeInsets.all(32),
                         child: Text(
-                            'Noch keine Nachrichten. Öffne ein Profil und tipp auf „Nachricht“.',
+                            _requests
+                                ? 'Keine offenen Anfragen. Nachrichten von Leuten, denen du nicht folgst, landen hier.'
+                                : 'Noch keine Nachrichten. Öffne ein Profil und tipp auf „Nachricht“.',
                             textAlign: TextAlign.center,
                             style:
                                 LoclType.text.copyWith(color: LoclColors.grey)),

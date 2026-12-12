@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../data/locl_store.dart';
@@ -13,6 +12,7 @@ import '../widgets/login_options.dart';
 import '../widgets/spot_map.dart';
 import 'settings_screen.dart';
 import 'shell_screen.dart';
+import '../widgets/legal_links.dart';
 
 /// Eigenes Profil: Gast-Login, Zahlen, besuchte Spots, Einstellungen.
 class ProfileScreen extends StatefulWidget {
@@ -166,10 +166,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 20),
             LoginOptions(onDone: () {}),
             const SizedBox(height: 20),
-            TextButton(
-              onPressed: () => launchUrl(Uri.parse('https://locl.app/privacy'), mode: LaunchMode.externalApplication),
-              child: const Text('Datenschutz'),
-            ),
+            Wrap(alignment: WrapAlignment.center, children: [
+              for (final p in LegalPage.values) TextButton(onPressed: p.open, child: Text(p.title)),
+            ]),
           ]),
         ),
       );

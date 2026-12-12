@@ -77,6 +77,8 @@ abstract class LoclApi {
   Future<void> checkIn(String spotId);
   /// Wie viele Leute in den letzten 2 Stunden hier eingecheckt haben.
   Future<Map<String, int>> liveCounts(List<String> spotIds);
+  /// (gerade da, kommen gleich) für einen Spot, nur Zahlen.
+  Future<(int, int)> spotStats(String spotId);
   /// "Ich komm vorbei": geplante Ankunft an einem Spot.
   Future<void> planVisit(String spotId, DateTime arriveAt);
   Future<List<LoclMeetup>> meetups();
@@ -119,6 +121,12 @@ abstract class LoclApi {
   Future<void> verifyEmailCode(String email, String code);
   Future<void> signOut();
   Future<void> deleteAccount();
+
+  // ---------- Alter (dale ist ab 18) ----------
+  /// Gespeichertes Geburtsdatum. null = noch nicht angegeben.
+  /// Wirft einen Fehler, wenn die Abfrage nicht geht (z. B. Tabelle noch nicht da).
+  Future<DateTime?> birthdate();
+  Future<void> setBirthdate(DateTime date);
 }
 
 /// Echte Umsetzung mit Supabase.
@@ -568,20 +576,17 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<List<SpotVisit>> visitsForSpot(String spotId, Set<String> people) async {
-    if (people.isEmpty) return [];
-    final data = await _db.from('spot_visits')
-        .select('quote, recommended, user:profiles!spot_visits_user_id_fkey($_personCols)')
-        .eq('spot_id', spotId)
-        .inFilter('user_id', people.toList())
-        .limit(20);
+    if (people.isEmpty || userId == null) return [];
+    // Ohne Zeitpunkte: nur wer hier war bzw. was empfohlen hat.
+    final rows = _rows(await _db.rpc('spot_recommendations', params: {'p_spot': spotId, 'p_people': people.take(200).toList()}));
+    if (rows.isEmpty) return [];
+    final ids = [for (final r in rows) '${r['user_id']}'];
+    final profiles = _rows(await _db.from('profiles').select(_personCols).inFilter('id', ids));
+    final byId = {for (final p in profiles) '${p['id']}': LoclPerson.fromJson(p)};
     return [
-      for (final r in _rows(data))
-        if (r['user'] is Map)
-          SpotVisit(
-            person: LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)),
-            quote: r['quote'] as String?,
-            recommended: r['recommended'] == true,
-          ),
+      for (final r in rows)
+        if (byId['${r['user_id']}'] != null)
+          SpotVisit(person: byId['${r['user_id']}']!, quote: r['quote'] as String?, recommended: r['recommended'] == true),
     ];
   }
 
@@ -736,16 +741,19 @@ class SupabaseLoclApi implements LoclApi {
         .order('created_at', ascending: false).limit(300);
     final byPartner = <String, Conversation>{};
     final unread = <String, int>{};
+    final sent = <String>{};
     for (final r in _rows(data)) {
       final mine = r['sender_id'] == me;
       final partner = r[mine ? 'recipient' : 'sender'];
       if (partner is! Map || r['sender'] is! Map) continue;
       final pid = '${r[mine ? 'recipient_id' : 'sender_id']}';
+      if (mine) sent.add(pid);
       if (!mine && r['read_at'] == null) unread[pid] = (unread[pid] ?? 0) + 1;
       byPartner.putIfAbsent(pid, () => Conversation(partner: LoclPerson.fromJson(Map<String, dynamic>.from(partner)), last: _msg(r)));
     }
     return [
-      for (final c in byPartner.entries) Conversation(partner: c.value.partner, last: c.value.last, unread: unread[c.key] ?? 0),
+      for (final c in byPartner.entries)
+        Conversation(partner: c.value.partner, last: c.value.last, unread: unread[c.key] ?? 0, iSent: sent.contains(c.key)),
     ];
   }
 
@@ -837,15 +845,22 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<Map<String, int>> liveCounts(List<String> spotIds) async {
+    final stats = await _liveStats(spotIds);
+    return {for (final e in stats.entries) if (e.value.$1 > 0) e.key: e.value.$1};
+  }
+
+  @override
+  Future<(int, int)> spotStats(String spotId) async => (await _liveStats([spotId]))[spotId] ?? (0, 0);
+
+  /// Nur Zahlen (gerade da, kommen gleich), keine Namen: läuft über eine Datenbankfunktion,
+  /// weil fremde Check-ins nicht mehr direkt lesbar sind.
+  Future<Map<String, (int, int)>> _liveStats(List<String> spotIds) async {
     if (spotIds.isEmpty) return {};
-    final since = DateTime.now().toUtc().subtract(const Duration(hours: 2)).toIso8601String();
-    final data = await _db.from('spot_visits').select('spot_id').inFilter('spot_id', spotIds.take(100).toList()).gte('checked_in_at', since);
-    final out = <String, int>{};
-    for (final r in _rows(data)) {
-      final id = '${r['spot_id']}';
-      out[id] = (out[id] ?? 0) + 1;
-    }
-    return out;
+    final data = await _db.rpc('spot_live_stats', params: {'p_spot_ids': spotIds.take(100).toList()});
+    return {
+      for (final r in _rows(data))
+        '${r['spot_id']}': ((r['live'] as num?)?.toInt() ?? 0, (r['coming'] as num?)?.toInt() ?? 0),
+    };
   }
 
   @override
@@ -943,6 +958,18 @@ class SupabaseLoclApi implements LoclApi {
   Future<void> signOut() => _db.auth.signOut();
 
   @override
+  @override
+  Future<DateTime?> birthdate() async {
+    final r = await _db.from('user_private').select('birthdate').eq('user_id', _uid).maybeSingle();
+    return r == null ? null : DateTime.tryParse('${r['birthdate']}');
+  }
+
+  @override
+  Future<void> setBirthdate(DateTime date) async {
+    final d = '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+    await _db.from('user_private').insert({'user_id': _uid, 'birthdate': d});
+  }
+
   Future<void> deleteAccount() async {
     await _db.functions.invoke('delete-account');
     await _db.auth.signOut();

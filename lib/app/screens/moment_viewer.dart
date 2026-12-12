@@ -8,6 +8,7 @@ import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/badges_view.dart';
+import '../widgets/report_sheet.dart';
 
 /// Vollbild-Ansicht der Momente, Spot für Spot. Antippen rechts = weiter,
 /// links = zurück.
@@ -139,12 +140,10 @@ class _MomentViewerState extends State<MomentViewer> {
       ),
     );
     if (choice == null || !mounted) return;
+    if (choice == 'report') return reportContent(context, type: 'moment', id: m.id, what: 'Moment');
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um Inhalte zu melden.')) return;
     try {
-      if (choice == 'report') {
-        await store.api.report('moment', m.id, 'Gemeldet in der App');
-        if (mounted) showLoclSnack(context, 'Danke, wir schauen uns das an.');
-      } else {
+      {
         await store.api.block(m.author.id);
         await store.refreshNearby();
         if (mounted) showLoclSnack(context, '${m.author.firstName} ist blockiert.');
