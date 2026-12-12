@@ -29,7 +29,7 @@ class HomeScreen extends StatefulWidget {
 const homeFilters = <(String, String?)>[
   ('Alles', null),
   ('Freunde dort', 'friends'),
-  ('Wer kommt mit?', 'meetups'),
+  ('Leute finden', 'meetups'),
   ('Events', 'events'),
   ('Kaffee', 'cafe'),
   ('Essen', 'food'),
@@ -355,7 +355,10 @@ class _HomeScreenState extends State<HomeScreen> {
           sub: s.distanceText,
           spot: s,
           image: live.photo[s.id] ?? store.coverFor(s),
-          friends: live.friends[s.id] ?? const [],
+          friends: [
+            ...?live.friends[s.id],
+            ...?live.people[s.id]?.where((p) => !(live.friends[s.id]?.any((f) => f.id == p.id) ?? false)),
+          ],
           count: live.count(s.id),
           onTap: () => LoclRoutes.spot(context, s),
         ),
@@ -415,7 +418,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     children: [
-                      for (final m in [...store.meetups]..sort((a, b) => store.interestScore(meetupInterests(b)) - store.interestScore(meetupInterests(a)))) Padding(padding: const EdgeInsets.only(right: 10), child: MeetupMini(meetup: m)),
+                      for (final m in [...store.meetups]..sort((a, b) => store.interestScore(meetupInterests(b)) - store.interestScore(meetupInterests(a)))) Padding(padding: const EdgeInsets.only(right: 10), child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m))),
                       for (final e in todayEvents.take(6)) Padding(padding: const EdgeInsets.only(right: 10), child: _EventMini(event: e)),
                     ],
                   ),
@@ -656,7 +659,6 @@ class _NowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = item.spot;
-    final others = item.count - item.friends.length;
     return SoftCard(
       padding: const EdgeInsets.all(10),
       onTap: item.onTap,
@@ -694,7 +696,7 @@ class _NowCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   item.friends.isNotEmpty
-                      ? '${item.friends.first.firstName}${item.friends.length > 1 ? ' +${item.friends.length - 1}' : ''}${others > 0 ? ' · $others weitere' : ''}'
+                      ? '${item.count > item.friends.length ? item.count : item.friends.length} gerade dort${item.sub.isNotEmpty ? ' · ${item.sub}' : ''}'
                       : item.count > 0
                           ? '${item.count} gerade dort${item.sub.isNotEmpty ? ' · ${item.sub}' : ''}'
                           : item.sub,

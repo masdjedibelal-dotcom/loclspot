@@ -116,9 +116,10 @@ class _SpotMapState extends State<SpotMap> {
     final b = StringBuffer();
     for (final s in located) {
       final h = (widget.heat[s.id] ?? 0) + (widget.pins[s.id]?.count ?? 0) + (widget.pins[s.id]?.friends.length ?? 0) * 2;
-      if (h <= 0) continue;
+      // Jeder Spot wärmt ein wenig mit: dichte Viertel werden zur Fläche,
+      // statt einzelner Punkte nur dort, wo gerade jemand gepostet hat.
       b.write('${s.id}:$h;');
-      pts.add(gm.WeightedLatLng(gm.LatLng(s.lat!, s.lng!), weight: h.clamp(1, 12).toDouble()));
+      pts.add(gm.WeightedLatLng(gm.LatLng(s.lat!, s.lng!), weight: h <= 0 ? 0.5 : (1 + h).clamp(1, 12).toDouble()));
     }
     final key = b.toString();
     if (key != _heatKey || _heatCache == null) {
@@ -328,7 +329,6 @@ class _SpotMapState extends State<SpotMap> {
   void _ensureIcons(List<LoclSpot> shown) {
     for (final s in shown) {
       final d = widget.pins[s.id] ?? const SpotPinData();
-      if (!s.hasName) continue;
       final k = '${s.id}|${s.name}|${d.key}';
       if (_pinAsked.add(k)) {
         _spotIcon(s, d).then((i) {
@@ -422,13 +422,19 @@ class _SpotMapState extends State<SpotMap> {
     // Moment, Event/Gesuch). Ist im Ausschnitt kaum was los, ergänzen die
     // besten ruhigen Spots bis 4 Pins, damit die Karte nie leer ist.
     bool live(LoclSpot s) => widget.pins[s.id]?.notable ?? false;
-    final ordered = [...inView.where(live), ...inView.where((s) => !live(s) && s.hasName)];
+    final ordered = [...inView.where(live), ...inView.where((s) => !live(s))];
     final liveCount = inView.where(live).length;
     final limit = liveCount >= 4 ? widget.maxPins : 4;
     final out = <LoclSpot>[];
+    final me = widget.myPosition;
+    final dLat = b == null ? 0.0004 : (b.northeast.latitude - b.southwest.latitude).abs() * 0.09;
+    final dLng = b == null ? 0.0005 : (b.northeast.longitude - b.southwest.longitude).abs() * 0.15;
     for (final s in ordered) {
       if (out.length >= limit) break;
-      final clash = out.any((o) => (o.lat! - s.lat!).abs() < 0.0003 && (o.lng! - s.lng!).abs() < 0.0004);
+      // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich
+      // Kacheln in keiner Zoomstufe (Kachel ~50x60 pt auf ~400 pt Karte).
+      final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat && (o.lng! - s.lng!).abs() < dLng) ||
+          (me != null && (me.$1 - s.lat!).abs() < dLat * 0.8 && (me.$2 - s.lng!).abs() < dLng * 0.8);
       if (!clash) out.add(s);
     }
     return out;
@@ -485,12 +491,13 @@ class _SpotMapState extends State<SpotMap> {
           gm.Heatmap(
             heatmapId: const gm.HeatmapId('heat'),
             data: _heatData(located),
-            radius: const gm.HeatmapRadius.fromPixels(48),
-            opacity: 0.75,
-            maxIntensity: 6,
+            radius: const gm.HeatmapRadius.fromPixels(50),
+            opacity: 0.7,
+            maxIntensity: 5,
             gradient: const gm.HeatmapGradient([
               gm.HeatmapGradientColor(Color(0x00B9A7FF), 0.0),
-              gm.HeatmapGradientColor(Color(0xFFB9A7FF), 0.2),
+              gm.HeatmapGradientColor(Color(0x99B9A7FF), 0.08),
+              gm.HeatmapGradientColor(Color(0xFFB9A7FF), 0.25),
               gm.HeatmapGradientColor(Color(0xFFE07BA0), 0.55),
               gm.HeatmapGradientColor(Color(0xFFC8466E), 0.8),
               gm.HeatmapGradientColor(Color(0xFFFF8A5B), 1.0),

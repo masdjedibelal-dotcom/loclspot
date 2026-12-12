@@ -15,6 +15,15 @@ class LiveNow {
       final ms = [...e.value]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
       photo[e.key] = ms.where((m) => !m.isVideo && m.mediaUrl != null).map((m) => m.mediaUrl!).firstOrNull;
       latest[e.key] = ms.first;
+      // Alle, die dort gepostet haben (Freunde zuerst): für Avatare auf Karten.
+      final ppl = <String, LoclPerson>{};
+      for (final m in ms) {
+        if (m.author.id != store.userId) ppl.putIfAbsent(m.author.id, () => m.author);
+      }
+      people[e.key] = [
+        ...ppl.values.where((p) => store.following.contains(p.id)),
+        ...ppl.values.where((p) => !store.following.contains(p.id)),
+      ];
       final seen = <String>{};
       for (final m in ms) {
         if (store.following.contains(m.author.id) && now.difference(m.createdAt).inMinutes < 120 && seen.add(m.author.id)) {
@@ -63,6 +72,9 @@ class LiveNow {
 
   final LoclStore store;
   final Map<String, List<LoclPerson>> friends = {};
+
+  /// Wer dort gerade Momente hat (Freunde zuerst), ohne mich.
+  final Map<String, List<LoclPerson>> people = {};
   final Map<String, String?> photo = {};
   final Map<String, LoclMoment> latest = {};
   final Map<String, String> badge = {};
