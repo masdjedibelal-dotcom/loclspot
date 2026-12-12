@@ -70,10 +70,39 @@ class _MomentViewerState extends State<MomentViewer> {
 
   List<LoclMoment> get _moments => context.store.momentsBySpot[widget.spotIds[_spot]] ?? const [];
 
+  bool _prefetched = false;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _prepareVideo();
+    if (!_prefetched) {
+      _prefetched = true;
+      // Alle Reaktionen auf einmal laden, damit die Zahlen beim Durchtippen nicht nachspringen.
+      final store = context.store;
+      final ids = [for (final id in widget.spotIds) ...?store.momentsBySpot[id]?.map((m) => m.id)];
+      if (store.signedIn && ids.isNotEmpty) {
+        _asked.addAll(ids);
+        store.api.reactions(ids).then((r) {
+          if (mounted) setState(() => _reactions.addAll(r));
+        }).catchError((_) {});
+      }
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _precacheAhead());
+  }
+
+  /// Die nächsten Fotos schon laden, damit beim Weitertippen nichts aufblitzt.
+  void _precacheAhead() {
+    if (!mounted) return;
+    final store = context.store;
+    final upcoming = <LoclMoment>[];
+    for (var s = _spot; s < widget.spotIds.length && upcoming.length < 4; s++) {
+      final list = store.momentsBySpot[widget.spotIds[s]] ?? const <LoclMoment>[];
+      upcoming.addAll(list.skip(s == _spot ? _i : 0));
+    }
+    for (final m in upcoming.take(4)) {
+      if (m.mediaUrl != null && !m.isVideo) precacheImage(NetworkImage(m.mediaUrl!), context).catchError((_) {});
+    }
   }
 
   @override
@@ -113,6 +142,7 @@ class _MomentViewerState extends State<MomentViewer> {
       return;
     }
     _prepareVideo();
+    _precacheAhead();
   }
 
   void _prev() {
@@ -172,8 +202,16 @@ class _MomentViewerState extends State<MomentViewer> {
     return Scaffold(
       backgroundColor: const Color(0xFF111111),
       body: Stack(fit: StackFit.expand, children: [
-        Container(color: spot.mood.color),
-        if (hasPhoto) Image.network(m.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+        // Ruhige dunkle Fläche statt Farbe, solange das Foto lädt.
+        Container(color: m.mediaUrl != null ? const Color(0xFF1B1B1F) : spot.mood.color),
+        if (hasPhoto)
+          Image.network(
+            m.mediaUrl!, key: ValueKey(m.id), fit: BoxFit.cover, gaplessPlayback: true,
+            frameBuilder: (_, child, frame, sync) => sync
+                ? child
+                : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 160), child: child),
+            errorBuilder: (_, __, ___) => const SizedBox(),
+          ),
         if (m.isVideo && _video?.value.isInitialized == true)
           FittedBox(fit: BoxFit.cover, child: SizedBox(width: _video!.value.size.width, height: _video!.value.size.height, child: VideoPlayer(_video!))),
         if (m.mediaUrl == null)
@@ -241,12 +279,6 @@ class _MomentViewerState extends State<MomentViewer> {
                 child: GestureDetector(
                   onTap: () => LoclRoutes.spot(context, spot),
                   child: Row(children: [
-                    Container(
-                      width: 44, height: 44,
-                      decoration: BoxDecoration(color: LoclColors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(15)),
-                      child: Icon(Icons.place_outlined, color: LoclColors.ink),
-                    ),
-                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(spot.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(color: LoclColors.pureWhite)),

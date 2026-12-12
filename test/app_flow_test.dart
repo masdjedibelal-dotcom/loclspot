@@ -63,20 +63,17 @@ void main() {
     }
   });
 
-  testWidgets('Kamera-Knopf öffnet die Kamera mit Modi', (tester) async {
+  testWidgets('Kamera-Knopf öffnet die Kamera mit Foto und Video', (tester) async {
     store = makeStore(uid: 'u1');
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('Kamera').last);
     await settle(tester);
-    expect(find.text('Moment posten'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Treffen').last);
+    expect(find.bySemanticsLabel('Foto machen'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Video').last);
     await settle(tester);
-    expect(find.text('Treffen starten'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Frage').last);
-    await settle(tester);
-    expect(find.text('Frag die Leute vor Ort'), findsOneWidget);
+    expect(find.bySemanticsLabel('Video aufnehmen'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

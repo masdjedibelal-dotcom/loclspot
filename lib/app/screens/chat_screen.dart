@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
@@ -124,44 +125,82 @@ class _ChatScreenState extends State<ChatScreen> {
 
   String get _kind => widget.partner != null ? 'dm' : 'group';
 
-  Future<void> _react(ChatMessage m) async {
-    final pick = await showModalBottomSheet<String>(
+  /// Reaktionen wie bei WhatsApp oder iMessage: Emoji-Leiste direkt über
+  /// der gedrückten Nachricht, darunter Kopieren und Melden.
+  Future<void> _react(ChatMessage m, {Offset? at, String? quick}) async {
+    final mine = m.sender.id == context.store.userId;
+    final pick = quick ?? await showGeneralDialog<String>(
       context: context,
-      backgroundColor: LoclColors.white,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 18),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-            for (final e in _quick)
-              GestureDetector(
-                onTap: () => Navigator.pop(ctx, e),
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: m.myReaction == e
-                        ? LoclColors.lilac
-                        : Colors.transparent,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(e, style: const TextStyle(fontSize: 30)),
+      barrierDismissible: true,
+      barrierLabel: 'Schließen',
+      barrierColor: const Color(0x55111111),
+      transitionDuration: const Duration(milliseconds: 160),
+      pageBuilder: (ctx, _, __) {
+        final size = MediaQuery.sizeOf(ctx);
+        final y = (at?.dy ?? size.height / 2).clamp(120.0, size.height - 200.0);
+        return Stack(children: [
+          Positioned(
+            top: y - 72, left: 16, right: 16,
+            child: Align(
+              alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+              child: Material(
+                color: LoclColors.white,
+                elevation: 8,
+                shadowColor: const Color(0x33111111),
+                borderRadius: BorderRadius.circular(999),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    for (final e in _quick)
+                      Semantics(
+                        button: true, label: 'Mit $e reagieren', selected: m.myReaction == e, excludeSemantics: true,
+                        child: GestureDetector(
+                          onTap: () => Navigator.pop(ctx, e),
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: m.myReaction == e ? LoclColors.lilac : Colors.transparent,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(e, style: const TextStyle(fontSize: 28)),
+                          ),
+                        ),
+                      ),
+                  ]),
                 ),
               ),
-          ]),
-              if (m.sender.id != context.store.userId) ...[
-                const SizedBox(height: 8),
-                ListTile(
-                  leading: const Icon(Icons.flag_outlined),
-                  title: const Text('Nachricht melden'),
-                  onTap: () => Navigator.pop(ctx, '__report'),
+            ),
+          ),
+          Positioned(
+            top: y + 12, left: 16, right: 16,
+            child: Align(
+              alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+              child: Material(
+                color: LoclColors.white,
+                elevation: 8,
+                shadowColor: const Color(0x33111111),
+                borderRadius: BorderRadius.circular(16),
+                child: IntrinsicWidth(
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    _popItem(ctx, Icons.copy_rounded, 'Kopieren', '__copy'),
+                    if (!mine) _popItem(ctx, Icons.flag_outlined, 'Melden', '__report'),
+                  ]),
                 ),
-              ],
-          ]),
-        ),
+              ),
+            ),
+          ),
+        ]);
+      },
+      transitionBuilder: (_, a, __, child) => FadeTransition(
+        opacity: a,
+        child: ScaleTransition(scale: Tween(begin: 0.92, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)), child: child),
       ),
     );
+    if (pick == '__copy') {
+      await Clipboard.setData(ClipboardData(text: m.body));
+      if (mounted) showLoclSnack(context, 'Kopiert.');
+      return;
+    }
     if (pick == null || !mounted) return;
     if (pick == '__report') {
       return reportContent(context,
@@ -178,6 +217,18 @@ class _ChatScreenState extends State<ChatScreen> {
         showLoclSnack(context, 'Reaktionen kommen mit dem nächsten Update.');
     }
   }
+
+  Widget _popItem(BuildContext ctx, IconData icon, String label, String value) => InkWell(
+        onTap: () => Navigator.pop(ctx, value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(children: [
+            Expanded(child: Text(label, style: LoclType.textStrong.copyWith(fontSize: 15))),
+            const SizedBox(width: 24),
+            Icon(icon, size: 20, color: LoclColors.ink),
+          ]),
+        ),
+      );
 
   Future<void> _sendPhoto() async {
     final file = await ImagePicker().pickImage(
@@ -342,8 +393,11 @@ class _ChatScreenState extends State<ChatScreen> {
                               ],
                               Flexible(
                                 child: GestureDetector(
-                                  onLongPress: () => _react(m),
-                                  onDoubleTap: () => _react(m),
+                                  onLongPressStart: (d) {
+                                    HapticFeedback.mediumImpact();
+                                    _react(m, at: d.globalPosition);
+                                  },
+                                  onDoubleTap: () => _react(m, quick: _quick.first),
                                   child: Column(
                                       crossAxisAlignment: mine
                                           ? CrossAxisAlignment.end

@@ -15,7 +15,10 @@ class SpotMap extends StatefulWidget {
   const SpotMap({
     super.key, required this.spots, required this.onSpotTap, this.center, this.live = const {}, this.heat = const {},
     this.padding = const EdgeInsets.only(top: 130, bottom: 300), this.rank, this.maxPins = 20, this.onAreaChanged, this.onVisible, this.people = const {},
+    this.searchButton = false,
   });
+  /// Pins nur neu laden, wenn man nach dem Verschieben auf "In diesem Bereich suchen" tippt.
+  final bool searchButton;
   /// Wer gerade an einem Spot ist (z. B. hat dort gepostet): Avatar-Pin statt Punkt.
   final Map<String, LoclPerson> people;
   final List<LoclSpot> spots;
@@ -168,11 +171,41 @@ class _SpotMapState extends State<SpotMap> {
     return gm.BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), imagePixelRatio: 2.4);
   }
 
+  gm.LatLngBounds? _pending;
+
+  bool _movedAway(gm.LatLngBounds a, gm.LatLngBounds b) {
+    final dLat = (a.northeast.latitude - a.southwest.latitude).abs();
+    double mid(gm.LatLngBounds x, bool lat) => lat
+        ? (x.northeast.latitude + x.southwest.latitude) / 2
+        : (x.northeast.longitude + x.southwest.longitude) / 2;
+    final shift = (mid(a, true) - mid(b, true)).abs() + (mid(a, false) - mid(b, false)).abs();
+    final zoom = ((b.northeast.latitude - b.southwest.latitude).abs() / (dLat == 0 ? 1 : dLat) - 1).abs();
+    return shift > dLat * 0.3 || zoom > 0.35;
+  }
+
+  void _searchHere() {
+    final p = _pending;
+    if (p == null) return;
+    setState(() {
+      _bounds = p;
+      _pending = null;
+    });
+    final c = ((p.northeast.latitude + p.southwest.latitude) / 2, (p.northeast.longitude + p.southwest.longitude) / 2);
+    _lastCenter = c;
+    widget.onAreaChanged?.call(c.$1, c.$2);
+    widget.onVisible?.call(_visible());
+  }
+
   Future<void> _idle() async {
     final ctrl = _ctrl;
     if (ctrl == null) return;
     final b = await ctrl.getVisibleRegion();
     if (!mounted) return;
+    if (widget.searchButton && _bounds != null) {
+      // Erst auf Knopfdruck neu laden, damit die Pins beim Verschieben nicht springen.
+      setState(() => _pending = _movedAway(_bounds!, b) ? b : null);
+      return;
+    }
     setState(() => _bounds = b);
     final c = ((b.northeast.latitude + b.southwest.latitude) / 2, (b.northeast.longitude + b.southwest.longitude) / 2);
     final last = _lastCenter;
@@ -201,7 +234,7 @@ class _SpotMapState extends State<SpotMap> {
     final shown = _visible();
     final center = widget.center;
     _ensureAvatars();
-    return gm.GoogleMap(
+    final map = gm.GoogleMap(
       initialCameraPosition: gm.CameraPosition(
         target: center != null ? gm.LatLng(center.$1, center.$2) : gm.LatLng(located.first.lat!, located.first.lng!),
         zoom: 14.5,
@@ -249,11 +282,43 @@ class _SpotMapState extends State<SpotMap> {
                 gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueRose),
             anchor: _avatars[widget.people[s.id]?.id] != null ? const Offset(0.5, 0.9) : const Offset(0.5, 0.5),
             zIndexInt: widget.people.containsKey(s.id) ? 2 : (widget.live.contains(s.id) ? 1 : 0),
-            infoWindow: gm.InfoWindow(title: s.name, snippet: s.meta, onTap: () => widget.onSpotTap(s)),
             onTap: () => widget.onVisible?.call([s, ...shown.where((x) => x != s)]),
           ),
       },
     );
+    if (!widget.searchButton) return map;
+    return Stack(children: [
+      Positioned.fill(child: map),
+      Positioned(
+        top: widget.padding.top + 4, left: 0, right: 0,
+        child: Center(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            child: _pending == null
+                ? const SizedBox.shrink()
+                : Semantics(
+                    button: true, label: 'In diesem Bereich suchen', excludeSemantics: true,
+                    child: Pressable(
+                      onTap: _searchHere,
+                      child: Container(
+                        height: 40,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        decoration: BoxDecoration(
+                          color: LoclColors.ink, borderRadius: BorderRadius.circular(999),
+                          boxShadow: const [BoxShadow(color: Color(0x33111111), blurRadius: 14, offset: Offset(0, 6))],
+                        ),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.refresh_rounded, size: 18, color: LoclColors.pureWhite),
+                          const SizedBox(width: 6),
+                          Text('In diesem Bereich suchen', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.pureWhite)),
+                        ]),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    ]);
   }
 }
 

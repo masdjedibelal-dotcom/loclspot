@@ -34,8 +34,8 @@ class LoclRoutes {
   static Future<void> postMoment(BuildContext c, {LoclSpot? spot}) => _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
 
   /// Kamera-Knopf in der Mitte der Tab-Leiste.
-  static Future<void> camera(BuildContext c, {CameraMode mode = CameraMode.moment, LoclSpot? spot}) =>
-      _push(c, PostMomentScreen(preselected: spot, mode: mode), fullscreen: true);
+  static Future<void> camera(BuildContext c, {LoclSpot? spot}) =>
+      _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
   static Future<void> search(BuildContext c) => _push(c, const SearchScreen());
 
   /// Karte: im Tab, wenn wir in der Hauptansicht sind, sonst als eigene Seite.

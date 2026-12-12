@@ -171,18 +171,23 @@ class LoclSpot {
         'cafe' => 'Kaffee',
         'bar' => 'Drinks',
         'nightlife' => 'Nacht',
-        'outdoor' => 'Draußen',
-        'culture' => 'Kultur',
+        'outdoor' => 'Natur',
+        'culture' => 'Kunst',
         'food' => 'Essen',
         _ => 'Spot',
       };
+
+  /// Kino, Theater, Konzerthalle: Orte für Veranstaltungen. Die wirken wie
+  /// Events und gehören nicht zu "Museen & Kunst" oder den Spots auf Home.
+  bool get isVenue => RegExp(r'Kino|Theater|Bühne|Oper|Konzert|Veranstaltung|Event|Halle|Arena|Stadion|Messe', caseSensitive: false)
+      .hasMatch(info?.typeLabel ?? '');
 
   String get categoryLabel => info?.typeLabel ?? switch (category) {
         'cafe' => 'Café',
         'bar' => 'Bar',
         'nightlife' => 'Nachtleben',
-        'outdoor' => 'Draußen',
-        'culture' => 'Kultur',
+        'outdoor' => 'Park & Natur',
+        'culture' => 'Museum & Kunst',
         'food' => 'Essen',
         _ => 'Spot',
       };

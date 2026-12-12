@@ -40,6 +40,15 @@ class LoclTheme {
         labelLarge: LoclType.button,
         bodySmall: LoclType.meta,
       ),
+      // Platzhalter und Beschriftungen in Feldern ausdrücklich in der App-Schrift.
+      inputDecorationTheme: InputDecorationTheme(
+        hintStyle: LoclType.text.copyWith(fontWeight: FontWeight.w600, color: LoclColors.grey),
+        labelStyle: LoclType.text.copyWith(fontWeight: FontWeight.w600, color: LoclColors.grey),
+        floatingLabelStyle: LoclType.meta.copyWith(fontWeight: FontWeight.w800, color: LoclColors.ink),
+        counterStyle: LoclType.meta,
+        helperStyle: LoclType.meta,
+        errorStyle: LoclType.meta.copyWith(color: LoclColors.pink),
+      ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: LoclColors.pink,

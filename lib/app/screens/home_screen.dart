@@ -22,10 +22,10 @@ const homeCategories = <(String?, String)>[
   (null, 'Alle'),
   ('food', 'Essen'),
   ('cafe', 'Kaffee'),
-  ('bar', 'Drinks'),
-  ('outdoor', 'Draußen'),
-  ('culture', 'Kultur'),
-  ('nightlife', 'Nachts'),
+  ('bar', 'Bars'),
+  ('nightlife', 'Clubs'),
+  ('outdoor', 'Parks & Seen'),
+  ('culture', 'Museen & Kunst'),
 ];
 
 class _HomeScreenState extends State<HomeScreen> {
@@ -46,8 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final barSpots = momentSpotIds.map(store.spot).whereType<LoclSpot>().toList();
     // Orte, an denen Events stattfinden (Konzerthallen o. ä.), stehen bei "Heute los", nicht bei den Spots.
     final eventSpotIds = store.events.map((e) => e.spotId).toSet();
-    bool isVenue(LoclSpot s) =>
-        RegExp(r'Konzert|Veranstaltung|Event|Theater|Halle|Arena|Stadion|Messe', caseSensitive: false).hasMatch(s.info?.typeLabel ?? '');
+    bool isVenue(LoclSpot s) => s.isVenue;
     final all = store.forYou
         .where((s) => s.category != 'other' && !eventSpotIds.contains(s.id) && !isVenue(s))
         .toList();
@@ -86,17 +85,17 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
         );
 
-    // Bento oben: ein großes Highlight (wo gerade am meisten los ist) + zwei kleine Kacheln.
-    int heat(LoclSpot s) => (store.live[s.id] ?? 0) * 2 + (bySpot[s.id]?.length ?? 0) * 3;
-    final pool = [...barSpots, ...spots.take(12)];
-    pool.sort((a, b) => heat(b).compareTo(heat(a)));
-    final highlight = pool.firstOrNull;
     final liveTotal = store.live.values.fold<int>(0, (a, b) => a + b);
 
     final todayEvents = [
       ...store.events.where((e) => e.isLive(store.now)),
       ...store.eventsOn(store.now).where((e) => !e.isLive(store.now)),
     ];
+    // Was um dich los ist: erst Orte mit echter Aktivität, dann der Rest.
+    int activity(LoclSpot s) =>
+        (store.live[s.id] ?? 0) * 2 + (bySpot[s.id]?.length ?? 0) * 3 + store.meetups.where((m) => m.spotId == s.id).length * 4 +
+        (todayEvents.any((e) => e.spotId == s.id) ? 2 : 0);
+    final aroundYou = spots.take(12).toList()..sort((a, b) => activity(b).compareTo(activity(a)));
     final lastHour = store.moments.where((m) => store.now.difference(m.createdAt).inMinutes < 60).length;
     final body = <Widget>[
       const SizedBox(height: 6),
@@ -139,14 +138,25 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
           ),
         ),
-      if (store.meetups.isNotEmpty)
-        section([
-          title('Wer kommt mit?', sub: 'Leute in der Nähe suchen Begleitung'),
-          SwipeCards(
-            count: store.meetups.length,
-            height: 190,
-            itemBuilder: (_, i) => MeetupCard(meetup: store.meetups[i], width: double.infinity),
-          ),
+      section([
+          title('Wer kommt mit?', sub: store.meetups.isEmpty ? 'Gerade sucht niemand Begleitung' : 'Leute in der Nähe suchen Begleitung',
+              trailing: TextButton.icon(
+                onPressed: () => startMeetupAnywhere(context),
+                icon: Icon(Icons.add_rounded, size: 18, color: LoclColors.pink),
+                label: Text('Treffen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+              )),
+          if (store.meetups.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text('Du willst raus, aber nicht allein? Starte ein Treffen, Leute in der Nähe können zusagen.',
+                  style: LoclType.text.copyWith(fontSize: 14)),
+            )
+          else
+            SwipeCards(
+              count: store.meetups.length,
+              height: 190,
+              itemBuilder: (_, i) => MeetupCard(meetup: store.meetups[i], width: double.infinity),
+            ),
         ], color: LoclColors.lilac),
       if (todayEvents.isNotEmpty)
         section([
@@ -164,17 +174,9 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
         ], color: LoclColors.white),
-      if (highlight != null)
-        _Bento(
-          highlight: highlight,
-          heat: heat(highlight),
-          meetups: store.meetups.length,
-          liveTotal: liveTotal,
-          streak: store.streak,
-        ),
       section([
-        title('Spots um dich herum',
-            sub: store.hasLocation ? 'Die besten Orte gerade in deiner Nähe' : 'Standort aus, wir zeigen dir München',
+        title('Was ist um dich los',
+            sub: store.hasLocation ? 'Wo gerade Leute sind, posten oder sich treffen' : 'Standort aus, wir zeigen dir München',
             trailing: TextButton(
               onPressed: () => LoclRoutes.map(context),
               child: Text('Karte', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
@@ -208,7 +210,17 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Text('Hier gibt es in der Nähe noch nichts aus dieser Kategorie.', style: LoclType.meta),
           )
         else ...[
-          SpotCarousel(spots: spots.take(12).toList()),
+          SizedBox(
+            height: 250,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              clipBehavior: Clip.none,
+              itemCount: aroundYou.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => _AroundCard(spot: aroundYou[i]),
+            ),
+          ),
           const Padding(padding: EdgeInsets.fromLTRB(18, 8, 18, 0), child: GoogleAttribution()),
         ],
       ]),
@@ -401,112 +413,82 @@ class _SpotRow extends StatelessWidget {
       );
 }
 
-/// Bento-Raster: großes Highlight links, zwei kleine Kacheln rechts.
-class _Bento extends StatelessWidget {
-  const _Bento({required this.highlight, required this.heat, required this.meetups, required this.liveTotal, required this.streak});
-  final LoclSpot highlight;
-  final int heat;
-  final int meetups;
-  final int liveTotal;
-  final int streak;
+/// Karte für "Was ist um dich los": Foto groß, oben was dort gerade passiert.
+class _AroundCard extends StatelessWidget {
+  const _AroundCard({required this.spot});
+  final LoclSpot spot;
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final moments = store.momentsBySpot[highlight.id] ?? const <LoclMoment>[];
-    final img = moments.where((m) => !m.isVideo && m.mediaUrl != null).map((m) => m.mediaUrl).firstOrNull ?? store.coverFor(highlight);
-    final live = store.live[highlight.id] ?? 0;
-    Widget small({required Color color, required String big, required String label, required VoidCallback onTap, Color? fg}) => Expanded(
-          child: Pressable(
-            onTap: onTap,
-            child: Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: color,
-                borderRadius: BorderRadius.circular(24),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 14, offset: const Offset(0, 5))],
+    final moments = store.momentsBySpot[spot.id] ?? const <LoclMoment>[];
+    final live = store.live[spot.id] ?? 0;
+    final meetups = store.meetups.where((m) => m.spotId == spot.id).length;
+    final events = store.events.where((e) => e.spotId == spot.id && (e.isLive(store.now) || store.eventsOn(store.now).contains(e))).toList();
+    final img = moments.where((m) => !m.isVideo && m.mediaUrl != null).map((m) => m.mediaUrl).firstOrNull ?? store.coverFor(spot);
+    final signals = [
+      if (live > 0) live == 1 ? '1 Person da' : '$live Leute da',
+      if (moments.isNotEmpty) moments.length == 1 ? '1 Moment' : '${moments.length} Momente',
+      if (meetups > 0) meetups == 1 ? '1 Treffen' : '$meetups Treffen',
+      if (events.isNotEmpty) events.first.isLive(store.now) ? 'Event läuft' : 'Event heute',
+    ];
+    final active = signals.isNotEmpty;
+    final fg = img != null ? LoclColors.pureWhite : spot.mood.onColor;
+    return Semantics(
+      button: true,
+      label: '${spot.name}, ${active ? signals.join(', ') : spot.meta}',
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: () => LoclRoutes.spot(context, spot),
+        child: Container(
+          width: 210,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(color: spot.mood.color, borderRadius: BorderRadius.circular(26)),
+          child: Stack(fit: StackFit.expand, children: [
+            if (img != null) Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+            if (img != null)
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                    colors: [Color(0x33111111), Color(0x00111111), Color(0xCC111111)],
+                    stops: [0, 0.35, 1],
+                  ),
+                ),
               ),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text(big, style: LoclType.title.copyWith(fontSize: 26, color: fg ?? LoclColors.ink)),
-                Text(label, maxLines: 2, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: fg ?? LoclColors.ink)),
+            Positioned(
+              left: 10, top: 10, right: 10,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: active ? LoclColors.pureWhite : LoclColors.pureWhite.withValues(alpha: 0.85),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (active) ...[const LiveDot(), const SizedBox(width: 6)],
+                    Flexible(
+                      child: Text(active ? signals.take(2).join(' · ') : spot.distanceText,
+                          maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800, fontSize: 12)),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+            Positioned(
+              left: 14, right: 14, bottom: 14,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(spot.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(color: fg, fontSize: 19)),
+                const SizedBox(height: 2),
+                Text(active ? spot.meta : (moments.isEmpty ? spot.categoryLabel : spot.meta),
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: LoclType.meta.copyWith(color: fg.withValues(alpha: 0.9), fontSize: 12)),
               ]),
             ),
-          ),
-        );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 4, 10, 14),
-      child: SizedBox(
-        height: 236,
-        child: Row(children: [
-          Expanded(
-            flex: 3,
-            child: Pressable(
-              onTap: () => LoclRoutes.spot(context, highlight),
-              child: Container(
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: highlight.mood.color,
-                  borderRadius: BorderRadius.circular(28),
-                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 20, offset: const Offset(0, 8))],
-                ),
-                child: Stack(fit: StackFit.expand, children: [
-                  if (img != null) Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                        colors: [Color(0x00000000), Color(0x00000000), Color(0xCC000000)],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 12, top: 12,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(999)),
-                      child: Text(heat > 0 ? '🔥 Gerade angesagt' : '✨ Tipp für dich',
-                          style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: LoclColors.ink)),
-                    ),
-                  ),
-                  Positioned(
-                    left: 14, right: 14, bottom: 14,
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(highlight.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                          style: LoclType.title.copyWith(fontSize: 22, color: Colors.white, height: 1.05)),
-                      const SizedBox(height: 4),
-                      Text(
-                        [if (live > 0) '$live gerade hier', if (moments.isNotEmpty) '${moments.length} Momente', highlight.distanceText]
-                            .where((x) => x.isNotEmpty).join(' · '),
-                        style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.9), fontSize: 12),
-                      ),
-                    ]),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            flex: 2,
-            child: Column(children: [
-              small(
-                color: LoclColors.lilac,
-                big: meetups > 0 ? '$meetups' : '+',
-                label: meetups > 0 ? 'suchen gerade Begleitung' : 'Starte ein Treffen',
-                onTap: () => LoclRoutes.map(context),
-              ),
-              const SizedBox(height: 10),
-              small(
-                color: LoclColors.ink,
-                fg: Colors.white,
-                big: streak > 0 ? '🔥 $streak' : '$liveTotal',
-                label: streak > 0 ? 'Tage in Folge unterwegs' : 'Leute gerade unterwegs',
-                onTap: () => LoclRoutes.postMoment(context),
-              ),
-            ]),
-          ),
-        ]),
+          ]),
+        ),
       ),
     );
   }
