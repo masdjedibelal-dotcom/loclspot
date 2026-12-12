@@ -106,7 +106,7 @@ class SettingsScreen extends StatelessWidget {
           const _Explain(Icons.public_rounded, 'Dein Profil',
               'Name, Nutzername, Profilbild und Kurzbeschreibung sieht jeder bei dale. Deine Listen sind öffentlich, wenn du sie teilst.'),
           const _Explain(Icons.photo_camera_outlined, 'Deine Momente',
-              'Sehen alle angemeldeten Leute. Sie verschwinden nach 24 Stunden von selbst. Du kannst sie vorher löschen.'),
+              'Foto oder Video sehen alle angemeldeten Leute, Gäste nur Ort und Text. Momente verschwinden nach 24 Stunden von selbst, du kannst sie vorher löschen.'),
           const _Explain(Icons.location_on_outlined, 'Dein Standort',
               'Wir nutzen ihn nur, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Deine genaue Position speichern wir nicht sichtbar, niemand sieht, wo du gerade bist.'),
           const _Explain(Icons.groups_2_outlined, 'Wer wo ist',

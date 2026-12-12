@@ -38,7 +38,14 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final store = context.store;
     final bySpot = store.momentsBySpot;
-    final momentSpotIds = bySpot.keys.where((id) => store.spot(id) != null).toList();
+    // Freunde zuerst, dann die frischesten Momente.
+    DateTime newest(String id) => bySpot[id]!.map((m) => m.createdAt).reduce((a, b) => a.isAfter(b) ? a : b);
+    bool friends(String id) => bySpot[id]!.any((m) => store.following.contains(m.author.id));
+    final momentSpotIds = bySpot.keys.where((id) => store.spot(id) != null).toList()
+      ..sort((a, b) {
+        final f = (friends(b) ? 1 : 0) - (friends(a) ? 1 : 0);
+        return f != 0 ? f : newest(b).compareTo(newest(a));
+      });
     final barSpots = momentSpotIds.map(store.spot).whereType<LoclSpot>().toList();
     // Orte, an denen Events stattfinden (Konzerthallen o. ä.), gehören in den Events-Tab.
     final eventSpotIds = store.events.map((e) => e.spotId).toSet();
@@ -89,8 +96,48 @@ class _HomeScreenState extends State<HomeScreen> {
     final highlight = pool.firstOrNull;
     final liveTotal = store.live.values.fold<int>(0, (a, b) => a + b);
 
+    final lastHour = store.moments.where((m) => store.now.difference(m.createdAt).inMinutes < 60).length;
     final body = <Widget>[
       const SizedBox(height: 6),
+      if (liveTotal > 0 || lastHour > 0 || store.meetups.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 0, 18, 10),
+          child: Row(children: [
+            const LiveDot(),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                [
+                  'Jetzt',
+                  if (liveTotal > 0) '$liveTotal ${liveTotal == 1 ? 'Person' : 'Leute'} unterwegs',
+                  if (lastHour > 0) '$lastHour ${lastHour == 1 ? 'Moment' : 'Momente'} in der letzten Stunde',
+                  if (store.meetups.isNotEmpty) '${store.meetups.length} ${store.meetups.length == 1 ? 'Treffen' : 'Treffen'}',
+                ].join(' · '),
+                style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.ink),
+                maxLines: 2,
+              ),
+            ),
+          ]),
+        ),
+      if (store.signedIn && store.following.isEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
+          child: SoftCard(
+            onTap: () => LoclRoutes.friends(context),
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              const Icon(Icons.group_add_outlined, color: LoclColors.pink, size: 30),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Hol deine Leute dazu', style: LoclType.textStrong),
+                  Text('Momente und Pläne von Freunden siehst du hier zuerst.', style: LoclType.meta.copyWith(fontSize: 13)),
+                ]),
+              ),
+              const Icon(Icons.chevron_right_rounded),
+            ]),
+          ),
+        ),
       if (highlight != null)
         _Bento(
           highlight: highlight,
@@ -237,7 +284,9 @@ class _MomentsBar extends StatelessWidget {
           for (final s in spots)
             _BarItem(
               label: s.name,
-              sub: s.distanceText,
+              sub: bySpot.containsKey(s.id)
+                  ? bySpot[s.id]!.reduce((a, b) => a.createdAt.isAfter(b.createdAt) ? a : b).agoText(context.store.now)
+                  : s.distanceText,
               onTap: bySpot.containsKey(s.id)
                   ? () => LoclRoutes.moments(context, momentSpotIds, start: momentSpotIds.indexOf(s.id))
                   : () => LoclRoutes.spot(context, s),

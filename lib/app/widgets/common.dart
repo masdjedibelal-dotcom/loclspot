@@ -228,6 +228,40 @@ class DemoBadge extends StatelessWidget {
 }
 
 /// Grüner Live-Punkt mit "3 gerade hier".
+/// Pulsierender grüner Punkt: hier passiert gerade etwas.
+class LiveDot extends StatefulWidget {
+  const LiveDot({super.key, this.size = 9});
+  final double size;
+  @override
+  State<LiveDot> createState() => _LiveDotState();
+}
+
+class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void initState() {
+    super.initState();
+    // Bei "Bewegung reduzieren" ruhig bleiben.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (!(MediaQuery.maybeDisableAnimationsOf(context) ?? false)) _c.repeat(reverse: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: Tween(begin: 1.0, end: 0.35).animate(_c),
+        child: Container(width: widget.size, height: widget.size, decoration: const BoxDecoration(color: LoclColors.mint, shape: BoxShape.circle)),
+      );
+}
+
 class LivePill extends StatelessWidget {
   const LivePill({super.key, required this.count, this.compact = false});
   final int count;
@@ -238,7 +272,7 @@ class LivePill extends StatelessWidget {
         padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: compact ? 3 : 5),
         decoration: BoxDecoration(color: LoclColors.mint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Container(width: 7, height: 7, decoration: const BoxDecoration(color: LoclColors.mint, shape: BoxShape.circle)),
+          const LiveDot(size: 7),
           const SizedBox(width: 6),
           Text(compact ? '$count' : (count == 1 ? '1 Person gerade hier' : '$count gerade hier'),
               style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800, fontSize: compact ? 11 : 13)),

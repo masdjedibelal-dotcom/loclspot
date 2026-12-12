@@ -31,7 +31,7 @@ Future<void> reportContent(BuildContext context, {required String type, required
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-          child: Text('Deine Meldung ist anonym. Bei Gefahr ruf bitte die 110.',
+          child: Text('Die Person erfährt nicht, wer sie gemeldet hat. Bei Gefahr ruf bitte die 110.',
               style: LoclType.meta.copyWith(fontSize: 14)),
         ),
         for (final r in reportReasons) ListTile(title: Text(r), onTap: () => Navigator.pop(c, r)),
