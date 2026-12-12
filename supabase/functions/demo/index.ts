@@ -6,6 +6,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { BOTS, LISTS, PLACES, QUOTES, CAPTIONS } from "./data.ts";
 import { extraBots, GROUPS, groupChatter, dmReply, OPENERS } from "./social.ts";
+import { makeLife } from "./life.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -190,6 +191,30 @@ async function answerQuestions(users: string[]) {
   return n;
 }
 
+/** Postet einen Moment mit Wikimedia-Foto für einen Bot am Spot. Gibt die Moment-ID zurück. */
+async function postMoment(uid: string, p: { name: string; spot: { id: string; lat: number; lng: number; category: string } }, caption: string) {
+  const photo = (p.name ? await commonsPhoto(p.name + " München") : null) ?? (await commonsPhoto(`Munich ${p.spot.category}`));
+  if (!photo) return null;
+  const img = await fetch(photo.url, { headers: UA });
+  if (!img.ok) return null;
+  const path = `${uid}/demo-${Date.now()}.jpg`;
+  const up = await db.storage.from("moments").upload(path, await img.arrayBuffer(), { contentType: "image/jpeg" });
+  if (up.error) return null;
+  const { data, error } = await db.from("moments").insert({
+    author_id: uid, spot_id: p.spot.id, media_path: path, media_type: "image",
+    caption: (caption || pick(CAPTIONS[p.spot.category] ?? CAPTIONS.other)).slice(0, 200), media_credit: photo.credit,
+    posted_lat: p.spot.lat, posted_lng: p.spot.lng,
+  }).select("id").single();
+  if (error) { console.error("moment", error.message); await db.storage.from("moments").remove([path]); return null; }
+  return data.id as string;
+}
+
+/** Sobald Bots Persönlichkeiten haben, übernimmt action "life" Momente, Check-ins und Gesuche. */
+async function lifeActive() {
+  const { count } = await db.from("demo_personas").select("user_id", { count: "exact", head: true });
+  return (count ?? 0) > 0;
+}
+
 async function tick(count: number) {
   const ids = await botIds();
   const users = Object.values(ids);
@@ -206,6 +231,7 @@ async function tick(count: number) {
   const chatter = await groupTick(ids);
   const replies = await dmTick(ids);
   await meetupTick(ids);
+  if (await lifeActive()) return { answered, chatter, replies, note: "Bewegung und Momente laufen über action life" };
   if ((active ?? 0) >= 60) return { skipped: "genug aktive Momente", active, answered, chatter, replies };
 
   const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Europe/Berlin" }));
@@ -372,9 +398,12 @@ async function groupTick(ids: Record<string, string>) {
   const { data: places } = await db.from("demo_places").select("name");
   const names = (places ?? []).map((p: any) => p.name);
   let n = 0;
-  for (const g of [...GROUPS].sort(() => Math.random() - 0.5).slice(0, 2)) {
-    const { data: grp } = await db.from("groups").select("id").eq("name", g.name).maybeSingle();
-    if (grp) n += await postChatter(grp.id, g, 2 + Math.floor(Math.random() * 3), names);
+  // Alle Communities von Bots (auch selbst gegründete), aktive häufiger
+  const { data: all } = await db.from("groups").select("id, name, about, owner:profiles!groups_owner_id_fkey(is_demo)").eq("is_public", true);
+  const mine = (all ?? []).filter((g: any) => g.owner?.is_demo);
+  for (const g of [...mine].sort(() => Math.random() - 0.5).slice(0, 2)) {
+    const vibe = GROUPS.find((x) => x.name === g.name)?.vibe ?? g.about ?? g.name;
+    n += await postChatter(g.id, { name: g.name, vibe }, 2 + Math.floor(Math.random() * 3), names);
   }
   return n;
 }
@@ -395,7 +424,8 @@ async function meetupTick(ids: Record<string, string>) {
   // Bots sagen bei Treffen echter Leute zu (max. 2 Bots pro Treffen).
   const since = new Date(Date.now() - 3 * 3600e3).toISOString();
   const { data: open } = await db.from("meetups").select("id, host_id, created_at, joins:meetup_joins(user_id)").gte("starts_at", since);
-  for (const m of open ?? []) {
+  const live = await lifeActive(); // mit Demo-Leben sagen Bots passend zu ihren Interessen zu (action life)
+  for (const m of live ? [] : open ?? []) {
     if (botSet.has(m.host_id)) continue;
     const botJoins = (m.joins ?? []).filter((j: any) => botSet.has(j.user_id)).length;
     const ageMin = (Date.now() - new Date(m.created_at).getTime()) / 60e3;
@@ -403,8 +433,8 @@ async function meetupTick(ids: Record<string, string>) {
     await db.from("meetup_joins").upsert({ meetup_id: m.id, user_id: pick(bots) });
     joined++;
   }
-  // Immer ein paar offene Bot-Treffen, außer nachts.
-  if (hour >= 8 && hour < 24) {
+  // Immer ein paar offene Bot-Treffen, außer nachts (nur ohne Demo-Leben; dort posten Bots ihre eigenen Gesuche).
+  if (hour >= 8 && hour < 24 && !(await lifeActive())) {
     const botOpen = (open ?? []).filter((m: any) => botSet.has(m.host_id)).length;
     if (botOpen < 4) {
       const { data: places } = await db.from("demo_places").select("spot_id");
@@ -468,7 +498,10 @@ Deno.serve(async (req) => {
   let body: any = {};
   try { body = await req.json(); } catch { /* leer */ }
   try {
+    const life = makeLife({ db, resolvePlace, postMoment, createBot });
     const out = body.action === "seed" ? await seed()
+      : body.action === "personas" ? await life.personas(Number(body.target) || 0)
+      : body.action === "life" ? await life.life({ plan: body.plan !== false })
       : body.action === "clear" ? await clear()
       : body.action === "social" ? await social(typeof body.friend === "string" ? body.friend : undefined)
       : body.action === "dm" ? await (async () => { const ids = await botIds(); return { replies: await dmTick(ids), meetups: await meetupTick(ids) }; })()
