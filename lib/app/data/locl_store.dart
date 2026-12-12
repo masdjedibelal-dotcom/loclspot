@@ -146,6 +146,9 @@ class LoclStore extends ChangeNotifier {
   List<LoclEvent> eventsOn(DateTime day) =>
       events.where((e) => e.start.year == day.year && e.start.month == day.month && e.start.day == day.day).toList();
 
+  /// Für kleine UI-Zustände außerhalb des Stores (z. B. "Ich bin da").
+  void touch() => notifyListeners();
+
   bool isGoing(String eventId) => myEventIds.contains(eventId);
   bool isInterested(String eventId) => myInterestedEventIds.contains(eventId);
   bool isSaved(String spotId) => saved.contains(spotId);

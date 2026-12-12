@@ -120,6 +120,17 @@ abstract class LoclApi {
   /// Admin machen oder wieder normales Mitglied (braucht Schema-Freigabe).
   Future<void> setMemberRole(String groupId, String userId, bool admin);
 
+  /// Mini-Chat einer Aktivität (nur Ersteller + Zusagen).
+  Future<List<ChatMessage>> meetupMessages(String meetupId);
+  Future<void> sendMeetupMessage(String meetupId, String body);
+
+  /// "Ich bin da" bei einer Aktivität.
+  Future<void> setArrived(String meetupId);
+
+  /// Eigene, private Angabe für Gruppen "nur Frauen": 'female', 'male', 'diverse' oder null.
+  Future<String?> myGender();
+  Future<void> setGender(String? gender);
+
   /// Gründer-Rolle an ein Mitglied übergeben.
   Future<void> transferGroup(String groupId, String userId);
   /// Live-Prüfung eines Nutzernamens: 'ok' oder Grund (invalid, reserved, blocked, taken, held).
@@ -753,6 +764,46 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> removeMember(String groupId, String userId) async {
     await _db.from('group_members').delete().eq('group_id', groupId).eq('user_id', userId);
+  }
+
+  @override
+  Future<List<ChatMessage>> meetupMessages(String meetupId) async {
+    final data = await _db.from('meetup_messages')
+        .select('id, body, created_at, user:profiles!meetup_messages_user_id_fkey($_personCols)')
+        .eq('meetup_id', meetupId).order('created_at').limit(300);
+    return [
+      for (final r in _rows(data))
+        if (r['user'] is Map)
+          ChatMessage(
+            id: '${r['id']}',
+            sender: LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)),
+            body: '${r['body']}',
+            createdAt: DateTime.parse('${r['created_at']}').toLocal(),
+          ),
+    ];
+  }
+
+  @override
+  Future<void> sendMeetupMessage(String meetupId, String body) async {
+    await _db.from('meetup_messages').insert({'meetup_id': meetupId, 'user_id': _uid, 'body': body});
+  }
+
+  @override
+  Future<void> setArrived(String meetupId) async {
+    await _db.from('meetup_joins').update({'arrived_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('meetup_id', meetupId).eq('user_id', _uid);
+  }
+
+  @override
+  Future<String?> myGender() async {
+    if (userId == null) return null;
+    final r = await _db.from('user_private').select('gender').eq('user_id', _uid).maybeSingle();
+    return r?['gender'] as String?;
+  }
+
+  @override
+  Future<void> setGender(String? gender) async {
+    await _db.from('user_private').update({'gender': gender}).eq('user_id', _uid);
   }
 
   @override

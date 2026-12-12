@@ -44,7 +44,11 @@ async function apnsJwt(): Promise<string | null> {
   return token;
 }
 
-const CATEGORY: Record<string, string> = { dm: "messages", dm_request: "messages", meetup_join: "activity", follow: "follows", nearby: "nearby" };
+const CATEGORY: Record<string, string> = {
+  dm: "messages", dm_request: "messages", meetup_msg: "messages",
+  meetup_join: "activity", meetup_reminder: "activity", meetup_after: "activity", weekend: "activity",
+  follow: "follows", nearby: "nearby",
+};
 
 // Eigene Einstellungen: Kategorie aus oder Ruhezeit -> kein Push. Fehlt die Tabelle, wird gesendet.
 async function allowed(userId: string, kind: string) {
@@ -130,6 +134,64 @@ function km(aLat: number, aLng: number, bLat: number, bLng: number) {
   return 2 * r * Math.asin(Math.sqrt(x));
 }
 
+// Teilnehmer einer Aktivität: Ersteller + Zusagen (nicht "interessiert").
+async function participants(meetupId: string, hostId: string) {
+  const { data } = await db.from("meetup_joins").select("user_id").eq("meetup_id", meetupId).eq("status", "going");
+  return [hostId, ...(data ?? []).map((x) => x.user_id as string)];
+}
+const berlin = (d: Date, o: Intl.DateTimeFormatOptions) => d.toLocaleString("de-DE", { timeZone: "Europe/Berlin", ...o });
+
+// Alle 10 Minuten aus pg_cron (push_cron): Erinnerung, "Wie war's?", Donnerstag-Push.
+async function cron() {
+  const now = Date.now();
+  const iso = (m: number) => new Date(now + m * 60000).toISOString();
+  // 1) Erinnerung ca. 2 Std vorher
+  const { data: soon } = await db.from("meetups").select("id, host_id, activity, starts_at")
+    .gte("starts_at", iso(100)).lt("starts_at", iso(130));
+  for (const m of soon ?? []) {
+    const at = berlin(new Date(m.starts_at), { hour: "2-digit", minute: "2-digit" });
+    for (const u of await participants(m.id, m.host_id)) {
+      if (await recently(u, "meetup_reminder", 24 * 60, m.id)) continue;
+      await sendTo(u, "meetup_reminder", {
+        title: `Heute um ${at}: ${m.activity ?? "deine Aktivität"}`,
+        body: "In 2 Stunden geht's los. Im Chat siehst du, wer kommt.",
+        data: { type: "meetup", id: m.id },
+      }, m.id);
+    }
+  }
+  // 2) "Wie war's?" 2 bis 3 Std nach Start
+  const { data: past } = await db.from("meetups").select("id, host_id, activity, starts_at")
+    .gte("starts_at", iso(-180)).lt("starts_at", iso(-120));
+  for (const m of past ?? []) {
+    for (const u of await participants(m.id, m.host_id)) {
+      if (await recently(u, "meetup_after", 24 * 60, m.id)) continue;
+      await sendTo(u, "meetup_after", {
+        title: `Wie war ${m.activity ?? "eure Aktivität"}?`,
+        body: "Teil ein Foto als Moment und bleib mit den Leuten in Kontakt.",
+        data: { type: "meetup_after", id: m.id },
+      }, m.id);
+    }
+  }
+  // 3) Donnerstag 18 Uhr: "Dein Wochenende"
+  const d = new Date(now);
+  const wd = berlin(d, { weekday: "short" });
+  const hr = Number(berlin(d, { hour: "2-digit", hour12: false }));
+  if (wd.startsWith("Do") && hr === 18) {
+    const { data: devs } = await db.from("push_devices").select("user_id");
+    const users = [...new Set((devs ?? []).map((x) => x.user_id as string))];
+    for (const u of users) {
+      if (await recently(u, "weekend", 6 * 24 * 60)) continue;
+      const p = await person(u);
+      if (!p || p.is_demo) continue;
+      await sendTo(u, "weekend", {
+        title: "Dein Wochenende",
+        body: "5 Ideen aus deinen Gruppen und Interessen. Schau rein, wer mitkommt.",
+        data: { type: "weekend" },
+      });
+    }
+  }
+}
+
 // ---------------------------------------------------------------- Fälle
 // deno-lint-ignore no-explicit-any
 async function handle(type: string, r: any) {
@@ -173,6 +235,21 @@ async function handle(type: string, r: any) {
         body: mutual ? `Du siehst jetzt, wo ${nameOf(p)} unterwegs ist.` : "Folg zurück, dann seht ihr, wo ihr unterwegs seid.",
         data: { type: "person", id: r.follower_id },
       }, r.follower_id);
+    }
+    case "meetup_messages": {
+      const { data: m } = await db.from("meetups").select("id, host_id, activity").eq("id", r.meetup_id).maybeSingle();
+      if (!m) return;
+      const p = await person(r.user_id);
+      for (const u of await participants(m.id, m.host_id)) {
+        if (u === r.user_id || await blocked(u, r.user_id)) continue;
+        if (await recently(u, "meetup_msg", 10, m.id)) continue; // höchstens alle 10 Min pro Chat
+        await sendTo(u, "meetup_msg", {
+          title: m.activity ?? "Aktivität",
+          body: `${nameOf(p)}: ${String(r.body ?? "").slice(0, 100)}`,
+          data: { type: "meetup_chat", id: m.id },
+        }, m.id);
+      }
+      return;
     }
     case "reports": {
       // Neue Meldung: an alle in app_admins (Apple verlangt Prüfung binnen 24 Std).
@@ -237,6 +314,10 @@ Deno.serve(async (req) => {
       const text = await res.text();
       console.log("selftest", res.status, text);
       return Response.json({ status: res.status, body: text });
+    }
+    if (type === "cron") {
+      await cron();
+      return Response.json({ ok: true });
     }
     await handle(type, record);
     return Response.json({ ok: true });

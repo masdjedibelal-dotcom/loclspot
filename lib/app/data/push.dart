@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import '../routes.dart';
+import '../screens/meetup_chat_screen.dart';
+import '../screens/shell_screen.dart';
 import '../widgets/meetup_card.dart';
 import 'locl_store.dart';
 
@@ -73,10 +75,19 @@ class PushService {
         final id = data['id'] ?? '';
         final s = store.spot(id) ?? (await store.fetchSpots([id])).firstOrNull;
         if (s != null && ctx.mounted) LoclRoutes.spot(ctx, s);
-      case 'meetup':
+      case 'meetup' || 'meetup_chat' || 'meetup_after':
         await store.loadMeetups();
-        final m = store.meetups.where((m) => m.id == data['id']).firstOrNull;
-        if (m != null && ctx.mounted) unawaited(showMeetup(ctx, m));
+        final m = [...store.meetups, ...store.allMeetups].where((m) => m.id == data['id']).firstOrNull;
+        if (m == null || !ctx.mounted) return;
+        if (data['type'] == 'meetup_chat') {
+          unawaited(MeetupChatScreen.open(ctx, m));
+        } else if (data['type'] == 'meetup_after') {
+          unawaited(showMeetupAfter(ctx, m));
+        } else {
+          unawaited(showMeetup(ctx, m));
+        }
+      case 'weekend':
+        if (ctx.mounted) ShellScreen.goTo(ctx, ShellTab.home);
     }
   }
 }

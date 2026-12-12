@@ -9,6 +9,9 @@ import 'common.dart';
 import 'report_sheet.dart';
 import 'spot_map.dart';
 import 'invite.dart';
+import 'package:share_plus/share_plus.dart';
+import '../../config/app_config.dart';
+import '../screens/meetup_chat_screen.dart';
 import 'package:flutter/services.dart';
 
 String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -592,6 +595,47 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                     ),
                 ]),
                 const SizedBox(height: 8),
+                // Dabei: Chat, "Ich bin da" rund um die Startzeit, Teilen.
+                if (mine || joined) ...[
+                  Row(children: [
+                    Expanded(
+                      child: LoclButton(
+                        label: 'Chat', icon: Icons.chat_bubble_outline_rounded, variant: LoclButtonVariant.soft, expand: true,
+                        onPressed: () => MeetupChatScreen.open(context, m),
+                      ),
+                    ),
+                    if (!mine && _arrivalWindow(m, store.now)) ...[
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: LoclButton(
+                          label: _arrived.contains(m.id) ? 'Bin da ✓' : 'Ich bin da',
+                          icon: Icons.where_to_vote_outlined,
+                          variant: _arrived.contains(m.id) ? LoclButtonVariant.success : LoclButtonVariant.primary,
+                          expand: true,
+                          onPressed: _arrived.contains(m.id)
+                              ? null
+                              : () async {
+                                  HapticFeedback.mediumImpact();
+                                  try {
+                                    await store.api.setArrived(m.id);
+                                    _arrived.add(m.id);
+                                    await store.api.sendMeetupMessage(m.id, '📍 Bin da!');
+                                    store.touch();
+                                  } catch (e) {
+                                    if (context.mounted) showLoclSnack(context, errorText(e));
+                                  }
+                                },
+                        ),
+                      ),
+                    ],
+                  ]),
+                  const SizedBox(height: 8),
+                ],
+                LoclButton(
+                  label: 'Per WhatsApp & Co. teilen', icon: Icons.ios_share_rounded, variant: LoclButtonVariant.soft, expand: true,
+                  onPressed: () => shareMeetup(context, m),
+                ),
+                const SizedBox(height: 8),
                 if (!mine) ...[
                   Row(children: [
                     Expanded(
@@ -671,3 +715,25 @@ IconData activityIcon(String a) => switch (a) {
       'Kaffee' => Icons.local_cafe_rounded,
       _ => Icons.auto_awesome_rounded,
     };
+
+
+final _arrived = <String>{};
+
+/// "Ich bin da" ab 30 Min vor bis 3 Std nach Start.
+bool _arrivalWindow(LoclMeetup m, DateTime now) {
+  final t = m.startsAt;
+  if (t == null) return false;
+  final d = now.difference(t).inMinutes;
+  return d >= -30 && d <= 180;
+}
+
+/// Link zu einer Aktivität. Mit eigener Domain zeigt er eine Vorschau (OG-Bild),
+/// bis dahin ist er ein Platzhalter.
+String meetupLink(LoclMeetup m) => '${AppConfig.legalBaseUrl}/a/${m.id}';
+
+/// Aktivität teilen (WhatsApp, iMessage, Instagram ...).
+Future<void> shareMeetup(BuildContext context, LoclMeetup m) {
+  final what = m.activity ?? 'eine Aktivität';
+  final when = meetupWhenWhere(context, m);
+  return SharePlus.instance.share(ShareParams(text: 'Kommst du mit? $what · $when\nAuf dale: ${meetupLink(m)}'));
+}
