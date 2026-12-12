@@ -1,0 +1,82 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import '../routes.dart';
+import '../widgets/meetup_card.dart';
+import 'locl_store.dart';
+
+/// Push-Mitteilungen (iOS, APNs) über den nativen Kanal "dale/push".
+/// Das Gerät meldet seinen Token, der mit grober Lage (ca. 1 km) in
+/// push_devices landet. Versand macht die Edge Function push-dispatch.
+class PushService {
+  PushService._();
+  static const _ch = MethodChannel('dale/push');
+  static LoclStore? _store;
+  static BuildContext Function()? _context;
+  static String? token;
+  static bool _asked = false;
+
+  /// Einmal pro Start nach der Anmeldung: fragt (nur beim ersten Mal sichtbar)
+  /// nach Erlaubnis und meldet den Token.
+  static Future<void> start(LoclStore store, BuildContext Function() context) async {
+    if (kIsWeb || !Platform.isIOS || _asked || !store.signedIn) return;
+    _asked = true;
+    _store = store;
+    _context = context;
+    _ch.setMethodCallHandler(_onCall);
+    try {
+      await _ch.invokeMethod('register');
+      final pending = await _ch.invokeMethod<Map>('pendingOpen');
+      if (pending != null) _open(Map<String, String>.from(pending.map((k, v) => MapEntry('$k', '$v'))));
+      await _ch.invokeMethod('clearBadge');
+    } catch (e) {
+      debugPrint('Push: $e');
+    }
+  }
+
+  static Future<dynamic> _onCall(MethodCall call) async {
+    switch (call.method) {
+      case 'token':
+        token = call.arguments as String?;
+        await touch();
+      case 'open':
+        final m = call.arguments as Map?;
+        if (m != null) _open(Map<String, String>.from(m.map((k, v) => MapEntry('$k', '$v'))));
+    }
+  }
+
+  /// Token + grobe Lage speichern (bei jedem Laden der Umgebung).
+  static Future<void> touch() async {
+    final s = _store, t = token;
+    if (s == null || t == null || !s.signedIn) return;
+    try {
+      await s.api.savePushDevice(t, s.lat, s.lng);
+    } catch (e) {
+      debugPrint('Push: Token speichern: $e');
+    }
+  }
+
+  /// Tipp auf eine Mitteilung: passendes Ziel öffnen.
+  static Future<void> _open(Map<String, String> data) async {
+    final store = _store, ctx = _context?.call();
+    if (store == null || ctx == null || !ctx.mounted) return;
+    switch (data['type']) {
+      case 'dm':
+        final p = await store.api.profile(data['person'] ?? '');
+        if (p != null && ctx.mounted) LoclRoutes.dm(ctx, p);
+      case 'person':
+        final p = await store.api.profile(data['id'] ?? '');
+        if (p != null && ctx.mounted) LoclRoutes.person(ctx, p);
+      case 'spot':
+        final id = data['id'] ?? '';
+        final s = store.spot(id) ?? (await store.fetchSpots([id])).firstOrNull;
+        if (s != null && ctx.mounted) LoclRoutes.spot(ctx, s);
+      case 'meetup':
+        await store.loadMeetups();
+        final m = store.meetups.where((m) => m.id == data['id']).firstOrNull;
+        if (m != null && ctx.mounted) unawaited(showMeetup(ctx, m));
+    }
+  }
+}

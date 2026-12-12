@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../data/push.dart';
+import '../widgets/common.dart';
 import '../../design/locl_design.dart';
 import '../routes.dart';
 import 'home_screen.dart';
@@ -47,6 +49,15 @@ class ShellScreenState extends State<ShellScreen> {
   }
 
   static const _pages = [HomeScreen(), ListsScreen(), GroupsScreen(), ProfileScreen()];
+
+  @override
+  void initState() {
+    super.initState();
+    // Push: nach dem ersten Bild fragen, damit die App schon zu sehen ist.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PushService.start(context.store, () => context);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

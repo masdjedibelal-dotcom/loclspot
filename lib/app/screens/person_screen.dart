@@ -116,6 +116,26 @@ class _PersonScreenState extends State<PersonScreen> {
             const SizedBox(height: 8),
             Text(_p.bio!, textAlign: TextAlign.center, style: LoclType.text),
           ],
+          if (_p.interests.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Builder(builder: (context) {
+              final mine = context.store.interests;
+              final shared = _p.interests.where(mine.contains).toList();
+              final rest = _p.interests.where((i) => !mine.contains(i)).toList();
+              return Column(children: [
+                if (!me && shared.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(shared.length == 1 ? 'Ihr habt 1 Gemeinsamkeit' : 'Ihr habt ${shared.length} Gemeinsamkeiten',
+                        style: LoclType.textStrong.copyWith(color: LoclColors.pink)),
+                  ),
+                Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 6, children: [
+                  for (final i in me ? _p.interests : shared) InfoPill(i, color: LoclColors.blush),
+                  if (!me) for (final i in rest) InfoPill(i, color: LoclColors.lilac),
+                ]),
+              ]);
+            }),
+          ],
           const SizedBox(height: 14),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             _Stat(value: _visited.length, label: 'Spots'),

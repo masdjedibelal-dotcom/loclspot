@@ -88,6 +88,7 @@ abstract class LoclApi {
   Future<List<LoclMeetup>> meetups();
   Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng});
   Future<List<LoclPerson>> groupMembers(String groupId);
+  Future<void> savePushDevice(String token, double lat, double lng);
   Future<void> setMeetupJoined(String meetupId, bool joined);
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
   // Chats
@@ -140,7 +141,7 @@ class SupabaseLoclApi implements LoclApi {
   final SupabaseClient _db;
 
   static const _spotCols = 'id, google_place_id, category, lat, lng';
-  static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo';
+  static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo, interests';
   static const _eventCols =
       'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(count)';
   static const _listCols =
@@ -546,6 +547,15 @@ class SupabaseLoclApi implements LoclApi {
     };
     if (patch.isEmpty) return;
     await _db.from('profiles').update(patch).eq('id', _uid);
+  }
+
+  @override
+  Future<void> savePushDevice(String token, double lat, double lng) async {
+    double round(double v) => (v * 100).round() / 100;
+    await _db.from('push_devices').upsert({
+      'token': token, 'user_id': _uid, 'platform': 'ios',
+      'last_lat': round(lat), 'last_lng': round(lng), 'seen_at': DateTime.now().toUtc().toIso8601String(),
+    });
   }
 
   @override

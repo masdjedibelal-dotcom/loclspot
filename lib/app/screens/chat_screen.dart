@@ -325,7 +325,15 @@ class _ChatScreenState extends State<ChatScreen> {
                     contentPadding: EdgeInsets.zero,
                     leading: personAvatarOf(p, size: 42),
                     title: Text(p.name, style: LoclType.textStrong),
-                    subtitle: Text(p.id == store.userId ? 'Du' : store.following.contains(p.id) ? 'Du folgst' : 'Profil ansehen', style: LoclType.meta),
+                    subtitle: Text(
+                        p.id == store.userId
+                            ? 'Du'
+                            : [
+                                if (store.following.contains(p.id)) 'Du folgst',
+                                if (p.interests.any(store.interests.contains))
+                                  '${p.interests.where(store.interests.contains).length} Gemeinsamkeiten: ${p.interests.where(store.interests.contains).take(2).join(', ')}',
+                              ].join(' · ').ifEmpty('Profil ansehen'),
+                        style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: p.id == store.userId
                         ? null
                         : IconButton(
@@ -884,4 +892,9 @@ class _InboxScreenState extends State<InboxScreen> {
                     ),
             );
   }
+}
+
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
 }

@@ -69,6 +69,8 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<List<LoclPerson>> groupMembers(String groupId) async => const [];
   @override
+  Future<void> savePushDevice(String token, double lat, double lng) async {}
+  @override
   Future<void> setMeetupJoined(String meetupId, bool joined) async {}
   @override
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId) async => [];

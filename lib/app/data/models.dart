@@ -26,7 +26,11 @@ class LoclPerson {
     this.isCreator = false,
     this.isDemo = false,
     this.followers = 0,
+    this.interests = const [],
   });
+
+  /// Interessen (Onboarding/Profil), z. B. "Tennis", "Kaffee".
+  final List<String> interests;
 
   final String id;
   final String name;
@@ -52,6 +56,7 @@ class LoclPerson {
         bio: j['bio'] as String?,
         isCreator: j['is_creator'] == true,
         isDemo: j['is_demo'] == true,
+        interests: [for (final i in (j['interests'] as List? ?? const [])) '$i'],
       );
 }
 
