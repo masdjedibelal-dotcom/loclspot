@@ -5,7 +5,6 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
-import '../data/badges.dart';
 import '../widgets/badges_view.dart';
 import '../widgets/report_sheet.dart';
 
@@ -96,8 +95,6 @@ class _PersonScreenState extends State<PersonScreen> {
     final store = context.store;
     final me = store.userId == _p.id;
     final following = store.isFollowing(_p.id);
-    final badges = computeBadges(me ? store.myStats : pseudoStats(_p));
-    final top3 = ([...badges.where((b) => b.tier > 0)]..sort((x, y) => y.tier.compareTo(x.tier))).take(3).toList();
     final mine = store.myInterests;
     final shared = _p.interests.where(mine.contains).toList();
     final rest = _p.interests.where((i) => !mine.contains(i)).toList();
@@ -139,7 +136,6 @@ class _PersonScreenState extends State<PersonScreen> {
             Flexible(child: Text(_p.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 19))),
             const SizedBox(width: 8),
             LevelBadge(person: _p),
-            for (final b in top3.skip(1)) Padding(padding: const EdgeInsets.only(left: 4), child: Text(b.def.emoji, style: const TextStyle(fontSize: 16))),
           ]),
           if (_p.bio != null && _p.bio!.trim().isNotEmpty)
             Padding(
@@ -188,7 +184,7 @@ class _PersonScreenState extends State<PersonScreen> {
           // 4) Inhalte als Tabs.
           const SizedBox(height: 18),
           Row(children: [
-            for (final t in const ['Listen', 'War hier', 'Abzeichen'])
+            for (final t in const ['Listen', 'War hier'])
               Expanded(
                 child: InkWell(
                   onTap: () => setState(() => _tab = t),
@@ -222,7 +218,6 @@ class _PersonScreenState extends State<PersonScreen> {
                 mainAxisSpacing: 4, crossAxisSpacing: 4,
                 children: [for (final s in _visited.take(_visitedShown)) _SpotTile(spot: s)],
               ),
-          if (_tab == 'Abzeichen') BadgesSection(badges: badges, title: 'Abzeichen'),
         ]),
       ),
     );

@@ -34,6 +34,10 @@ class EarnedBadge {
 List<EarnedBadge> computeBadges(Map<String, int> stats) =>
     [for (final d in badgeDefs) EarnedBadge(d, stats[d.id] ?? 0)];
 
+/// Name statt Zahl (Belal 12.12.): steht neben dem Namen.
+const levelNames = ['Neu hier', 'Entdecker', 'Unterwegs', 'Stammgast', 'Kiezkenner', 'Szenekenner', 'Stadtkenner', 'Insider', 'Local', 'Legende'];
+String levelName(int level) => levelNames[(level - 1).clamp(0, levelNames.length - 1)];
+
 int levelOf(List<EarnedBadge> b) => 1 + b.fold<int>(0, (s, e) => s + e.tier).clamp(0, 9);
 
 /// Für Leute, deren Zahlen wir nicht kennen (Demo-Leute): stabile Werte aus der ID.

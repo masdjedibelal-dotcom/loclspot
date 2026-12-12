@@ -5,7 +5,6 @@ import '../data/locl_store.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
-import '../data/badges.dart';
 import '../widgets/badges_view.dart';
 import '../widgets/login_options.dart';
 import '../widgets/spot_map.dart';
@@ -71,7 +70,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final store = context.store;
     if (!store.signedIn) return _guest(context);
     final me = store.me;
-    final myBadges = computeBadges(store.myStats);
     final myMeetups = [for (final m in store.meetups) if (m.host.id == store.userId) m];
     final friends = _friends;
     return Scaffold(
@@ -165,10 +163,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             _heading('Wo ich war', action: store.visited.isEmpty ? null : 'Alle ansehen',
                 onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
             _WhereIWas(store: store),
-            if (myBadges.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              BadgesSection(badges: myBadges, title: 'Abzeichen'),
-            ],
           ]),
         ),
       ),

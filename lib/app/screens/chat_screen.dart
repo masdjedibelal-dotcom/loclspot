@@ -236,7 +236,6 @@ class _ChatScreenState extends State<ChatScreen> {
                     _popItem(ctx, Icons.reply_rounded, 'Antworten', '__reply'),
                     if (isText || parseInvite(m.body).$1.isNotEmpty) _popItem(ctx, Icons.copy_rounded, 'Kopieren', '__copy'),
                     if (canEdit) _popItem(ctx, Icons.edit_outlined, 'Bearbeiten', '__edit'),
-                    if (mine) _popItem(ctx, Icons.delete_outline_rounded, 'Löschen', '__delete', destructive: true),
                   ]),
                 ),
               ),
@@ -707,7 +706,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                                                       .ink,
                                                               fontSize: 15)),
                                                 const SizedBox(height: 2),
-                                                Text(m.editedAt != null ? 'bearbeitet · ${_time(m.createdAt)}' : _time(m.createdAt),
+                                                Text(m.editedAt != null ? 'Bearbeitet ${_time(m.createdAt)}' : _time(m.createdAt),
                                                     style: LoclType.meta
                                                         .copyWith(
                                                             fontSize: 11,
@@ -762,6 +761,25 @@ class _ChatScreenState extends State<ChatScreen> {
                                 ),
                                 ),
                               ),
+                              if (!mine)
+                                // Sichtbarer Hinweis: hier kann ich reagieren.
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 2, bottom: 10),
+                                  child: Semantics(
+                                    button: true, label: 'Reagieren',
+                                    child: InkResponse(
+                                      radius: 18,
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        _actions(m);
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(6),
+                                        child: Icon(Icons.add_reaction_outlined, size: 18, color: LoclColors.grey),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                             ],
                           ),
                         );

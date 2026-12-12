@@ -13,11 +13,10 @@ class LevelBadge extends StatelessWidget {
     final store = context.store;
     final mine = person.id == store.userId;
     final b = computeBadges(mine ? store.myStats : pseudoStats(person));
-    final top = ([...b]..sort((x, y) => y.tier.compareTo(x.tier))).first;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(8)),
-      child: Text('${top.tier > 0 ? '${top.def.emoji} ' : ''}Lvl ${levelOf(b)}',
+      child: Text(levelName(levelOf(b)),
           style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pink)),
     );
   }

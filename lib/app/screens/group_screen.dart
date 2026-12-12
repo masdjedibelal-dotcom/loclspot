@@ -493,7 +493,7 @@ class _GroupScreenState extends State<GroupScreen> {
         builder: (c) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Ihre Orte · ${_places.length}', style: LoclType.pageTitle),
+            Text('Orte der Gruppe · ${_places.length}', style: LoclType.pageTitle),
             const SizedBox(height: 6),
             for (final (sp, n) in _places)
               ListTile(
@@ -564,7 +564,7 @@ class _GroupScreenState extends State<GroupScreen> {
               ),
             ),
           if (_places.isNotEmpty) ...[
-            _heading('Ihre Orte', onAll: _places.length > 10 ? _allPlaces : null),
+            _heading('Orte der Gruppe', onAll: _places.length > 10 ? _allPlaces : null),
             SizedBox(
               height: 150,
               child: ListView(

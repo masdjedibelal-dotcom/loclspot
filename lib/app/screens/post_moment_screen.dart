@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as imglib;
 import 'package:image_picker/image_picker.dart';
 import '../../design/locl_design.dart';
@@ -87,6 +88,11 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
       }
       final c = CameraController(_cams[_camIndex], ResolutionPreset.high, enableAudio: true);
       await c.initialize();
+      // Hochformat fest: sonst kam die Selfie-Kamera nach dem Wechsel
+      // gedreht bzw. auf dem Kopf an.
+      try {
+        await c.lockCaptureOrientation(DeviceOrientation.portraitUp);
+      } catch (_) {}
       if (!mounted) {
         await c.dispose();
         return;
@@ -263,18 +269,29 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(_problem ?? 'Kein Spot in 200 m. Momente gehen nur an einem Spot.', style: LoclType.text.copyWith(fontSize: 15)),
               ),
-            for (final s in here.take(6))
+            for (final s in here.take(5))
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.place_rounded, color: _spot?.id == s.id ? LoclColors.pink : LoclColors.ink),
                 title: Text(s.name, style: LoclType.textStrong),
                 subtitle: Text('${s.categoryLabel} · ${s.distanceText}', style: LoclType.meta),
-                trailing: _spot?.id == s.id ? Icon(Icons.check_rounded, color: LoclColors.pink) : null,
+                trailing: _spot?.id == s.id && _sticker ? Icon(Icons.check_rounded, color: LoclColors.pink) : null,
                 onTap: () {
                   setState(() {
                     _spot = s;
+                    _sticker = true;
                     _event = null;
                   });
+                  Navigator.pop(c);
+                },
+              ),
+            if (_spot != null && !_video)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(_sticker ? Icons.hide_image_outlined : Icons.image_outlined, color: LoclColors.ink),
+                title: Text(_sticker ? 'Ort nicht im Bild zeigen' : 'Ort im Bild zeigen', style: LoclType.textStrong),
+                onTap: () {
+                  setState(() => _sticker = !_sticker);
                   Navigator.pop(c);
                 },
               ),
@@ -393,7 +410,8 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
             child: Semantics(
               button: true, label: _sticker ? 'Ort im Bild ausblenden' : 'Ort im Bild zeigen', excludeSemantics: true,
               child: GestureDetector(
-                onTap: () => setState(() => _sticker = !_sticker),
+                // Antippen: Ort wählen (bis zu 5 in der Nähe) oder ausblenden.
+                onTap: _pickPlace,
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 180),
                   opacity: _sticker ? 1 : 0.45,
@@ -452,33 +470,8 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
     return m == null || _video ? child : ColorFiltered(colorFilter: ColorFilter.matrix(m), child: child);
   }
 
-  Widget _filterChips() => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (var i = 0; i < momentFilters.length; i++)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Semantics(
-              button: true, selected: _filter == i, label: 'Filter ${momentFilters[i].$1}', excludeSemantics: true,
-              child: GestureDetector(
-                onTap: () => setState(() => _filter = i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  height: 32,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _filter == i ? LoclColors.pureWhite : LoclColors.pureWhite.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(momentFilters[i].$1,
-                      style: LoclType.textStrong.copyWith(fontSize: 13, color: _filter == i ? const Color(0xFF111111) : LoclColors.pureWhite)),
-                ),
-              ),
-            ),
-          ),
-      ]);
-
   Widget _shutterBar() => Column(mainAxisSize: MainAxisSize.min, children: [
-        if (!_video) ...[_filterChips(), const SizedBox(height: 16)],
+
         Semantics(
           button: true, label: _video ? (_recording ? 'Aufnahme stoppen' : 'Video aufnehmen') : 'Foto machen', excludeSemantics: true,
           child: Pressable(
@@ -519,7 +512,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
   Widget _composer() {
     final spot = _spot;
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (!_video) ...[_filterChips(), const SizedBox(height: 10)],
+
       TextField(
         controller: _caption,
         maxLength: 200,
