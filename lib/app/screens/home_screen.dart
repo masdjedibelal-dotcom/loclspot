@@ -9,7 +9,7 @@ import 'shell_screen.dart';
 
 /// Home: Menschen und Momente zuerst, Orte danach.
 /// 1. Storys oben: wer gerade wo gepostet hat (Person vorne, Ort darunter).
-/// 2. Gerade gepostet, Wer kommt mit?, Heute los.
+/// 2. Wer kommt mit? und Heute los (Momente gibt es nur in den Storys, nicht doppelt).
 /// 3. Danach Highlight, Spots um dich herum und Beliebt in deiner Stadt.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -139,31 +139,6 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
           ),
         ),
-      if (feedMoments.isNotEmpty)
-        section([
-          title('Gerade gepostet', sub: 'Von Leuten, die gerade vor Ort sind'),
-          SizedBox(
-            height: 320,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              itemCount: feedMoments.length.clamp(0, 12),
-              separatorBuilder: (_, __) => const SizedBox(width: 10),
-              itemBuilder: (_, i) {
-                final id = feedMoments[i];
-                final list = bySpot[id]!;
-                final m = list.reduce((a, b) => a.createdAt.isAfter(b.createdAt) ? a : b);
-                return SizedBox(
-                  width: 250,
-                  child: MomentCard(
-                    moment: m, spot: store.spot(id)!, count: list.length, now: store.now,
-                    onTap: () => LoclRoutes.moments(context, momentSpotIds, start: i),
-                  ),
-                );
-              },
-            ),
-          ),
-        ], color: LoclColors.white),
       if (store.meetups.isNotEmpty)
         section([
           title('Wer kommt mit?', sub: 'Leute in der Nähe suchen Begleitung'),
