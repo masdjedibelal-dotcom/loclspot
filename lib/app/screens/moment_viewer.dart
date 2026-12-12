@@ -114,6 +114,7 @@ class _MomentViewerState extends State<MomentViewer> {
   void _prepareVideo() {
     final list = _moments;
     final m = list.isEmpty ? null : list[_i.clamp(0, list.length - 1)];
+    if (m != null) context.store.markSeen(m.id);
     final url = m?.isVideo == true ? m!.mediaUrl : null;
     if (_video?.dataSource == url) return;
     _video?.dispose();

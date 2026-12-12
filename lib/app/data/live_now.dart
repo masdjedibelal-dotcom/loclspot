@@ -1,5 +1,6 @@
 import '../widgets/spot_map.dart';
 import 'locl_store.dart';
+import 'interests.dart';
 import 'models.dart';
 
 String hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -87,9 +88,40 @@ class LiveNow {
   /// Leute gerade dort: Check-ins plus Momente.
   int count(String spotId) => (store.live[spotId] ?? 0) + (store.momentsBySpot[spotId]?.length ?? 0);
 
-  /// Reihenfolge: Freunde dort > Andrang > Event/Treffen > dale-Ranking > Nähe.
-  double rank(LoclSpot s) =>
-      (friends[s.id]?.length ?? 0) * 10 + count(s.id) * 2 + (badge.containsKey(s.id) ? 4 : 0) + (eventPrio[s.id] ?? 0) * 4 + store.daleScore(s) - (s.distanceKm ?? 0) * 0.3;
+  /// EIN Ranking für Feed, Karte, Storys und Aktivitäten (Belal 12.12.):
+  /// Freunde dort > wie viel gerade los ist > Distanz > Frische > eigene
+  /// Interessen und Gespeichertes. Ungesehenes bekommt einen kleinen Schub.
+  double rank(LoclSpot s) {
+    final now = store.now;
+    final last = latest[s.id];
+    final freshMin = last == null ? null : now.difference(last.createdAt).inMinutes;
+    final unseen = (store.momentsBySpot[s.id] ?? const <LoclMoment>[]).where((m) => !store.isSeen(m.id)).length;
+    return Ranking.score(
+      friends: friends[s.id]?.length ?? 0,
+      busy: count(s.id) + (badge.containsKey(s.id) ? 2 : 0) + (eventPrio[s.id] ?? 0) * 2,
+      km: s.distanceKm,
+      freshMinutes: freshMin,
+      personal: (store.isSaved(s.id) ? 1 : 0) + (store.myInterests.contains(s.moodWord) ? 1 : 0),
+      unseen: unseen > 0,
+      base: store.daleScore(s),
+    );
+  }
+
+  /// Gleiches Ranking für Aktivitäten (Gesuche).
+  double rankMeetup(LoclMeetup m) {
+    final now = store.now;
+    final friendsIn = [m.host, ...m.joiners].where((p) => store.following.contains(p.id)).length;
+    final start = m.startsAt;
+    // "Frisch" = beginnt bald (bis 3 h) bzw. offen.
+    final soonMin = start == null ? 240 : start.difference(now).inMinutes.abs();
+    return Ranking.score(
+      friends: friendsIn,
+      busy: m.joiners.length,
+      km: store.meetupDistance(m),
+      freshMinutes: soonMin,
+      personal: store.interestScore(meetupInterests(m)) + (store.myGroups.any((g) => g.id == m.groupId) ? 1 : 0),
+    );
+  }
 
   Map<String, SpotPinData> get pins => {
         for (final s in store.located)
@@ -105,4 +137,22 @@ class LiveNow {
             title: focus[s.id],
           ),
       };
+}
+
+/// Gemeinsame Wertung. Die Gewichte sind so gewählt, dass die Reihenfolge der
+/// Faktoren klar bleibt: ein Freund schlägt viel Andrang, Andrang schlägt Nähe.
+class Ranking {
+  static double score({
+    int friends = 0,
+    int busy = 0,
+    double? km,
+    int? freshMinutes,
+    int personal = 0,
+    bool unseen = false,
+    double base = 0,
+  }) {
+    final d = (km ?? 5).clamp(0, 15).toDouble();
+    final fresh = freshMinutes == null ? 0.0 : (1 - (freshMinutes.clamp(0, 240) / 240)) * 3;
+    return friends * 40.0 + (busy.clamp(0, 12)) * 4.0 - d * 2.0 + fresh + personal * 1.5 + (unseen ? 2 : 0) + base * 0.3;
+  }
 }

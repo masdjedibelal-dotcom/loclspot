@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
-import '../data/interests.dart';
+import '../data/live_now.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 
@@ -50,6 +50,7 @@ class _MeetupsListState extends State<MeetupsList> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
+    final live = LiveNow(store);
     final max = _areas[_area]!;
     final all = (store.allMeetups.isEmpty ? store.meetups : store.allMeetups).where((m) {
       if (_activity != null && m.activity != _activity) return false;
@@ -58,12 +59,8 @@ class _MeetupsListState extends State<MeetupsList> {
       if (d == null) return _area != 'Nähe' || store.myGroups.any((g) => g.id == m.groupId);
       return d <= max;
     }).toList()
-      ..sort((a, b) {
-        // Passt zu meinen Interessen zuerst, dann nach Entfernung.
-        final d = store.interestScore(meetupInterests(b)) - store.interestScore(meetupInterests(a));
-        if (d != 0) return d;
-        return (store.meetupDistance(a) ?? 50).compareTo(store.meetupDistance(b) ?? 50);
-      });
+      // Gemeinsames Ranking: Freunde > Andrang > Nähe > Frische > Interessen.
+      ..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
     final acts = {for (final m in store.allMeetups) if (m.activity != null) m.activity!}.toList()..sort();
     return RefreshIndicator(
       color: LoclColors.pink,

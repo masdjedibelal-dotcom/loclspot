@@ -161,6 +161,14 @@ String? categoryForType(String t) {
     'movie_theater': 'culture', 'performing_arts_theater': 'culture', 'opera_house': 'culture', 'cultural_center': 'culture',
     'night_club': 'nightlife', 'live_music_venue': 'nightlife', 'concert_hall': 'nightlife', 'dance_hall': 'nightlife',
     'karaoke': 'nightlife', 'comedy_club': 'nightlife', 'jazz_club': 'nightlife',
+    // Sehenswürdigkeiten zählen zu Kultur.
+    'tourist_attraction': 'culture', 'historical_landmark': 'culture', 'historical_place': 'culture', 'monument': 'culture',
+    'church': 'culture', 'castle': 'culture', 'sculpture': 'culture', 'library': 'culture',
+    // Sport: selbst aktiv werden.
+    'gym': 'sport', 'fitness_center': 'sport', 'sports_complex': 'sport', 'sports_club': 'sport', 'sports_activity_location': 'sport',
+    'tennis_court': 'sport', 'swimming_pool': 'sport', 'bowling_alley': 'sport', 'ice_skating_rink': 'sport', 'golf_course': 'sport',
+    'yoga_studio': 'sport', 'climbing_gym': 'sport', 'athletic_field': 'sport', 'playground': 'outdoor', 'skateboard_park': 'sport',
+    'marina': 'outdoor', 'zoo': 'outdoor', 'amusement_park': 'outdoor',
   };
   final c = map[t];
   if (c != null) return c;
@@ -185,7 +193,21 @@ class LoclSpot {
   /// Suchbegriff ("Club München" fand auch Sportvereine), daher gilt
   /// Googles Haupttyp, sobald er bekannt ist.
   final String storedCategory;
+  /// Erotik/Rotlicht (Strip-Club, Bordell, Sexshop …): wird in der App nie gezeigt.
+  bool get isBlocked {
+    final t = info?.type ?? '';
+    if (t.startsWith('adult_') || t == 'sex_shop' || t == 'brothel') return true;
+    final text = '${info?.name ?? ''} ${info?.typeLabel ?? ''}';
+    return _blockedWords.hasMatch(text);
+  }
+
+  static final _blockedWords = RegExp(
+      r'strip\s*(club|bar|tease)|stripclub|table\s*dance|tabledance|bordell|laufhaus|eros\s*center|erotik|erotic|sexshop|sex\s*shop|sex\s*kino|'
+      r'swinger|peep\s*show|rotlicht|escort|gentlemen.?s\s*club|nachtclub\s+&?\s*bar\s+girls|\bfkk\b|massage\s*salon\s*thai\s*erotik|\bbdsm\b|go[- ]?go',
+      caseSensitive: false);
+
   String get category {
+    if (isBlocked) return 'blocked';
     final t = info?.type;
     if (t == null || t.isEmpty) return storedCategory;
     return categoryForType(t) ?? 'other';
@@ -203,6 +225,7 @@ class LoclSpot {
         'bar' || 'nightlife' => LoclMood.evening,
         'outdoor' => LoclMood.nature,
         'culture' => LoclMood.sport,
+        'sport' => LoclMood.nature,
         _ => LoclMood.food,
       };
 
@@ -213,6 +236,7 @@ class LoclSpot {
         'outdoor' => 'Natur',
         'culture' => 'Kunst',
         'food' => 'Essen',
+        'sport' => 'Sport',
         _ => 'Spot',
       };
 
@@ -228,6 +252,7 @@ class LoclSpot {
         'outdoor' => 'Park & Natur',
         'culture' => 'Museum & Kunst',
         'food' => 'Essen',
+        'sport' => 'Sport',
         _ => 'Spot',
       };
 

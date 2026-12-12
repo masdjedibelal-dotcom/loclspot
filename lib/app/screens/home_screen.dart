@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
-import '../data/interests.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -26,22 +25,25 @@ class HomeScreen extends StatefulWidget {
 }
 
 /// Filter auf der Karte. Der zweite Wert ist der interne Schlüssel.
+/// Benannt nach dem, was man dort macht. "Freunde" ist ein eigener Schalter davor.
 const homeFilters = <(String, String?)>[
   ('Alles', null),
-  ('Freunde', 'friends'),
   ('Events', 'events'),
-  ('Kaffee', 'cafe'),
-  ('Essen', 'food'),
-  ('Bars', 'bar'),
-  ('Clubs', 'nightlife'),
-  ('Parks & Seen', 'outdoor'),
-  ('Museen & Kunst', 'culture'),
+  ('Kaffee trinken', 'cafe'),
+  ('Essen gehen', 'food'),
+  ('Was trinken', 'bar'),
+  ('Feiern', 'nightlife'),
+  ('Draußen sein', 'outdoor'),
+  ('Kultur', 'culture'),
+  ('Sport', 'sport'),
 ];
 
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _feed = true;
   String? _filter;
+  /// Nur Spots, an denen gerade Freunde sind (unabhängig von der Kategorie).
+  bool _friendsOnly = false;
   String? _focus;
   final _pages = PageController(viewportFraction: 0.82);
 
@@ -109,6 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   bool _matches(LoclSpot s, String? f, LiveNow live, Set<String?> meetups, Set<String> events) {
+    if (_friendsOnly && !live.friends.containsKey(s.id)) return false;
     if (f == null) return true;
     if (f == 'friends') return live.friends.containsKey(s.id);
     if (f == 'meetups') return meetups.contains(s.id);
@@ -127,6 +130,18 @@ class _HomeScreenState extends State<HomeScreen> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 14),
         children: [
+          // Freunde: eigener Schalter mit Avataren, getrennt von den Tätigkeiten.
+          if (live.friends.isNotEmpty) ...[
+            _FriendsToggle(
+              on: _friendsOnly,
+              friends: {for (final l in live.friends.values) ...l}.take(3).toList(),
+              onTap: () => setState(() {
+                _friendsOnly = !_friendsOnly;
+                _feedCount = 10;
+              }),
+            ),
+            Container(width: 1, height: 22, margin: const EdgeInsets.fromLTRB(4, 9, 12, 9), color: LoclColors.line),
+          ],
           for (final (label, key) in homeFilters)
             if ((key != 'friends' || live.friends.isNotEmpty) &&
                 (key != 'meetups' || meetupSpots.any((id) => id != null)) &&
@@ -428,10 +443,8 @@ class _HomeScreenState extends State<HomeScreen> {
           _PeopleStories(live: live),
           _SectionTitle(
             title: 'Aktivitäten',
-            action: '+ Starten',
-            onAction: () => startMeetupAnywhere(context),
-            action2: 'Alle',
-            onAction2: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
+            action: 'Alle',
+            onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
           ),
           SizedBox(
             height: 188,
@@ -449,7 +462,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     children: [
-                      for (final m in [...store.meetups]..sort((a, b) => store.interestScore(meetupInterests(b)) - store.interestScore(meetupInterests(a)))) Padding(padding: const EdgeInsets.only(right: 10), child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m))),
+                      for (final m in [...store.meetups]..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)))) Padding(padding: const EdgeInsets.only(right: 10), child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m))),
                       for (final e in todayEvents.take(6)) Padding(padding: const EdgeInsets.only(right: 10), child: _EventMini(event: e)),
                     ],
                   ),
@@ -744,12 +757,10 @@ class _NowCard extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.action, this.onAction, this.action2, this.onAction2});
+  const _SectionTitle({required this.title, this.action, this.onAction});
   final String title;
   final String? action;
   final VoidCallback? onAction;
-  final String? action2;
-  final VoidCallback? onAction2;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -757,9 +768,7 @@ class _SectionTitle extends StatelessWidget {
         child: Row(children: [
           Expanded(child: Text(title, style: LoclType.heading.copyWith(fontSize: 20))),
           if (action != null)
-            TextButton(onPressed: onAction, child: Text(action!, style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14))),
-          if (action2 != null)
-            TextButton(onPressed: onAction2, child: Text(action2!, style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14))),
+            TextButton(onPressed: onAction, child: Text(action!, style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14))),
         ]),
       );
 }
@@ -788,7 +797,12 @@ class _PeopleStories extends StatelessWidget {
       if (m.author.id == store.userId || store.following.contains(m.author.id) || friendSpots.contains(m.spotId)) continue;
       othersBySpot.putIfAbsent(m.spotId, () => []).add(m);
     }
-    final others = [for (final l in othersBySpot.values) l.first];
+    // Wie bei Storys üblich: Ungesehenes vorne, Gesehenes grau hinten.
+    bool personSeen(LoclMoment m) => ms.where((x) => x.author.id == m.author.id).every((x) => store.isSeen(x.id));
+    bool spotSeenOthers(String spotId) => othersBySpot[spotId]!.every((x) => store.isSeen(x.id));
+    friends.sort((a, b) => (personSeen(a) ? 1 : 0).compareTo(personSeen(b) ? 1 : 0));
+    final others = [for (final l in othersBySpot.values) l.first]
+      ..sort((a, b) => (spotSeenOthers(a.spotId) ? 1 : 0).compareTo(spotSeenOthers(b.spotId) ? 1 : 0));
     final order = [...friends, ...others];
     final spotOrder = <String>[];
     for (final m in order) {
@@ -867,8 +881,10 @@ class _PeopleStories extends StatelessWidget {
             child: Column(children: [
               Container(
                 padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: friend ? LoclColors.pink : LoclColors.line, width: 3)),
-                child: personAvatarOf(m.author, size: 54),
+                decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: personSeen(m) ? LoclColors.line : (friend ? LoclColors.pink : LoclColors.ink), width: personSeen(m) ? 1.5 : 3)),
+                child: Opacity(opacity: personSeen(m) ? 0.55 : 1, child: personAvatarOf(m.author, size: 54)),
               ),
               const SizedBox(height: 5),
               Text(m.author.firstName,
@@ -897,7 +913,12 @@ class _PeopleStories extends StatelessWidget {
             child: Column(children: [
               Container(
                 padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: Border.all(color: LoclColors.ink, width: 2.5)),
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: spotSeenOthers(m.spotId) ? LoclColors.line : LoclColors.ink, width: spotSeenOthers(m.spotId) ? 1.5 : 2.5)),
+                foregroundDecoration: spotSeenOthers(m.spotId)
+                    ? BoxDecoration(color: LoclColors.white.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(20))
+                    : null,
                 child: Container(
                   width: 54, height: 54, clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(color: s?.mood.color ?? LoclColors.lilac, borderRadius: BorderRadius.circular(16)),
@@ -1007,27 +1028,53 @@ class _LiveSpotCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final moments = [...(store.momentsBySpot[spot.id] ?? const <LoclMoment>[])]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    final photos = moments.where((m) => !m.isVideo && m.mediaUrl != null).map((m) => m.mediaUrl!).take(3).toList();
+    // Jedes Bild nur einmal (auch nicht zusätzlich als Titelbild).
+    final allPhotos = moments.where((m) => !m.isVideo && m.mediaUrl != null).map((m) => m.mediaUrl!).toSet().toList();
     final cover = store.coverFor(spot);
     final count = live.count(spot.id);
     final fr = live.friends[spot.id] ?? const <LoclPerson>[];
     final badge = live.badge[spot.id];
 
-    Widget tile(String? url) => Expanded(
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              height: 132,
-              color: spot.mood.color,
-              alignment: Alignment.center,
-              child: url != null
-                  ? Image.network(url, width: double.infinity, height: 132, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
-                  : Text(spot.moodWord, style: LoclType.heading.copyWith(color: spot.mood.onColor)),
-            ),
+    Widget tile(String? url, double h, {int more = 0}) => ClipRRect(
+          borderRadius: BorderRadius.circular(14),
+          child: Container(
+            height: h,
+            color: spot.mood.color,
+            alignment: Alignment.center,
+            child: Stack(fit: StackFit.expand, children: [
+              if (url != null)
+                Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
+              else
+                Center(child: Text(spot.moodWord, style: LoclType.heading.copyWith(color: spot.mood.onColor))),
+              if (more > 0)
+                Container(
+                  color: Colors.black.withValues(alpha: 0.45),
+                  alignment: Alignment.center,
+                  child: Text('+$more', style: LoclType.heading.copyWith(color: Colors.white, fontSize: 22)),
+                ),
+            ]),
           ),
         );
 
-    final images = photos.isNotEmpty ? photos : [cover];
+    // 1 Bild groß · 2 nebeneinander · ab 3 Bento (groß links, zwei klein rechts, letztes mit +N).
+    final images = allPhotos.isNotEmpty ? allPhotos : [cover];
+    const h = 180.0;
+    final Widget grid = switch (images.length) {
+      1 => tile(images[0], h),
+      2 => Row(children: [Expanded(child: tile(images[0], h)), const SizedBox(width: 4), Expanded(child: tile(images[1], h))]),
+      _ => Row(children: [
+          Expanded(flex: 3, child: tile(images[0], h)),
+          const SizedBox(width: 4),
+          Expanded(
+            flex: 2,
+            child: Column(children: [
+              tile(images[1], (h - 4) / 2),
+              const SizedBox(height: 4),
+              tile(images[2], (h - 4) / 2, more: images.length - 3),
+            ]),
+          ),
+        ]),
+    };
     return SoftCard(
       padding: const EdgeInsets.all(8),
       radius: 24,
@@ -1036,12 +1083,7 @@ class _LiveSpotCard extends StatelessWidget {
         GestureDetector(
           onTap: moments.isEmpty ? null : () => LoclRoutes.moments(context, [spot.id]),
           child: Stack(children: [
-            Row(children: [
-              for (var i = 0; i < images.length; i++) ...[
-                if (i > 0) const SizedBox(width: 4),
-                tile(images[i]),
-              ],
-            ]),
+            grid,
             Positioned(
               left: 8,
               top: 8,
@@ -1226,4 +1268,37 @@ class _HereCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _FriendsToggle extends StatelessWidget {
+  const _FriendsToggle({required this.on, required this.friends, required this.onTap});
+  final bool on;
+  final List<LoclPerson> friends;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        toggled: on,
+        label: 'Nur Freunde',
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 34,
+            padding: const EdgeInsets.fromLTRB(4, 0, 12, 0),
+            decoration: BoxDecoration(
+              color: on ? LoclColors.pink : LoclColors.white,
+              borderRadius: BorderRadius.circular(17),
+              border: Border.all(color: on ? LoclColors.pink : LoclColors.line, width: 1.5),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              LoclAvatarStack(avatars: [for (final p in friends) personAvatarOf(p, size: 24)], size: 24),
+              const SizedBox(width: 6),
+              Text('Freunde', style: LoclType.textStrong.copyWith(fontSize: 13, color: on ? Colors.white : LoclColors.ink)),
+            ]),
+          ),
+        ),
+      );
 }

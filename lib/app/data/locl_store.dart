@@ -125,8 +125,11 @@ class LoclStore extends ChangeNotifier {
   String? get userId => api.userId;
 
   // ---------- Lesen ----------
-  LoclSpot? spot(String id) => _spots[id];
-  List<LoclSpot> get nearby => [for (final id in _nearbyIds) if (_spots[id] != null) _spots[id]!];
+  LoclSpot? spot(String id) {
+    final s = _spots[id];
+    return s == null || s.isBlocked ? null : s;
+  }
+  List<LoclSpot> get nearby => [for (final id in _nearbyIds) if (_spots[id] != null && !_spots[id]!.isBlocked) _spots[id]!];
   List<LoclSpot> get namedNearby => nearby.where((s) => s.hasName).toList();
   PlaceInfo? fullInfo(String placeId) => _fullInfo[placeId];
 
@@ -144,6 +147,25 @@ class LoclStore extends ChangeNotifier {
 
   bool isGoing(String eventId) => myEventIds.contains(eventId);
   bool isSaved(String spotId) => saved.contains(spotId);
+
+  /// Gesehene Momente (nur auf dem Gerät, wie bei Storys üblich).
+  Set<String> seenMoments = {};
+  static const _seenKey = 'seen_moments';
+  bool isSeen(String momentId) => seenMoments.contains(momentId);
+  Future<void> loadSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    seenMoments = (prefs.getStringList(_seenKey) ?? const []).toSet();
+  }
+
+  void markSeen(String momentId) {
+    if (!seenMoments.add(momentId)) return;
+    // Nur die letzten 500 merken (Momente leben 24 h).
+    final list = seenMoments.toList();
+    if (list.length > 500) seenMoments = list.sublist(list.length - 500).toSet();
+    SharedPreferences.getInstance().then((p) => p.setStringList(_seenKey, seenMoments.toList()));
+    notifyListeners();
+  }
+  bool spotSeen(String spotId) => (momentsBySpot[spotId] ?? const <LoclMoment>[]).every((m) => seenMoments.contains(m.id));
   bool isFollowing(String personId) => following.contains(personId);
   bool isMember(String groupId) => myGroups.any((g) => g.id == groupId);
   bool followsList(String listId) => followedLists.any((l) => l.id == listId);
@@ -164,7 +186,7 @@ class LoclStore extends ChangeNotifier {
 
   // ---------- Laden ----------
   /// Alle bekannten Spots mit Ort (für die Karte).
-  List<LoclSpot> get located => _spots.values.where((s) => s.lat != null && s.category != 'other').toList();
+  List<LoclSpot> get located => _spots.values.where((s) => s.lat != null && s.category != 'other' && !s.isBlocked).toList();
 
   /// Lädt Spots rund um einen Kartenausschnitt nach.
   Future<void> exploreArea(double la, double ln) async {
@@ -315,6 +337,7 @@ class LoclStore extends ChangeNotifier {
     error = null;
     notifyListeners();
     await _restorePrefs();
+    await loadSeen();
     _authSub ??= api.authChanges.listen((_) => _loadUser());
     final loc = await _locator();
     if (loc != null) {
@@ -507,7 +530,7 @@ class LoclStore extends ChangeNotifier {
         debugPrint('LoclStore.fetchSpots: $e');
       }
     }
-    final out = [for (final id in ids) if (_spots[id] != null) _spots[id]!];
+    final out = [for (final id in ids) if (_spots[id] != null && !_spots[id]!.isBlocked) _spots[id]!];
     await ensureInfo(out);
     return out;
   }
@@ -591,7 +614,7 @@ class LoclStore extends ChangeNotifier {
     }).toList()
       ..sort((a, b) => (daleScore(b) - (b.distanceKm ?? 0) * 0.3).compareTo(daleScore(a) - (a.distanceKm ?? 0) * 0.3));
     final seen = <String>{};
-    return [...google, ...local].where((s) => seen.add(s.id)).take(40).toList();
+    return [...google, ...local].where((s) => !s.isBlocked && seen.add(s.id)).take(40).toList();
   }
 
   Future<List<LoclMoment>> momentsForSpot(String spotId) async {
@@ -616,7 +639,7 @@ class LoclStore extends ChangeNotifier {
       if (s.lat == null) continue;
       s.distanceKm = distanceKm(lat, lng, s.lat!, s.lng!);
       _remember(s);
-      if (s.distanceKm! <= 0.2) here.add(_spots[s.id]!);
+      if (s.distanceKm! <= 0.2 && !_spots[s.id]!.isBlocked) here.add(_spots[s.id]!);
     }
     here.sort((a, b) => a.distanceKm!.compareTo(b.distanceKm!));
     await ensureInfo(here);
