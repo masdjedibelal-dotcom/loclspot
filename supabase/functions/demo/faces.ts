@@ -32,6 +32,7 @@ async function ask(content: any[], schema: any) {
 }
 
 const key = (u: string) => Math.floor(hash(u) * 1e12).toString(36);
+const RULE = "usable = true NUR bei einem fotorealistischen Foto eines ganz normalen Menschen, wie ein Handyfoto oder Profilbild in einer Social App. usable = false bei: Fantasy/Elfen/Kostüm/Make-up-Effekten, Gemälde, Zeichnung, 3D-Render, Comic, auffällig künstlichem Look, sichtbaren Bildfehlern (verzerrte Gesichter, zweite verzerrte Person, Artefakte), Wasserzeichen oder Text, Kindern/Jugendlichen unter 19 oder Personen über 50.";
 const UA = { "User-Agent": "locl-demo/1.0 (https://github.com/masdjedibelal-dotcom/loclspot)" };
 
 /** Noch nicht vergebene KI-Gesichter von Commons (StyleGAN / thispersondoesnotexist, gemeinfrei). */
@@ -117,7 +118,7 @@ export async function faces(db: any, max = 8) {
     if (!imgs.length) { log.push("keine Bilder geladen"); break; }
     const c = await ask([
       ...imgs.map((im) => ({ type: "image", source: { type: "base64", media_type: im.type, data: b64(im.buf) } })),
-      { type: "text", text: `Das sind ${imgs.length} KI-generierte Porträts (Index 0 bis ${imgs.length - 1}, in Reihenfolge) für Test-Profile. Schätze je Geschlecht und Alter. usable = false bei sichtbaren Bildfehlern (verzerrte Gesichter, zweite verzerrte Person, Artefakte), bei Kindern/Jugendlichen unter 19 oder über 50.` },
+      { type: "text", text: `Das sind ${imgs.length} KI-generierte Porträts (Index 0 bis ${imgs.length - 1}, in Reihenfolge) für Test-Profile. Schätze je Geschlecht und Alter. ${RULE}` },
     ], faceSchema);
     for (const f of c.faces ?? []) {
       const im = imgs[f.i];
@@ -133,4 +134,28 @@ export async function faces(db: any, max = 8) {
     }
   }
   return { neu: done, offen: want.filter((b: any) => !b.got).length, log };
+}
+
+/** Prüft alle vergebenen Fotos noch einmal streng; unpassende werden wieder zum gezeichneten Avatar. */
+export async function faceCheck(db: any) {
+  const { data: bots } = await db.from("profiles").select("id, username, display_name, avatar_url").eq("is_demo", true).like("avatar_url", "%/avatars/demo-faces/%");
+  const out: string[] = [];
+  for (let k = 0; k < (bots ?? []).length; k += 6) {
+    const batch = bots.slice(k, k + 6);
+    const imgs: any[] = [];
+    for (const b of batch) {
+      const r = await fetch(b.avatar_url);
+      const type = (r.headers.get("content-type") ?? "image/jpeg").split(";")[0];
+      imgs.push(r.ok ? { type: "image", source: { type: "base64", media_type: type, data: b64(await r.arrayBuffer()) } } : null);
+    }
+    const c = await ask([...imgs.filter(Boolean), { type: "text", text: `${imgs.filter(Boolean).length} Profilbilder (Index in Reihenfolge ab 0). Schätze je Geschlecht und Alter. ${RULE}` }], faceSchema);
+    const present = batch.filter((_: any, i: number) => imgs[i]);
+    for (const f of c.faces ?? []) {
+      const b = present[f.i];
+      if (!b || f.usable) continue;
+      await db.from("profiles").update({ avatar_url: `https://api.dicebear.com/9.x/notionists/png?seed=${b.username}&size=256` }).eq("id", b.id);
+      out.push(b.display_name);
+    }
+  }
+  return { geprueft: (bots ?? []).length, ersetzt: out };
 }
