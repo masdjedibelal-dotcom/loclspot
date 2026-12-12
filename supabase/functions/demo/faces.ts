@@ -31,6 +31,7 @@ async function ask(content: any[], schema: any) {
   return JSON.parse(t?.text ?? "{}");
 }
 
+const key = (u: string) => Math.floor(hash(u) * 1e12).toString(36);
 const UA = { "User-Agent": "locl-demo/1.0 (https://github.com/masdjedibelal-dotcom/loclspot)" };
 
 /** Noch nicht vergebene KI-Gesichter von Commons (StyleGAN / thispersondoesnotexist, gemeinfrei). */
@@ -50,7 +51,32 @@ async function commonsFaces(db: any): Promise<string[]> {
       urls.add(i.thumburl);
     }
   }
-  return [...urls].sort(() => Math.random() - 0.5);
+  // Dazu ganze Commons-Kategorien mit KI-Gesichtern (z. B. StyleGAN), gefunden über die Kategoriesuche
+  const cats = new Set<string>();
+  for (const q of ["StyleGAN", "thispersondoesnotexist", "AI-generated faces", "GAN generated faces", "Synthetic faces"]) {
+    const u = new URL("https://commons.wikimedia.org/w/api.php");
+    Object.entries({ action: "query", format: "json", list: "search", srnamespace: "14", srlimit: "10", srsearch: q }).forEach(([k, v]) => u.searchParams.set(k, v));
+    const r = await fetch(u, { headers: UA });
+    if (r.ok) for (const x of (await r.json()).query?.search ?? []) if (/face|person|portrait|people|human|stylegan|gesicht/i.test(x.title)) cats.add(x.title);
+  }
+  for (const cat of [...cats].slice(0, 8)) {
+    const u = new URL("https://commons.wikimedia.org/w/api.php");
+    Object.entries({ action: "query", format: "json", generator: "categorymembers", gcmtitle: cat, gcmtype: "file", gcmlimit: "200",
+      prop: "imageinfo", iiprop: "url|extmetadata|size", iiurlwidth: "512" }).forEach(([k, v]) => u.searchParams.set(k, v));
+    const r = await fetch(u, { headers: UA });
+    if (!r.ok) continue;
+    for (const pg of Object.values((await r.json()).query?.pages ?? {}) as any[]) {
+      const i = pg.imageinfo?.[0];
+      const lic = String(i?.extmetadata?.LicenseShortName?.value ?? "");
+      if (!i?.thumburl || !/^(public domain|cc0|pd)/i.test(lic)) continue;
+      if ((i.width ?? 0) < 400 || Math.abs((i.width ?? 1) / (i.height ?? 1) - 1) > 0.25) continue;
+      urls.add(i.thumburl);
+    }
+  }
+  // Bereits vergebene Bilder nicht doppelt nutzen (Dateiname = Kennung der Quelle)
+  const { data: files } = await db.storage.from("avatars").list("demo-faces", { limit: 1000 });
+  const have = new Set((files ?? []).map((f: any) => String(f.name).split(".")[0]));
+  return [...urls].filter((u) => !have.has(key(u))).sort(() => Math.random() - 0.5);
 }
 
 function b64(buf: ArrayBuffer) {
@@ -74,10 +100,10 @@ export async function faces(db: any, max = 8) {
   let done = 0;
   for (let round = 0; round < 6 && done < max; round++) {
     // 5 frische Gesichter holen und von Claude prüfen lassen
-    const imgs: { buf: ArrayBuffer; type: string }[] = [];
+    const imgs: { buf: ArrayBuffer; type: string; src: string }[] = [];
     for (let k = 0; k < 5; k++) {
       const r = await fetch(`https://thispersondoesnotexist.com/?${crypto.randomUUID()}`, { headers: { "User-Agent": "Mozilla/5.0 (locl-demo)" } });
-      if (r.ok && (r.headers.get("content-type") ?? "").includes("image")) imgs.push({ buf: await r.arrayBuffer(), type: "image/jpeg" });
+      if (r.ok && (r.headers.get("content-type") ?? "").includes("image")) imgs.push({ buf: await r.arrayBuffer(), type: "image/jpeg", src: crypto.randomUUID() });
       else { if (k === 0) log.push(`thispersondoesnotexist: HTTP ${r.status}`); break; }
       await new Promise((ok) => setTimeout(ok, 400));
     }
@@ -86,7 +112,7 @@ export async function faces(db: any, max = 8) {
       const url = pool.shift()!;
       const r = await fetch(url, { headers: UA });
       const type = (r.headers.get("content-type") ?? "").split(";")[0];
-      if (r.ok && /^image\/(jpeg|png|webp)$/.test(type)) imgs.push({ buf: await r.arrayBuffer(), type });
+      if (r.ok && /^image\/(jpeg|png|webp)$/.test(type)) imgs.push({ buf: await r.arrayBuffer(), type, src: url });
     }
     if (!imgs.length) { log.push("keine Bilder geladen"); break; }
     const c = await ask([
@@ -98,7 +124,7 @@ export async function faces(db: any, max = 8) {
       if (!im || !f.usable || done >= max) continue;
       const bot = want.find((b: any) => !b.got && (b.gender === f.gender || b.gender === "x") && Math.abs(b.age - f.age) <= 8);
       if (!bot) continue;
-      const path = `demo-faces/${bot.id}.${im.type.split("/")[1].replace("jpeg", "jpg")}`;
+      const path = `demo-faces/${key(im.src)}.${im.type.split("/")[1].replace("jpeg", "jpg")}`;
       const up = await db.storage.from("avatars").upload(path, im.buf, { contentType: im.type, upsert: true });
       if (up.error) { log.push(`Upload: ${up.error.message}`); continue; }
       const { data: pub } = db.storage.from("avatars").getPublicUrl(path);
