@@ -97,7 +97,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (_kind == _Kind.lists)
         for (final l in lists)
           _Result(icon: Icons.format_list_bulleted_rounded, color: l.color, title: l.title,
-              sub: 'Liste von ${l.owner.displayName} · ${l.spotIds.length} Spots', onTap: () => LoclRoutes.list(context, l)),
+              sub: 'Liste von ${l.owner.displayName} · ${plural(l.spotIds.length, 'Spot', 'Spots')}', onTap: () => LoclRoutes.list(context, l)),
       if (_kind == _Kind.groups)
         for (final g in groups)
           _Result(icon: Icons.groups_outlined, color: g.color, title: g.name,

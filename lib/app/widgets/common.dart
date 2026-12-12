@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/locl_store.dart';
 import '../data/models.dart';
+import 'spot_map.dart' show categoryIcon;
 
 /// Stellt den [LoclStore] im Baum bereit und baut bei Änderungen neu.
 class StoreScope extends InheritedNotifier<LoclStore> {
@@ -85,9 +86,9 @@ class SpotHero extends StatelessWidget {
     return Container(
       height: height,
       width: double.infinity,
-      color: spot.mood.color,
+      color: spotTileColor,
       child: imageUrl != null
-          ? Image.network(imageUrl!, fit: BoxFit.cover,
+          ? NetImage(imageUrl!, fit: BoxFit.cover,
               errorBuilder: (_, __, ___) => _word())
           : _word(),
     );
@@ -104,7 +105,7 @@ class SpotHero extends StatelessWidget {
                   style: LoclType.title.copyWith(
                       fontSize: wordSize,
                       letterSpacing: -6,
-                      color: spot.mood.onColor.withValues(alpha: 0.2))),
+                      color: LoclColors.ink.withValues(alpha: 0.2))),
             ),
           ),
         ),
@@ -566,3 +567,23 @@ Future<bool> showGlassConfirm(BuildContext context,
   );
   return r ?? false;
 }
+
+/// Ruhige Ersatz-Kachel ohne Foto: neutrale Fläche mit Kategorie-Symbol
+/// (statt bunter Farbfläche).
+class SpotFallback extends StatelessWidget {
+  const SpotFallback(this.spot, {super.key, this.iconSize = 22});
+  final LoclSpot? spot;
+  final double iconSize;
+  @override
+  Widget build(BuildContext context) => Container(
+        color: LoclColors.ink.withValues(alpha: 0.06),
+        alignment: Alignment.center,
+        child: spot == null ? null : Icon(categoryIcon(spot!.category), size: iconSize, color: LoclColors.ink.withValues(alpha: 0.35)),
+      );
+}
+
+/// Neutrale Hintergrundfarbe für Spot-Kacheln ohne Foto.
+Color get spotTileColor => LoclColors.ink.withValues(alpha: 0.06);
+
+/// "1 Spot" / "3 Spots".
+String plural(int n, String one, String many) => '$n ${n == 1 ? one : many}';

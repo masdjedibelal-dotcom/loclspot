@@ -318,7 +318,7 @@ class _GroupScreenState extends State<GroupScreen> {
             ),
           ),
         ),
-        if (_group.coverUrl != null) Image.network(_group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+        if (_group.coverUrl != null) NetImage(_group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
         DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
@@ -410,8 +410,8 @@ class _GroupScreenState extends State<GroupScreen> {
               : _chat.isEmpty
                   ? 'Gerade ruhig'
                   : live
-                      ? 'Gerade aktiv · ${_chat.length} Nachrichten'
-                      : '${_chat.length} Nachrichten in den letzten 6 Std.',
+                      ? 'Gerade aktiv · ${plural(_chat.length, 'Nachricht', 'Nachrichten')}'
+                      : '${plural(_chat.length, 'Nachricht', 'Nachrichten')} in den letzten 6 Std.',
           style: LoclType.textStrong.copyWith(fontSize: 14),
         ),
       ),
@@ -480,8 +480,8 @@ class _GroupScreenState extends State<GroupScreen> {
                   child: SizedBox(
                     width: 48, height: 48,
                     child: context.store.coverFor(sp) != null
-                        ? Image.network(context.store.coverFor(sp)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: sp.mood.color))
-                        : Container(color: sp.mood.color),
+                        ? NetImage(context.store.coverFor(sp)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SpotFallback(sp))
+                        : SpotFallback(sp),
                   ),
                 ),
                 title: Text(sp.name, style: LoclType.textStrong, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -554,8 +554,8 @@ class _GroupScreenState extends State<GroupScreen> {
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Container(
                               height: 96, width: 130, clipBehavior: Clip.antiAlias,
-                              decoration: BoxDecoration(color: sp.mood.color, borderRadius: BorderRadius.circular(16)),
-                              child: store.coverFor(sp) == null ? null : Image.network(store.coverFor(sp)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                              decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(16)),
+                              child: store.coverFor(sp) == null ? null : NetImage(store.coverFor(sp)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
                             ),
                             const SizedBox(height: 6),
                             Text(sp.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14)),

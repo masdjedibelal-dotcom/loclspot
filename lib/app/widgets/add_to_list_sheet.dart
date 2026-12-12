@@ -173,7 +173,7 @@ class _ListRow extends StatelessWidget {
               child: SizedBox(
                 width: 44, height: 44,
                 child: list.coverUrl != null
-                    ? Image.network(list.coverUrl!, fit: BoxFit.cover, errorBuilder: (c, e, st) => ColoredBox(color: list.color))
+                    ? NetImage(list.coverUrl!, fit: BoxFit.cover, errorBuilder: (c, e, st) => ColoredBox(color: list.color))
                     : ColoredBox(color: list.color),
               ),
             ),
@@ -181,7 +181,7 @@ class _ListRow extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(list.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15)),
-                Text(list.spotIds.length == 1 ? '1 Spot' : '${list.spotIds.length} Spots', style: LoclType.meta.copyWith(fontSize: 12)),
+                Text(list.spotIds.length == 1 ? '1 Spot' : plural(list.spotIds.length, 'Spot', 'Spots'), style: LoclType.meta.copyWith(fontSize: 12)),
               ]),
             ),
             if (inside)

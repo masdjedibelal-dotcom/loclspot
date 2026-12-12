@@ -49,7 +49,7 @@ class LoclType {
       color: LoclColors.grey);
   static TextStyle get label => TextStyle(
       fontFamily: body, fontSize: 13, fontWeight: FontWeight.w800,
-      letterSpacing: 0.5, color: LoclColors.pink);
+      letterSpacing: 0.5, color: LoclColors.grey);
   static const button = TextStyle(
       fontFamily: body, fontSize: 16, fontWeight: FontWeight.w700);
 }

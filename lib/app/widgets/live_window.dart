@@ -72,7 +72,7 @@ class _LiveWindowState extends State<LiveWindow> {
                 final m = list[i];
                 return Stack(fit: StackFit.expand, children: [
                   if (m.mediaUrl != null && !m.isVideo)
-                    Image.network(m.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
+                    NetImage(m.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
                   else
                     Center(child: Icon(m.isVideo ? Icons.play_circle_fill_rounded : Icons.photo_outlined, size: 56, color: widget.spot.mood.onColor)),
                   const DecoratedBox(

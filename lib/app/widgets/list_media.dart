@@ -63,7 +63,7 @@ class _ListMediaState extends State<ListMedia> {
   @override
   Widget build(BuildContext context) {
     if (!widget.video) {
-      return Image.network(widget.url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox());
+      return NetImage(widget.url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox());
     }
     final c = _c;
     if (c == null || !c.value.isInitialized) {
@@ -291,7 +291,7 @@ class _MediaViewerState extends State<_MediaViewer> {
             itemBuilder: (_, i) => Center(
               child: widget.items[i].isVideo
                   ? AspectRatio(aspectRatio: 9 / 16, child: ListMedia(url: widget.items[i].url, video: true, play: i == _i))
-                  : InteractiveViewer(child: Image.network(widget.items[i].url, fit: BoxFit.contain)),
+                  : InteractiveViewer(child: NetImage(widget.items[i].url, fit: BoxFit.contain)),
             ),
           ),
           SafeArea(

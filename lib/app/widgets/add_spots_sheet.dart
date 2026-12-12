@@ -143,8 +143,8 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
         child: SizedBox(
           width: 48, height: 48,
           child: cover != null
-              ? Image.network(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: s.mood.color))
-              : Container(color: s.mood.color),
+              ? NetImage(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SpotFallback(s))
+              : SpotFallback(s),
         ),
       ),
       title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong),

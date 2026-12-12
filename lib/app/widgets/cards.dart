@@ -74,7 +74,7 @@ class MomentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = moment.mediaUrl != null ? LoclColors.white : spot.mood.onColor;
+    final fg = moment.mediaUrl != null ? LoclColors.white : LoclColors.ink;
     return Semantics(
       button: true,
       label: 'Moment bei ${spot.name} von ${moment.author.firstName}',
@@ -85,11 +85,11 @@ class MomentCard extends StatelessWidget {
           child: SizedBox(
             height: 320,
             child: Stack(fit: StackFit.expand, children: [
-              Container(color: spot.mood.color),
+              SpotFallback(spot),
               if (moment.mediaUrl != null && !moment.isVideo)
-                Image.network(moment.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
+                NetImage(moment.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
               else
-                _BigWord(word: moment.isVideo ? 'Video' : spot.moodWord, color: spot.mood.onColor),
+                _BigWord(word: moment.isVideo ? 'Video' : spot.moodWord, color: LoclColors.ink),
               if (moment.mediaUrl != null)
                 const DecoratedBox(
                   decoration: BoxDecoration(
@@ -107,7 +107,7 @@ class MomentCard extends StatelessWidget {
               Positioned(
                 left: 16, right: 16, bottom: 16,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text([spot.meta, if (count > 1) '$count Momente'].join(' · '),
+                  Text([spot.meta, if (count > 1) plural(count, 'Moment', 'Momente')].join(' · '),
                       maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: LoclType.meta.copyWith(color: fg, fontSize: 13, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
@@ -234,7 +234,7 @@ class EventCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(color: const Color(0xFFFFE3EC), borderRadius: BorderRadius.circular(999)),
-                child: Text(liveMoments > 0 ? 'Läuft gerade · $liveMoments Momente' : 'Läuft gerade',
+                child: Text(liveMoments > 0 ? 'Läuft gerade · ${plural(liveMoments, 'Moment', 'Momente')}' : 'Läuft gerade',
                     style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800)),
               ),
             ],
@@ -263,7 +263,7 @@ class GroupRow extends StatelessWidget {
             decoration: BoxDecoration(color: group.color, borderRadius: BorderRadius.circular(18)),
             alignment: Alignment.center,
             child: group.coverUrl != null
-                ? Image.network(group.coverUrl!, width: 52, height: 52, fit: BoxFit.cover,
+                ? NetImage(group.coverUrl!, width: 52, height: 52, fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))))
                 : Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))),
           ),
@@ -291,7 +291,7 @@ class ListCard extends StatelessWidget {
   Widget build(BuildContext context) => LoclListCover(
         imageUrl: list.coverUrl ?? listCoverOf(context, list.spotIds),
         title: list.title,
-        subtitle: '${list.spotIds.length} Spots · ${mine ? 'von dir' : list.owner.displayName}',
+        subtitle: '${plural(list.spotIds.length, 'Spot', 'Spots')} · ${mine ? 'von dir' : list.owner.displayName}',
         color: list.color,
         owner: personAvatarOf(list.owner, size: 28),
         height: height,

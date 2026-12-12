@@ -259,8 +259,8 @@ class _SpotTile extends StatelessWidget {
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
         child: Stack(fit: StackFit.expand, children: [
-          Container(color: spot.mood.color),
-          if (img != null) Image.network(img, fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
+          SpotFallback(spot),
+          if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(begin: Alignment.center, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xAA000000)]),

@@ -10,9 +10,9 @@ class LoclTabItem {
   final String label;
 }
 
-/// Schwebende Tab-Leiste aus Glas. Der aktive Tab ist eine dunkle Pille
-/// mit Text, die anderen zeigen nur ihr Icon. Mit [onCenter] sitzt in der
-/// Mitte ein runder, erhöhter Kamera-Knopf.
+/// Schwebende Tab-Leiste aus Glas. Alle Tabs gleich: Symbol mit kleinem
+/// Text darunter, der aktive Tab dunkel, die anderen grau. Mit [onCenter]
+/// sitzt in der Mitte ein Kamera-Knopf im selben Stil.
 class LoclTabBar extends StatelessWidget {
   const LoclTabBar({
     super.key,
@@ -27,7 +27,7 @@ class LoclTabBar extends StatelessWidget {
   /// Kleinere Leiste beim Scrollen.
   final bool small;
 
-  /// Standard-Tabs: Home · Entdecken · (Kamera) · Community · Profil.
+  /// Standard-Tabs: Home · Ideen · (Kamera) · Community · Profil.
   static const defaultItems = [
     LoclTabItem(icon: Icons.home_rounded, label: 'Home'),
     LoclTabItem(icon: Icons.lightbulb_outline_rounded, label: 'Ideen'),
@@ -44,12 +44,9 @@ class LoclTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final half = items.length ~/ 2;
-    Widget slot(int i) => onCenter == null && i == currentIndex ? Flexible(child: _tab(i)) : _tab(i);
-    final h = small ? 52.0 : 64.0;
+    final h = small ? 54.0 : 64.0;
     final dark = LoclColors.dark;
-    // Flüssiges Glas: starke Unschärfe, halbdurchsichtiger Verlauf, heller
-    // Rand oben (Lichtkante) und weicher Schatten.
-    final bar = AnimatedContainer(
+    return AnimatedContainer(
       duration: const Duration(milliseconds: 260),
       curve: Curves.easeOutCubic,
       height: h,
@@ -64,7 +61,7 @@ class LoclTabBar extends StatelessWidget {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
           child: Container(
-            padding: EdgeInsets.symmetric(horizontal: small ? 4 : 8),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(999),
               gradient: LinearGradient(
@@ -75,26 +72,15 @@ class LoclTabBar extends StatelessWidget {
               ),
               border: Border.all(color: dark ? const Color(0x33FFFFFF) : const Color(0xCCFFFFFF), width: 1),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  if (onCenter != null && i == half) SizedBox(width: small ? 52 : 64),
-                  slot(i),
-                ],
+            child: Row(children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (onCenter != null && i == half) Expanded(child: _center()),
+                Expanded(child: _tab(i)),
               ],
-            ),
+            ]),
           ),
         ),
       ),
-    );
-    if (onCenter == null) return bar;
-    return SizedBox(
-      height: h,
-      child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-        Positioned.fill(child: bar),
-        Positioned(top: small ? -8 : -14, child: _center()),
-      ]),
     );
   }
 
@@ -105,21 +91,17 @@ class LoclTabBar extends StatelessWidget {
         child: Pressable(
           scale: 0.9,
           onTap: onCenter!,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 260),
-            width: small ? 56 : 68, height: small ? 56 : 68,
-            decoration: BoxDecoration(
-              // Im Dunkelmodus weiß statt Beere: weniger Pink, mehr Ruhe.
-              color: LoclColors.dark ? LoclColors.pureWhite : LoclColors.pink,
-              shape: BoxShape.circle,
-              border: Border.all(color: LoclColors.white, width: small ? 3 : 4),
-              boxShadow: [
-                BoxShadow(
-                  color: LoclColors.dark ? const Color(0x66000000) : LoclColors.pink.withValues(alpha: 0.4),
-                  blurRadius: 18, offset: const Offset(0, 8)),
-              ],
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 260),
+              width: small ? 40 : 46, height: small ? 40 : 46,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: LoclColors.ink.withValues(alpha: 0.06),
+                border: Border.all(color: LoclColors.ink, width: 1.8),
+              ),
+              child: Icon(Icons.photo_camera_outlined, color: LoclColors.ink, size: small ? 20 : 22),
             ),
-            child: Icon(Icons.photo_camera_rounded, color: LoclColors.dark ? const Color(0xFF111111) : LoclColors.pureWhite, size: small ? 24 : 30),
           ),
         ),
       );
@@ -127,7 +109,7 @@ class LoclTabBar extends StatelessWidget {
   Widget _tab(int i) {
     final item = items[i];
     final active = i == currentIndex;
-    final compact = onCenter != null;
+    final color = active ? LoclColors.ink : LoclColors.ink.withValues(alpha: 0.45);
     return Semantics(
       button: true,
       selected: active,
@@ -136,37 +118,21 @@ class LoclTabBar extends StatelessWidget {
       child: Pressable(
         scale: 0.9,
         onTap: () => onTap(i),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          height: small ? 40 : 48,
-          width: active && !compact ? null : (small ? 42 : 48),
-          constraints: BoxConstraints(minWidth: small ? 42 : 48),
-          padding: EdgeInsets.symmetric(horizontal: active && !compact ? 16 : 0),
-          decoration: BoxDecoration(
-            color: active ? LoclColors.ink : Colors.transparent,
-            borderRadius: BorderRadius.circular(999),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          AnimatedScale(
+            duration: const Duration(milliseconds: 200),
+            scale: active ? 1.08 : 1,
+            child: Icon(item.icon, size: small ? 22 : 24, color: color),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(item.icon,
-                  size: active && !compact ? 20 : (small ? 21 : 24),
-                  color: active ? LoclColors.white : LoclColors.ink),
-              if (active && !compact) ...[
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(item.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: LoclType.textStrong
-                          .copyWith(fontSize: 14, color: LoclColors.white)),
-                ),
-              ],
-            ],
-          ),
-        ),
+          if (!small) ...[
+            const SizedBox(height: 2),
+            Text(item.label,
+                maxLines: 1,
+                overflow: TextOverflow.fade,
+                softWrap: false,
+                style: LoclType.meta.copyWith(fontSize: 10.5, fontWeight: active ? FontWeight.w800 : FontWeight.w600, color: color)),
+          ],
+        ]),
       ),
     );
   }

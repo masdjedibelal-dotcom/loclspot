@@ -682,7 +682,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                                       borderRadius:
                                                           BorderRadius.circular(
                                                               12),
-                                                      child: Image.network(
+                                                      child: NetImage(
                                                           m.imageUrl!,
                                                           width: 220,
                                                           fit: BoxFit.cover,

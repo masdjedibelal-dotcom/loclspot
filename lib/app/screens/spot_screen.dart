@@ -250,9 +250,9 @@ class _SpotScreenState extends State<SpotScreen> {
           SizedBox(
             height: MediaQuery.sizeOf(context).height * 0.6,
             child: Stack(fit: StackFit.expand, children: [
-              Container(color: s.mood.color),
+              SpotFallback(s),
               if ((photo?.url ?? store.coverFor(s)) != null)
-                Image.network(photo?.url ?? store.coverFor(s)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                NetImage(photo?.url ?? store.coverFor(s)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -412,7 +412,7 @@ class _SpotScreenState extends State<SpotScreen> {
                       padding: const EdgeInsets.only(bottom: 8),
                       child: GroupRow(
                         group: g,
-                        subtitle: 'Oft hier · $n Mitglieder waren schon da',
+                        subtitle: 'Oft hier · ${n == 1 ? '1 Mitglied war' : '$n Mitglieder waren'} schon da',
                         trailing: store.isMember(g.id)
                             ? null
                             : LoclButton(

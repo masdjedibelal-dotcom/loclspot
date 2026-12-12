@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import '../data/push.dart';
 import '../widgets/common.dart';
@@ -83,7 +84,10 @@ class ShellScreenState extends State<ShellScreen> {
               small: _small,
               items: LoclTabBar.defaultItems,
               currentIndex: _tab,
-              onTap: selectTab,
+              onTap: (i) {
+                HapticFeedback.selectionClick();
+                selectTab(i);
+              },
               onCenter: () => LoclRoutes.camera(context),
             ),
           ),

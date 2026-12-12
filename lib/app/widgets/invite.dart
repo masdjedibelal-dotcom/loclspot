@@ -77,8 +77,8 @@ class InviteBubble extends StatelessWidget {
               SizedBox(
                 height: 110, width: double.infinity,
                 child: cover != null
-                    ? Image.network(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: spot?.mood.color ?? LoclColors.lilac))
-                    : Container(color: spot?.mood.color ?? LoclColors.lilac),
+                    ? NetImage(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SpotFallback(spot))
+                    : SpotFallback(spot),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
@@ -496,8 +496,8 @@ class _SpotPickSheetState extends State<_SpotPickSheet> {
         child: SizedBox(
           width: 46, height: 46,
           child: cover != null
-              ? Image.network(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: s.mood.color))
-              : Container(color: s.mood.color),
+              ? NetImage(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SpotFallback(s))
+              : SpotFallback(s),
         ),
       ),
       title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong),

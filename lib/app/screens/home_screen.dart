@@ -396,7 +396,7 @@ class _HomeScreenState extends State<HomeScreen> {
       out.add(('${e.title} läuft gerade${s != null && s.hasName ? ' · ${s.name}' : ''}', () => LoclRoutes.event(context, e)));
     }
     final busy = store.located.where((s) => s.hasName && live.count(s.id) > 0).toList()..sort((a, b) => live.count(b.id).compareTo(live.count(a.id)));
-    if (busy.isNotEmpty) out.add(('Am meisten los: ${busy.first.name} · ${live.count(busy.first.id)} Leute', () => focus(busy.first.id)));
+    if (busy.isNotEmpty) out.add(('Am meisten los: ${busy.first.name} · ${plural(live.count(busy.first.id), 'Person', 'Leute')}', () => focus(busy.first.id)));
     for (final m in ms.where((m) => !store.following.contains(m.author.id)).take(8)) {
       final s = store.spot(m.spotId);
       if (s != null && s.hasName) {
@@ -744,8 +744,8 @@ class _NowCard extends StatelessWidget {
           child: SizedBox(
             width: 84, height: 84,
             child: item.image != null
-                ? Image.network(item.image!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: s?.mood.color))
-                : Container(color: s?.mood.color ?? LoclColors.lilac, child: s == null ? null : Icon(categoryIcon(s.category), color: LoclColors.pink, size: 30)),
+                ? NetImage(item.image!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SpotFallback(s))
+                : Container(color: spotTileColor, child: s == null ? null : Icon(categoryIcon(s.category), color: LoclColors.grey, size: 30)),
           ),
         ),
         const SizedBox(width: 12),
@@ -953,16 +953,16 @@ class _PeopleStories extends StatelessWidget {
                     : null,
                 child: Container(
                   width: 54, height: 54, clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(color: s?.mood.color ?? LoclColors.lilac, borderRadius: BorderRadius.circular(16)),
+                  decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(16)),
                   child: img == null
                       ? Icon(Icons.place_rounded, color: LoclColors.ink)
-                      : Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                      : NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
                 ),
               ),
               const SizedBox(height: 5),
               Text(s?.hasName == true ? s!.name : 'In der Nähe',
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
-              Text(n == 1 ? m.agoText(store.now) : '$n Momente',
+              Text(n == 1 ? m.agoText(store.now) : plural(n, 'Moment', 'Momente'),
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w700)),
             ]),
           ),
@@ -1071,13 +1071,13 @@ class _LiveSpotCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           child: Container(
             height: h,
-            color: spot.mood.color,
+            color: spotTileColor,
             alignment: Alignment.center,
             child: Stack(fit: StackFit.expand, children: [
               if (url != null)
-                Image.network(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
+                NetImage(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
               else
-                Center(child: Text(spot.moodWord, style: LoclType.heading.copyWith(color: spot.mood.onColor))),
+                Center(child: Text(spot.moodWord, style: LoclType.heading.copyWith(color: LoclColors.grey))),
               if (more > 0)
                 Container(
                   color: Colors.black.withValues(alpha: 0.45),

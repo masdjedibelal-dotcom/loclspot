@@ -196,7 +196,7 @@ class _ListScreenState extends State<ListScreen> {
           child: Stack(children: [
             Positioned.fill(child: Container(color: _list.color)),
             if (cover != null)
-              Positioned.fill(child: Image.network(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
+              Positioned.fill(child: NetImage(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -316,8 +316,8 @@ class _ListScreenState extends State<ListScreen> {
                         child: SizedBox(
                           width: 48, height: 48,
                           child: store.coverFor(_spots[i]) != null
-                              ? Image.network(store.coverFor(_spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: _spots[i].mood.color))
-                              : Container(color: _spots[i].mood.color),
+                              ? NetImage(store.coverFor(_spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SpotFallback(_spots[i]))
+                              : SpotFallback(_spots[i]),
                         ),
                       ),
                       title: Text('${i + 1}. ${_spots[i].name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong),
@@ -348,7 +348,7 @@ class _ListScreenState extends State<ListScreen> {
                       aspectRatio: (_list.entries[_spots[i].id]?.media.length ?? 0) > 1 ? 1.0 : 4 / 3,
                       child: Container(
                         clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(color: _spots[i].mood.color, borderRadius: BorderRadius.circular(22)),
+                        decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(22)),
                         child: Stack(fit: StackFit.expand, children: [
                           if ((_list.entries[_spots[i].id]?.media.length ?? 0) > 1)
                             // Mehrere Fotos/Videos: Bento-Raster, Tipp öffnet Vollbild.
@@ -359,7 +359,7 @@ class _ListScreenState extends State<ListScreen> {
                           else if (_list.entries[_spots[i].id]?.hasMedia == true)
                             ListMedia(url: _list.entries[_spots[i].id]!.mediaUrl!, video: _list.entries[_spots[i].id]!.isVideo)
                           else if (store.coverFor(_spots[i]) != null)
-                            Image.network(store.coverFor(_spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                            NetImage(store.coverFor(_spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
                           if (_list.entries[_spots[i].id]?.mediaCredit != null && (_list.entries[_spots[i].id]?.media.length ?? 0) <= 1)
                             Positioned(left: 10, bottom: 8, right: 60, child: Align(alignment: Alignment.centerLeft, child: MediaCredit(_list.entries[_spots[i].id]!.mediaCredit!))),
                           Positioned(
@@ -454,10 +454,10 @@ class _ListStoryState extends State<_ListStory> {
             duration: const Duration(milliseconds: 280),
             child: Container(
               key: ValueKey(s.id),
-              color: s.mood.color,
+              color: spotTileColor,
               child: entry?.hasMedia == true
                   ? ListMedia(url: entry!.mediaUrl!, video: entry.isVideo)
-                  : img == null ? null : Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                  : img == null ? null : NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
             ),
           ),
           const DecoratedBox(

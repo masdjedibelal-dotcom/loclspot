@@ -217,7 +217,7 @@ class LoclSpot {
   PlaceInfo? info;
   double? distanceKm;
 
-  String get name => info?.name ?? '…';
+  String get name => info == null ? '…' : niceSpotName(info!.name);
   bool get hasName => info != null;
 
   LoclMood get mood => switch (category) {
@@ -715,4 +715,19 @@ class UserSettings {
         quietStart: clearQuiet ? null : quietStart ?? this.quietStart,
         quietEnd: clearQuiet ? null : quietEnd ?? this.quietEnd,
       );
+}
+
+
+/// Ortsnamen für die Anzeige glätten: GROSSBUCHSTABEN normal schreiben und
+/// angehängte Kategorien kürzen ("CALL SOUL - Breaking Bar" -> "Call Soul").
+String niceSpotName(String raw) {
+  var n = raw.trim();
+  // Zusatz nach " - ", " | " oder " – " weg, wenn vorne genug Name übrig bleibt.
+  final cut = RegExp(r'\s+[-–|·]\s+').firstMatch(n);
+  if (cut != null && cut.start >= 3) n = n.substring(0, cut.start).trim();
+  final letters = n.replaceAll(RegExp(r'[^A-Za-zÄÖÜäöüß]'), '');
+  if (letters.length >= 4 && letters == letters.toUpperCase()) {
+    n = n.toLowerCase().split(' ').map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
+  }
+  return n;
 }

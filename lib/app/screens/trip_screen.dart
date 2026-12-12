@@ -142,8 +142,8 @@ class _TripScreenState extends State<TripScreen> {
             Container(
               width: 48, height: 46,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: s.mood.color, borderRadius: BorderRadius.circular(16)),
-              child: Text(s.time, style: LoclType.meta.copyWith(fontWeight: FontWeight.w800, color: s.mood.onColor)),
+              decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(16)),
+              child: Text(s.time, style: LoclType.meta.copyWith(fontWeight: FontWeight.w800, color: LoclColors.ink)),
             ),
             if (!last) Expanded(child: Container(width: 3, color: const Color(0xFFE9E2F2))),
           ]),

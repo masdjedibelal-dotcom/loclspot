@@ -94,9 +94,9 @@ class _CityListScreenState extends State<CityListScreen> {
                     SizedBox(width: 30, child: Text('${i + 1}', style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.pink))),
                     Container(
                       width: 56, height: 56, clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(color: spots[i].mood.color, borderRadius: BorderRadius.circular(16)),
+                      decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(16)),
                       child: store.coverFor(spots[i]) != null
-                          ? Image.network(store.coverFor(spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
+                          ? NetImage(store.coverFor(spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
                           : null,
                     ),
                     const SizedBox(width: 12),

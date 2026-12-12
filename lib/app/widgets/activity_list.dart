@@ -117,7 +117,7 @@ class _ActivityListState extends State<ActivityList> {
               trailing: cover != null
                   ? ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: Image.network(cover, width: 44, height: 44, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 44)),
+                      child: NetImage(cover, width: 44, height: 44, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox(width: 44)),
                     )
                   : null,
             ),

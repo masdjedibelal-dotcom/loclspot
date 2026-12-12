@@ -125,8 +125,8 @@ class _VisitedScreenState extends State<VisitedScreen> {
                       child: Row(children: [
                         Container(
                           width: 56, height: 56, clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(color: s.mood.color, borderRadius: BorderRadius.circular(14)),
-                          child: store.coverFor(s) == null ? null : Image.network(store.coverFor(s)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                          decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(14)),
+                          child: store.coverFor(s) == null ? null : NetImage(store.coverFor(s)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
                         ),
                         const SizedBox(width: 12),
                         Expanded(

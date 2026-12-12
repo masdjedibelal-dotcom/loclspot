@@ -532,8 +532,8 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                     child: Row(children: [
                       Container(
                         width: 56, height: 56, clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(color: spot.mood.color, borderRadius: BorderRadius.circular(14)),
-                        child: cover != null ? Image.network(cover, fit: BoxFit.cover) : null,
+                        decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(14)),
+                        child: cover != null ? NetImage(cover, fit: BoxFit.cover) : null,
                       ),
                       const SizedBox(width: 12),
                       Expanded(
