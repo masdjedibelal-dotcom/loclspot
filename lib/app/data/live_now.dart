@@ -154,6 +154,34 @@ class LiveNow {
       present(s.id) > 0 ||
       momentsToday(s.id) > 0;
 
+  /// EINE Regel für Feed und Karte: Spot hat gerade einen Grund. Orte wie
+  /// Kino/Theater nur, wenn dort ein Event oder eine Aktivität ist.
+  bool showsUp(LoclSpot s) => hasReason(s) && (!s.isVenue || badge.containsKey(s.id));
+
+  /// Ranking für ein Event, auf derselben Skala wie Spots und Aktivitäten,
+  /// damit sich beides sauber mischen lässt.
+  double rankEvent(LoclEvent e) {
+    final now = store.now;
+    final s = store.spot(e.spotId);
+    final soon = e.isLive(now) ? 0 : e.start.difference(now).inMinutes.abs();
+    return Ranking.score(
+      friends: e.groupId != null && store.isMember(e.groupId!) ? 1 : 0,
+      busy: e.going ~/ 3 + e.interested ~/ 5,
+      km: s?.distanceKm,
+      freshMinutes: soon,
+      personal: s == null ? 0 : store.interestScore(spotInterests(s)),
+    );
+  }
+
+  /// Aktivitäten und Events gemischt, nach demselben Ranking.
+  List<Object> mixed(Iterable<LoclMeetup> meetups, Iterable<LoclEvent> events) {
+    final all = <(Object, double)>[
+      for (final m in meetups) (m, rankMeetup(m)),
+      for (final e in events) (e, rankEvent(e)),
+    ]..sort((a, b) => b.$2.compareTo(a.$2));
+    return [for (final x in all) x.$1];
+  }
+
   /// EIN Ranking für Feed, Karte, Storys und Aktivitäten (Belal 12.12.):
   /// Freunde dort > wie viel gerade los ist > Distanz > Frische > eigene
   /// Interessen und Gespeichertes. Ungesehenes bekommt einen kleinen Schub.
@@ -210,8 +238,7 @@ class LiveNow {
     for (final e in store.events) {
       if (!inWindow(e.start)) continue;
       final s = store.spot(e.spotId);
-      final friends = e.groupId != null && store.isMember(e.groupId!) ? 1.0 : 0.0;
-      scored.add((e, friends + (s == null ? 0 : store.interestScore(spotInterests(s)).toDouble()) + area(s?.lat, s?.lng) + e.going / 10));
+      scored.add((e, rankEvent(e) + area(s?.lat, s?.lng)));
     }
     scored.sort((a, b) => b.$2.compareTo(a.$2));
     return [for (final x in scored.take(5)) x.$1];
@@ -229,6 +256,7 @@ class LiveNow {
             badge: badge[s.id],
             badgeLive: badgeLive[s.id] ?? false,
             title: focus[s.id],
+            live: showsUp(s),
           ),
       };
 }

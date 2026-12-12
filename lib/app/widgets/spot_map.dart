@@ -12,7 +12,10 @@ import '../data/models.dart';
 /// Was ein Spot-Pin zeigt: Bild des letzten Moments, Freunde dort,
 /// wie viel los ist (Puls) und ein Uhr-Badge für Events/Treffen.
 class SpotPinData {
-  const SpotPinData({this.image, this.friends = const [], this.people = const [], this.count = 0, this.badge, this.badgeLive = false, this.title, this.moment = false});
+  const SpotPinData({this.image, this.friends = const [], this.people = const [], this.count = 0, this.badge, this.badgeLive = false, this.title, this.moment = false, this.live});
+
+  /// Gleiche Regel wie im Feed (LiveNow.showsUp): dieser Spot hat gerade einen Grund.
+  final bool? live;
 
   /// Bild stammt aus einem aktuellen Moment (nicht nur Titelbild).
   final bool moment;
@@ -27,7 +30,7 @@ class SpotPinData {
   final int count;
   final String? badge;
   final bool badgeLive;
-  bool get notable => moment || friends.isNotEmpty || people.isNotEmpty || count > 0 || badge != null;
+  bool get notable => live ?? moment || friends.isNotEmpty || people.isNotEmpty || count > 0 || badge != null;
   String get key => '${image ?? ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|${badge ?? ''}|$badgeLive|${title ?? ''}';
 }
 

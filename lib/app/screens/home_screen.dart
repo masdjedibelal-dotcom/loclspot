@@ -219,7 +219,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // Grund; ruhige Spots stehen in Ideen.
       list = store.located
           .where((s) => (s.distanceKm ?? 99) <= _radius || (live.friends[s.id]?.isNotEmpty ?? false))
-          .where((s) => _filter != null ? ok(s) : live.hasReason(s) && (!s.isVenue || live.badge.containsKey(s.id)))
+          .where((s) => _filter != null ? ok(s) : live.showsUp(s))
           .toList();
     }
     // Dieselbe Reihenfolge wie auf der Karte: das gemeinsame Ranking.
@@ -503,9 +503,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   children: [
-                    for (final m in [...store.meetups]..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a))))
-                      Padding(padding: const EdgeInsets.only(right: 10), child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m))),
-                    for (final e in todayEvents.take(6)) Padding(padding: const EdgeInsets.only(right: 10), child: _EventMini(event: e)),
+                    // Aktivitäten und Events gemischt, nach demselben Ranking.
+                    for (final x in live.mixed(store.meetups, todayEvents.take(6)))
+                      Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: x is LoclMeetup ? Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: x)) : _EventMini(event: x as LoclEvent),
+                      ),
                   ],
                 ),
               ),
@@ -768,9 +771,14 @@ class _PeopleStories extends StatelessWidget {
     bool personSeen(LoclMoment m) => ms.where((x) => x.author.id == m.author.id).every((x) => store.isSeen(x.id));
     bool spotSeenOthers(String spotId) => othersBySpot[spotId]!.every((x) => store.isSeen(x.id));
     friends.sort((a, b) => (personSeen(a) ? 1 : 0).compareTo(personSeen(b) ? 1 : 0));
-    // Story-Reihe nur für Menschen (Du und Freunde). Momente von Fremden
-    // zeigen die Spot-Karten darunter.
-    final others = <LoclMoment>[]..sort((a, b) => (spotSeenOthers(a.spotId) ? 1 : 0).compareTo(spotSeenOthers(b.spotId) ? 1 : 0));
+    // Story-Reihe: erst Menschen (Du, Freunde), rechts daneben die Spots mit
+    // Live-Fenster (Momente von anderen). Ungesehenes vorne, sonst Ranking.
+    final others = [for (final l in othersBySpot.values) l.first]..sort((a, b) {
+        final seen = (spotSeenOthers(a.spotId) ? 1 : 0).compareTo(spotSeenOthers(b.spotId) ? 1 : 0);
+        if (seen != 0) return seen;
+        final sa = store.spot(a.spotId), sb = store.spot(b.spotId);
+        return (sb == null ? 0 : live.rank(sb)).compareTo(sa == null ? 0 : live.rank(sa));
+      });
     final order = [...friends, ...others];
     final spotOrder = <String>[];
     for (final m in order) {

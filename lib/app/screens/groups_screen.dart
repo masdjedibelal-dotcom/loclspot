@@ -169,7 +169,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
               for (final g in mineShown)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: GroupRow(group: g, subtitle: g.ownerId == store.userId ? 'Von dir · ${membersText(g.memberCount)}' : null),
+                  child: GroupCard(group: g, subtitle: g.ownerId == store.userId ? 'Von dir · ${membersText(g.memberCount)}' : null),
                 ),
             ] else ...[
               if (discoverShown.isEmpty)
@@ -177,12 +177,13 @@ class _GroupsScreenState extends State<GroupsScreen> {
               for (final g in discoverShown)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: GroupRow(
+                  child: GroupCard(
                     group: g,
                     subtitle: (friendsIn[g.id] ?? 0) > 0 ? '${friendsIn[g.id] == 1 ? '1 Freund' : '${friendsIn[g.id]} Freunde'} drin · ${membersText(g.memberCount)}' : null,
-                    trailing: LoclButton(
+                    action: LoclButton(
                       label: 'Beitreten',
-                      variant: LoclButtonVariant.soft,
+                      height: 32,
+                      variant: LoclButtonVariant.primary,
                       onPressed: () async {
                         if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
                         if (context.mounted) await context.store.toggleMember(g);

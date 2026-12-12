@@ -440,7 +440,7 @@ class _SpotScreenState extends State<SpotScreen> {
                         trailing: store.isMember(g.id)
                             ? null
                             : LoclButton(
-                                label: 'Beitreten', variant: LoclButtonVariant.soft,
+                                label: 'Beitreten', height: 34, variant: LoclButtonVariant.soft,
                                 onPressed: () async {
                                   if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
                                   if (context.mounted) await context.store.toggleMember(g);

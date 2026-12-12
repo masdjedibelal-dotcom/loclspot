@@ -301,6 +301,68 @@ class GroupRow extends StatelessWidget {
       );
 }
 
+/// Gruppen-Karte im gleichen Stil wie Aktivitäts- und Event-Karten:
+/// Kopf mit Titelbild und Kicker "GRUPPE", darunter Text, Mitglieder, Knopf.
+class GroupCard extends StatelessWidget {
+  const GroupCard({super.key, required this.group, this.subtitle, this.action});
+  final LoclGroup group;
+  final String? subtitle;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = group;
+    final kicker = ['GRUPPE', if (g.category != null) g.category!.toUpperCase(), if (g.womenOnly) 'NUR FÜR FRAUEN'].join(' · ');
+    return SoftCard(
+      padding: EdgeInsets.zero,
+      onTap: () => LoclRoutes.group(context, g),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          height: 96,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Color.lerp(g.color, const Color(0xFF1C1C1E), 0.35)!, const Color(0xFF1C1C1E)],
+            ),
+          ),
+          child: Stack(fit: StackFit.expand, children: [
+            if (g.coverUrl != null) NetImage(g.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x11000000), Color(0xAA000000)]),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
+                Text(kicker, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite.withValues(alpha: 0.85))),
+                Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.pureWhite)),
+              ]),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (g.about != null && g.about!.trim().isNotEmpty) ...[
+              Text(g.about!, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 14, height: 1.3)),
+              const SizedBox(height: 8),
+            ],
+            Row(children: [
+              Expanded(child: Text(subtitle ?? membersText(g.memberCount), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta)),
+              if (action != null) action!,
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
 /// Kachel für eine Liste.
 class ListCard extends StatelessWidget {
   const ListCard({super.key, required this.list, this.mine = false, this.height = 150});
