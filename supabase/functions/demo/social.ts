@@ -1,5 +1,6 @@
 // Demo "soziales Leben": mehr Bots, Gruppen mit Chats, DMs, Freundschaften.
 // Texte schreibt Claude (claude-opus-5-5, effort low). Alles bleibt als Demo markiert.
+import { VOICE } from "./style.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 
 const FIRST = ["Anna","Lukas","Sarah","Leon","Julia","Paul","Laura","Finn","Lea","Elias","Hannah","Noah","Marie","Jonas","Emma","Felix","Mia","Luis","Sophia","Tim","Clara","Moritz","Lina","David","Amelie","Niklas","Selin","Yusuf","Elena","Matteo","Zoe","Can","Ida","Jakob","Nora","Emil","Lara","Ben"];
@@ -47,7 +48,7 @@ async function claudeJson(prompt: string, schema: any, maxTokens = 3000): Promis
     const res = await client().messages.create({
       model: "claude-opus-5-5",
       max_tokens: maxTokens,
-      system: "Du schreibst realistische, kurze Chat-Nachrichten auf Deutsch für eine Test-Umgebung einer Social-App in München. Locker, wie echte Leute in WhatsApp-Gruppen: kurze Sätze, ab und zu Emojis, Umgangssprache, Tippfehler selten. Keine echten Personen, keine Werbung, nichts Anstößiges.",
+      system: "Du schreibst realistische, kurze Chat-Nachrichten auf Deutsch für eine Test-Umgebung einer Social-App in München. Locker, wie echte Leute in WhatsApp-Gruppen: kurze Sätze, ab und zu Emojis, Umgangssprache, Tippfehler selten. Keine echten Personen, keine Werbung, nichts Anstößiges.\n\n" + VOICE,
       output_config: { effort: "low", format: { type: "json_schema", schema } },
       messages: [{ role: "user", content: prompt }],
     } as any);
@@ -76,7 +77,7 @@ export async function groupChatter(group: { name: string; vibe: string }, names:
 Bisheriger Verlauf (neueste zuletzt):\n${recent.slice(-12).join("\n") || "(leer)"}
 Echte Orte, die erwähnt werden dürfen: ${places.slice(0, 12).join(", ")}.
 Uhrzeit jetzt: ${new Date().toLocaleString("de-DE", { timeZone: "Europe/Berlin", weekday: "short", hour: "2-digit", minute: "2-digit" })}.
-Schreib die nächsten ${count} Nachrichten, die natürlich anschließen (Pläne machen, Treffpunkt, wer kommt mit, Fotos-Hinweis, Smalltalk). Verschiedene Leute, jede Nachricht höchstens 140 Zeichen.`;
+Schreib die nächsten ${count} Nachrichten, die natürlich anschließen (Pläne machen, Treffpunkt, wer kommt mit, Fotos-Hinweis, Smalltalk). Verschiedene Leute, jede Nachricht höchstens 140 Zeichen, unterschiedlich lang (viele nur 3-8 Wörter). Nicht jede Nachricht reagiert auf die vorige, keine Wiederholung von Formulierungen aus dem Verlauf.`;
   const r = await claudeJson(p, chatSchema);
   return (r?.messages ?? []).filter((m: any) => names[m.who] && m.text).slice(0, count);
 }

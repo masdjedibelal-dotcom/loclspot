@@ -3,9 +3,13 @@
 // Nur mit Header x-demo-secret aufrufbar (geprüft über SHA-256).
 // Body: {"action": "seed" | "tick" | "clear", "count"?: 3}
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { restyle } from "./restyle.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { BOTS, LISTS, PLACES, QUOTES, CAPTIONS } from "./data.ts";
 import { extraBots, GROUPS, groupChatter, dmReply, OPENERS } from "./social.ts";
+import { makeLife } from "./life.ts";
+import { listMedia } from "./media.ts";
+import { faceCheck, faces } from "./faces.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -14,15 +18,28 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const SECRET_SHA256 = "1853170d0c4ff26e7587b9365754339779eab57366234be95fd6238127bcc5fa";
 const UA = { "User-Agent": "locl-demo/1.0 (https://github.com/masdjedibelal-dotcom/loclspot)" };
 
-function category(t: string): string {
-  const x = t ?? "";
-  if (/cafe|coffee|bakery|breakfast|brunch|tea_house|dessert|confectionery/.test(x)) return "cafe";
-  if (/night_club|live_music/.test(x)) return "nightlife";
-  if (/beer_garden/.test(x)) return "outdoor";
-  if (/bar|pub/.test(x)) return "bar";
-  if (/park|beach|garden|hiking|lake|river|market|plaza|tourist_attraction|observation/.test(x)) return "outdoor";
-  if (/museum|gallery|theater|cinema/.test(x)) return "culture";
-  if (/restaurant|food|meal/.test(x)) return "food";
+// Kategorie aus Google-Typen: zuerst der Haupttyp (primaryType), erst dann die übrigen Typen.
+// Früher wurden alle Typen zusammengeworfen, dadurch landeten Museen unter "outdoor"
+// (tourist_attraction) und Bars mit Biergarten unter "outdoor".
+const PRIMARY: Record<string, string> = {
+  cafe: "cafe", coffee_shop: "cafe", bakery: "cafe", breakfast_restaurant: "cafe", brunch_restaurant: "cafe",
+  tea_house: "cafe", dessert_shop: "cafe", confectionery: "cafe", ice_cream_shop: "cafe", cafeteria: "cafe",
+  bar: "bar", pub: "bar", wine_bar: "bar", cocktail_bar: "bar", lounge_bar: "bar", sports_bar: "bar", irish_pub: "bar", hookah_bar: "bar",
+  beer_garden: "outdoor", brewery: "food", brewpub: "food",
+  night_club: "nightlife", live_music_venue: "nightlife", dance_hall: "nightlife", karaoke: "nightlife", concert_hall: "nightlife",
+  museum: "culture", art_gallery: "culture", art_museum: "culture", history_museum: "culture", movie_theater: "culture",
+  performing_arts_theater: "culture", opera_house: "culture", cultural_center: "culture", library: "culture",
+  park: "outdoor", city_park: "outdoor", garden: "outdoor", botanical_garden: "outdoor", beach: "outdoor", lake: "outdoor",
+  river: "outdoor", hiking_area: "outdoor", observation_deck: "outdoor", plaza: "outdoor", market: "outdoor", farmers_market: "outdoor",
+  gym: "sport", fitness_center: "sport", climbing_gym: "sport", sports_complex: "sport", sports_club: "sport", yoga_studio: "sport",
+  swimming_pool: "sport", tennis_court: "sport", bowling_alley: "sport", ice_skating_rink: "sport", sports_activity_location: "sport",
+};
+function category(primary: string | undefined, types: string[] = []): string {
+  if (primary && PRIMARY[primary]) return PRIMARY[primary];
+  if (primary && /restaurant/.test(primary)) return "food";
+  for (const t of types) if (PRIMARY[t]) return PRIMARY[t];
+  if (types.some((t) => /restaurant|food|meal/.test(t))) return "food";
+  if (types.includes("tourist_attraction")) return "outdoor";
   return "other";
 }
 
@@ -48,7 +65,7 @@ async function resolvePlace(name: string): Promise<{ id: string; lat: number; ln
   });
   const p = (await res.json()).places?.[0];
   if (!p?.location) return null;
-  const cat = category([p.primaryType, ...(p.types ?? [])].join(" "));
+  const cat = category(p.primaryType, p.types ?? []);
   const { data: spot, error } = await db.from("spots").upsert({
     google_place_id: p.id, category: cat, city: "München",
     lat: p.location.latitude, lng: p.location.longitude, location_cached_at: new Date().toISOString(),
@@ -190,6 +207,30 @@ async function answerQuestions(users: string[]) {
   return n;
 }
 
+/** Postet einen Moment mit Wikimedia-Foto für einen Bot am Spot. Gibt die Moment-ID zurück. */
+async function postMoment(uid: string, p: { name: string; spot: { id: string; lat: number; lng: number; category: string } }, caption: string) {
+  const photo = (p.name ? await commonsPhoto(p.name + " München") : null) ?? (await commonsPhoto(`Munich ${p.spot.category}`));
+  if (!photo) return null;
+  const img = await fetch(photo.url, { headers: UA });
+  if (!img.ok) return null;
+  const path = `${uid}/demo-${Date.now()}.jpg`;
+  const up = await db.storage.from("moments").upload(path, await img.arrayBuffer(), { contentType: "image/jpeg" });
+  if (up.error) return null;
+  const { data, error } = await db.from("moments").insert({
+    author_id: uid, spot_id: p.spot.id, media_path: path, media_type: "image",
+    caption: (caption || pick(CAPTIONS[p.spot.category] ?? CAPTIONS.other)).slice(0, 200), media_credit: photo.credit,
+    posted_lat: p.spot.lat, posted_lng: p.spot.lng,
+  }).select("id").single();
+  if (error) { console.error("moment", error.message); await db.storage.from("moments").remove([path]); return null; }
+  return data.id as string;
+}
+
+/** Sobald Bots Persönlichkeiten haben, übernimmt action "life" Momente, Check-ins und Gesuche. */
+async function lifeActive() {
+  const { count } = await db.from("demo_personas").select("user_id", { count: "exact", head: true });
+  return (count ?? 0) > 0;
+}
+
 async function tick(count: number) {
   const ids = await botIds();
   const users = Object.values(ids);
@@ -206,6 +247,7 @@ async function tick(count: number) {
   const chatter = await groupTick(ids);
   const replies = await dmTick(ids);
   await meetupTick(ids);
+  if (await lifeActive()) return { answered, chatter, replies, note: "Bewegung und Momente laufen über action life" };
   if ((active ?? 0) >= 60) return { skipped: "genug aktive Momente", active, answered, chatter, replies };
 
   const hour = Number(new Date().toLocaleString("en-US", { hour: "numeric", hour12: false, timeZone: "Europe/Berlin" }));
@@ -272,7 +314,6 @@ async function createBot(b: { username: string; name: string; bio: string; inter
   return data.user.id;
 }
 
-const LIST_TITLES = ["Meine Lieblingscafés", "Date-Spots", "Sonntagsrunde", "Für Besuch von außerhalb", "Nach dem Sport", "Regenwetter-Plan"];
 
 async function social(friendId?: string) {
   const log: string[] = [];
@@ -290,18 +331,7 @@ async function social(friendId?: string) {
     last_visit_at: new Date(Date.now() - Math.random() * 40 * 86400e3).toISOString(),
   });
   if (visits.length) await db.from("spot_visits").upsert(visits, { onConflict: "user_id,spot_id" });
-  for (let i = 0; i < LIST_TITLES.length; i++) {
-    const owner = extra[(i * 5) % extra.length];
-    if (!owner) continue;
-    const { data: ex } = await db.from("lists").select("id").eq("owner_id", owner).eq("title", LIST_TITLES[i]).maybeSingle();
-    if (ex) continue;
-    const { data: l } = await db.from("lists").insert({ owner_id: owner, title: LIST_TITLES[i], is_public: true, emoji: pick(["☕", "💘", "🌿", "🍻", "🏃", "🌧️"]) }).select("id").single();
-    if (!l) continue;
-    const picks = spotIds.filter(() => Math.random() < 0.15).slice(0, 7);
-    if (picks.length) await db.from("list_spots").upsert(picks.map((sid: string, k: number) => ({ list_id: l.id, spot_id: sid, position: k })), { onConflict: "list_id,spot_id" });
-    const fans = users.filter((x) => x !== owner && Math.random() < 0.3).map((x) => ({ user_id: x, list_id: l.id }));
-    if (fans.length) await db.from("list_follows").upsert(fans, { ignoreDuplicates: true });
-  }
+  // Keine Zufallslisten mehr: Listen nur noch mit passenden Orten (LISTS oder Tagespläne).
   // Bots folgen sich gegenseitig (dichter)
   const follows = [];
   for (const a of extra) for (const b of users) if (a !== b && Math.random() < 0.2) follows.push({ follower_id: a, followee_id: b });
@@ -372,9 +402,12 @@ async function groupTick(ids: Record<string, string>) {
   const { data: places } = await db.from("demo_places").select("name");
   const names = (places ?? []).map((p: any) => p.name);
   let n = 0;
-  for (const g of [...GROUPS].sort(() => Math.random() - 0.5).slice(0, 2)) {
-    const { data: grp } = await db.from("groups").select("id").eq("name", g.name).maybeSingle();
-    if (grp) n += await postChatter(grp.id, g, 2 + Math.floor(Math.random() * 3), names);
+  // Alle Communities von Bots (auch selbst gegründete), aktive häufiger
+  const { data: all } = await db.from("groups").select("id, name, about, owner:profiles!groups_owner_id_fkey(is_demo)").eq("is_public", true);
+  const mine = (all ?? []).filter((g: any) => g.owner?.is_demo);
+  for (const g of [...mine].sort(() => Math.random() - 0.5).slice(0, 2)) {
+    const vibe = GROUPS.find((x) => x.name === g.name)?.vibe ?? g.about ?? g.name;
+    n += await postChatter(g.id, { name: g.name, vibe }, 2 + Math.floor(Math.random() * 3), names);
   }
   return n;
 }
@@ -395,7 +428,8 @@ async function meetupTick(ids: Record<string, string>) {
   // Bots sagen bei Treffen echter Leute zu (max. 2 Bots pro Treffen).
   const since = new Date(Date.now() - 3 * 3600e3).toISOString();
   const { data: open } = await db.from("meetups").select("id, host_id, created_at, joins:meetup_joins(user_id)").gte("starts_at", since);
-  for (const m of open ?? []) {
+  const live = await lifeActive(); // mit Demo-Leben sagen Bots passend zu ihren Interessen zu (action life)
+  for (const m of live ? [] : open ?? []) {
     if (botSet.has(m.host_id)) continue;
     const botJoins = (m.joins ?? []).filter((j: any) => botSet.has(j.user_id)).length;
     const ageMin = (Date.now() - new Date(m.created_at).getTime()) / 60e3;
@@ -403,8 +437,8 @@ async function meetupTick(ids: Record<string, string>) {
     await db.from("meetup_joins").upsert({ meetup_id: m.id, user_id: pick(bots) });
     joined++;
   }
-  // Immer ein paar offene Bot-Treffen, außer nachts.
-  if (hour >= 8 && hour < 24) {
+  // Immer ein paar offene Bot-Treffen, außer nachts (nur ohne Demo-Leben; dort posten Bots ihre eigenen Gesuche).
+  if (hour >= 8 && hour < 24 && !(await lifeActive())) {
     const botOpen = (open ?? []).filter((m: any) => botSet.has(m.host_id)).length;
     if (botOpen < 4) {
       const { data: places } = await db.from("demo_places").select("spot_id");
@@ -468,7 +502,19 @@ Deno.serve(async (req) => {
   let body: any = {};
   try { body = await req.json(); } catch { /* leer */ }
   try {
+    const life = makeLife({ db, resolvePlace, postMoment, createBot });
     const out = body.action === "seed" ? await seed()
+      : body.action === "personas" ? await life.personas(Number(body.target) || 0)
+      : body.action === "life" ? await (async () => {
+          const r: any = await life.life({ plan: body.plan !== false });
+          // Neue Bot-Listen bekommen gleich Titelbild, Notizen und Fotos
+          if ((r.log ?? []).some((x: string) => x.startsWith("Liste:") || x.startsWith("Community:"))) r.media = await listMedia(db, { videos: 0 });
+          return r;
+        })()
+      : body.action === "restyle" ? await restyle(db)
+      : body.action === "facecheck" ? await faceCheck(db)
+      : body.action === "faces" ? await faces(db, Math.min(Number(body.max) || 8, 15))
+      : body.action === "listmedia" ? await listMedia(db, { videos: Number(body.videos ?? 0), force: !!body.force })
       : body.action === "clear" ? await clear()
       : body.action === "social" ? await social(typeof body.friend === "string" ? body.friend : undefined)
       : body.action === "dm" ? await (async () => { const ids = await botIds(); return { replies: await dmTick(ids), meetups: await meetupTick(ids) }; })()
