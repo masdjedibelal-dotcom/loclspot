@@ -9,6 +9,7 @@ import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/invite.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Ein Event: wann, wo, wer kommt, zusagen.
 class EventScreen extends StatefulWidget {
@@ -60,6 +61,16 @@ class _EventScreenState extends State<EventScreen> {
     }
   }
 
+  Color _onHead(Color color) => _event.imageUrl != null ? LoclColors.pureWhite : LoclColors.onColor(color);
+
+  Future<void> _openTickets() async {
+    final u = Uri.tryParse(_event.ticketUrl ?? '');
+    if (u == null) return;
+    if (!await launchUrl(u, mode: LaunchMode.externalApplication) && mounted) {
+      showLoclSnack(context, 'Link ließ sich nicht öffnen.');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -72,9 +83,26 @@ class _EventScreenState extends State<EventScreen> {
       body: Stack(children: [
         ListView(padding: EdgeInsets.zero, children: [
           Container(
-            color: color,
-            padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 70, 20, 28),
+            decoration: BoxDecoration(
+              color: _event.imageUrl != null ? Colors.black : color,
+              image: _event.imageUrl != null
+                  ? DecorationImage(
+                      image: NetworkImage(_event.imageUrl!),
+                      fit: BoxFit.cover,
+                      colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.45), BlendMode.darken),
+                    )
+                  : null,
+            ),
+            padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + (_event.imageUrl != null ? 150 : 70), 20, 28),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (_event.isOfficial)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    [if (_event.categoryLabel != null) _event.categoryLabel!, 'Offizielles Event'].join(' · ').toUpperCase(),
+                    style: LoclType.meta.copyWith(color: _onHead(color), fontWeight: FontWeight.w800, letterSpacing: 0.6),
+                  ),
+                ),
               if (_event.isLive(store.now))
                 Container(
                   margin: const EdgeInsets.only(bottom: 10),
@@ -82,10 +110,10 @@ class _EventScreenState extends State<EventScreen> {
                   decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(999)),
                   child: Text('Läuft gerade', style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800)),
                 ),
-              Text(_event.title, style: LoclType.title.copyWith(color: LoclColors.onColor(color))),
+              Text(_event.title, style: LoclType.title.copyWith(color: _onHead(color))),
               const SizedBox(height: 8),
               Text('${_event.dateText} · ${_event.timeText}',
-                  style: LoclType.textStrong.copyWith(color: LoclColors.onColor(color))),
+                  style: LoclType.textStrong.copyWith(color: _onHead(color))),
             ]),
           ),
           Padding(
@@ -107,6 +135,24 @@ class _EventScreenState extends State<EventScreen> {
                     const Icon(Icons.chevron_right_rounded),
                   ]),
                 ),
+              if (_event.ticketUrl != null) ...[
+                const SizedBox(height: 10),
+                SoftCard(
+                  color: LoclColors.lilac,
+                  onTap: _openTickets,
+                  child: Row(children: [
+                    const Icon(Icons.confirmation_number_outlined),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Tickets', style: LoclType.card.copyWith(fontSize: 16)),
+                        Text([if (_event.priceText != null) _event.priceText!, 'bei ${_event.sourceLabel}'].join(' · '), style: LoclType.meta),
+                      ]),
+                    ),
+                    const Icon(Icons.open_in_new_rounded, size: 20),
+                  ]),
+                ),
+              ],
               if (_event.groupName != null) ...[
                 const SizedBox(height: 10),
                 Text('Gruppe: ${_event.groupName}', style: LoclType.textStrong),

@@ -1,0 +1,210 @@
+// Holt Events in München von der Ticketmaster Discovery API und speichert sie als offizielle Events.
+// Jeder Veranstaltungsort wird einmal über Google Places als Spot angelegt (nur place_id + Koordinaten),
+// danach wird die Zuordnung aus vorhandenen Events wiederverwendet.
+// Aufruf nur mit Header x-push-secret (Cron events-sync, täglich). Body optional:
+// {"lat": 48.137, "lng": 11.575, "radiusKm": 15, "days": 30, "dryRun": false}
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+
+type TmImage = { url: string; ratio?: string; width?: number };
+type TmVenue = {
+  id: string; name?: string;
+  address?: { line1?: string }; city?: { name?: string }; postalCode?: string;
+  location?: { latitude?: string; longitude?: string };
+};
+type TmEvent = {
+  id: string; name: string; url?: string; info?: string;
+  dates?: { start?: { dateTime?: string; localDate?: string; localTime?: string; dateTBA?: boolean; timeTBA?: boolean }; status?: { code?: string } };
+  images?: TmImage[];
+  classifications?: { segment?: { name?: string }; genre?: { name?: string } }[];
+  priceRanges?: { min?: number; currency?: string }[];
+  _embedded?: { venues?: TmVenue[] };
+};
+
+function category(e: TmEvent): string {
+  const seg = e.classifications?.[0]?.segment?.name ?? "";
+  const genre = e.classifications?.[0]?.genre?.name ?? "";
+  if (/comedy/i.test(genre)) return "comedy";
+  if (/dance|electronic|club/i.test(genre)) return "party";
+  if (seg === "Music") return "konzert";
+  if (seg === "Sports") return "sport";
+  if (seg === "Arts & Theatre" || seg === "Film") return "kultur";
+  return "sonstiges";
+}
+
+function spotCategory(t: string | null | undefined): string {
+  const x = String(t ?? "");
+  if (/night_club|live_music|concert|event_venue/.test(x)) return "nightlife";
+  if (/bar|pub/.test(x)) return "bar";
+  if (/stadium|arena|sports|park/.test(x)) return "outdoor";
+  if (/museum|gallery|theater|theatre|opera|cinema|performing_arts|cultural/.test(x)) return "culture";
+  if (/restaurant|food/.test(x)) return "food";
+  if (/cafe|coffee/.test(x)) return "cafe";
+  return "other";
+}
+
+// Bestes Bild: 16:9, Breite 640–1200.
+function pickImage(imgs: TmImage[] | undefined): string | null {
+  if (!imgs?.length) return null;
+  const wide = imgs.filter((i) => i.ratio === "16_9").sort((a, b) => (a.width ?? 0) - (b.width ?? 0));
+  return (wide.find((i) => (i.width ?? 0) >= 640) ?? wide.at(-1) ?? imgs[0]).url;
+}
+
+function startOf(e: TmEvent): string | null {
+  const s = e.dates?.start;
+  if (!s || s.dateTBA) return null;
+  if (s.dateTime) return s.dateTime;
+  if (s.localDate) {
+    // Ohne Uhrzeit: 20 Uhr Ortszeit als Platzhalter (Winterzeit +01:00 reicht für den Test).
+    const t = s.localTime && !s.timeTBA ? s.localTime : "20:00:00";
+    return new Date(`${s.localDate}T${t}+01:00`).toISOString();
+  }
+  return null;
+}
+
+const tmDate = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, "Z");
+
+async function fetchTicketmaster(key: string, lat: number, lng: number, radiusKm: number, days: number): Promise<TmEvent[]> {
+  const out: TmEvent[] = [];
+  const now = new Date();
+  const until = new Date(now.getTime() + days * 86400000);
+  for (let page = 0; page < 5; page++) {
+    const u = new URL("https://app.ticketmaster.com/discovery/v2/events.json");
+    u.searchParams.set("apikey", key);
+    u.searchParams.set("latlong", `${lat},${lng}`);
+    u.searchParams.set("radius", String(radiusKm));
+    u.searchParams.set("unit", "km");
+    u.searchParams.set("locale", "de-de,*");
+    u.searchParams.set("countryCode", "DE");
+    u.searchParams.set("startDateTime", tmDate(now));
+    u.searchParams.set("endDateTime", tmDate(until));
+    u.searchParams.set("sort", "date,asc");
+    u.searchParams.set("size", "200");
+    u.searchParams.set("page", String(page));
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(`Ticketmaster ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    const j = await r.json();
+    out.push(...(j._embedded?.events ?? []));
+    const total = j.page?.totalPages ?? 1;
+    if (page + 1 >= total || (page + 1) * 200 >= 1000) break; // API liefert max. 1000 Treffer
+    await new Promise((res) => setTimeout(res, 250)); // max. 5 Anfragen/Sekunde
+  }
+  return out;
+}
+
+// Veranstaltungsort -> Spot (Google Places). Gibt spot_id oder null zurück.
+async function venueSpot(gkey: string, v: TmVenue, known: Map<string, string>): Promise<string | null> {
+  if (known.has(v.id)) return known.get(v.id)!;
+  const lat = Number(v.location?.latitude), lng = Number(v.location?.longitude);
+  const q = [v.name, v.address?.line1, v.city?.name ?? "München"].filter(Boolean).join(", ");
+  const body: Record<string, unknown> = { textQuery: q, languageCode: "de", regionCode: "DE", pageSize: 1 };
+  if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0) {
+    body.locationBias = { circle: { center: { latitude: lat, longitude: lng }, radius: 500 } };
+  }
+  const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": gkey, "X-Goog-FieldMask": "places.id,places.location,places.primaryType" },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) { console.error("places", r.status, q); return null; }
+  const p = (await r.json()).places?.[0];
+  if (!p?.id) return null;
+  // Treffer muss in der Nähe der Ticketmaster-Koordinaten liegen (sonst falscher Ort).
+  if (Number.isFinite(lat) && lat !== 0 && p.location) {
+    const dLat = (p.location.latitude - lat) * 111, dLng = (p.location.longitude - lng) * 74;
+    if (Math.hypot(dLat, dLng) > 1.0) { console.warn("venue zu weit weg", q); return null; }
+  }
+  await db.from("spots").upsert({
+    google_place_id: p.id, category: spotCategory(p.primaryType), city: "München",
+    lat: p.location?.latitude ?? null, lng: p.location?.longitude ?? null, location_cached_at: new Date().toISOString(),
+  }, { onConflict: "google_place_id", ignoreDuplicates: true });
+  const { data } = await db.from("spots").select("id").eq("google_place_id", p.id).maybeSingle();
+  const id = data?.id ?? null;
+  if (id) known.set(v.id, id);
+  return id;
+}
+
+Deno.serve(async (req) => {
+  const { data: ok } = await db.rpc("push_hook_ok", { s: req.headers.get("x-push-secret") ?? "" });
+  if (ok !== true) return new Response("forbidden", { status: 403 });
+  const key = Deno.env.get("TICKETMASTER_KEY");
+  const gkey = Deno.env.get("GOOGLE_PLACES_KEY");
+  if (!key || !gkey) return Response.json({ error: "TICKETMASTER_KEY oder GOOGLE_PLACES_KEY fehlt" }, { status: 500 });
+
+  let lat = 48.137, lng = 11.575, radiusKm = 15, days = 30, dryRun = false;
+  try {
+    const b = await req.json();
+    if (Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng))) { lat = Number(b.lat); lng = Number(b.lng); }
+    if (Number.isFinite(Number(b.radiusKm))) radiusKm = Math.min(50, Math.max(1, Number(b.radiusKm)));
+    if (Number.isFinite(Number(b.days))) days = Math.min(90, Math.max(1, Number(b.days)));
+    dryRun = b.dryRun === true;
+  } catch { /* Standardwerte */ }
+
+  const raw = await fetchTicketmaster(key, lat, lng, radiusKm, days);
+  // Abgesagte raus, gleiche Veranstaltung (Name + Ort + Start) nur einmal.
+  const seen = new Set<string>();
+  const events = raw.filter((e) => {
+    if (e.dates?.status?.code === "cancelled") return false;
+    const v = e._embedded?.venues?.[0];
+    const start = startOf(e);
+    if (!v?.id || !start) return false;
+    const k = `${e.name}|${v.id}|${start}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  if (dryRun) {
+    return Response.json({
+      fetched: raw.length, usable: events.length,
+      venues: new Set(events.map((e) => e._embedded!.venues![0].id)).size,
+      sample: events.slice(0, 10).map((e) => ({ name: e.name, start: startOf(e), venue: e._embedded!.venues![0].name, category: category(e) })),
+    });
+  }
+
+  // Bekannte Orte aus früheren Läufen.
+  const known = new Map<string, string>();
+  const { data: prev } = await db.from("events").select("venue_external_id, spot_id")
+    .eq("source", "ticketmaster").not("venue_external_id", "is", null).limit(5000);
+  for (const r of prev ?? []) known.set(r.venue_external_id, r.spot_id);
+
+  const rows = [];
+  let noSpot = 0;
+  const now = new Date().toISOString();
+  for (const e of events) {
+    const v = e._embedded!.venues![0];
+    const spotId = await venueSpot(gkey, v, known);
+    if (!spotId) { noSpot++; continue; }
+    const price = e.priceRanges?.find((p) => Number.isFinite(p.min));
+    rows.push({
+      source: "ticketmaster",
+      external_id: e.id,
+      venue_external_id: v.id,
+      spot_id: spotId,
+      host_id: null,
+      title: e.name.slice(0, 200),
+      description: e.info ? e.info.slice(0, 1000) : null,
+      starts_at: startOf(e),
+      ticket_url: e.url ?? null,
+      image_url: pickImage(e.images),
+      category: category(e),
+      price_text: price ? `ab ${Math.round(price.min!)} ${price.currency === "EUR" || !price.currency ? "€" : price.currency}` : null,
+      is_public: true,
+      synced_at: now,
+    });
+  }
+  let saved = 0;
+  for (let i = 0; i < rows.length; i += 200) {
+    const { error, count } = await db.from("events").upsert(rows.slice(i, i + 200), { onConflict: "source,external_id", count: "exact" });
+    if (error) { console.error("upsert", error.message); return Response.json({ error: error.message, saved }, { status: 500 }); }
+    saved += count ?? 0;
+  }
+  // Abgesagte, die wir schon haben, entfernen.
+  const cancelled = raw.filter((e) => e.dates?.status?.code === "cancelled").map((e) => e.id);
+  if (cancelled.length) await db.from("events").delete().eq("source", "ticketmaster").in("external_id", cancelled);
+
+  const res = { fetched: raw.length, usable: events.length, saved, noSpot, venues: known.size, cancelled: cancelled.length };
+  console.log("events-sync", res);
+  return Response.json(res);
+});

@@ -217,6 +217,19 @@ class SupabaseLoclApi implements LoclApi {
       'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(status)';
   static const _listCols =
       'id, title, description, is_public, owner_id, cover_url, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position, note, media, media_url, media_type, media_credit), list_follows(count)';
+  /// Spalten für offizielle Events (Ticketmaster) kommen mit einer Schema-Änderung; bis dahin ohne.
+  bool? _eventExt;
+  Future<String> _ec() async {
+    if (_eventExt == null) {
+      try {
+        await _db.from('events').select('source').limit(1);
+        _eventExt = true;
+      } catch (_) {
+        _eventExt = false;
+      }
+    }
+    return _eventExt! ? '$_eventCols, source, ticket_url, image_url, category, price_text' : _eventCols;
+  }
   static const _groupColsBase = 'id, name, about, city, owner_id, cover_url, group_members(count)';
   /// Spalte category kommt mit einer Schema-Änderung; bis dahin ohne.
   bool? _groupCat;
@@ -431,7 +444,7 @@ class SupabaseLoclApi implements LoclApi {
     final b = _box(lat, radiusKm);
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
     final data = await _db.from('events')
-        .select('$_eventCols, spot:spots!inner(lat, lng)')
+        .select('${await _ec()}, spot:spots!inner(lat, lng)')
         .gte('starts_at', since)
         .gte('spot.lat', lat - b.dLat).lte('spot.lat', lat + b.dLat)
         .gte('spot.lng', lng - b.dLng).lte('spot.lng', lng + b.dLng)
@@ -443,20 +456,20 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<List<LoclEvent>> eventsForSpot(String spotId) async {
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
-    final data = await _db.from('events').select(_eventCols).eq('spot_id', spotId).gte('starts_at', since).order('starts_at');
+    final data = await _db.from('events').select(await _ec()).eq('spot_id', spotId).gte('starts_at', since).order('starts_at');
     return [for (final r in _rows(data)) LoclEvent.fromJson(r)];
   }
 
   @override
   Future<List<LoclEvent>> eventsForGroup(String groupId) async {
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
-    final data = await _db.from('events').select(_eventCols).eq('group_id', groupId).gte('starts_at', since).order('starts_at');
+    final data = await _db.from('events').select(await _ec()).eq('group_id', groupId).gte('starts_at', since).order('starts_at');
     return [for (final r in _rows(data)) LoclEvent.fromJson(r)];
   }
 
   @override
   Future<LoclEvent?> event(String id) async {
-    final data = await _db.from('events').select(_eventCols).eq('id', id).maybeSingle();
+    final data = await _db.from('events').select(await _ec()).eq('id', id).maybeSingle();
     return data == null ? null : LoclEvent.fromJson(Map<String, dynamic>.from(data));
   }
 
@@ -471,7 +484,7 @@ class SupabaseLoclApi implements LoclApi {
       'starts_at': start.toUtc().toIso8601String(),
       'group_id': groupId,
       'is_public': isPublic,
-    }).select(_eventCols).single();
+    }).select(await _ec()).single();
     await _db.from('event_attendees').upsert({'event_id': data['id'], 'user_id': uid, 'status': 'going'});
     return LoclEvent.fromJson(Map<String, dynamic>.from(data));
   }

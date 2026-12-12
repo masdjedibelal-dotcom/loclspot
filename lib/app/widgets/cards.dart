@@ -214,7 +214,23 @@ class EventCard extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       onTap: () => LoclRoutes.event(context, event),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        DateTile(event: event, color: color),
+        if (event.imageUrl != null)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Stack(children: [
+              NetImage(event.imageUrl!, width: 64, height: 72, fit: BoxFit.cover),
+              Positioned(
+                left: 4, bottom: 4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(8)),
+                  child: Text('${event.dayShort} ${event.start.day}.', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800, fontSize: 11)),
+                ),
+              ),
+            ]),
+          )
+        else
+          DateTile(event: event, color: color),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -222,6 +238,11 @@ class EventCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text([event.timeText, if (spot != null) spot!.name, if (spot?.distanceText.isNotEmpty == true) spot!.distanceText, if (event.groupName != null) event.groupName!].join(' · '),
                 style: LoclType.meta, maxLines: 2, overflow: TextOverflow.ellipsis),
+            if (event.isOfficial) ...[
+              const SizedBox(height: 4),
+              Text([if (event.categoryLabel != null) event.categoryLabel!, if (event.priceText != null) event.priceText!, 'Tickets bei ${event.sourceLabel}'].join(' · '),
+                  style: LoclType.meta.copyWith(color: LoclColors.violet, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ],
             const SizedBox(height: 6),
             Row(children: [
               Icon(going ? Icons.check_circle_rounded : Icons.people_alt_outlined, size: 16, color: going ? LoclColors.mint : LoclColors.ink),

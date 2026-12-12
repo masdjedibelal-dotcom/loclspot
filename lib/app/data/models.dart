@@ -351,10 +351,28 @@ class LoclEvent {
     this.capacity,
     this.going = 0,
     this.interested = 0,
+    this.source = 'user',
+    this.ticketUrl,
+    this.imageUrl,
+    this.category,
+    this.priceText,
   });
 
   final String id;
   final String spotId;
+
+  /// 'user' (von Leuten in dale geplant) oder 'ticketmaster' (offizielles Event).
+  final String source;
+  final String? ticketUrl;
+  final String? imageUrl;
+  final String? category;
+  final String? priceText;
+  bool get isOfficial => source != 'user';
+  String get sourceLabel => switch (source) { 'ticketmaster' => 'Ticketmaster', _ => 'dale' };
+  String? get categoryLabel => switch (category) {
+        'konzert' => 'Konzert', 'sport' => 'Sport', 'kultur' => 'Kultur',
+        'comedy' => 'Comedy', 'party' => 'Party', _ => null,
+      };
   final String title;
   final DateTime start;
   final DateTime? end;
@@ -407,6 +425,11 @@ class LoclEvent {
       capacity: (j['capacity'] as num?)?.toInt(),
       going: going,
       interested: interested,
+      source: (j['source'] as String?) ?? 'user',
+      ticketUrl: j['ticket_url'] as String?,
+      imageUrl: j['image_url'] as String?,
+      category: j['category'] as String?,
+      priceText: j['price_text'] as String?,
     );
   }
 }
