@@ -266,19 +266,21 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
 }
 
 class LivePill extends StatelessWidget {
-  const LivePill({super.key, required this.count, this.compact = false});
+  const LivePill({super.key, required this.count, this.compact = false, this.onPhoto = false});
   final int count;
   final bool compact;
+  /// Auf Fotos: dunkle Pille mit weißer Schrift, damit sie nicht untergeht.
+  final bool onPhoto;
 
   @override
   Widget build(BuildContext context) => Container(
         padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: compact ? 3 : 5),
-        decoration: BoxDecoration(color: LoclColors.mint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
+        decoration: BoxDecoration(color: onPhoto ? Colors.black.withValues(alpha: 0.5) : LoclColors.mint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const LiveDot(size: 7),
+          LiveDot(size: onPhoto ? 8 : 7),
           const SizedBox(width: 6),
           Text(compact ? '$count' : (count == 1 ? '1 Person gerade hier' : '$count gerade hier'),
-              style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800, fontSize: compact ? 11 : 13)),
+              style: LoclType.meta.copyWith(color: onPhoto ? Colors.white : LoclColors.ink, fontWeight: FontWeight.w800, fontSize: compact ? 11 : 13)),
         ]),
       );
 }
