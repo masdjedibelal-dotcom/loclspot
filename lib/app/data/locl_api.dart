@@ -62,6 +62,8 @@ abstract class LoclApi {
   Future<List<LoclList>> listsOf(String userId);
   Future<List<LoclList>> followedLists();
   Future<List<LoclList>> publicLists({int limit = 30});
+  /// Listen der Redaktion (Konto "dale"), in der Reihenfolge, in der sie angelegt wurden.
+  Future<List<LoclList>> editorialLists();
   Future<LoclList?> list(String id);
   Future<LoclList> createList(String title, {String? description});
   Future<void> addToList(String listId, String spotId);
@@ -534,6 +536,15 @@ class SupabaseLoclApi implements LoclApi {
     if (listIds.isEmpty) return [];
     final data = await _db.from('lists').select(_listCols).inFilter('id', listIds);
     return [for (final r in _rows(data)) LoclList.fromJson(r)];
+  }
+
+  @override
+  Future<List<LoclList>> editorialLists() async {
+    final owner = await _db.from('profiles').select('id').eq('username', 'dale').maybeSingle();
+    if (owner == null) return [];
+    final data = await _db.from('lists').select(_listCols).eq('is_public', true).eq('owner_id', owner['id'] as String)
+        .order('created_at', ascending: true);
+    return [for (final r in _rows(data)) LoclList.fromJson(r)].where((l) => l.spotIds.isNotEmpty).toList();
   }
 
   @override

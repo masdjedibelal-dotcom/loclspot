@@ -10,6 +10,8 @@ import { extraBots, GROUPS, groupChatter, dmReply, OPENERS } from "./social.ts";
 import { makeLife } from "./life.ts";
 import { listMedia } from "./media.ts";
 import { faceCheck, faces } from "./faces.ts";
+import { curated } from "./curated.ts";
+import { category } from "./cats.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -17,31 +19,6 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 // SHA-256 des Demo-Schlüssels (der Schlüssel selbst steht nicht im Code)
 const SECRET_SHA256 = "1853170d0c4ff26e7587b9365754339779eab57366234be95fd6238127bcc5fa";
 const UA = { "User-Agent": "locl-demo/1.0 (https://github.com/masdjedibelal-dotcom/loclspot)" };
-
-// Kategorie aus Google-Typen: zuerst der Haupttyp (primaryType), erst dann die übrigen Typen.
-// Früher wurden alle Typen zusammengeworfen, dadurch landeten Museen unter "outdoor"
-// (tourist_attraction) und Bars mit Biergarten unter "outdoor".
-const PRIMARY: Record<string, string> = {
-  cafe: "cafe", coffee_shop: "cafe", bakery: "cafe", breakfast_restaurant: "cafe", brunch_restaurant: "cafe",
-  tea_house: "cafe", dessert_shop: "cafe", confectionery: "cafe", ice_cream_shop: "cafe", cafeteria: "cafe",
-  bar: "bar", pub: "bar", wine_bar: "bar", cocktail_bar: "bar", lounge_bar: "bar", sports_bar: "bar", irish_pub: "bar", hookah_bar: "bar",
-  beer_garden: "outdoor", brewery: "food", brewpub: "food",
-  night_club: "nightlife", live_music_venue: "nightlife", dance_hall: "nightlife", karaoke: "nightlife", concert_hall: "nightlife",
-  museum: "culture", art_gallery: "culture", art_museum: "culture", history_museum: "culture", movie_theater: "culture",
-  performing_arts_theater: "culture", opera_house: "culture", cultural_center: "culture", library: "culture",
-  park: "outdoor", city_park: "outdoor", garden: "outdoor", botanical_garden: "outdoor", beach: "outdoor", lake: "outdoor",
-  river: "outdoor", hiking_area: "outdoor", observation_deck: "outdoor", plaza: "outdoor", market: "outdoor", farmers_market: "outdoor",
-  gym: "sport", fitness_center: "sport", climbing_gym: "sport", sports_complex: "sport", sports_club: "sport", yoga_studio: "sport",
-  swimming_pool: "sport", tennis_court: "sport", bowling_alley: "sport", ice_skating_rink: "sport", sports_activity_location: "sport",
-};
-function category(primary: string | undefined, types: string[] = []): string {
-  if (primary && PRIMARY[primary]) return PRIMARY[primary];
-  if (primary && /restaurant/.test(primary)) return "food";
-  for (const t of types) if (PRIMARY[t]) return PRIMARY[t];
-  if (types.some((t) => /restaurant|food|meal/.test(t))) return "food";
-  if (types.includes("tourist_attraction")) return "outdoor";
-  return "other";
-}
 
 // ---------- Spots über Google auflösen ----------
 async function resolvePlace(name: string): Promise<{ id: string; lat: number; lng: number; category: string } | null> {
@@ -515,6 +492,7 @@ Deno.serve(async (req) => {
       : body.action === "facecheck" ? await faceCheck(db)
       : body.action === "faces" ? await faces(db, Math.min(Number(body.max) || 8, 15))
       : body.action === "listmedia" ? await listMedia(db, { videos: Number(body.videos ?? 0), force: !!body.force })
+      : body.action === "curated" ? await curated(db, { write: !!body.write })
       : body.action === "clear" ? await clear()
       : body.action === "social" ? await social(typeof body.friend === "string" ? body.friend : undefined)
       : body.action === "dm" ? await (async () => { const ids = await botIds(); return { replies: await dmTick(ids), meetups: await meetupTick(ids) }; })()

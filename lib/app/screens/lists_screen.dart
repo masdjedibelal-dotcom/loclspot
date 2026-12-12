@@ -45,7 +45,7 @@ class _ListsScreenState extends State<ListsScreen> {
     _coversAsked = true;
     final store = context.store;
     final spots = <LoclSpot>[];
-    for (final l in [...store.myLists, ...store.followedLists, ...store.forYouLists]) {
+    for (final l in [...store.daleLists, ...store.myLists, ...store.followedLists, ...store.forYouLists]) {
       for (final id in l.spotIds.take(2)) {
         final s = store.spot(id);
         if (s != null) spots.add(s);
@@ -53,6 +53,11 @@ class _ListsScreenState extends State<ListsScreen> {
     }
     for (final c in _cityLists) {
       spots.addAll(store.cityList(c.$2, maxKm: _maxKm).take(1));
+    }
+    // Redaktions-Listen haben kein eigenes Titelbild: erste Spots nachladen, dann Fotos holen.
+    final missing = [for (final l in store.daleLists) if (l.coverUrl == null && l.spotIds.isNotEmpty && store.spot(l.spotIds.first) == null) l.spotIds.first];
+    if (missing.isNotEmpty) {
+      store.fetchSpots(missing).then((got) { if (mounted && got.isNotEmpty) store.ensureCovers(got); });
     }
     final all = spots.take(36).toList();
     for (var i = 0; i < all.length; i += 12) {
@@ -87,6 +92,21 @@ class _ListsScreenState extends State<ListsScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (!widget.pushed && store.daleLists.isNotEmpty) ...[
+                  const LoclSectionLabel('Von dale'),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 150,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      itemCount: store.daleLists.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      itemBuilder: (_, i) => SizedBox(width: 170, child: ListCard(list: store.daleLists[i])),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 if (!widget.pushed) ...[
                   const LoclSectionLabel('Beliebt in deiner Stadt'),
                   const SizedBox(height: 8),

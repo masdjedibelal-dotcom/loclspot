@@ -68,7 +68,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget build(BuildContext context) {
     final store = context.store;
     final q = _q.text.trim().toLowerCase();
-    final lists = [...store.myLists, ...store.followedLists, ...store.forYouLists]
+    final lists = [...store.daleLists, ...store.myLists, ...store.followedLists, ...store.forYouLists]
         .where((l) => q.length >= 2 && l.title.toLowerCase().contains(q))
         .fold<Map<String, LoclList>>({}, (m, l) => m..putIfAbsent(l.id, () => l))
         .values

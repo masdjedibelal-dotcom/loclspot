@@ -86,6 +86,9 @@ class LoclStore extends ChangeNotifier {
   List<LoclList> myLists = [];
   List<LoclList> followedLists = [];
   List<LoclList> forYouLists = [];
+
+  /// Kuratierte Listen der Redaktion (Konto "dale"), ganz oben in "Ideen".
+  List<LoclList> daleLists = [];
   List<LoclGroup> myGroups = [];
   List<LoclGroup> publicGroups = [];
   Set<String> interests = {'Kaffee', 'Natur', 'Neue Leute'};
@@ -537,7 +540,9 @@ class LoclStore extends ChangeNotifier {
       }
     }
     try {
-      forYouLists = await api.publicLists();
+      daleLists = await api.editorialLists();
+      final daleIds = daleLists.map((l) => l.id).toSet();
+      forYouLists = (await api.publicLists()).where((l) => !daleIds.contains(l.id)).toList();
       publicGroups = await api.publicGroups();
     } catch (e) {
       debugPrint('LoclStore: Listen/Gruppen: $e');

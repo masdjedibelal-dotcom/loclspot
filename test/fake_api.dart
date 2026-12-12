@@ -174,6 +174,8 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<List<LoclList>> publicLists({int limit = 30}) async => [];
   @override
+  Future<List<LoclList>> editorialLists() async => [];
+  @override
   Future<LoclList?> list(String id) async => lists.where((l) => l.id == id).firstOrNull;
   @override
   Future<LoclList> createList(String title, {String? description}) async {
