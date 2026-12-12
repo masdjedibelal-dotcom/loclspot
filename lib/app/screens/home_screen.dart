@@ -214,6 +214,7 @@ class _HomeScreenState extends State<HomeScreen> {
           me: store.me,
           myPosition: store.hasLocation ? (store.lat, store.lng) : null,
           focus: _focus,
+          highlight: _focus ?? items.firstOrNull?.spot?.id,
           padding: EdgeInsets.only(top: top + 212, bottom: 250),
           maxPins: 12,
           searchButton: true,
@@ -231,16 +232,28 @@ class _HomeScreenState extends State<HomeScreen> {
         left: 0,
         right: 0,
         top: 0,
-        child: Padding(
-          padding: EdgeInsets.only(top: top),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            _header(),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
-              child: _Ticker(lines: _tickerLines(live), total: liveTotal),
+        // Weicher Verlauf hinter Kopf, Ticker und Filtern: die Karte läuft
+        // darunter aus, nichts liegt unruhig hinter den Chips.
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [LoclColors.white, LoclColors.white.withValues(alpha: 0.92), LoclColors.white.withValues(alpha: 0)],
+              stops: const [0, 0.72, 1],
             ),
-            _filterChips(live),
-          ]),
+          ),
+          child: Padding(
+            padding: EdgeInsets.only(top: top, bottom: 14),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              _header(),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
+                child: _Ticker(lines: _tickerLines(live), total: liveTotal),
+              ),
+              _filterChips(live),
+            ]),
+          ),
         ),
       ),
       // Unten: Zeitfenster und Wischkarten, synchron mit der Karte
@@ -505,13 +518,13 @@ class _FloatChip extends StatelessWidget {
         child: Pressable(
           onTap: onTap,
           child: Container(
-            height: 34,
+            height: 32,
             padding: const EdgeInsets.symmetric(horizontal: 13),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected ? LoclColors.ink : LoclColors.white,
-              borderRadius: BorderRadius.circular(17),
-              boxShadow: const [BoxShadow(color: Color(0x1A111111), blurRadius: 8, offset: Offset(0, 2))],
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: selected ? LoclColors.ink : LoclColors.line),
             ),
             child: Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: selected ? LoclColors.white : LoclColors.ink)),
           ),

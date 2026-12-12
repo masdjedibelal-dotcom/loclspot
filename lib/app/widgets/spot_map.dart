@@ -39,7 +39,7 @@ class SpotMap extends StatefulWidget {
   const SpotMap({
     super.key, required this.spots, required this.onSpotTap, this.center, this.pins = const {}, this.heat = const {},
     this.padding = const EdgeInsets.only(top: 130, bottom: 300), this.rank, this.maxPins = 12, this.onAreaChanged, this.onVisible,
-    this.searchButton = false, this.me, this.myPosition, this.focus,
+    this.searchButton = false, this.me, this.myPosition, this.focus, this.highlight,
   });
   /// Pins nur neu laden, wenn man nach dem Verschieben auf "In diesem Bereich suchen" tippt.
   final bool searchButton;
@@ -59,6 +59,10 @@ class SpotMap extends StatefulWidget {
   final (double, double)? myPosition;
   /// Spot, zu dem die Karte schwenken soll (z. B. aus den Wischkarten).
   final String? focus;
+
+  /// Hervorgehobener Pin (Karte unten im Karussell), ohne Kamera zu bewegen.
+  final String? highlight;
+  String? get _hl => highlight ?? focus;
 
   static bool get useGoogle {
     if (AppConfig.googleMapsApiKey.isEmpty) return false;
@@ -245,7 +249,7 @@ class _SpotMapState extends State<SpotMap> {
   static const _h = _top + _tileH + 20;
 
   /// Zeichnet einen Spot-Pin: Moment-Bild, Freunde + Anzahl daneben, Uhr-Badge.
-  Future<gm.BitmapDescriptor> _spotIcon(LoclSpot s, SpotPinData d) async {
+  Future<gm.BitmapDescriptor> _spotIcon(LoclSpot s, SpotPinData d, {bool focused = false}) async {
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec)..scale(_pr);
     final tile = RRect.fromRectAndRadius(Rect.fromLTWH((_w - _tileW) / 2, _top, _tileW, _tileH), const Radius.circular(14));
@@ -269,6 +273,15 @@ class _SpotMapState extends State<SpotMap> {
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, tile.center - Offset(tp.width / 2, tp.height / 2));
+    }
+    // Der Spot, dessen Karte unten gerade zu sehen ist: dicker Beere-Rahmen
+    // mit Schein, damit man sofort sieht, welcher Pin gemeint ist.
+    if (focused) {
+      canvas.drawRRect(tile.inflate(4), Paint()..color = LoclColors.pink.withValues(alpha: 0.35)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+      canvas.drawRRect(tile.inflate(2), Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..color = LoclColors.pink);
     }
     canvas.drawRRect(tile.deflate(1.5), Paint()
       ..style = PaintingStyle.stroke
@@ -346,9 +359,10 @@ class _SpotMapState extends State<SpotMap> {
   void _ensureIcons(List<LoclSpot> shown) {
     for (final s in shown) {
       final d = widget.pins[s.id] ?? const SpotPinData();
-      final k = '${s.id}|${s.name}|${d.key}';
+      final f = s.id == widget._hl;
+      final k = '${s.id}|${s.name}|${d.key}|$f';
       if (_pinAsked.add(k)) {
-        _spotIcon(s, d).then((i) {
+        _spotIcon(s, d, focused: f).then((i) {
           if (mounted) setState(() => _pinIcons[k] = i);
         });
       }
@@ -469,6 +483,15 @@ class _SpotMapState extends State<SpotMap> {
           (me != null && (me.$1 - s.lat!).abs() < dLat * 0.8 && (me.$2 - s.lng!).abs() < dLng * 0.8);
       if (!clash) out.add(s);
     }
+    // Der hervorgehobene Spot ist immer zu sehen, auch wenn er sonst wegfiele.
+    final hl = widget._hl;
+    if (hl != null && !out.any((o) => o.id == hl)) {
+      final h = located.where((x) => x.id == hl).firstOrNull;
+      if (h != null && (b == null || b.contains(gm.LatLng(h.lat!, h.lng!)))) {
+        out.removeWhere((o) => (o.lat! - h.lat!).abs() < dLat && (o.lng! - h.lng!).abs() < dLng);
+        out.add(h);
+      }
+    }
     return out;
   }
 
@@ -538,13 +561,13 @@ class _SpotMapState extends State<SpotMap> {
       },
       markers: {
         for (final s in shown)
-          if (_pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}'] case final icon?)
+          if (_pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id == widget._hl}'] case final icon?)
             gm.Marker(
               markerId: gm.MarkerId(s.id),
               position: gm.LatLng(s.lat!, s.lng!),
               icon: icon,
               anchor: const Offset(0.5, (_top + _tileH) / _h),
-              zIndexInt: 2 + ((widget.pins[s.id]?.friends.isNotEmpty ?? false) ? 2 : 0) + ((widget.pins[s.id]?.count ?? 0) > 0 ? 1 : 0),
+              zIndexInt: s.id == widget._hl ? 9 : 2 + ((widget.pins[s.id]?.friends.isNotEmpty ?? false) ? 2 : 0) + ((widget.pins[s.id]?.count ?? 0) > 0 ? 1 : 0),
               onTap: () => widget.onSpotTap(s),
             ),
         if (me != null && _meIcon != null)

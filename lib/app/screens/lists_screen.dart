@@ -99,14 +99,7 @@ class _ListsScreenState extends State<ListsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (!widget.pushed) ...[
-                  Row(children: [
-                    Expanded(child: LoclSectionLabel(_nearOnly ? 'Top in deiner Umgebung' : 'Top in deiner Stadt')),
-                    for (final (label, near) in const [('Stadt', false), ('Umgebung', true)])
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: LoclChip(label: label, height: 30, selected: _nearOnly == near, onTap: () => setState(() => _nearOnly = near)),
-                      ),
-                  ]),
+                  const LoclSectionLabel('Top in deiner Stadt'),
                   const SizedBox(height: 8),
                   SizedBox(
                     height: 132,

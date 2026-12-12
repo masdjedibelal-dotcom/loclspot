@@ -219,7 +219,12 @@ class LoclStore extends ChangeNotifier {
         .where((s) => s.category == category &&
             (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm && !s.isVenue)
         .toList()
-      ..sort((a, b) => daleScore(b).compareTo(daleScore(a)));
+      // Umgebung: Nähe zählt stark (jeder km kostet deutlich), Stadt: kaum.
+      ..sort((a, b) {
+        final w = maxKm < 25 ? 2.5 : 0.15;
+        double sc(LoclSpot s) => daleScore(s) - (s.distanceKm ?? maxKm) * w;
+        return sc(b).compareTo(sc(a));
+      });
     return pool.take(n).toList();
   }
 
