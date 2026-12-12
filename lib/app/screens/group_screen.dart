@@ -503,7 +503,7 @@ class _GroupScreenState extends State<GroupScreen> {
         ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
           _cover(context),
           if (_events.isNotEmpty) ...[
-            _heading('Treffen'),
+            _heading('Events'),
             SwipeCards(
               count: _events.length,
               height: 150,

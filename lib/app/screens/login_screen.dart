@@ -26,7 +26,7 @@ class _LoginScreenState extends State<LoginScreen> {
               const SizedBox(height: 10),
               Text('Sieh, was jetzt um dich los ist. Und geh hin.', style: LoclType.hero),
               const SizedBox(height: 12),
-              Text('Momente gibt es hier nur von Leuten, die gerade vor Ort sind. Keine Werbung, keine Influencer.',
+              Text('Hier posten nur Leute, die gerade vor Ort sind. Keine Werbung.',
                   style: LoclType.text.copyWith(color: LoclColors.grey)),
               const SizedBox(height: 20),
               LoginOptions(onDone: widget.onDone),

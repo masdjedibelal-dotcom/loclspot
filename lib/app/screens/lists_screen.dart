@@ -22,7 +22,7 @@ class ListsScreen extends StatefulWidget {
 }
 
 class _ListsScreenState extends State<ListsScreen> {
-  String _tab = 'Für dich';
+  String _tab = 'Neu';
   bool _nearOnly = false;
   double get _maxKm => _nearOnly ? 4 : 25;
 
@@ -88,7 +88,7 @@ class _ListsScreenState extends State<ListsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (!widget.pushed) ...[
-                  const LoclSectionLabel('Top in deiner Stadt'),
+                  const LoclSectionLabel('Beliebt in deiner Stadt'),
                   const SizedBox(height: 8),
                   SizedBox(
                     height: 132,
@@ -121,7 +121,7 @@ class _ListsScreenState extends State<ListsScreen> {
                               Icon(icon, color: fg),
                               const Spacer(),
                               Text(title, maxLines: 2, style: LoclType.card.copyWith(fontSize: 16, color: fg)),
-                              Text(n == 0 ? 'Wird gefüllt' : 'Top $n', style: LoclType.meta.copyWith(color: fg, fontSize: 12)),
+                              Text(n == 0 ? 'Wird gerade gesammelt' : 'Top $n', style: LoclType.meta.copyWith(color: fg, fontSize: 12)),
                             ]),
                           ),
                         );
@@ -131,14 +131,14 @@ class _ListsScreenState extends State<ListsScreen> {
                   const SizedBox(height: 18),
                 ],
                 Row(children: [
-                  for (final t in ['Für dich', 'Meine & gefolgt'])
+                  for (final t in ['Neu', 'Meine & gefolgt'])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t)),
                     ),
                 ]),
                 const SizedBox(height: 14),
-                if (_tab == 'Für dich') ..._grid(store.forYouLists, empty: 'Noch keine Listen von anderen. Leg die erste an und teile sie.')
+                if (_tab == 'Neu') ..._grid(store.forYouLists, empty: 'Noch keine Listen von anderen. Leg die erste an und teile sie.')
                 else ...[
                   if (store.myLists.isEmpty && followed.isEmpty)
                     EmptyCard(

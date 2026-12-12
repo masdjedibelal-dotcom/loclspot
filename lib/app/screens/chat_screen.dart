@@ -1089,7 +1089,7 @@ class _InboxScreenState extends State<InboxScreen> {
     final newAct = context.store.newActivity;
     return Scaffold(
       backgroundColor: LoclColors.white,
-      appBar: loclAppBar(_activity ? 'Aktivität' : (_requests ? 'Anfragen' : 'Nachrichten'), actions: [
+      appBar: loclAppBar(_activity ? 'Mitteilungen' : (_requests ? 'Anfragen' : 'Nachrichten'), actions: [
         if (!_activity && (_requests || _all.any(_isRequest))) _requestToggle(),
       ]),
       body: Column(children: [
@@ -1099,7 +1099,7 @@ class _InboxScreenState extends State<InboxScreen> {
             LoclChip(label: 'Chats', height: 34, selected: !_activity, onTap: () => setState(() => _activity = false)),
             const SizedBox(width: 8),
             LoclChip(
-              label: newAct > 0 && !_activity ? 'Aktivität · $newAct' : 'Aktivität',
+              label: newAct > 0 && !_activity ? 'Mitteilungen · $newAct' : 'Mitteilungen',
               height: 34,
               selected: _activity,
               onTap: () => setState(() => _activity = true),

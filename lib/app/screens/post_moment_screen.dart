@@ -261,7 +261,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
             if (_problem != null || here.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text(_problem ?? 'Hier in der Nähe ist gerade kein Spot.', style: LoclType.text.copyWith(fontSize: 15)),
+                child: Text(_problem ?? 'Kein Spot in 200 m. Momente gehen nur an einem Spot.', style: LoclType.text.copyWith(fontSize: 15)),
               ),
             for (final s in here.take(6))
               ListTile(
@@ -323,7 +323,9 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
     } catch (e) {
       if (!mounted) return;
       final msg = '$e'.contains('Nicht vor Ort')
-          ? 'Du bist zu weit weg von ${spot.name}. Momente gehen nur vor Ort.'
+          ? (spot.distanceKm != null
+              ? 'Du bist ${(spot.distanceKm! * 1000).round()} m von ${spot.name} weg. Momente gehen nur direkt am Spot.'
+              : 'Du bist zu weit weg von ${spot.name}. Momente gehen nur direkt am Spot.')
           : 'Posten hat nicht geklappt. Versuch es nochmal.';
       showLoclSnack(context, msg);
     } finally {
@@ -564,7 +566,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
         ),
       ]),
       const SizedBox(height: 8),
-      Text('Sichtbar für Leute in der Nähe, verschwindet nach 24 Stunden.',
+      Text('Sichtbar für alle bis 3 km, 24 Stunden lang.',
           style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 12)),
     ]);
   }

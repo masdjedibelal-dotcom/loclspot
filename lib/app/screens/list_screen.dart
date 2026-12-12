@@ -219,7 +219,7 @@ class _ListScreenState extends State<ListScreen> {
                   if (_spots.isNotEmpty)
                     Semantics(
                       button: true,
-                      label: 'Als Story ansehen',
+                      label: 'Ansehen',
                       child: GestureDetector(
                         onTap: () => _openStory(0),
                         child: Container(

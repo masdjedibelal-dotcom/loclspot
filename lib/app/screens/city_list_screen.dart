@@ -48,7 +48,7 @@ class _CityListScreenState extends State<CityListScreen> {
               const SizedBox(height: 6),
               Text(widget.title.replaceAll(' in der Nähe', ''), style: LoclType.title.copyWith(fontSize: 30, color: LoclColors.onColor(widget.color))),
               const SizedBox(height: 4),
-              Text('Automatisch nach dem dale-Ranking: wo am meisten los ist und was Leute mögen.',
+              Text('Was bei dale gerade gut läuft, ergänzt um Google-Bewertungen.',
                   style: LoclType.meta.copyWith(color: LoclColors.onColor(widget.color), fontSize: 13)),
             ]),
           ),

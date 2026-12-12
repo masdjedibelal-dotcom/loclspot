@@ -324,11 +324,19 @@ class _SpotScreenState extends State<SpotScreen> {
                   ]),
                   const SizedBox(height: 12),
                 ],
-                // Zwei Aktionen: Aktivität starten (Haupt) und Einladen. Der Rest steht klein in den Infos.
+                // Hauptknopf je nach Entfernung: weiter weg "Hingehen", vor Ort
+                // "Moment posten". Darunter Aktivität starten und Einladen.
+                LoclButton(
+                  label: _near ? 'Moment posten' : (s.distanceKm != null ? 'Hingehen · ${walkText(s.distanceKm)}' : 'Hingehen'),
+                  icon: _near ? Icons.photo_camera_rounded : Icons.directions_walk_rounded,
+                  expand: true,
+                  onPressed: _near ? () => LoclRoutes.postMoment(context, spot: s) : _route,
+                ),
+                const SizedBox(height: 10),
                 Row(children: [
-                  Expanded(child: LoclButton(label: 'Aktivität hier starten', icon: Icons.add_rounded, onPressed: () => startMeetup(context, s))),
+                  Expanded(child: LoclButton(label: 'Aktivität starten', icon: Icons.add_rounded, variant: LoclButtonVariant.soft, onPressed: () => startMeetup(context, s))),
                   const SizedBox(width: 10),
-                  LoclButton(label: 'Einladen', icon: Icons.send_rounded, variant: LoclButtonVariant.soft, onPressed: () => inviteFriends(context, s)),
+                  Expanded(child: LoclButton(label: 'Einladen', icon: Icons.send_rounded, variant: LoclButtonVariant.soft, onPressed: () => inviteFriends(context, s))),
                 ]),
                 // Eine durchgehende Seite: leere Abschnitte werden einfach nicht gezeigt.
                 if (_allEmpty(s)) ...[
@@ -340,7 +348,7 @@ class _SpotScreenState extends State<SpotScreen> {
                       const Icon(Icons.photo_camera_outlined, color: LoclColors.pink),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Text('Hier ist heute noch nichts gepostet. Bist du da? Zeig, wie es gerade aussieht, oder starte eine Aktivität.',
+                        child: Text('Heute noch kein Moment hier. Bist du da?',
                             style: LoclType.text.copyWith(fontSize: 14)),
                       ),
                     ]),
@@ -368,7 +376,7 @@ class _SpotScreenState extends State<SpotScreen> {
                   ],
                   if (_plans.isNotEmpty || _coming > 0) ...[
                     const SizedBox(height: 18),
-                    const LoclSectionLabel('Kommen gleich'),
+                    const LoclSectionLabel('Kommen später'),
                     const SizedBox(height: 8),
                     // Namen sehen nur Freunde (folgen sich gegenseitig), alle anderen nur die Zahl.
                     if (_coming > _plans.length)

@@ -121,7 +121,7 @@ class _EventScreenState extends State<EventScreen> {
               const SizedBox(height: 18),
               // Gesuche zu diesem Event (von Leuten, getrennt vom offiziellen Event).
               Row(children: [
-                const Expanded(child: LoclSectionLabel('Wer kommt mit?')),
+                const Expanded(child: LoclSectionLabel('Aktivitäten')),
                 TextButton(
                   onPressed: () => startMeetup(context, store.spot(_event.spotId), event: _event),
                   child: Text('+ Aktivität starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),

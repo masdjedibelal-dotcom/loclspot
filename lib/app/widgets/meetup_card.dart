@@ -275,7 +275,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     if (e != null) {
       _spot = context.store.spot(e.spotId) ?? _spot;
       _when = 'Zum Event';
-      _note.text = 'Wer kommt mit zu ${e.title}?';
+      _note.text = 'Aktivität zu ${e.title} starten';
     }
   }
 
@@ -377,7 +377,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     final bottom = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       backgroundColor: LoclColors.white,
-      appBar: loclAppBar(widget.event != null ? 'Wer kommt mit?' : 'Aktivität starten'),
+      appBar: loclAppBar(widget.event != null ? 'Aktivität starten' : 'Aktivität starten'),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [
@@ -515,7 +515,7 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                             image: cover,
                             friends: [m.host, ...m.joiners].where((p) => p.id != store.userId).take(2).toList(),
                             count: 1 + m.joiners.length,
-                            badge: m.activity != null ? '${m.activity} gesucht' : 'GESUCHT',
+                            badge: m.activity ?? 'Aktivität',
                             badgeLive: true,
                           ),
                         },
@@ -581,7 +581,7 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                   const Spacer(),
                   if (!mine)
                     TextButton.icon(
-                      onPressed: () => reportContent(context, type: 'meetup', id: m.id, what: 'Treffen'),
+                      onPressed: () => reportContent(context, type: 'meetup', id: m.id, what: 'Aktivität'),
                       icon: Icon(Icons.flag_outlined, size: 18, color: LoclColors.grey),
                       label: Text('Melden', style: LoclType.meta.copyWith(fontSize: 13)),
                     ),

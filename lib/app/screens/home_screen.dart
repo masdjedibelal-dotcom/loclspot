@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
@@ -28,14 +27,10 @@ class HomeScreen extends StatefulWidget {
 /// Benannt nach dem, was man dort macht. "Freunde" ist ein eigener Schalter davor.
 const homeFilters = <(String, String?)>[
   ('Alles', null),
-  ('Events', 'events'),
-  ('Kaffee trinken', 'cafe'),
-  ('Essen gehen', 'food'),
-  ('Was trinken', 'bar'),
-  ('Feiern', 'nightlife'),
-  ('Draußen sein', 'outdoor'),
-  ('Kultur', 'culture'),
-  ('Sport', 'sport'),
+  ('Essen & Trinken', 'eat'),
+  ('Ausgehen', 'out'),
+  ('Draußen', 'outdoor'),
+  ('Events & Aktivitäten', 'plans'),
 ];
 
 
@@ -105,8 +100,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Gleicher Filter für Karte und Feed.
   bool Function(LoclSpot) _matcher(String? f, LiveNow live) {
-    final meetups = f == 'meetups' ? _meetupSpots() : const <String?>{};
-    final events = f == 'events' ? _eventSpots() : const <String>{};
+    final meetups = f == 'meetups' || f == 'plans' ? _meetupSpots() : const <String?>{};
+    final events = f == 'events' || f == 'plans' ? _eventSpots() : const <String>{};
     return (s) => _matches(s, f, live, meetups, events);
   }
 
@@ -116,6 +111,9 @@ class _HomeScreenState extends State<HomeScreen> {
     if (f == 'friends') return live.friends.containsKey(s.id);
     if (f == 'meetups') return meetups.contains(s.id);
     if (f == 'events') return events.contains(s.id);
+    if (f == 'plans') return meetups.contains(s.id) || events.contains(s.id);
+    if (f == 'eat') return const {'cafe', 'food', 'bakery'}.contains(s.category);
+    if (f == 'out') return const {'bar', 'nightlife'}.contains(s.category) || (s.category == 'culture' && !s.isVenue);
     if (f == 'culture') return s.category == 'culture' && !s.isVenue;
     return s.category == f;
   }
@@ -145,7 +143,10 @@ class _HomeScreenState extends State<HomeScreen> {
           for (final (label, key) in homeFilters)
             if ((key != 'friends' || live.friends.isNotEmpty) &&
                 (key != 'meetups' || meetupSpots.any((id) => id != null)) &&
-                (key != 'events' || eventSpots.isNotEmpty))
+                (key != 'events' || eventSpots.isNotEmpty) &&
+                (key != 'plans' || eventSpots.isNotEmpty || meetupSpots.any((id) => id != null)) &&
+                // Leere Filter gar nicht zeigen.
+                (key == null || key == _filter || key == 'plans' || _hasAny(key, live)))
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: floating
@@ -160,23 +161,32 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  bool _hasAny(String key, LiveNow live) {
+    final ok = _matcher(key, live);
+    return context.store.located.any((s) => (s.distanceKm ?? 99) <= 5 && ok(s));
+  }
+
   List<LoclSpot> _feedSpots(LiveNow live) {
     final store = context.store;
     List<LoclSpot> list;
-    if (_filter == 'meetups' || _filter == 'events') {
-      // Direkt aus den Gesuchen/Events, auch wenn der Spot nicht im Umkreis geladen ist.
-      final ids = _filter == 'meetups' ? _meetupSpots().whereType<String>().toSet() : _eventSpots();
+    if (_filter == 'meetups' || _filter == 'events' || _filter == 'plans') {
+      // Direkt aus den Aktivitäten/Events, auch wenn der Spot nicht im Umkreis geladen ist.
+      final ids = {
+        if (_filter != 'events') ..._meetupSpots().whereType<String>(),
+        if (_filter != 'meetups') ..._eventSpots(),
+      };
       list = [for (final id in ids) if (store.spot(id) case final s?) s];
     } else {
       final ok = _matcher(_filter, live);
-      list = store.located.where((s) => (_filter != null || !s.isVenue || live.badge.containsKey(s.id)) && ok(s)).toList();
+      // Fester Umkreis (ca. 20 Min. zu Fuß). Ohne Filter nur Spots mit echtem
+      // Grund; ruhige Spots stehen in Ideen.
+      list = store.located
+          .where((s) => (s.distanceKm ?? 99) <= feedRadiusKm || (live.friends[s.id]?.isNotEmpty ?? false))
+          .where((s) => _filter != null ? ok(s) : live.hasReason(s) && (!s.isVenue || live.badge.containsKey(s.id)))
+          .toList();
     }
-    // Freunde zuerst, dann was gerade los ist.
-    list.sort((a, b) {
-      final fa = live.friends.containsKey(a.id) ? 1 : 0, fb = live.friends.containsKey(b.id) ? 1 : 0;
-      if (fa != fb) return fb - fa;
-      return live.rank(b).compareTo(live.rank(a));
-    });
+    // Dieselbe Reihenfolge wie auf der Karte: das gemeinsame Ranking.
+    list.sort((a, b) => live.rank(b).compareTo(live.rank(a)));
     return list;
   }
 
@@ -233,7 +243,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final spots = store.located.where(_matcher(f, live)).toList();
     final items = _nowItems(live);
     final top = MediaQuery.paddingOf(context).top;
-    final liveTotal = store.live.values.fold<int>(0, (a, b) => a + b) + store.moments.length;
 
     return Stack(children: [
       Positioned.fill(
@@ -310,10 +319,7 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: EdgeInsets.only(top: top, bottom: 14),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               _header(),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 2, 14, 8),
-                child: _Ticker(lines: _tickerLines(live), total: liveTotal),
-              ),
+              const SizedBox(height: 6),
               _filterChips(live),
             ]),
           ),
@@ -344,8 +350,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: _NowCard(
                         item: _NowItem(
-                            kind: 'Gerade ruhig',
-                            title: 'Sei als Erstes da',
+                            kind: 'Gerade ist hier nichts los',
+                            title: 'Ideen für später',
                             sub: 'Poste einen Moment, damit andere sehen, was los ist',
                             onTap: () => LoclRoutes.camera(context))),
                   )
@@ -365,52 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
-  /// Live-Ticker: jede Zeile ist antippbar und führt zum Ort des Geschehens
-  /// (Karte springt hin) bzw. öffnet Moment, Gesuch oder Event.
-  List<(String, VoidCallback?)> _tickerLines(LiveNow live) {
-    final store = context.store;
-    final now = store.now;
-    final out = <(String, VoidCallback?)>[];
-    void focus(String id) => setState(() => _focus = id);
-    final ms = [...store.moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    for (final m in ms.where((m) => store.following.contains(m.author.id)).take(6)) {
-      final s = store.spot(m.spotId);
-      if (s != null && s.hasName) out.add(('${m.author.firstName} ist gerade bei ${s.name} · ${m.agoText(now)}', () => focus(s.id)));
-    }
-    for (final m in store.meetups.take(6)) {
-      final s = m.spotId == null ? null : store.spot(m.spotId!);
-      out.add((
-        [
-          '${m.host.firstName} startet ${m.activity ?? 'eine Aktivität'}',
-          if (s != null && s.hasName) s.name,
-          meetupWhen(m, now),
-        ].join(' · '),
-        () {
-          if (s != null) focus(s.id);
-          showMeetup(context, m);
-        },
-      ));
-    }
-    for (final e in store.events.where((e) => e.isLive(now)).take(3)) {
-      final s = store.spot(e.spotId);
-      out.add(('${e.title} läuft gerade${s != null && s.hasName ? ' · ${s.name}' : ''}', () => LoclRoutes.event(context, e)));
-    }
-    final busy = store.located.where((s) => s.hasName && live.count(s.id) > 0).toList()..sort((a, b) => live.count(b.id).compareTo(live.count(a.id)));
-    if (busy.isNotEmpty) out.add(('Am meisten los: ${busy.first.name} · ${plural(live.count(busy.first.id), 'Person', 'Leute')}', () => focus(busy.first.id)));
-    for (final m in ms.where((m) => !store.following.contains(m.author.id)).take(8)) {
-      final s = store.spot(m.spotId);
-      if (s != null && s.hasName) {
-        out.add((
-          'Neuer Moment bei ${s.name} · ${m.agoText(now)}',
-          () {
-            focus(s.id);
-            LoclRoutes.moments(context, [s.id]);
-          }
-        ));
-      }
-    }
-    return out;
-  }
+
 
   /// Wischkarten je Zeitfenster: Treffen, Events und Spots mit Leben.
   /// Wischkarten unter der Karte: nur Spots (was gerade los ist), mit
@@ -499,23 +460,42 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
           ),
-          _SectionTitle(title: 'Was geht in deiner Umgebung ab?'),
+          _SectionTitle(title: 'Jetzt in deiner Nähe'),
           Padding(padding: const EdgeInsets.only(bottom: 10), child: _filterChips(live, floating: false)),
           if (shown.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-              child: EmptyCard(
-                title: 'Gerade nichts in diesem Filter',
-                text: 'Probier einen anderen Filter oder schau auf die Karte.',
-                action: 'Alles zeigen',
-                onAction: () => setState(() => _filter = null),
-              ),
+              child: _filter == null
+                  ? EmptyCard(
+                      title: 'Gerade ist hier nichts los',
+                      text: 'Im Umkreis von ${feedRadiusKm.toStringAsFixed(1).replaceAll('.', ',')} km. Ideen für später findest du unter Ideen.',
+                      action: 'Ideen ansehen',
+                      onAction: () => ShellScreen.goTo(context, ShellTab.discover),
+                    )
+                  : EmptyCard(
+                      title: 'Gerade nichts in diesem Filter',
+                      text: 'Probier einen anderen Filter oder schau auf die Karte.',
+                      action: 'Alles zeigen',
+                      onAction: () => setState(() => _filter = null),
+                    ),
             ),
           for (final s in shown) Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 12), child: _LiveSpotCard(spot: s, live: live)),
           if (shown.length < all.length)
             const Padding(padding: EdgeInsets.fromLTRB(14, 0, 14, 12), child: _LoadingRow())
-          else
+          else ...[
+            if (shown.isNotEmpty && _filter == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
+                child: Row(children: [
+                  Expanded(child: Text('Mehr ist gerade nicht los.', style: LoclType.meta.copyWith(fontSize: 14))),
+                  TextButton(
+                    onPressed: () => ShellScreen.goTo(context, ShellTab.discover),
+                    child: Text('Ideen für später', style: LoclType.textStrong.copyWith(fontSize: 14)),
+                  ),
+                ]),
+              ),
             const Padding(padding: EdgeInsets.fromLTRB(18, 4, 18, 0), child: GoogleAttribution()),
+          ],
           ],
         ],
       ),
@@ -596,126 +576,6 @@ class _FloatChip extends StatelessWidget {
       );
 }
 
-/// Live-Ticker: eine Zeile, die alle paar Sekunden wechselt.
-class _Ticker extends StatefulWidget {
-  const _Ticker({required this.lines, required this.total});
-  final List<(String, VoidCallback?)> lines;
-  final int total;
-  @override
-  State<_Ticker> createState() => _TickerState();
-}
-
-class _TickerState extends State<_Ticker> {
-  int _i = 0;
-  Timer? _t;
-
-  @override
-  void initState() {
-    super.initState();
-    _t = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (mounted && widget.lines.length > 1) setState(() => _i = (_i + 1) % widget.lines.length);
-    });
-  }
-
-  @override
-  void dispose() {
-    _t?.cancel();
-    super.dispose();
-  }
-
-  /// Ganzer Live-Ticker als Blatt: alle letzten Aktivitäten, jede springt zum Ort.
-  void _showAll(BuildContext context) {
-    final lines = widget.lines;
-    showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      backgroundColor: LoclColors.white,
-      builder: (c) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
-          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
-            Row(children: [
-              const LiveDot(size: 9),
-              const SizedBox(width: 8),
-              Text('Gerade in deiner Nähe', style: LoclType.heading.copyWith(fontSize: 22)),
-            ]),
-            const SizedBox(height: 4),
-            Text(widget.total > 0 ? '${widget.total} Leute und Momente live' : 'Hier ist es gerade ruhig.', style: LoclType.meta),
-            const SizedBox(height: 8),
-            if (lines.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text('Sei als Erstes da und poste einen Moment.', style: LoclType.text)),
-            for (final (text, onTap) in lines)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.bolt_rounded, color: LoclColors.pink),
-                title: Text(text, style: LoclType.textStrong.copyWith(fontSize: 14)),
-                trailing: onTap == null ? null : const Icon(Icons.chevron_right_rounded),
-                onTap: onTap == null
-                    ? null
-                    : () {
-                        Navigator.pop(c);
-                        onTap();
-                      },
-              ),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final lines = widget.lines;
-    final line = lines.isEmpty ? null : lines[_i % lines.length];
-    final text = line?.$1 ?? 'Hier ist es gerade ruhig. Sei als Erstes da.';
-    return Semantics(
-      button: true,
-      label: 'Live-Ticker öffnen',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _showAll(context),
-        child: Container(
-          height: 40,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          decoration: BoxDecoration(
-            color: LoclColors.white,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: const [BoxShadow(color: Color(0x1A111111), blurRadius: 14, offset: Offset(0, 4))],
-          ),
-          child: Row(children: [
-            const LiveDot(size: 8),
-            const SizedBox(width: 10),
-            Expanded(
-              child: ClipRect(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 380),
-                  transitionBuilder: (child, a) => SlideTransition(
-                    position: Tween(begin: const Offset(0, 0.8), end: Offset.zero).animate(a),
-                    child: FadeTransition(opacity: a, child: child),
-                  ),
-                  child: Align(
-                    key: ValueKey(text),
-                    alignment: Alignment.centerLeft,
-                    child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13)),
-                  ),
-                ),
-              ),
-            ),
-            if (widget.total > 0) ...[
-              const SizedBox(width: 8),
-              Text('${widget.total} unterwegs', style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800)),
-            ],
-            if (line?.$2 != null) ...[
-              const SizedBox(width: 4),
-              Icon(Icons.chevron_right_rounded, size: 18, color: LoclColors.grey),
-            ],
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
 class _NowItem {
   _NowItem({required this.kind, required this.title, required this.sub, required this.onTap, this.spot, this.image, this.friends = const [], this.count = 0});
   final String kind;
@@ -772,9 +632,9 @@ class _NowCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   item.friends.isNotEmpty
-                      ? '${item.count > item.friends.length ? item.count : item.friends.length} gerade dort${item.sub.isNotEmpty ? ' · ${item.sub}' : ''}'
+                      ? '${item.count > item.friends.length ? item.count : item.friends.length} gerade da${item.sub.isNotEmpty ? ' · ${item.sub}' : ''}'
                       : item.count > 0
-                          ? '${item.count} gerade dort${item.sub.isNotEmpty ? ' · ${item.sub}' : ''}'
+                          ? '${item.count} gerade da${item.sub.isNotEmpty ? ' · ${item.sub}' : ''}'
                           : item.sub,
                   maxLines: 1, overflow: TextOverflow.ellipsis,
                   style: LoclType.meta.copyWith(fontWeight: FontWeight.w700, color: LoclColors.ink),
@@ -833,7 +693,9 @@ class _PeopleStories extends StatelessWidget {
     bool personSeen(LoclMoment m) => ms.where((x) => x.author.id == m.author.id).every((x) => store.isSeen(x.id));
     bool spotSeenOthers(String spotId) => othersBySpot[spotId]!.every((x) => store.isSeen(x.id));
     friends.sort((a, b) => (personSeen(a) ? 1 : 0).compareTo(personSeen(b) ? 1 : 0));
-    final others = [for (final l in othersBySpot.values) l.first]
+    // Story-Reihe nur für Menschen (Du und Freunde). Momente von Fremden
+    // zeigen die Spot-Karten darunter.
+    final others = <LoclMoment>[]
       ..sort((a, b) => (spotSeenOthers(a.spotId) ? 1 : 0).compareTo(spotSeenOthers(b.spotId) ? 1 : 0));
     final order = [...friends, ...others];
     final spotOrder = <String>[];
@@ -872,7 +734,7 @@ class _PeopleStories extends StatelessWidget {
             ]),
             const SizedBox(height: 5),
             Text('Du', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
-            Text('vor Ort posten', maxLines: 1, style: LoclType.meta.copyWith(fontSize: 10)),
+            Text('Moment posten', maxLines: 1, style: LoclType.meta.copyWith(fontSize: 10)),
           ]),
         ),
       ),
@@ -889,8 +751,8 @@ class _PeopleStories extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Hier ist es gerade ruhig', style: LoclType.textStrong),
-                Text('Sei als Erstes da und poste einen Moment vor Ort.', style: LoclType.meta),
+                Text('Noch keine Momente von Freunden', style: LoclType.textStrong),
+                Text('Lade sie ein.', style: LoclType.meta),
                 const SizedBox(height: 8),
                 LoclButton(label: 'Freunde einladen', height: 36, variant: LoclButtonVariant.soft, onPressed: invite),
               ]),
@@ -1120,7 +982,7 @@ class _LiveSpotCard extends StatelessWidget {
               left: 8,
               top: 8,
               child: Row(children: [
-                if (count > 0) _Pill(dot: true, text: '$count da'),
+                if (count > 0) _Pill(dot: true, text: '$count gerade da'),
                 if (badge != null) ...[const SizedBox(width: 6), _Pill(text: badge, dark: true)],
               ]),
             ),
@@ -1128,7 +990,7 @@ class _LiveSpotCard extends StatelessWidget {
               Positioned(
                 right: 8,
                 top: 8,
-                child: _Pill(text: moments.length == 1 ? '1 Live-Moment' : '${moments.length} Live-Momente', dark: true),
+                child: _Pill(text: moments.length == 1 ? '1 Moment heute' : '${moments.length} Momente heute', dark: true),
               ),
           ]),
         ),
@@ -1140,25 +1002,18 @@ class _LiveSpotCard extends StatelessWidget {
               Text(spot.distanceText, style: LoclType.meta),
             ]),
             Text(spot.categoryLabel, maxLines: 1, style: LoclType.meta),
-            if (fr.isNotEmpty) ...[
-              const SizedBox(height: 6),
-              Row(children: [
-                LoclAvatarStack(avatars: [for (final p in fr.take(3)) personAvatarOf(p, size: 24)], size: 24),
+            const SizedBox(height: 6),
+            // Genau ein sichtbarer Grund, warum der Spot hier steht.
+            Row(children: [
+              if (fr.isNotEmpty) ...[
+                LoclAvatarStack(avatars: [for (final p in fr.take(3)) personAvatarOf(p, size: 22)], size: 22),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    '${fr.map((p) => p.firstName).take(2).join(', ')}${fr.length > 2 ? ' + ${fr.length - 2}' : ''} ${fr.length == 1 ? 'ist' : 'sind'} da',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800),
-                  ),
-                ),
-              ]),
-            ] else if (store.isTopSpot(spot))
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text('Top bei dale', style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800)),
+              ],
+              Expanded(
+                child: Text(live.reason(spot), maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink, fontWeight: FontWeight.w700)),
               ),
+            ]),
           ]),
         ),
       ]),
@@ -1281,7 +1136,7 @@ class _HereCard extends StatelessWidget {
         child: Row(children: [
           const Icon(Icons.where_to_vote_rounded, color: LoclColors.pink),
           const SizedBox(width: 10),
-          Expanded(child: Text('Bist du gerade bei ${spot.name}?', maxLines: 2, style: LoclType.textStrong)),
+          Expanded(child: Text('Bist du bei ${spot.name}?', maxLines: 2, style: LoclType.textStrong)),
           TextButton(onPressed: onDone, child: Text('Nein', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
           LoclButton(
             label: 'Ja',
@@ -1290,7 +1145,7 @@ class _HereCard extends StatelessWidget {
               onDone();
               try {
                 await store.checkInHere(spot);
-                if (context.mounted) showLoclSnack(context, 'Eingecheckt bei ${spot.name}. Deine Freunde sehen es.');
+                if (context.mounted) showLoclSnack(context, 'Eingecheckt. Deine Freunde sehen 2 Stunden, dass du hier bist.');
               } catch (_) {
                 if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
               }

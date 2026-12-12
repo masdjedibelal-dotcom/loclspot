@@ -25,7 +25,7 @@ class LevelBadge extends StatelessWidget {
 
 /// Badge-Raster mit Fortschritt, für das eigene Profil und Profile anderer.
 class BadgesSection extends StatelessWidget {
-  const BadgesSection({super.key, required this.badges, this.streak, this.title = 'Deine Badges'});
+  const BadgesSection({super.key, required this.badges, this.streak, this.title = 'Deine Abzeichen'});
   final List<EarnedBadge> badges;
   final int? streak;
   final String title;

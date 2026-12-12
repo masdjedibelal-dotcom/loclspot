@@ -485,7 +485,7 @@ class _PrivacyExplained extends StatelessWidget {
           _Explain(Icons.photo_camera_outlined, 'Deine Momente',
               'Foto oder Video sehen alle angemeldeten Leute, Gäste nur Ort und Text. Momente verschwinden nach 24 Stunden von selbst, du kannst sie vorher löschen.'),
           _Explain(Icons.location_on_outlined, 'Dein Standort',
-              'Wir nutzen ihn, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Deine genaue Position sieht niemand.'),
+              'Wir nutzen ihn, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Deine genaue Position sieht niemand. Teilst du deinen Standort mit Freunden, sehen nur sie ungefähr, in welcher Gegend du bist.'),
           _Explain(Icons.groups_2_outlined, 'Wer wo ist',
               'Andere sehen an einem Spot nur, wie viele Leute gerade da sind. Namen und Check-ins sehen nur Freunde, also Leute, mit denen ihr euch gegenseitig folgt.'),
           _Explain(Icons.chat_bubble_outline_rounded, 'Nachrichten',

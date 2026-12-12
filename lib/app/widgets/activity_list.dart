@@ -83,7 +83,7 @@ class _ActivityListState extends State<ActivityList> {
       return ListView(children: [
         Padding(
           padding: const EdgeInsets.all(32),
-          child: Text('Noch nichts los. Hier siehst du neue Follower, Zusagen zu deinen Aktivitäten, Reaktionen und neue Spots in Listen, denen du folgst.',
+          child: Text('Noch keine Mitteilungen. Hier landen neue Follower, Zusagen und Reaktionen.',
               textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey)),
         ),
       ]);

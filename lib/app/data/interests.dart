@@ -36,6 +36,7 @@ const _categoryInterests = {
   'bar': {'Drinks'},
   'nightlife': {'Drinks', 'Tanzen', 'Musik'},
   'food': {'Essen gehen', 'Brunch'},
+  'bakery': {'Kaffee', 'Brunch'},
   'outdoor': {'Natur', 'Laufen', 'Sport'},
   'culture': {'Kultur', 'Konzerte', 'Fotografie'},
 };

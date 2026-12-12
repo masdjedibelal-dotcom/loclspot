@@ -52,7 +52,7 @@ Future<void> reportContent(BuildContext context, {required String type, required
 Future<bool> blockPerson(BuildContext context, {required String id, required String name}) async {
   final store = context.store;
   final ok = await showGlassConfirm(context, title: '$name blockieren?',
-      text: '$name kann dir nicht mehr schreiben, und ihr seht keine Momente und Treffen mehr voneinander.', action: 'Blockieren');
+      text: '$name kann dir nicht mehr schreiben, und ihr seht keine Momente und Aktivitäten mehr voneinander.', action: 'Blockieren');
   if (ok != true || !context.mounted) return false;
   if (!await ensureSignedIn(context)) return false;
   try {

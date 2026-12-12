@@ -190,7 +190,7 @@ class _PersonScreenState extends State<PersonScreen> {
           // 4) Inhalte als Tabs.
           const SizedBox(height: 18),
           Row(children: [
-            for (final t in const ['Listen', 'War hier', 'Badges'])
+            for (final t in const ['Listen', 'War hier', 'Abzeichen'])
               Expanded(
                 child: InkWell(
                   onTap: () => setState(() => _tab = t),
@@ -224,7 +224,7 @@ class _PersonScreenState extends State<PersonScreen> {
                 mainAxisSpacing: 4, crossAxisSpacing: 4,
                 children: [for (final s in _visited.take(_visitedShown)) _SpotTile(spot: s)],
               ),
-          if (_tab == 'Badges') BadgesSection(badges: badges, title: 'Badges'),
+          if (_tab == 'Abzeichen') BadgesSection(badges: badges, title: 'Abzeichen'),
         ]),
       ),
     );

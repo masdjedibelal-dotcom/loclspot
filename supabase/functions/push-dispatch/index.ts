@@ -141,7 +141,7 @@ async function handle(type: string, r: any) {
       const p = await person(r.user_id);
       return sendTo(m.host_id, "meetup_join", {
         title: `${nameOf(p)} kommt mit`,
-        body: m.activity ? `Zu deinem Gesuch: ${m.activity}` : (m.note ?? "Zu deinem Gesuch"),
+        body: m.activity ? `Zu deiner Aktivität: ${m.activity}` : (m.note ?? "Zu deiner Aktivität"),
         data: { type: "meetup", id: m.id },
       }, m.id);
     }
@@ -195,8 +195,8 @@ async function handle(type: string, r: any) {
         if (await recently(d.user_id, "nearby", 60)) continue;
         done.add(d.user_id);
         await sendTo(d.user_id, "nearby", {
-          title: `${nameOf(p)} ist gerade in deiner Nähe`,
-          body: `${dist < 1 ? `${Math.max(100, Math.round(dist * 10) * 100)} m` : `${dist.toFixed(1).replace(".", ",")} km`} entfernt · Moment ansehen`,
+          title: `${nameOf(p)} hat in deiner Nähe gepostet`,
+          body: `${dist < 1 ? `${Math.max(100, Math.round(dist * 10) * 100)} m` : `${dist.toFixed(1).replace(".", ",")} km`} von dir · Moment ansehen`,
           data: { type: "spot", id: spot.id },
         }, spot.id);
       }

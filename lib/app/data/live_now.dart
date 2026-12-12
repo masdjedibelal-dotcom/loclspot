@@ -3,6 +3,16 @@ import 'locl_store.dart';
 import 'interests.dart';
 import 'models.dart';
 
+/// "6 Min. zu Fuß" (bis 2 km), sonst "3,4 km".
+String walkText(double? km) {
+  if (km == null) return '';
+  if (km <= 2) return '${(km * 1000 / 80).ceil().clamp(1, 99)} Min. zu Fuß';
+  return '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
+}
+
+/// Umkreis des Jetzt-Feeds: ca. 20 Minuten zu Fuß.
+const feedRadiusKm = 1.5;
+
 String hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
 /// Roter Faden: alles hängt am Spot. Sammelt pro Spot, was gerade dort los
@@ -85,8 +95,63 @@ class LiveNow {
   final Map<String, String> focus = {};
   final Map<String, int> eventPrio = {};
 
-  /// Leute gerade dort: Check-ins plus Momente.
-  int count(String spotId) => (store.live[spotId] ?? 0) + (store.momentsBySpot[spotId]?.length ?? 0);
+  /// Personen gerade dort (letzte 2 Stunden): Check-ins oder Momente, jede
+  /// Person einmal. Ältere Momente zählen hier nicht ("heute gepostet").
+  int present(String spotId) {
+    final now = store.now;
+    final recent = <String>{
+      for (final m in store.momentsBySpot[spotId] ?? const <LoclMoment>[])
+        if (now.difference(m.createdAt).inMinutes < 120) m.author.id,
+    };
+    final checkins = store.live[spotId] ?? 0;
+    // Check-ins kennen wir nur als Zahl: die größere Zahl ist die ehrliche Untergrenze.
+    return checkins > recent.length ? checkins : recent.length;
+  }
+
+  /// Momente der letzten 24 Stunden.
+  int momentsToday(String spotId) => store.momentsBySpot[spotId]?.length ?? 0;
+
+  /// Anzeige-Zahl für Pins und Karten: Personen gerade da.
+  int count(String spotId) => present(spotId);
+
+  /// Eine Grund-Zeile pro Spot, immer in derselben Reihenfolge:
+  /// Freunde > Event > Aktivität > Leute da > Momente heute > Gespeichert > Weg.
+  String reason(LoclSpot s) {
+    final fr = friends[s.id] ?? const <LoclPerson>[];
+    if (fr.isNotEmpty) {
+      final names = fr.map((p) => p.firstName).toList();
+      return switch (names.length) {
+        1 => '${names[0]} ist da',
+        2 => '${names[0]} und ${names[1]} sind da',
+        _ => '${names[0]}, ${names[1]} und ${names.length - 2} weitere sind da',
+      };
+    }
+    final now = store.now;
+    for (final e in store.events.where((e) => e.spotId == s.id)) {
+      if (e.isLive(now)) return 'Event läuft gerade';
+      if (e.start.isAfter(now) && e.start.difference(now).inHours < 12) return 'Event um ${hm(e.start)}';
+    }
+    final ms = [for (final m in store.meetups) if (m.spotId == s.id) m];
+    if (ms.isNotEmpty) {
+      final m = ms.first;
+      final t = m.startsAt;
+      final n = m.joiners.length;
+      return '${t != null && t.isAfter(now) ? 'Aktivität um ${hm(t)}' : 'Aktivität'}${n > 0 ? ' · $n dabei' : ''}';
+    }
+    final p = present(s.id);
+    if (p > 0) return p == 1 ? '1 Person gerade da' : '$p Leute gerade da';
+    final today = momentsToday(s.id);
+    if (today > 0) return today == 1 ? '1 Moment heute' : '$today Momente heute';
+    if (store.isSaved(s.id)) return 'Gespeichert';
+    return walkText(s.distanceKm);
+  }
+
+  /// Hat der Spot gerade einen echten Grund (mehr als nur Nähe)?
+  bool hasReason(LoclSpot s) =>
+      (friends[s.id]?.isNotEmpty ?? false) ||
+      badge.containsKey(s.id) ||
+      present(s.id) > 0 ||
+      momentsToday(s.id) > 0;
 
   /// EIN Ranking für Feed, Karte, Storys und Aktivitäten (Belal 12.12.):
   /// Freunde dort > wie viel gerade los ist > Distanz > Frische > eigene
@@ -98,10 +163,10 @@ class LiveNow {
     final unseen = (store.momentsBySpot[s.id] ?? const <LoclMoment>[]).where((m) => !store.isSeen(m.id)).length;
     return Ranking.score(
       friends: friends[s.id]?.length ?? 0,
-      busy: count(s.id) + (badge.containsKey(s.id) ? 2 : 0) + (eventPrio[s.id] ?? 0) * 2,
+      busy: present(s.id) * 2 + momentsToday(s.id) + (badge.containsKey(s.id) ? 2 : 0) + (eventPrio[s.id] ?? 0) * 2,
       km: s.distanceKm,
       freshMinutes: freshMin,
-      personal: (store.isSaved(s.id) ? 1 : 0) + (store.myInterests.contains(s.moodWord) ? 1 : 0),
+      personal: (store.isSaved(s.id) ? 1 : 0) + (store.interestScore(spotInterests(s)) > 0 ? 2 : 0),
       unseen: unseen > 0,
       base: store.daleScore(s),
     );
