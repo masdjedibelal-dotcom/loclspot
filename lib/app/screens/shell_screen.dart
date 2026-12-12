@@ -1,27 +1,39 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
-import 'events_screen.dart';
-import 'groups_screen.dart';
+import '../routes.dart';
 import 'home_screen.dart';
-import 'lists_screen.dart';
+import 'map_screen.dart';
+import 'people_screen.dart';
 import 'profile_screen.dart';
 
+/// Die vier Tabs neben dem Kamera-Knopf.
+enum ShellTab { now, map, people, profile }
+
 /// Hauptansicht mit der schwebenden Tab-Leiste:
-/// Home · Events · Listen · Gruppen · Profil.
+/// Home · Karte · (Kamera) · Community · Profil.
 class ShellScreen extends StatefulWidget {
   const ShellScreen({super.key, this.initialTab = 0});
   final int initialTab;
+
+  /// Wechselt zum Tab, wenn [c] in der Hauptansicht liegt. false, wenn nicht
+  /// (z. B. auf einer geöffneten Seite darüber).
+  static bool goTo(BuildContext c, ShellTab tab) {
+    final shell = c.findAncestorStateOfType<ShellScreenState>();
+    if (shell == null) return false;
+    shell.selectTab(tab.index);
+    return true;
+  }
 
   @override
   State<ShellScreen> createState() => ShellScreenState();
 }
 
 class ShellScreenState extends State<ShellScreen> {
-  late int _tab = widget.initialTab;
+  late int _tab = widget.initialTab.clamp(0, ShellTab.values.length - 1);
 
   void selectTab(int i) => setState(() => _tab = i);
 
-  static const _pages = [HomeScreen(), EventsScreen(), ListsScreen(), GroupsScreen(), ProfileScreen()];
+  static const _pages = [HomeScreen(), MapScreen(inTab: true), PeopleScreen(), ProfileScreen()];
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +48,12 @@ class ShellScreenState extends State<ShellScreen> {
           Positioned(
             left: 14, right: 14,
             bottom: 14 + MediaQuery.paddingOf(context).bottom * 0.5,
-            child: LoclTabBar(items: LoclTabBar.defaultItems, currentIndex: _tab, onTap: selectTab),
+            child: LoclTabBar(
+              items: LoclTabBar.defaultItems,
+              currentIndex: _tab,
+              onTap: selectTab,
+              onCenter: () => LoclRoutes.camera(context),
+            ),
           ),
       ]),
     );

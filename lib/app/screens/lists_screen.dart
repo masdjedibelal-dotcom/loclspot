@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/assistant_button.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
@@ -10,7 +11,10 @@ import 'shell_screen.dart';
 
 /// Listen: meine und gefolgte Listen, Listen anderer zum Entdecken, Tag planen.
 class ListsScreen extends StatefulWidget {
-  const ListsScreen({super.key});
+  const ListsScreen({super.key, this.pushed = false});
+
+  /// Als eigene Seite geöffnet (nicht mehr als Tab): mit Zurück-Knopf.
+  final bool pushed;
 
   @override
   State<ListsScreen> createState() => _ListsScreenState();
@@ -39,13 +43,17 @@ class _ListsScreenState extends State<ListsScreen> {
     final followed = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
     return Scaffold(
       backgroundColor: LoclColors.white,
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: widget.pushed ? 0 : tabBarSpace(context) - 80),
+        child: const AssistantButton(),
+      ),
       body: SafeArea(
         bottom: false,
         child: RefreshIndicator(
           color: LoclColors.pink,
           onRefresh: store.signedInChanged,
           child: ListView(padding: EdgeInsets.fromLTRB(0, 0, 0, tabBarSpace(context)), children: [
-            TabHeader(title: 'Listen', actions: [
+            TabHeader(title: 'Listen', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               RoundIconButton(
                 icon: Icons.add_rounded, label: 'Neue Liste', background: LoclColors.pink, foreground: LoclColors.white,
                 onPressed: _newList,
@@ -54,23 +62,6 @@ class _ListsScreenState extends State<ListsScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SoftCard(
-                  color: LoclColors.violet,
-                  onTap: () => LoclRoutes.trip(context),
-                  child: Row(children: [
-                    Icon(Icons.auto_awesome_rounded, color: LoclColors.white),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Tag planen', style: LoclType.card.copyWith(color: LoclColors.white, fontSize: 17)),
-                        Text('Ein Plan aus Spots in deiner Nähe, als Liste speicherbar.',
-                            style: LoclType.meta.copyWith(color: LoclColors.white.withValues(alpha: 0.9))),
-                      ]),
-                    ),
-                    Icon(Icons.chevron_right_rounded, color: LoclColors.white),
-                  ]),
-                ),
-                const SizedBox(height: 14),
                 Row(children: [
                   for (final t in ['Meine & gefolgt', 'Für dich'])
                     Padding(

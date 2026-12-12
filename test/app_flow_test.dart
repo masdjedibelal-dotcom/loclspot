@@ -56,11 +56,28 @@ void main() {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    for (final tab in ['Events', 'Listen', 'Gruppen', 'Profil', 'Home']) {
+    for (final tab in ['Karte', 'Community', 'Profil', 'Home']) {
       await tester.tap(find.bySemanticsLabel(tab).last);
       await settle(tester);
       expect(tester.takeException(), isNull, reason: tab);
     }
+  });
+
+  testWidgets('Kamera-Knopf öffnet die Kamera mit Modi', (tester) async {
+    store = makeStore(uid: 'u1');
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Kamera').last);
+    await settle(tester);
+    expect(find.text('Moment posten'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Treffen').last);
+    await settle(tester);
+    expect(find.text('Treffen starten'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Frage').last);
+    await settle(tester);
+    expect(find.text('Frag die Leute vor Ort'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Angemeldet: Event zusagen und Gruppe beitreten', (tester) async {
@@ -69,9 +86,11 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
 
-    await tester.tap(find.bySemanticsLabel('Events').last);
+    // Events von heute stehen auf Home unter "Heute los".
+    final vertical = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
+    await tester.scrollUntilVisible(find.text('Feierabend-Drinks'), 300, scrollable: vertical);
+    expect(find.text('Heute los'), findsOneWidget);
     await settle(tester);
-    expect(find.text('Feierabend-Drinks'), findsWidgets);
     await tester.tap(find.text('Feierabend-Drinks').first);
     await settle(tester);
     await tester.tap(find.text('Ich bin dabei'));
@@ -81,7 +100,9 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Zurück').last);
     await settle(tester);
 
-    await tester.tap(find.bySemanticsLabel('Gruppen').last);
+    await tester.tap(find.bySemanticsLabel('Community').last);
+    await settle(tester);
+    await tester.tap(find.text('Gruppen').last);
     await settle(tester);
     await tester.tap(find.text('Beitreten').first);
     await settle(tester);

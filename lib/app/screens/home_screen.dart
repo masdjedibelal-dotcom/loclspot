@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
-import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
@@ -13,7 +12,7 @@ import 'shell_screen.dart';
 /// 2. Spots um dich herum: vorgefiltert nach Kategorie.
 /// 3. Gerade gepostet: die Momente als großer Feed.
 /// 4. Alle Spots in der Nähe als Liste (gleicher Filter).
-/// Events gibt es nur im Events-Tab.
+/// Events von heute stehen im Abschnitt "Heute los", alle unter "Alle".
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -47,7 +46,7 @@ class _HomeScreenState extends State<HomeScreen> {
         return f != 0 ? f : newest(b).compareTo(newest(a));
       });
     final barSpots = momentSpotIds.map(store.spot).whereType<LoclSpot>().toList();
-    // Orte, an denen Events stattfinden (Konzerthallen o. ä.), gehören in den Events-Tab.
+    // Orte, an denen Events stattfinden (Konzerthallen o. ä.), stehen bei "Heute los", nicht bei den Spots.
     final eventSpotIds = store.events.map((e) => e.spotId).toSet();
     bool isVenue(LoclSpot s) =>
         RegExp(r'Konzert|Veranstaltung|Event|Theater|Halle|Arena|Stadion|Messe', caseSensitive: false).hasMatch(s.info?.typeLabel ?? '');
@@ -96,6 +95,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final highlight = pool.firstOrNull;
     final liveTotal = store.live.values.fold<int>(0, (a, b) => a + b);
 
+    final todayEvents = [
+      ...store.events.where((e) => e.isLive(store.now)),
+      ...store.eventsOn(store.now).where((e) => !e.isLive(store.now)),
+    ];
     final lastHour = store.moments.where((m) => store.now.difference(m.createdAt).inMinutes < 60).length;
     final body = <Widget>[
       const SizedBox(height: 6),
@@ -186,6 +189,22 @@ class _HomeScreenState extends State<HomeScreen> {
           const Padding(padding: EdgeInsets.fromLTRB(18, 8, 18, 0), child: GoogleAttribution()),
         ],
       ]),
+      if (todayEvents.isNotEmpty)
+        section([
+          title('Heute los', sub: 'Events in deiner Nähe',
+              trailing: TextButton(
+                onPressed: () => LoclRoutes.events(context),
+                child: Text('Alle', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+              )),
+          for (final e in todayEvents.take(3))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: EventCard(
+                event: e, spot: store.spot(e.spotId), live: e.isLive(store.now),
+                liveMoments: bySpot[e.spotId]?.length ?? 0, going: store.isGoing(e.id),
+              ),
+            ),
+        ], color: LoclColors.white),
       if (store.meetups.isNotEmpty)
         section([
           title('Wer kommt mit?', sub: 'Leute in der Nähe suchen Begleitung'),
@@ -225,16 +244,6 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Row(children: [
               const Expanded(child: Row(children: [DaleGlyph(size: 30), SizedBox(width: 6), DaleWordmark(size: 30)])),
               RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
-              const SizedBox(width: 8),
-              RoundIconButton(icon: Icons.map_outlined, label: 'Karte', onPressed: () => LoclRoutes.map(context)),
-              const SizedBox(width: 8),
-              RoundIconButton(
-                icon: Icons.chat_bubble_outline_rounded, label: 'Nachrichten',
-                onPressed: () async {
-                  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu sehen.')) return;
-                  if (context.mounted) LoclRoutes.inbox(context);
-                },
-              ),
             ]),
           ),
           _MomentsBar(spots: barSpots, bySpot: bySpot, momentSpotIds: momentSpotIds),

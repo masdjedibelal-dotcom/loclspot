@@ -8,7 +8,10 @@ import 'shell_screen.dart';
 
 /// Events in der Nähe: heute, am Wochenende, meine Gruppen, zugesagt.
 class EventsScreen extends StatefulWidget {
-  const EventsScreen({super.key});
+  const EventsScreen({super.key, this.pushed = false});
+
+  /// Als eigene Seite geöffnet (nicht mehr als Tab): mit Zurück-Knopf.
+  final bool pushed;
 
   @override
   State<EventsScreen> createState() => _EventsScreenState();
@@ -58,7 +61,7 @@ class _EventsScreenState extends State<EventsScreen> {
           color: LoclColors.pink,
           onRefresh: store.refreshNearby,
           child: ListView(padding: EdgeInsets.only(bottom: tabBarSpace(context)), children: [
-            TabHeader(title: 'Events', actions: [
+            TabHeader(title: 'Events', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
               RoundIconButton(
                 icon: Icons.add_rounded, label: 'Event erstellen', background: LoclColors.pink, foreground: LoclColors.white,

@@ -5,12 +5,19 @@ import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/common.dart';
+import '../widgets/meetup_card.dart';
 
-/// Moment posten: nur mit der Kamera und nur, wenn man an einem Spot ist
-/// (höchstens 200 m entfernt). Sichtbar für 24 Stunden.
+/// Was der Kamera-Knopf macht: Frage an Leute vor Ort, Moment posten
+/// oder ein Treffen starten.
+enum CameraMode { question, moment, meetup }
+
+/// Kamera aus der Tab-Leiste. Standard ist "Moment": nur mit der Kamera und
+/// nur, wenn man an einem Spot ist (höchstens 200 m entfernt), sichtbar für
+/// 24 Stunden. Oben wechselt man zu "Frage" oder "Treffen".
 class PostMomentScreen extends StatefulWidget {
-  const PostMomentScreen({super.key, this.preselected});
+  const PostMomentScreen({super.key, this.preselected, this.mode = CameraMode.moment});
   final LoclSpot? preselected;
+  final CameraMode mode;
 
   @override
   State<PostMomentScreen> createState() => _PostMomentScreenState();
@@ -18,6 +25,9 @@ class PostMomentScreen extends StatefulWidget {
 
 class _PostMomentScreenState extends State<PostMomentScreen> {
   final _caption = TextEditingController();
+  final _question = TextEditingController();
+  late CameraMode _mode = widget.mode;
+  LoclSpot? _target;
   List<LoclSpot>? _here;
   LoclSpot? _spot;
   LoclEvent? _event;
@@ -36,6 +46,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
   @override
   void dispose() {
     _caption.dispose();
+    _question.dispose();
     super.dispose();
   }
 
@@ -53,6 +64,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
       setState(() {
         _here = here;
         _spot = here.where((s) => s.id == widget.preselected?.id).firstOrNull ?? here.firstOrNull;
+        _target ??= widget.preselected ?? _spot;
         if (!store.hasLocation) _problem = 'Wir brauchen deinen Standort, um zu prüfen, ob du vor Ort bist.';
       });
     } catch (_) {
@@ -102,15 +114,140 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
     }
   }
 
+  /// Spots für Frage und Treffen: erst die direkt vor Ort, dann die in der Nähe.
+  List<LoclSpot> _targets() {
+    final store = context.store;
+    final seen = <String>{};
+    return [
+      if (widget.preselected != null) widget.preselected!,
+      ...?_here,
+      ...store.namedNearby,
+    ].where((s) => seen.add(s.id)).take(8).toList();
+  }
+
+  Future<void> _ask() async {
+    final spot = _target;
+    final text = _question.text.trim();
+    if (spot == null || text.length < 3) return;
+    setState(() => _busy = true);
+    try {
+      await context.store.api.askQuestion(spot.id, text);
+      if (!mounted) return;
+      Navigator.of(context).pop();
+      showLoclSnack(context, 'Gefragt. Wer gerade bei ${spot.name} ist, kann antworten.');
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _meet() async {
+    final spot = _target;
+    if (spot == null) return;
+    final ok = await startMeetup(context, spot);
+    if (ok && mounted) Navigator.of(context).pop();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final store = context.store;
-    final events = _spot == null ? <LoclEvent>[] : store.events.where((e) => e.spotId == _spot!.id && e.isLive(store.now)).toList();
     return Scaffold(
       backgroundColor: const Color(0xFF2A2140),
       resizeToAvoidBottomInset: true,
       body: SafeArea(
-        child: ListView(padding: const EdgeInsets.all(12), children: [
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+            child: Row(children: [
+              RoundIconButton(icon: Icons.close_rounded, label: 'Schließen', glass: true, onPressed: () => Navigator.of(context).maybePop()),
+              Expanded(child: Center(child: _ModeBar(mode: _mode, onChanged: (m) => setState(() => _mode = m)))),
+              const SizedBox(width: 48),
+            ]),
+          ),
+          Expanded(
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: KeyedSubtree(
+                key: ValueKey(_mode),
+                child: switch (_mode) {
+                  CameraMode.moment => _momentBody(context),
+                  CameraMode.question => _otherBody(context, question: true),
+                  CameraMode.meetup => _otherBody(context, question: false),
+                },
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _otherBody(BuildContext context, {required bool question}) {
+    final targets = _targets();
+    return ListView(padding: const EdgeInsets.all(12), children: [
+      Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(color: question ? LoclColors.sky : LoclColors.mint, borderRadius: BorderRadius.circular(30)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(question ? Icons.help_outline_rounded : Icons.group_add_rounded, color: LoclColors.ink, size: 30),
+          const SizedBox(height: 10),
+          Text(question ? 'Frag die Leute vor Ort' : 'Wer kommt mit?', style: LoclType.heading.copyWith(color: LoclColors.ink)),
+          const SizedBox(height: 4),
+          Text(
+            question
+                ? 'Ist es voll? Gibt es noch Plätze draußen? Wer gerade dort ist, antwortet dir.'
+                : 'Leute in der Nähe sehen dein Treffen und können zusagen. 3 Stunden nach Start ist es weg.',
+            style: LoclType.text.copyWith(color: LoclColors.ink, fontSize: 14),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 16),
+      Text(question ? 'FRAGE ZU' : 'TREFFEN BEI', style: LoclType.label.copyWith(color: LoclColors.sun)),
+      const SizedBox(height: 8),
+      if (targets.isEmpty)
+        _Note(text: 'Wir finden gerade keine Spots in deiner Nähe.', action: 'Nochmal prüfen', onAction: _start)
+      else
+        for (final s in targets)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _Choice(
+              title: s.name, sub: '${s.categoryLabel} · ${s.distanceText} entfernt',
+              selected: _target?.id == s.id,
+              onTap: () => setState(() => _target = s),
+            ),
+          ),
+      if (question) ...[
+        const SizedBox(height: 8),
+        TextField(
+          controller: _question,
+          maxLength: 200,
+          onChanged: (_) => setState(() {}),
+          style: TextStyle(color: LoclColors.white),
+          decoration: InputDecoration(
+            hintText: 'Deine Frage',
+            hintStyle: TextStyle(color: LoclColors.white.withValues(alpha: 0.6)),
+            counterText: '',
+            filled: true,
+            fillColor: LoclColors.white.withValues(alpha: 0.1),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
+          ),
+        ),
+      ],
+      const SizedBox(height: 16),
+      LoclButton(
+        label: question ? (_busy ? 'Wird gesendet …' : 'Frage stellen') : 'Treffen starten',
+        expand: true,
+        onPressed: _target == null || _busy || (question && _question.text.trim().length < 3)
+            ? null
+            : (question ? _ask : _meet),
+      ),
+    ]);
+  }
+
+  Widget _momentBody(BuildContext context) {
+    final store = context.store;
+    final events = _spot == null ? <LoclEvent>[] : store.events.where((e) => e.spotId == _spot!.id && e.isLive(store.now)).toList();
+    return ListView(padding: const EdgeInsets.all(12), children: [
           Container(
             height: 380,
             clipBehavior: Clip.antiAlias,
@@ -122,7 +259,6 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
               Positioned(
                 left: 12, right: 12, top: 12,
                 child: Row(children: [
-                  RoundIconButton(icon: Icons.close_rounded, label: 'Schließen', glass: true, onPressed: () => Navigator.of(context).maybePop()),
                   const Spacer(),
                   if (_spot != null)
                     Container(
@@ -207,10 +343,40 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
             label: _busy ? 'Wird gepostet …' : 'Moment posten', expand: true,
             onPressed: _busy || _bytes == null || _spot == null ? null : _post,
           ),
-        ]),
-      ),
-    );
+        ]);
   }
+}
+
+class _ModeBar extends StatelessWidget {
+  const _ModeBar({required this.mode, required this.onChanged});
+  final CameraMode mode;
+  final ValueChanged<CameraMode> onChanged;
+  static const _labels = {CameraMode.question: 'Frage', CameraMode.moment: 'Moment', CameraMode.meetup: 'Treffen'};
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: LoclColors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final m in CameraMode.values)
+            Semantics(
+              button: true, selected: m == mode, label: _labels[m],
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: () => onChanged(m),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: m == mode ? LoclColors.white : Colors.transparent,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(_labels[m]!,
+                      style: LoclType.textStrong.copyWith(fontSize: 14, color: m == mode ? LoclColors.ink : LoclColors.white)),
+                ),
+              ),
+            ),
+        ]),
+      );
 }
 
 class _CamButton extends StatelessWidget {

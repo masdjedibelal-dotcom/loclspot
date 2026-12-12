@@ -6,8 +6,9 @@ import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
-import '../widgets/badges_view.dart';
+import '../widgets/auth_gate.dart';
 import '../widgets/report_sheet.dart';
+import 'shell_screen.dart';
 
 /// Chat-Verlauf für eine Gruppe oder eine Direktnachricht.
 /// Lädt alle paar Sekunden neu, solange der Chat offen ist.
@@ -291,10 +292,6 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: Text(title,
                     overflow: TextOverflow.ellipsis,
                     style: LoclType.heading.copyWith(fontSize: 18))),
-            if (widget.partner != null) ...[
-              const SizedBox(width: 6),
-              LevelBadge(person: widget.partner!)
-            ],
           ]),
         ),
       ),
@@ -556,7 +553,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
 /// Übersicht aller Direktnachrichten.
 class InboxScreen extends StatefulWidget {
-  const InboxScreen({super.key});
+  const InboxScreen({super.key, this.embedded = false});
+
+  /// Im Community-Tab: ohne eigene Kopfzeile, mit Platz für die Tab-Leiste.
+  final bool embedded;
   @override
   State<InboxScreen> createState() => _InboxScreenState();
 }
@@ -588,8 +588,35 @@ class _InboxScreenState extends State<InboxScreen> {
     }
   }
 
+  Widget _requestToggle() => TextButton(
+        onPressed: () => setState(() => _requests = !_requests),
+        child: Text(_requests ? 'Chats' : 'Anfragen (${_all.where(_isRequest).length})',
+            style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+      );
+
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) {
+      final store = context.store;
+      if (!store.signedIn) {
+        return ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, tabBarSpace(context)), children: [
+          EmptyCard(
+            icon: Icons.forum_outlined,
+            title: 'Deine Chats',
+            text: 'Melde dich an, um Nachrichten mit Freunden zu schreiben.',
+            action: 'Anmelden',
+            onAction: () async {
+              if (await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu sehen.')) _load();
+            },
+          ),
+        ]);
+      }
+      return Column(children: [
+        if (_requests || _all.any(_isRequest))
+          Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.only(right: 8), child: _requestToggle())),
+        Expanded(child: _body(bottom: tabBarSpace(context))),
+      ]);
+    }
     return Scaffold(
       backgroundColor: LoclColors.white,
       appBar: AppBar(
@@ -602,22 +629,22 @@ class _InboxScreenState extends State<InboxScreen> {
         foregroundColor: LoclColors.ink,
         title: Text(_requests ? 'Anfragen' : 'Nachrichten', style: LoclType.heading),
         actions: [
-          if (_requests || _all.any(_isRequest))
-            TextButton(
-              onPressed: () => setState(() => _requests = !_requests),
-              child: Text(_requests ? 'Chats' : 'Anfragen (${_all.where(_isRequest).length})',
-                  style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
-            ),
+          if (_requests || _all.any(_isRequest)) _requestToggle(),
           const SizedBox(width: 6),
         ],
       ),
-      body: _loading
+      body: _body(),
+    );
+  }
+
+  Widget _body({double bottom = 0}) {
+    return _loading
           ? const Center(
               child: CircularProgressIndicator(color: LoclColors.pink))
           : RefreshIndicator(
               onRefresh: _load,
               child: _items.isEmpty
-                  ? ListView(children: [
+                  ? ListView(padding: EdgeInsets.only(bottom: bottom), children: [
                       Padding(
                         padding: const EdgeInsets.all(32),
                         child: Text(
@@ -630,6 +657,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       ),
                     ])
                   : ListView.separated(
+                      padding: EdgeInsets.only(bottom: bottom),
                       itemCount: _items.length,
                       separatorBuilder: (_, __) => Divider(
                           height: 1, color: LoclColors.line, indent: 72),
@@ -637,16 +665,9 @@ class _InboxScreenState extends State<InboxScreen> {
                         final c = _items[i];
                         return ListTile(
                           leading: personAvatarOf(c.partner, size: 46),
-                          title: Row(children: [
-                            Flexible(
-                                child: Text(c.partner.name,
-                                    style: LoclType.textStrong,
-                                    overflow: TextOverflow.ellipsis)),
-                            ...[
-                              const SizedBox(width: 6),
-                              LevelBadge(person: c.partner)
-                            ],
-                          ]),
+                          title: Text(c.partner.name,
+                              style: LoclType.textStrong,
+                              overflow: TextOverflow.ellipsis),
                           subtitle: Text(c.last.body,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -677,7 +698,6 @@ class _InboxScreenState extends State<InboxScreen> {
                         );
                       },
                     ),
-            ),
-    );
+            );
   }
 }
