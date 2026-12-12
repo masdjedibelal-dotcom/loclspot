@@ -5,6 +5,7 @@
 // - Bewegung (alle 10 Min, regelbasiert, ohne Claude): Check-in/Check-out nach Plan,
 //   "Ich komm vorbei", Momente vor Ort, Gesuche posten, bei passenden Gesuchen zusagen, Reaktionen.
 // Alles hängt an profiles.is_demo und verschwindet mit action "clear".
+import { VOICE } from "./style.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 
 type Spot = { id: string; lat: number; lng: number; category: string };
@@ -83,7 +84,7 @@ async function claudeJson(system: string, prompt: string, schema: any, maxTokens
 }
 const SYSTEM = "Du simulierst glaubwürdige Münchner Testnutzer für eine Social-App (dale: was gerade um dich los ist, Spots, Gesuche, Communities). " +
   "Die Nutzer sind klar als Demo markiert. Denk wie echte Menschen: Arbeit, Wege, Müdigkeit, Wetter, Wochentag, Jahreszeit, Geld. " +
-  "Nutze nur echte, existierende Münchner Orte mit ihrem gängigen Namen. Keine echten Personen, keine Werbung, nichts Anstößiges. Alles auf Deutsch.";
+  "Nutze nur echte, existierende Münchner Orte mit ihrem gängigen Namen. Keine echten Personen, keine Werbung, nichts Anstößiges. Alles auf Deutsch.\n\n" + VOICE;
 
 const str = { type: "string" };
 const personaSchema = {
@@ -214,6 +215,9 @@ ${todo.map((b, i) => `${i}: ${b.display_name} – ${b.bio ?? ""}`).join("\n")}`;
     const { data: groups } = await db.from("groups").select("name").eq("is_public", true).limit(40);
     const { data: openG } = await db.from("meetups").select("activity, note").gt("expires_at", new Date().toISOString()).limit(15);
     const { data: known } = await db.from("demo_places").select("name").limit(300);
+    const { data: recentM } = await db.from("moments").select("caption, author:profiles!inner(is_demo)").eq("author.is_demo", true)
+      .order("created_at", { ascending: false }).limit(40);
+    const recentTexts = (recentM ?? []).map((m: any) => m.caption).filter(Boolean).join(" | ");
     const b = berlin(at(day, "12:00"));
     const prompt = `Heute ist ${b.weekday}, ${day} in München. Wetter: ${await weather(day)}.
 Schreib für jeden Nutzer einen realistischen Tagesablauf von 5 Uhr bis 5 Uhr nachts.
@@ -226,10 +230,11 @@ Regeln:
 - Nutzer in derselben Liste dürfen sich verabreden (gleicher Ort, gleiche Zeit, beide eintragen).
 - place = echter Ortsname (bekannte Orte bevorzugt: ${(known ?? []).map((k: any) => k.name).slice(0, 120).join(", ")}). Kein Ort außerhalb Münchens außer bei Ausflügen.
 - activity = kurz, was die Person dort macht ("Flat White und Laptop", "Feierabendbier mit Kollegen").
-- moment = true nur, wenn die Person dort wirklich ein Foto posten würde (ca. jeder 4. Stop). caption = kurze, echte Bildunterschrift (max. 80 Zeichen, gern Emoji), sonst "".
+- moment = true nur, wenn die Person dort wirklich ein Foto posten würde (ca. jeder 4. Stop). caption = kurze, echte Bildunterschrift im Ton oben (max. 80 Zeichen, mit einem konkreten Detail zu genau diesem Ort und Moment), sonst "".
 - gesuche: nur ca. jeder 6. Nutzer, höchstens 1. Wie ein echter Mensch, der Leute sucht ("Suche Tennispartner für Samstag, eher Anfänger 🎾", "Wer kommt heute mit zum Pubquiz?"). post_at = wann gepostet. starts_in_days = 0 für heute, 1 für morgen usw. (max. 6), starts_at = Treffzeit "HH:MM" auf volle oder halbe Stunde (z. B. "08:00", "19:30"); wenn der Text eine Zeit nennt ("morgen früh", "ab 15 Uhr"), MUSS starts_at dazu passen; "" nur wenn wirklich offen (z. B. "irgendwann unter der Woche"). place = konkreter echter Ort (Tennisplatz, Boulderhalle, Bar, Park, Laufstrecke-Startpunkt) in etwa 3 von 4 Gesuchen, sonst "". group = Name einer bestehenden Community oder "". note max. 120 Zeichen, passt zu Zeit und Ort.
 - lists: nur ca. jeder 20. Nutzer, höchstens 1, aus echten eigenen Lieblingsorten (4-7 Orte, je kurze persönliche Notiz).
 - groups: sehr selten (höchstens 1 im ganzen Block), nur wenn eine passende Community fehlt. Bestehende: ${(groups ?? []).map((g: any) => g.name).join(", ")}.
+Diese Texte gab es schon, NICHT wiederholen oder nachahmen: ${recentTexts || "–"}
 Offene Gesuche anderer gerade: ${(openG ?? []).map((g: any) => `${g.activity ?? ""} ${g.note ?? ""}`.trim()).join(" / ") || "keine"}.
 
 Nutzer:

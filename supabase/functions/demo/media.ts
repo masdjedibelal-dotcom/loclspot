@@ -1,5 +1,6 @@
 // Demo-Listen mit Titelbild, Fotos, Videos und Notizen (alles frei lizenziert, mit Bildnachweis).
 // Bilder/Videos werden direkt von upload.wikimedia.org geladen (Commons erlaubt das ausdrücklich).
+import { VOICE } from "./style.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 
 const UA = { "User-Agent": "locl-demo/1.0 (https://github.com/masdjedibelal-dotcom/loclspot)" };
@@ -104,7 +105,7 @@ async function writeNotes(owner: string, title: string, places: string[]) {
   try {
     const res = await new Anthropic().messages.create({
       model: "claude-opus-5-5", max_tokens: 4000,
-      system: "Du schreibst persönliche Notizen für Ortslisten in einer Münchner Social-App (Testdaten, als Demo markiert). Deutsch, locker, konkret, wie echte Menschen. Keine Werbung, keine erfundenen Fakten wie Preise oder Öffnungszeiten.",
+      system: "Du schreibst persönliche Notizen für Ortslisten in einer Münchner Social-App (Testdaten, als Demo markiert). Deutsch, locker, konkret, wie echte Menschen. Keine Werbung, keine erfundenen Fakten wie Preise oder Öffnungszeiten.\n\n" + VOICE,
       output_config: { effort: "low", format: { type: "json_schema", schema: notesSchema } },
       messages: [{ role: "user", content: `${owner} hat die Liste "${title}". Schreib zu diesen Orten je 1-2 kurze Sätze, warum sie drauf sind (Lieblingsplatz, was man bestellt, wann man hingeht):\n${places.map((p, i) => `${i}: ${p}`).join("\n")}` }],
     } as any);

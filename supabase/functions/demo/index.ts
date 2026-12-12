@@ -3,6 +3,7 @@
 // Nur mit Header x-demo-secret aufrufbar (geprüft über SHA-256).
 // Body: {"action": "seed" | "tick" | "clear", "count"?: 3}
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { restyle } from "./restyle.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { BOTS, LISTS, PLACES, QUOTES, CAPTIONS } from "./data.ts";
 import { extraBots, GROUPS, groupChatter, dmReply, OPENERS } from "./social.ts";
@@ -509,6 +510,7 @@ Deno.serve(async (req) => {
           if ((r.log ?? []).some((x: string) => x.startsWith("Liste:") || x.startsWith("Community:"))) r.media = await listMedia(db, { videos: 0 });
           return r;
         })()
+      : body.action === "restyle" ? await restyle(db)
       : body.action === "facecheck" ? await faceCheck(db)
       : body.action === "faces" ? await faces(db, Math.min(Number(body.max) || 8, 15))
       : body.action === "listmedia" ? await listMedia(db, { videos: Number(body.videos ?? 0), force: !!body.force })
