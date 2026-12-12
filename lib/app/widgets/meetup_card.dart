@@ -363,12 +363,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     final bottom = MediaQuery.paddingOf(context).bottom;
     return Scaffold(
       backgroundColor: LoclColors.white,
-      appBar: AppBar(
-        backgroundColor: LoclColors.white,
-        surfaceTintColor: LoclColors.white,
-        leading: IconButton(tooltip: 'Zurück', icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.of(context).maybePop()),
-        title: Text(widget.event != null ? 'Wer kommt mit?' : 'Aktivität starten', style: LoclType.textStrong.copyWith(fontSize: 18)),
-      ),
+      appBar: loclAppBar(widget.event != null ? 'Wer kommt mit?' : 'Aktivität starten'),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [

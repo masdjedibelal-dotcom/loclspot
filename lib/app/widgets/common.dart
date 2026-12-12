@@ -27,7 +27,8 @@ class RoundIconButton extends StatelessWidget {
     this.glass = false,
     Color? background,
     Color? foreground,
-  })  : background = background ?? LoclColors.lilac,
+  // Einheitlich: neutraler, leicht grauer Kreis (kein Pink) für Zurück, Schließen, Teilen, Speichern.
+  })  : background = background ?? LoclColors.ink.withValues(alpha: 0.06),
         foreground = foreground ?? LoclColors.ink;
 
   final IconData icon;
@@ -349,4 +350,43 @@ class _SwipeCardsState extends State<SwipeCards> {
           ]),
         ],
       ]);
+}
+
+
+/// Einheitliche Kopfzeile: runder Zurück-Knopf links, Titel mittig, Aktionen rechts.
+PreferredSizeWidget loclAppBar(String title, {List<Widget> actions = const [], Color? background, Widget? titleWidget, bool back = true}) =>
+    AppBar(
+      automaticallyImplyLeading: false,
+      leadingWidth: back ? 64 : 0,
+      leading: back ? const Padding(padding: EdgeInsets.only(left: 12), child: Center(child: BackButtonRound())) : null,
+      backgroundColor: background ?? LoclColors.white,
+      surfaceTintColor: Colors.transparent,
+      foregroundColor: LoclColors.ink,
+      centerTitle: true,
+      titleSpacing: back ? 0 : 16,
+      title: titleWidget ?? Text(title, style: LoclType.pageTitle),
+      actions: [for (final a in actions) Padding(padding: const EdgeInsets.only(left: 6), child: a), const SizedBox(width: 12)],
+    );
+
+/// Einheitlicher "Neu"-Knopf in Kopfzeilen (rundes Plus).
+class AddButtonRound extends StatelessWidget {
+  const AddButtonRound({super.key, required this.label, required this.onPressed});
+  final String label;
+  final VoidCallback onPressed;
+  @override
+  Widget build(BuildContext context) => RoundIconButton(icon: Icons.add_rounded, label: label, onPressed: onPressed);
+}
+
+/// Menüeintrag für Popup-Menüs: Symbol + normale Schrift, Gefährliches rot.
+PopupMenuItem<T> loclMenuItem<T>(T value, IconData icon, String label, {bool destructive = false}) {
+  final color = destructive ? const Color(0xFFE5484D) : LoclColors.ink;
+  return PopupMenuItem<T>(
+    value: value,
+    height: 46,
+    child: Row(children: [
+      Expanded(child: Text(label, style: LoclType.menu.copyWith(color: color))),
+      const SizedBox(width: 16),
+      Icon(icon, size: 20, color: color),
+    ]),
+  );
 }

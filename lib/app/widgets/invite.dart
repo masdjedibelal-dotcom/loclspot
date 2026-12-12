@@ -155,7 +155,7 @@ class _InviteSheetState extends State<_InviteSheet> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
-    _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _load(); });
   }
 
   /// Freunde laden; wem ich zuletzt geschrieben habe, steht vorne.

@@ -391,8 +391,8 @@ class _ChatScreenState extends State<ChatScreen> {
             icon: const Icon(Icons.more_horiz_rounded),
             onSelected: _menu,
             itemBuilder: (_) => [
-              PopupMenuItem(value: 'report', child: Text(isGroup ? 'Gruppe melden' : 'Melden')),
-              if (!isGroup) PopupMenuItem(value: 'block', child: Text('${widget.partner!.firstName} blockieren')),
+              loclMenuItem('report', Icons.flag_outlined, isGroup ? 'Gruppe melden' : 'Melden', destructive: true),
+              if (!isGroup) loclMenuItem('block', Icons.block_rounded, '${widget.partner!.firstName} blockieren', destructive: true),
             ],
           ),
           const SizedBox(width: 6),
@@ -630,47 +630,82 @@ class _ChatScreenState extends State<ChatScreen> {
                   ],
                 ),
               ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 6, 12, 10),
-              child: Row(children: [
-                IconButton(
-                  tooltip: 'Emojis',
-                  onPressed: () => setState(() => _emojis = !_emojis),
-                  icon: Icon(
-                      _emojis
-                          ? Icons.keyboard_rounded
-                          : Icons.emoji_emotions_outlined,
-                      color: LoclColors.grey),
-                ),
-                IconButton(
-                  tooltip: 'Foto senden',
-                  onPressed: _sending ? null : _sendPhoto,
-                  icon: Icon(Icons.photo_camera_outlined,
-                      color: LoclColors.grey),
-                ),
-                Expanded(
-                  child: TextField(
-                    controller: _text,
-                    inputFormatters: [LengthLimitingTextInputFormatter(1000)],
-                    minLines: 1,
-                    maxLines: 6,
-                    maxLength: 1000,
-                    keyboardType: TextInputType.multiline,
-                    textInputAction: TextInputAction.newline,
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: loclInput('Nachricht …'),
-                    // Zähler erst ab 800 Zeichen, damit die Leiste ruhig bleibt.
-                    buildCounter: (context, {required currentLength, required isFocused, maxLength}) => currentLength < 800
-                        ? null
-                        : Text('$currentLength/$maxLength', style: LoclType.meta.copyWith(fontSize: 11)),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                RoundIconButton(
-                    icon: Icons.send_rounded,
-                    label: 'Senden',
-                    onPressed: _sending ? null : _send),
-              ]),
+            // Eingabeleiste wie bei WhatsApp/iMessage: eine durchgehende Pille,
+            // Emoji links und Kamera rechts im Feld; Senden erscheint erst mit Text.
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _text,
+              builder: (context, v, _) {
+                final hasText = v.text.trim().isNotEmpty;
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Expanded(
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 46),
+                        decoration: BoxDecoration(
+                          color: LoclColors.ink.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: LoclColors.ink.withValues(alpha: 0.08)),
+                        ),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          IconButton(
+                            tooltip: 'Emojis',
+                            onPressed: () => setState(() => _emojis = !_emojis),
+                            icon: Icon(_emojis ? Icons.keyboard_rounded : Icons.emoji_emotions_outlined, color: LoclColors.grey),
+                          ),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: TextField(
+                                controller: _text,
+                                inputFormatters: [LengthLimitingTextInputFormatter(1000)],
+                                minLines: 1,
+                                maxLines: 6,
+                                maxLength: 1000,
+                                keyboardType: TextInputType.multiline,
+                                textInputAction: TextInputAction.newline,
+                                textCapitalization: TextCapitalization.sentences,
+                                style: LoclType.text.copyWith(fontSize: 16, height: 1.3),
+                                decoration: InputDecoration.collapsed(
+                                  hintText: 'Nachricht',
+                                  hintStyle: LoclType.text.copyWith(fontSize: 16, color: LoclColors.grey),
+                                ),
+                                // Zähler erst ab 800 Zeichen, damit die Leiste ruhig bleibt.
+                                buildCounter: (context, {required currentLength, required isFocused, maxLength}) => currentLength < 800
+                                    ? null
+                                    : Text('$currentLength/$maxLength', style: LoclType.meta.copyWith(fontSize: 11)),
+                              ),
+                            ),
+                          ),
+                          if (!hasText)
+                            IconButton(
+                              tooltip: 'Foto senden',
+                              onPressed: _sending ? null : _sendPhoto,
+                              icon: Icon(Icons.photo_camera_outlined, color: LoclColors.grey),
+                            )
+                          else
+                            const SizedBox(width: 14),
+                        ]),
+                      ),
+                    ),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 160),
+                      child: hasText
+                          ? Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: RoundIconButton(
+                                icon: Icons.arrow_upward_rounded,
+                                label: 'Senden',
+                                background: LoclColors.pink,
+                                foreground: LoclColors.pureWhite,
+                                onPressed: _sending ? null : _send,
+                              ),
+                            )
+                          : const SizedBox(),
+                    ),
+                  ]),
+                );
+              },
             ),
           ]),
         ),
@@ -751,20 +786,9 @@ class _InboxScreenState extends State<InboxScreen> {
     }
     return Scaffold(
       backgroundColor: LoclColors.white,
-      appBar: AppBar(
-        leadingWidth: 64,
-        leading: const Padding(
-            padding: EdgeInsets.only(left: 12),
-            child: Center(child: BackButtonRound())),
-        backgroundColor: LoclColors.white,
-        surfaceTintColor: Colors.transparent,
-        foregroundColor: LoclColors.ink,
-        title: Text(_requests ? 'Anfragen' : 'Nachrichten', style: LoclType.heading),
-        actions: [
-          if (_requests || _all.any(_isRequest)) _requestToggle(),
-          const SizedBox(width: 6),
-        ],
-      ),
+      appBar: loclAppBar(_requests ? 'Anfragen' : 'Nachrichten', actions: [
+        if (_requests || _all.any(_isRequest)) _requestToggle(),
+      ]),
       body: Column(children: [
         if (!_requests) _friendsRow(),
         Expanded(child: _body()),

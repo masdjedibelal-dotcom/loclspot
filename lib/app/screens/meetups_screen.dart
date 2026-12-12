@@ -11,18 +11,9 @@ class MeetupsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: LoclColors.cream,
-        appBar: AppBar(
-          backgroundColor: LoclColors.cream,
-          surfaceTintColor: LoclColors.cream,
-          leading: IconButton(tooltip: 'Zurück', icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.of(context).maybePop()),
-          title: Text('Aktivitäten', style: LoclType.textStrong.copyWith(fontSize: 18)),
-          actions: [
-            TextButton(
-              onPressed: () => startMeetupAnywhere(context),
-              child: Text('+ Neu', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 15)),
-            ),
-          ],
-        ),
+        appBar: loclAppBar('Aktivitäten', background: LoclColors.cream, actions: [
+          AddButtonRound(label: 'Aktivität starten', onPressed: () => startMeetupAnywhere(context)),
+        ]),
         body: const MeetupsList(),
       );
 }
@@ -77,7 +68,7 @@ class _MeetupsListState extends State<MeetupsList> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               itemBuilder: (_) => [
                 for (final a in _areas.keys)
-                  PopupMenuItem(value: a, child: Text(a == 'Nähe' ? 'In der Nähe (3 km)' : a == 'Stadt' ? 'Ganze Stadt' : 'Überall')),
+                  loclMenuItem(a, a == _area ? Icons.check_rounded : Icons.near_me_outlined, a == 'Nähe' ? 'In der Nähe (3 km)' : a == 'Stadt' ? 'Ganze Stadt' : 'Überall'),
               ],
               child: Container(
                 height: 32,

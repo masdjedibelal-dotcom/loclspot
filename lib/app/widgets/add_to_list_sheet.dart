@@ -35,7 +35,7 @@ class _AddToListSheetState extends State<_AddToListSheet> {
   @override
   void initState() {
     super.initState();
-    _refresh();
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _refresh(); });
   }
 
   /// Listen frisch laden, damit das Blatt nie leer wirkt, obwohl es Listen gibt.
