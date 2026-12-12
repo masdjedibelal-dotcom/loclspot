@@ -120,8 +120,8 @@ class _ListsScreenState extends State<ListsScreen> {
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Icon(icon, color: fg),
                               const Spacer(),
-                              Text(title, maxLines: 2, style: LoclType.card.copyWith(fontSize: 16, color: fg)),
-                              Text(n == 0 ? 'Wird gerade gesammelt' : 'Top $n', style: LoclType.meta.copyWith(color: fg, fontSize: 12)),
+                              Flexible(child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 16, color: fg))),
+                              Text(n == 0 ? 'Wird gerade gesammelt' : 'Top $n', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: fg, fontSize: 12)),
                             ]),
                           ),
                         );

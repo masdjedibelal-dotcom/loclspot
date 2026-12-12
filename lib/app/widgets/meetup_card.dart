@@ -162,8 +162,8 @@ class MeetupMini extends StatelessWidget {
         onTap: () => showMeetup(context, m),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           Container(
-            height: 56,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            constraints: const BoxConstraints(minHeight: 56),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: const BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
             child: Row(children: [
               Expanded(

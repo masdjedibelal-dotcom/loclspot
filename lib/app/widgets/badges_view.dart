@@ -51,7 +51,7 @@ class BadgesSection extends StatelessWidget {
         const SizedBox(height: 12),
         GridView.count(
           crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 0.86,
+          mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 0.86 / MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6),
           children: [
             for (final b in badges)
               GestureDetector(

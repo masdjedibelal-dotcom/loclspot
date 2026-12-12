@@ -599,3 +599,7 @@ String errorText(Object e) {
   if (m.contains('Tageslimit')) return 'Tageslimit erreicht. Morgen geht es weiter.';
   return 'Das hat nicht geklappt.';
 }
+
+
+/// Feste Höhe, die mit der Schriftgröße (Dynamic Type) mitwächst.
+double textScaled(BuildContext context, double h) => h * MediaQuery.textScalerOf(context).scale(16) / 16;

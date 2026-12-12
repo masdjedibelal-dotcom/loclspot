@@ -67,6 +67,21 @@ void main() {
     expect(store.interests.contains('Drinks'), isTrue);
   });
 
+  testWidgets('Dunkelmodus und große Schrift: alle Tabs ohne Überlauf', (tester) async {
+    await phone(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pumpWidget(LoclApp(store: makeStore(uid: 'u1'), skipIntro: true));
+    await settle(tester);
+    expect(tester.takeException(), isNull, reason: 'Start');
+    for (final tab in ['Ideen', 'Community', 'Profil', 'Home']) {
+      await tester.tap(find.bySemanticsLabel(tab).last);
+      await settle(tester);
+      expect(tester.takeException(), isNull, reason: tab);
+    }
+  });
+
   testWidgets('Alle Tabs öffnen ohne Layout-Fehler', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
