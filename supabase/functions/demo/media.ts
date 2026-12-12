@@ -21,17 +21,21 @@ async function commons(query: string, kind: "image" | "video") {
   const r = await fetch(u, { headers: UA });
   if (!r.ok) { if (trace.length < 5) trace.push(`${query}: HTTP ${r.status}`); return []; }
   const pages = Object.values((await r.json()).query?.pages ?? {}) as any[];
-  if (trace.length < 5) trace.push(`${query}: ${pages.length} Treffer, Lizenzen ${pages.slice(0, 3).map((pg) => (pg.imageinfo ?? pg.videoinfo)?.[0]?.extmetadata?.LicenseShortName?.value).join("/")}`);
   return pages.map((pg) => (kind === "image" ? pg.imageinfo?.[0] : pg.videoinfo?.[0])).filter(Boolean)
     .filter((i) => FREE(i.extmetadata?.LicenseShortName?.value ?? ""))
     .filter((i) => !/map|karte|plan|logo|schild|sign|wappen/i.test(i.url));
 }
 
-async function photo(query: string) {
-  const ok = (await commons(query, "image")).filter((i) => i.thumburl && i.width >= 900 && /\.jpe?g$/i.test(i.url));
-  if (!ok.length) return null;
-  const i = ok[Math.floor(Math.random() * Math.min(ok.length, 5))];
-  return { url: i.thumburl as string, credit: credit(i.extmetadata) };
+async function photo(...queries: string[]) {
+  for (const q of queries) {
+    const all = await commons(q, "image");
+    const ok = all.filter((i) => i.thumburl && (i.width ?? 0) >= 900 && /\.jpe?g$/i.test(i.url));
+    if (trace.length < 12) trace.push(`${q}: ${all.length} frei, ${ok.length} passend, z. B. ${all[0]?.url ?? "-"} ${all[0]?.width ?? ""}`);
+    if (!ok.length) continue;
+    const i = ok[Math.floor(Math.random() * Math.min(ok.length, 5))];
+    return { url: i.thumburl as string, credit: credit(i.extmetadata) };
+  }
+  return null;
 }
 
 /** Kurzes Video mit MP4/H.264-Fassung (iOS spielt kein WebM). */
@@ -44,6 +48,14 @@ async function video(query: string) {
   }
   return null;
 }
+
+// Allgemeine Motive je Kategorie, falls es zum Ort selbst kein freies Foto gibt
+const THEME: Record<string, string[]> = {
+  cafe: ["Munich cafe", "Café München", "cappuccino"], food: ["Munich restaurant", "Restaurant München", "Wirtshaus München"],
+  bar: ["Munich bar", "cocktail bar", "Bar München"], nightlife: ["Munich nightlife", "Munich club"],
+  outdoor: ["Englischer Garten München", "Isar München", "Biergarten München"], culture: ["Museum München", "Pinakothek"],
+  other: ["München Altstadt", "Munich street"],
+};
 
 const notesSchema = {
   type: "object", additionalProperties: false, required: ["notes"],
@@ -74,7 +86,8 @@ export async function listMedia(db: any, opts: { videos?: number; force?: boolea
     .select("id, title, cover_url, owner:profiles!lists_owner_id_fkey(display_name, bio, is_demo), items:list_spots(spot_id, position, note, media_url)")
     .eq("is_public", true);
   if (error) return { error: error.message };
-  const { data: names } = await db.from("demo_places").select("name, spot_id");
+  const { data: names } = await db.from("demo_places").select("name, spot_id, spot:spots(category)");
+  const catOf = new Map<string, string>((names ?? []).map((n: any) => [n.spot_id, n.spot?.category ?? "other"]));
   const nameOf = new Map<string, string>((names ?? []).map((n: any) => [n.spot_id, n.name]));
   for (const l of (lists ?? []).filter((x: any) => x.owner?.is_demo)) {
     const items = [...(l.items ?? [])].sort((a: any, b: any) => a.position - b.position);
@@ -91,8 +104,10 @@ export async function listMedia(db: any, opts: { videos?: number; force?: boolea
     }
     // Titelbild: erster Ort mit Foto, sonst Thema der Liste
     if (!l.cover_url || opts.force) {
-      const first = items.map((it: any) => nameOf.get(it.spot_id)).filter(Boolean)[0];
-      const c = (first ? await photo(`${first} München`) : null) ?? (await photo(`München ${l.title}`)) ?? (await photo("München Stadt"));
+      const firstItem = items.find((it: any) => nameOf.get(it.spot_id));
+      const first = firstItem ? nameOf.get(firstItem.spot_id) : null;
+      const theme = THEME[firstItem ? catOf.get(firstItem.spot_id) ?? "other" : "other"] ?? THEME.other;
+      const c = await photo(...(first ? [`${first} München`, `${first}`] : []), ...theme, "München Stadt");
       if (c) await db.from("lists").update({ cover_url: c.url }).eq("id", l.id);
       else log.push(`kein Titelbild: ${l.title}`);
     }
@@ -103,7 +118,7 @@ export async function listMedia(db: any, opts: { videos?: number; force?: boolea
       const name = nameOf.get(it.spot_id);
       if (!name) continue;
       if (!videoDone && videosLeft > 0 && k === 1) {
-        const v = await video(`${name} München`) ?? await video(String(name));
+        const v = await video(`${name} München`) ?? await video(String(name)) ?? await video(THEME[catOf.get(it.spot_id) ?? "other"]?.[0] ?? "München");
         if (v) {
           await db.from("list_spots").update({ media_url: v.url, media_type: "video", media_credit: v.credit }).eq("list_id", l.id).eq("spot_id", it.spot_id);
           videoDone = true; videosLeft--; log.push(`Video: ${name}`);
@@ -111,9 +126,9 @@ export async function listMedia(db: any, opts: { videos?: number; force?: boolea
         }
       }
       if (k % 3 !== 0) continue;
-      const p = await photo(`${name} München`);
+      const p = await photo(`${name} München`, String(name));
       if (p) await db.from("list_spots").update({ media_url: p.url, media_type: "image", media_credit: p.credit }).eq("list_id", l.id).eq("spot_id", it.spot_id);
     }
   }
-  return { lists: (lists ?? []).filter((x: any) => x.owner?.is_demo).length, videosLeft, log, trace: trace.splice(0) };
+  return { lists: (lists ?? []).filter((x: any) => x.owner?.is_demo).length, videosLeft, log, trace: trace.splice(0, 12) };
 }
