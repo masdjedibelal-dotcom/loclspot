@@ -236,16 +236,22 @@ class _SpotMapState extends State<SpotMap> {
     final canvas = Canvas(rec)..scale(_pr);
     final tile = RRect.fromRectAndRadius(Rect.fromLTWH((_w - _tileW) / 2, _top, _tileW, _tileH), const Radius.circular(14));
     canvas.drawRRect(tile.shift(const Offset(0, 3)), Paint()..color = const Color(0x40000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-    canvas.drawRRect(tile, Paint()..color = s.mood.color);
     final img = d.image == null ? null : await _load(d.image!);
     if (img != null) {
+      canvas.drawRRect(tile, Paint()..color = s.mood.color);
       canvas.save();
       canvas.clipRRect(tile);
       _drawCover(canvas, img, tile.outerRect);
       canvas.restore();
     } else {
+      // Kein Bild (wenig los): weißer Kategorie-Pin mit Symbol.
+      canvas.drawRRect(tile, Paint()..color = Colors.white);
+      final icon = categoryIcon(s.category);
       final tp = TextPainter(
-        text: TextSpan(text: s.moodWord.characters.first, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: s.mood.onColor)),
+        text: TextSpan(
+          text: String.fromCharCode(icon.codePoint),
+          style: TextStyle(fontSize: 26, fontFamily: icon.fontFamily, package: icon.fontPackage, color: LoclColors.pink),
+        ),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, tile.center - Offset(tp.width / 2, tp.height / 2));
@@ -253,7 +259,7 @@ class _SpotMapState extends State<SpotMap> {
     canvas.drawRRect(tile.deflate(1.5), Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
-      ..color = d.friends.isNotEmpty ? LoclColors.pink : Colors.white);
+      ..color = d.friends.isNotEmpty ? LoclColors.pink : (img == null ? LoclColors.pink.withValues(alpha: 0.35) : Colors.white));
     // Rechts neben dem Bild: Freunde als Avatare, dahinter "+N" für alle
     // weiteren Leute vor Ort (statt Schrift, die man eh nicht lesen kann).
     var x = tile.right - 4;
@@ -654,3 +660,16 @@ class _MapPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
+
+/// Symbol pro Kategorie (für Pins ohne Bild).
+IconData categoryIcon(String category) => switch (category) {
+      'cafe' => Icons.local_cafe_rounded,
+      'food' => Icons.restaurant_rounded,
+      'bar' => Icons.local_bar_rounded,
+      'nightlife' => Icons.nightlife_rounded,
+      'outdoor' => Icons.park_rounded,
+      'culture' => Icons.museum_rounded,
+      'sport' => Icons.sports_tennis_rounded,
+      'shopping' => Icons.shopping_bag_rounded,
+      _ => Icons.place_rounded,
+    };

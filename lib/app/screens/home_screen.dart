@@ -40,7 +40,7 @@ const homeFilters = <(String, String?)>[
 const _windows = ['Jetzt', 'Heute Abend', 'Wochenende'];
 
 class _HomeScreenState extends State<HomeScreen> {
-  bool _feed = false;
+  bool _feed = true;
   String? _filter;
   int _window = 0;
   String? _focus;
@@ -281,11 +281,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final out = <(String, VoidCallback?)>[];
     void focus(String id) => setState(() => _focus = id);
     final ms = [...store.moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    for (final m in ms.where((m) => store.following.contains(m.author.id)).take(3)) {
+    for (final m in ms.where((m) => store.following.contains(m.author.id)).take(6)) {
       final s = store.spot(m.spotId);
       if (s != null && s.hasName) out.add(('${m.author.firstName} ist gerade bei ${s.name} · ${m.agoText(now)}', () => focus(s.id)));
     }
-    for (final m in store.meetups.take(3)) {
+    for (final m in store.meetups.take(6)) {
       final s = m.spotId == null ? null : store.spot(m.spotId!);
       out.add((
         [
@@ -299,13 +299,13 @@ class _HomeScreenState extends State<HomeScreen> {
         },
       ));
     }
-    for (final e in store.events.where((e) => e.isLive(now)).take(1)) {
+    for (final e in store.events.where((e) => e.isLive(now)).take(3)) {
       final s = store.spot(e.spotId);
       out.add(('${e.title} läuft gerade${s != null && s.hasName ? ' · ${s.name}' : ''}', () => LoclRoutes.event(context, e)));
     }
     final busy = store.located.where((s) => s.hasName && live.count(s.id) > 0).toList()..sort((a, b) => live.count(b.id).compareTo(live.count(a.id)));
     if (busy.isNotEmpty) out.add(('Am meisten los: ${busy.first.name} · ${live.count(busy.first.id)} Leute', () => focus(busy.first.id)));
-    for (final m in ms.where((m) => !store.following.contains(m.author.id)).take(2)) {
+    for (final m in ms.where((m) => !store.following.contains(m.author.id)).take(8)) {
       final s = store.spot(m.spotId);
       if (s != null && s.hasName) {
         out.add((
@@ -419,7 +419,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onAction: () => startMeetupAnywhere(context),
           ),
           SizedBox(
-            height: 168,
+            height: 188,
             child: store.meetups.isEmpty && todayEvents.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -499,8 +499,8 @@ class _ViewToggle extends StatelessWidget {
         boxShadow: const [BoxShadow(color: Color(0x1F111111), blurRadius: 14, offset: Offset(0, 4))],
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        seg('Karte', Icons.map_outlined, !feed, false),
         seg('Feed', Icons.view_agenda_outlined, feed, true),
+        seg('Karte', Icons.map_outlined, !feed, false),
       ]),
     );
   }
@@ -562,16 +562,57 @@ class _TickerState extends State<_Ticker> {
     super.dispose();
   }
 
+  /// Ganzer Live-Ticker als Blatt: alle letzten Aktivitäten, jede springt zum Ort.
+  void _showAll(BuildContext context) {
+    final lines = widget.lines;
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: LoclColors.white,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.7),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), children: [
+            Row(children: [
+              const LiveDot(size: 9),
+              const SizedBox(width: 8),
+              Text('Gerade in deiner Nähe', style: LoclType.heading.copyWith(fontSize: 22)),
+            ]),
+            const SizedBox(height: 4),
+            Text(widget.total > 0 ? '${widget.total} Leute und Momente live' : 'Hier ist es gerade ruhig.', style: LoclType.meta),
+            const SizedBox(height: 8),
+            if (lines.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 16), child: Text('Sei der Erste vor Ort und poste einen Moment.', style: LoclType.text)),
+            for (final (text, onTap) in lines)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.bolt_rounded, color: LoclColors.pink),
+                title: Text(text, style: LoclType.textStrong.copyWith(fontSize: 14)),
+                trailing: onTap == null ? null : const Icon(Icons.chevron_right_rounded),
+                onTap: onTap == null
+                    ? null
+                    : () {
+                        Navigator.pop(c);
+                        onTap();
+                      },
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final lines = widget.lines;
     final line = lines.isEmpty ? null : lines[_i % lines.length];
     final text = line?.$1 ?? 'Hier ist es gerade ruhig. Sei der Erste vor Ort.';
     return Semantics(
-      button: line?.$2 != null,
+      button: true,
+      label: 'Live-Ticker öffnen',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: line?.$2,
+        onTap: () => _showAll(context),
         child: Container(
           height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 14),
