@@ -8,6 +8,7 @@ const strip = (s: string) => String(s ?? "").replace(/<[^>]+>/g, "").replace(/\s
 const credit = (meta: any) =>
   `${strip(meta?.Artist?.value) || "Wikimedia Commons"} · ${strip(meta?.LicenseShortName?.value) || "CC"} · Wikimedia Commons`.slice(0, 200);
 
+const trace: string[] = [];
 async function commons(query: string, kind: "image" | "video") {
   const u = new URL("https://commons.wikimedia.org/w/api.php");
   const p: Record<string, string> = {
@@ -18,8 +19,9 @@ async function commons(query: string, kind: "image" | "video") {
   else Object.assign(p, { prop: "videoinfo", viprop: "url|extmetadata|size|derivatives" });
   Object.entries(p).forEach(([k, v]) => u.searchParams.set(k, v));
   const r = await fetch(u, { headers: UA });
-  if (!r.ok) return [];
+  if (!r.ok) { if (trace.length < 5) trace.push(`${query}: HTTP ${r.status}`); return []; }
   const pages = Object.values((await r.json()).query?.pages ?? {}) as any[];
+  if (trace.length < 5) trace.push(`${query}: ${pages.length} Treffer, Lizenzen ${pages.slice(0, 3).map((pg) => (pg.imageinfo ?? pg.videoinfo)?.[0]?.extmetadata?.LicenseShortName?.value).join("/")}`);
   return pages.map((pg) => (kind === "image" ? pg.imageinfo?.[0] : pg.videoinfo?.[0])).filter(Boolean)
     .filter((i) => FREE(i.extmetadata?.LicenseShortName?.value ?? ""))
     .filter((i) => !/map|karte|plan|logo|schild|sign|wappen/i.test(i.url));
@@ -113,5 +115,5 @@ export async function listMedia(db: any, opts: { videos?: number; force?: boolea
       if (p) await db.from("list_spots").update({ media_url: p.url, media_type: "image", media_credit: p.credit }).eq("list_id", l.id).eq("spot_id", it.spot_id);
     }
   }
-  return { lists: (lists ?? []).filter((x: any) => x.owner?.is_demo).length, videosLeft, log };
+  return { lists: (lists ?? []).filter((x: any) => x.owner?.is_demo).length, videosLeft, log, trace: trace.splice(0) };
 }
