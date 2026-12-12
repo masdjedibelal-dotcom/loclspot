@@ -59,8 +59,8 @@ Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async 
   try {
     await context.store.toggleMeetup(m);
     if (context.mounted && !joined) afterJoin(context, m);
-  } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+  } catch (e) {
+    if (context.mounted) showLoclSnack(context, errorText(e));
   }
 }
 
@@ -236,8 +236,8 @@ Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group
     await context.store.createMeetup(spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id);
     if (context.mounted) showLoclSnack(context, 'Deine Aktivität ist online. Wir sagen dir, wer mitmacht.');
     return true;
-  } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+  } catch (e) {
+    if (context.mounted) showLoclSnack(context, errorText(e));
     return false;
   }
 }
@@ -604,8 +604,8 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                           HapticFeedback.lightImpact();
                           try {
                             await store.toggleMeetupInterest(m);
-                          } catch (_) {
-                            if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+                          } catch (e) {
+                            if (context.mounted) showLoclSnack(context, errorText(e));
                           }
                         },
                       ),
@@ -621,8 +621,8 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                           try {
                             await store.toggleMeetup(m);
                             if (context.mounted && !joined) afterJoin(context, m);
-                          } catch (_) {
-                            if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+                          } catch (e) {
+                            if (context.mounted) showLoclSnack(context, errorText(e));
                           }
                         },
                       ),

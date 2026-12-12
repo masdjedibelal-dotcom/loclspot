@@ -452,7 +452,25 @@ class _PrefTilesState extends State<_PrefTiles> {
           ),
       ]);
     }
-    return Builder(
+    return Column(children: [
+      Builder(
+        builder: (b) => ListTile(
+          leading: const Icon(Icons.photo_camera_outlined),
+          title: Text('Wer sieht deine Momente?', style: LoclType.textStrong),
+          subtitle: Text(s?.momentsFrom == 'friends' ? 'Nur Freunde' : 'Alle in der Nähe', style: LoclType.meta),
+          trailing: const Icon(Icons.unfold_more_rounded),
+          onTap: s == null
+              ? null
+              : () async {
+                  final v = await showGlassMenu<String>(b, [
+                    GlassMenuItem('all', Icons.public_rounded, 'Alle in der Nähe', selected: s.momentsFrom == 'all'),
+                    GlassMenuItem('friends', Icons.people_alt_outlined, 'Nur Freunde', selected: s.momentsFrom == 'friends'),
+                  ]);
+                  if (v != null && v != s.momentsFrom) await _save(s.copyWith(momentsFrom: v));
+                },
+        ),
+      ),
+      Builder(
       builder: (b) => ListTile(
         leading: const Icon(Icons.mark_chat_unread_outlined),
         title: Text('Wer darf dir schreiben?', style: LoclType.textStrong),
@@ -468,7 +486,8 @@ class _PrefTilesState extends State<_PrefTiles> {
                 if (v != null && v != s.dmFrom) await _save(s.copyWith(dmFrom: v));
               },
       ),
-    );
+      ),
+    ]);
   }
 }
 
@@ -483,7 +502,7 @@ class _PrivacyExplained extends StatelessWidget {
           _Explain(Icons.public_rounded, 'Dein Profil',
               'Name, Nutzername, Profilbild und Kurzbeschreibung sieht jeder bei dale. Deine Listen sind öffentlich, wenn du sie teilst.'),
           _Explain(Icons.photo_camera_outlined, 'Deine Momente',
-              'Foto oder Video sehen alle angemeldeten Leute, Gäste nur Ort und Text. Momente verschwinden nach 24 Stunden von selbst, du kannst sie vorher löschen.'),
+              'Foto oder Video sehen alle Leute in der Nähe, oder nur deine Freunde, wenn du das unter Privatsphäre einstellst. Momente verschwinden nach 24 Stunden von selbst, du kannst sie vorher löschen.'),
           _Explain(Icons.location_on_outlined, 'Dein Standort',
               'Wir nutzen ihn, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Deine genaue Position sieht niemand. Teilst du deinen Standort mit Freunden, sehen nur sie ungefähr, in welcher Gegend du bist.'),
           _Explain(Icons.groups_2_outlined, 'Wer wo ist',

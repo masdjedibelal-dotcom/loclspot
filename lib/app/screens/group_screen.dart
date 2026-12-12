@@ -263,12 +263,24 @@ class _GroupScreenState extends State<GroupScreen> {
                                   final pick = await showGlassMenu<String>(b, [
                                     GlassMenuItem('role', admin ? Icons.remove_moderator_outlined : Icons.add_moderator_outlined,
                                         admin ? 'Admin entfernen' : 'Zum Admin machen'),
+                                    if (_isOwner) GlassMenuItem('owner', Icons.workspace_premium_outlined, 'Gruppe übergeben'),
                                     GlassMenuItem('remove', Icons.person_remove_outlined, 'Aus Gruppe entfernen', destructive: true),
                                   ]);
                                   if (pick == null || !mounted) return;
                                   final api = context.store.api;
                                   try {
-                                    if (pick == 'role') {
+                                    if (pick == 'owner') {
+                                      final ok = await showGlassConfirm(context,
+                                          title: '${p.firstName} wird Gründer',
+                                          text: 'Du bleibst Admin, kannst die Gruppe danach aber nicht mehr löschen.',
+                                          action: 'Übergeben', destructive: false);
+                                      if (!ok || !mounted) return;
+                                      await api.transferGroup(_group.id, p.id);
+                                      if (mounted) Navigator.pop(context);
+                                      await _load();
+                                      if (mounted) showLoclSnack(context, '${p.firstName} ist jetzt Gründer.');
+                                      return;
+                                    } else if (pick == 'role') {
                                       await api.setMemberRole(_group.id, p.id, !admin);
                                       set(() => admin ? _hosts.remove(p.id) : _hosts.add(p.id));
                                     } else {
@@ -276,8 +288,8 @@ class _GroupScreenState extends State<GroupScreen> {
                                       set(() => _members.removeWhere((x) => x.id == p.id));
                                     }
                                     if (mounted) setState(() {});
-                                  } catch (_) {
-                                    if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+                                  } catch (e) {
+                                    if (mounted) showLoclSnack(context, errorText(e));
                                   }
                                 },
                               ),

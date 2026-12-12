@@ -94,7 +94,8 @@ class _GateState extends State<_Gate> {
     final prefs = await SharedPreferences.getInstance();
     final done = prefs.getBool(_introKey) ?? false;
     if (!mounted) return;
-    setState(() => _step = done ? _Step.app : _Step.login);
+    // Angemeldet, aber Einstieg nicht fertig: direkt zu den Interessen.
+    setState(() => _step = done ? _Step.app : (context.store.signedIn ? _Step.interests : _Step.login));
     context.store.load();
   }
 
@@ -115,6 +116,9 @@ class _GateState extends State<_Gate> {
           ? const AgeScreen(key: ValueKey('age'))
           : _step == _Step.app && store.signedIn && store.me != null && store.me!.username == null
               ? const UsernameScreen(key: ValueKey('username'))
+              // Anmeldung ist Pflicht (Belal 12.12.): ohne Konto immer Login.
+              : _step == _Step.app && !store.signedIn && !widget.skipIntro
+                  ? LoginScreen(key: const ValueKey('relogin'), onDone: () => setState(() {}))
               : switch (_step) {
         _Step.loading => Scaffold(key: ValueKey('l'), backgroundColor: LoclColors.cream),
         _Step.login => LoginScreen(key: const ValueKey('login'), onDone: () => setState(() => _step = _Step.interests)),

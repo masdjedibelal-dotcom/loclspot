@@ -702,7 +702,9 @@ class TripPlan {
 
 /// Eigene Einstellungen (Tabelle user_settings, nur selbst lesbar).
 class UserSettings {
-  const UserSettings({this.dmFrom = 'all', this.push = const {}, this.quietStart, this.quietEnd});
+  const UserSettings({this.dmFrom = 'all', this.push = const {}, this.quietStart, this.quietEnd, this.momentsFrom = 'all'});
+  /// Wer meine Momente sieht: 'all' oder 'friends'.
+  final String momentsFrom;
   /// 'all' oder 'friends'
   final String dmFrom;
   /// Push-Kategorien: messages, activity, follows, nearby (fehlend = an).
@@ -719,6 +721,7 @@ class UserSettings {
         push: {for (final e in ((j['push_prefs'] as Map?) ?? {}).entries) '${e.key}': e.value == true},
         quietStart: (j['quiet_start'] as num?)?.toInt(),
         quietEnd: (j['quiet_end'] as num?)?.toInt(),
+        momentsFrom: '${j['moments_audience'] ?? 'all'}',
       );
   Map<String, dynamic> toJson() => {
         'dm_from': dmFrom,
@@ -726,9 +729,11 @@ class UserSettings {
         'quiet_start': quietStart,
         'quiet_end': quietEnd,
         'tz_offset_min': DateTime.now().timeZoneOffset.inMinutes,
+        'moments_audience': momentsFrom,
       };
-  UserSettings copyWith({String? dmFrom, Map<String, bool>? push, int? quietStart, int? quietEnd, bool clearQuiet = false}) => UserSettings(
+  UserSettings copyWith({String? dmFrom, Map<String, bool>? push, int? quietStart, int? quietEnd, bool clearQuiet = false, String? momentsFrom}) => UserSettings(
         dmFrom: dmFrom ?? this.dmFrom,
+        momentsFrom: momentsFrom ?? this.momentsFrom,
         push: push ?? this.push,
         quietStart: clearQuiet ? null : quietStart ?? this.quietStart,
         quietEnd: clearQuiet ? null : quietEnd ?? this.quietEnd,

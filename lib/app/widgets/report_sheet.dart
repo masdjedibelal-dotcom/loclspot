@@ -43,8 +43,8 @@ Future<void> reportContent(BuildContext context, {required String type, required
   try {
     await store.api.report(type, id, reason);
     if (context.mounted) showLoclSnack(context, 'Danke, wir schauen uns das an.');
-  } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+  } catch (e) {
+    if (context.mounted) showLoclSnack(context, errorText(e));
   }
 }
 
@@ -60,8 +60,8 @@ Future<bool> blockPerson(BuildContext context, {required String id, required Str
     await store.refreshNearby();
     if (context.mounted) showLoclSnack(context, '$name ist blockiert.');
     return true;
-  } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+  } catch (e) {
+    if (context.mounted) showLoclSnack(context, errorText(e));
     return false;
   }
 }

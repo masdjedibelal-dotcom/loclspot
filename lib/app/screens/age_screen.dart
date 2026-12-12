@@ -99,8 +99,8 @@ class _TooYoung extends StatelessWidget {
               onPressed: () async {
                 try {
                   await store.deleteAccount();
-                } catch (_) {
-                  if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+                } catch (e) {
+                  if (context.mounted) showLoclSnack(context, errorText(e));
                 }
               },
             ),

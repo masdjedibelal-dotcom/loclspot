@@ -119,6 +119,9 @@ abstract class LoclApi {
   Future<void> removeMember(String groupId, String userId);
   /// Admin machen oder wieder normales Mitglied (braucht Schema-Freigabe).
   Future<void> setMemberRole(String groupId, String userId, bool admin);
+
+  /// Gründer-Rolle an ein Mitglied übergeben.
+  Future<void> transferGroup(String groupId, String userId);
   /// Live-Prüfung eines Nutzernamens: 'ok' oder Grund (invalid, reserved, blocked, taken, held).
   Future<String> usernameCheck(String name);
   /// Freunde = gegenseitig folgen.
@@ -575,8 +578,9 @@ class SupabaseLoclApi implements LoclApi {
   Future<String> uploadListMedia(List<int> bytes, String mime) async {
     final ext = mime.startsWith('video') ? 'mp4' : (mime.contains('png') ? 'png' : 'jpg');
     final path = '$_uid/lists/${DateTime.now().millisecondsSinceEpoch}-${bytes.length}.$ext';
-    await _db.storage.from('avatars').uploadBinary(path, Uint8List.fromList(bytes), fileOptions: FileOptions(contentType: mime));
-    return _db.storage.from('avatars').getPublicUrl(path);
+    // Eigener Speicher "media" (Profilbilder-Speicher erlaubt nur Fotos bis 5 MB).
+    await _db.storage.from('media').uploadBinary(path, Uint8List.fromList(bytes), fileOptions: FileOptions(contentType: mime));
+    return _db.storage.from('media').getPublicUrl(path);
   }
 
   @override
@@ -749,6 +753,11 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> removeMember(String groupId, String userId) async {
     await _db.from('group_members').delete().eq('group_id', groupId).eq('user_id', userId);
+  }
+
+  @override
+  Future<void> transferGroup(String groupId, String userId) async {
+    await _db.rpc('transfer_group', params: {'p_group': groupId, 'p_new': userId});
   }
 
   @override

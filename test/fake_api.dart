@@ -79,6 +79,8 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> setMemberRole(String groupId, String userId, bool admin) async {}
   @override
+  Future<void> transferGroup(String groupId, String userId) async {}
+  @override
   Future<String> usernameCheck(String name) async => name == 'lena' ? 'taken' : 'ok';
   @override
   Future<List<LoclPerson>> friendPeople() async => [lena];

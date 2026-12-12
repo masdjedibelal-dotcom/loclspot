@@ -1146,8 +1146,8 @@ class _HereCard extends StatelessWidget {
               try {
                 await store.checkInHere(spot);
                 if (context.mounted) showLoclSnack(context, 'Eingecheckt. Deine Freunde sehen 2 Stunden, dass du hier bist.');
-              } catch (_) {
-                if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+              } catch (e) {
+                if (context.mounted) showLoclSnack(context, errorText(e));
               }
             },
           ),

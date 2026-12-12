@@ -124,8 +124,8 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
       inList ? await api.removeFromList(widget.list.id, s.id) : await api.addToList(widget.list.id, s.id);
       _changed = true;
       setState(() => inList ? _inList.remove(s.id) : _inList.add(s.id));
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    } catch (e) {
+      if (mounted) showLoclSnack(context, errorText(e));
     } finally {
       if (mounted) setState(() => _busy.remove(s.id));
     }

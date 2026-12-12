@@ -174,6 +174,18 @@ async function handle(type: string, r: any) {
         data: { type: "person", id: r.follower_id },
       }, r.follower_id);
     }
+    case "reports": {
+      // Neue Meldung: an alle in app_admins (Apple verlangt Prüfung binnen 24 Std).
+      const { data: admins } = await db.from("app_admins").select("user_id");
+      for (const a of admins ?? []) {
+        await sendTo(a.user_id, "report", {
+          title: "Neue Meldung",
+          body: `${r.target_type ?? "Inhalt"} gemeldet: ${String(r.reason ?? "").slice(0, 80) || "ohne Grund"}`,
+          data: { type: "report", id: String(r.id) },
+        }, String(r.id));
+      }
+      return;
+    }
     case "moments": {
       const p = await person(r.author_id);
       if (!p || p.is_demo || !r.spot_id) return; // keine Pushes von Demo-Bots

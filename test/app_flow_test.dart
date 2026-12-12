@@ -36,9 +36,14 @@ void main() {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
+    // Ohne Konto: nur Login, kein Umschauen als Gast.
     expect(find.text('Sieh, was jetzt um dich los ist. Und geh hin.'), findsOneWidget);
+    expect(find.text('Erst mal umschauen'), findsNothing);
 
-    await tester.tap(find.text('Erst mal umschauen'));
+    // Angemeldet: weiter zu den Interessen.
+    store = makeStore(uid: 'u1');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
     expect(find.text('Worauf hast du Lust?'), findsOneWidget);
     await tester.tap(find.text('Drinks'));

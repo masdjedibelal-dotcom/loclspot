@@ -47,6 +47,10 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
 
+  // Nur angemeldet (auch die reine Datenbank-Abfrage).
+  const denied = await guard(req, db, cors, { fn: "spots-nearby", userMax: 1000, requireUser: true });
+  if (denied) return denied;
+
   const cell = `${lat.toFixed(2)},${lng.toFixed(2)}`; // ca. 1 x 0,7 km
   const monthAgo = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();
   const { data: known } = await db
@@ -59,7 +63,7 @@ Deno.serve(async (req) => {
   let fromGoogle = 0;
   if (!known) {
     // Nur neue Gegenden kosten Geld bei Google: dafür gilt ein Tageslimit.
-    const blocked = await guard(req, db, cors, { fn: "spots-nearby-google", userMax: 60, anonMax: 30 });
+    const blocked = await guard(req, db, cors, { fn: "spots-nearby-google", userMax: 60, requireUser: true });
     if (blocked) return blocked;
     const key = Deno.env.get("GOOGLE_PLACES_KEY");
     if (!key) return json({ error: "GOOGLE_PLACES_KEY fehlt" }, 500);

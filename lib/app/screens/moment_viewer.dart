@@ -179,8 +179,8 @@ class _MomentViewerState extends State<MomentViewer> {
         await store.refreshNearby();
         if (mounted) showLoclSnack(context, '${m.author.firstName} ist blockiert.');
       }
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    } catch (e) {
+      if (mounted) showLoclSnack(context, errorText(e));
     }
   }
 

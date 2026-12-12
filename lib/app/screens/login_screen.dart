@@ -30,13 +30,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   style: LoclType.text.copyWith(color: LoclColors.grey)),
               const SizedBox(height: 20),
               LoginOptions(onDone: widget.onDone),
-              const SizedBox(height: 4),
-              Center(
-                child: TextButton(
-                  onPressed: widget.onDone,
-                  child: Text('Erst mal umschauen', style: LoclType.textStrong.copyWith(color: LoclColors.ink)),
-                ),
-              ),
             ]),
           ),
         ]),

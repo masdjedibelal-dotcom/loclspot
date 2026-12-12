@@ -3,6 +3,8 @@
 //  - card: Name, Art, Kurzadresse (Pro-SKU), bis zu 20 IDs pro Aufruf
 //  - full: zusätzlich Bewertung, Öffnungszeiten, Links und bis zu 3 Fotos (1 ID)
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { guard } from "../_shared/guard.ts";
 
 const CARD = "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location";
 const FULL = CARD +
@@ -29,6 +31,14 @@ Deno.serve(async (req) => {
   }
   const full = body.level === "full";
   const cover = body.level === "cover";
+  // Nur angemeldet, mit Tageslimit (full = Details + Fotos, am teuersten).
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+  const blocked = await guard(req, db, cors, full
+    ? { fn: "place-details-full", userMax: 150, requireUser: true }
+    : cover
+    ? { fn: "place-details-cover", userMax: 400, requireUser: true }
+    : { fn: "place-details-card", userMax: 600, requireUser: true });
+  if (blocked) return blocked;
   const ids = (Array.isArray(body.ids) ? body.ids : [])
     .filter((x): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{10,300}$/.test(x))
     .slice(0, full ? 1 : cover ? 12 : 20);

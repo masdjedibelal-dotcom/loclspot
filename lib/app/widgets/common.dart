@@ -587,3 +587,15 @@ Color get spotTileColor => LoclColors.ink.withValues(alpha: 0.06);
 
 /// "1 Spot" / "3 Spots".
 String plural(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+
+/// Verständlicher Text für Fehler aus der Datenbank (Limits, Regeln).
+String errorText(Object e) {
+  final m = e.toString();
+  if (m.contains('limit_dm_requests')) return 'Du hast heute schon viele neue Leute angeschrieben. Morgen geht es weiter.';
+  if (m.contains('limit_')) return 'Für heute ist das Limit erreicht. Morgen geht es weiter.';
+  if (m.contains('event_full')) return 'Das Event ist schon voll.';
+  if (m.contains('bad_url')) return 'Dieses Bild geht leider nicht. Lade es direkt hoch.';
+  if (m.contains('name_reserved')) return 'Dieser Name ist reserviert. Nimm bitte einen anderen.';
+  if (m.contains('Tageslimit')) return 'Tageslimit erreicht. Morgen geht es weiter.';
+  return 'Das hat nicht geklappt.';
+}

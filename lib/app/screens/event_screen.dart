@@ -53,8 +53,8 @@ class _EventScreenState extends State<EventScreen> {
       final store = context.store;
       interested ? await store.toggleInterested(_event) : await store.toggleGoing(_event);
       await _load();
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    } catch (e) {
+      if (mounted) showLoclSnack(context, errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

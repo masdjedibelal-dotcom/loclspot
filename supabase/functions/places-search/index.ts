@@ -38,7 +38,7 @@ Deno.serve(async (req) => {
   if (q.length < 2) return Response.json({ results: [] }, { headers: cors });
 
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const blocked = await guard(req, db, cors, { fn: "places-search", userMax: 80, anonMax: 20 });
+  const blocked = await guard(req, db, cors, { fn: "places-search", userMax: 80, requireUser: true });
   if (blocked) return blocked;
 
   const res = await fetch("https://places.googleapis.com/v1/places:searchText", {

@@ -115,8 +115,8 @@ class InviteBubble extends StatelessWidget {
     try {
       await context.store.api.sendDm(sender.id, text);
       if (context.mounted) showLoclSnack(context, 'Gesendet.');
-    } catch (_) {
-      if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    } catch (e) {
+      if (context.mounted) showLoclSnack(context, errorText(e));
     }
   }
 }
