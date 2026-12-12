@@ -38,6 +38,10 @@ class _ListsScreenState extends State<ListsScreen> {
   Future<void> _newList() async {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen anzulegen.')) return;
     if (!mounted) return;
+    if (context.store.myLists.length >= 50) {
+      showLoclSnack(context, 'Höchstens 50 Listen pro Person.');
+      return;
+    }
     final r = await showTextPrompt(context, title: 'Neue Liste', label: 'Name', hint: 'z. B. Sonntagsbrunch', action: 'Anlegen');
     if (r == null || !mounted) return;
     try {

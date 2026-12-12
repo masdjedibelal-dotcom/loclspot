@@ -59,6 +59,7 @@ dependencies:
   camera: ^0.12.2
   image: ^4.13.1
   flutter_slidable: ^5.2.0
+  video_compress: ^3.1.4
 
 dev_dependencies:
   flutter_test:

@@ -372,6 +372,7 @@ class LoclStore extends ChangeNotifier {
     unawaited(PushService.touch());
     unawaited(HereService.sync(this));
     unawaited(syncFriendLocations());
+    unawaited(loadActivity());
   }
 
   /// "Gerade hier": Check-ins der letzten 2 Stunden pro Spot.
@@ -725,6 +726,38 @@ class LoclStore extends ChangeNotifier {
     myLists = [l, ...myLists];
     notifyListeners();
     return l;
+  }
+
+  // ---------- Glocke (Aktivität) ----------
+  List<ActivityItem> activity = [];
+  DateTime? _activitySeen;
+  /// Neue Einträge seit dem letzten Öffnen des Aktivität-Tabs.
+  int get newActivity => activity.where((a) => _activitySeen == null || a.at.isAfter(_activitySeen!)).length;
+
+  Future<void> loadActivity() async {
+    if (!signedIn) return;
+    try {
+      _activitySeen ??= DateTime.tryParse((await SharedPreferences.getInstance()).getString('activity.seen') ?? '');
+      activity = await api.myActivity();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('LoclStore: Aktivität: $e');
+    }
+  }
+
+  Future<void> markActivitySeen() async {
+    _activitySeen = DateTime.now();
+    notifyListeners();
+    (await SharedPreferences.getInstance()).setString('activity.seen', _activitySeen!.toIso8601String());
+  }
+
+  /// Eigene Listen neu laden (nach Bearbeiten, Sortieren, Hinzufügen).
+  Future<void> refreshMyLists() async {
+    if (userId == null) return;
+    try {
+      myLists = await api.listsOf(userId!);
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<void> addToList(LoclList list, String spotId) async {

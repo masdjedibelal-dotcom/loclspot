@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
+import 'package:video_compress/video_compress.dart';
 
 import '../../design/locl_design.dart';
 import '../data/models.dart';
@@ -137,6 +138,18 @@ String _mimeFor(String path) {
   return 'image/jpeg';
 }
 
+/// Videos vor dem Hochladen auf 720p verkleinern (spart Speicher und Daten).
+/// Klappt das nicht, bleibt es beim Original (Größe wird danach geprüft).
+Future<XFile> shrinkVideo(XFile f) async {
+  if (!_isVideoPath(f.path)) return f;
+  try {
+    final info = await VideoCompress.compressVideo(f.path, quality: VideoQuality.Res1280x720Quality, includeAudio: true);
+    final path = info?.path;
+    if (path != null && File(path).existsSync()) return XFile(path, mimeType: 'video/mp4');
+  } catch (_) {}
+  return f;
+}
+
 /// Mehrere Fotos und Videos aus der Mediathek wählen und hochladen
 /// (höchstens [remaining]). Ungeeignete Dateien werden mit Hinweis übersprungen.
 Future<List<MediaItem>> pickAndUploadMany(BuildContext context, {required int remaining}) async {
@@ -148,7 +161,9 @@ Future<List<MediaItem>> pickAndUploadMany(BuildContext context, {required int re
   final files = await ImagePicker().pickMultipleMedia(maxWidth: 1600, imageQuality: 82, limit: remaining < 2 ? null : remaining);
   final out = <MediaItem>[];
   String? problem;
-  for (final f in files.take(remaining)) {
+  if (files.any((f) => _isVideoPath(f.path)) && context.mounted) _snack(context, 'Video wird verkleinert …');
+  for (final picked in files.take(remaining)) {
+    final f = await shrinkVideo(picked);
     final bytes = await f.readAsBytes();
     final err = await checkMediaFile(f, bytes);
     if (err != null) {

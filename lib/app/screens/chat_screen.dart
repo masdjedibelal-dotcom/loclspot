@@ -10,6 +10,7 @@ import '../data/locl_api.dart' show TypingRoom;
 import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/invite.dart';
+import '../widgets/activity_list.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/auth_gate.dart';
@@ -991,6 +992,8 @@ class _InboxScreenState extends State<InboxScreen> {
   bool _requests = false;
 
   Map<String, ChatPref> _prefs = {};
+  /// Briefkasten: Chats oder Aktivität (Glocke).
+  bool _activity = false;
 
   bool _isRequest(Conversation c) => !c.iSent && !context.store.isFollowing(c.partner.id);
   bool _hidden(Conversation c) {
@@ -1129,14 +1132,32 @@ class _InboxScreenState extends State<InboxScreen> {
         Expanded(child: _body(bottom: tabBarSpace(context))),
       ]);
     }
+    final newAct = context.store.newActivity;
     return Scaffold(
       backgroundColor: LoclColors.white,
-      appBar: loclAppBar(_requests ? 'Anfragen' : 'Nachrichten', actions: [
-        if (_requests || _all.any(_isRequest)) _requestToggle(),
+      appBar: loclAppBar(_activity ? 'Aktivität' : (_requests ? 'Anfragen' : 'Nachrichten'), actions: [
+        if (!_activity && (_requests || _all.any(_isRequest))) _requestToggle(),
       ]),
       body: Column(children: [
-        if (!_requests) _friendsRow(),
-        Expanded(child: _body()),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Row(children: [
+            LoclChip(label: 'Chats', height: 34, selected: !_activity, onTap: () => setState(() => _activity = false)),
+            const SizedBox(width: 8),
+            LoclChip(
+              label: newAct > 0 && !_activity ? 'Aktivität · $newAct' : 'Aktivität',
+              height: 34,
+              selected: _activity,
+              onTap: () => setState(() => _activity = true),
+            ),
+          ]),
+        ),
+        if (_activity)
+          const Expanded(child: ActivityList())
+        else ...[
+          if (!_requests) _friendsRow(),
+          Expanded(child: _body()),
+        ],
       ]),
     );
   }

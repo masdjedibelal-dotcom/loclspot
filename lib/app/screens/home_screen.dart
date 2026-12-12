@@ -200,15 +200,28 @@ class _HomeScreenState extends State<HomeScreen> {
           const Expanded(child: DaleWordmark(size: 26)),
           _ViewToggle(feed: _feed, onChanged: (f) => setState(() => _feed = f)),
           const SizedBox(width: 8),
-          RoundIconButton(
-            icon: Icons.mail_outline_rounded,
-            label: 'Nachrichten',
-            glass: !_feed,
-            onPressed: () async {
-              if (!await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu sehen.')) return;
-              if (mounted) LoclRoutes.inbox(context);
-            },
-          ),
+          Stack(clipBehavior: Clip.none, children: [
+            RoundIconButton(
+              icon: Icons.mail_outline_rounded,
+              label: 'Nachrichten und Aktivität',
+              glass: !_feed,
+              onPressed: () async {
+                if (!await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu sehen.')) return;
+                if (mounted) LoclRoutes.inbox(context);
+              },
+            ),
+            // Punkt, wenn es neue Aktivität gibt (Follower, Zusagen, Reaktionen).
+            if (context.store.newActivity > 0)
+              Positioned(
+                right: 2, top: 2,
+                child: IgnorePointer(
+                  child: Container(
+                    width: 11, height: 11,
+                    decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 2)),
+                  ),
+                ),
+              ),
+          ]),
         ]),
       );
 

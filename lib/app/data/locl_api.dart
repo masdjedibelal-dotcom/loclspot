@@ -60,6 +60,12 @@ abstract class LoclApi {
   Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media});
   Future<String> uploadListMedia(List<int> bytes, String mime);
   Future<void> removeFromList(String listId, String spotId);
+  /// Löscht eine eigene Liste samt Einträgen.
+  Future<void> deleteList(String listId);
+  /// Neue Reihenfolge der Spots (nur wer die Liste erstellt hat).
+  Future<void> reorderList(String listId, List<String> spotIds);
+  /// "Glocke": neue Follower, Zusagen, Reaktionen, neue Spots in gefolgten Listen.
+  Future<List<ActivityItem>> myActivity();
   Future<void> setListFollow(String listId, bool follow);
 
   // Gruppen
@@ -519,6 +525,44 @@ class SupabaseLoclApi implements LoclApi {
   Future<void> addToList(String listId, String spotId) async {
     await _db.from('list_spots').upsert({'list_id': listId, 'spot_id': spotId, 'position': DateTime.now().millisecondsSinceEpoch ~/ 1000});
     await _db.from('lists').update({'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', listId);
+  }
+
+  @override
+  Future<void> deleteList(String listId) async {
+    await _db.from('lists').delete().eq('id', listId).eq('owner_id', _uid);
+  }
+
+  @override
+  Future<void> reorderList(String listId, List<String> spotIds) async {
+    for (var i = 0; i < spotIds.length; i++) {
+      await _db.from('list_spots').update({'position': i + 1}).eq('list_id', listId).eq('spot_id', spotIds[i]);
+    }
+    await _db.from('lists').update({'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', listId);
+  }
+
+  @override
+  Future<List<ActivityItem>> myActivity() async {
+    final rows = _rows(await _db.rpc('my_activity'));
+    final ids = {for (final r in rows) '${r['actor_id']}'}.toList();
+    final people = <String, LoclPerson>{};
+    if (ids.isNotEmpty) {
+      final data = await _db.from('profiles').select(_personCols).inFilter('id', ids);
+      for (final p in _rows(data)) {
+        people['${p['id']}'] = LoclPerson.fromJson(p);
+      }
+    }
+    return [
+      for (final r in rows)
+        if (people['${r['actor_id']}'] != null)
+          ActivityItem(
+            kind: '${r['kind']}',
+            at: DateTime.parse('${r['at']}').toLocal(),
+            actor: people['${r['actor_id']}']!,
+            refId: r['ref_id'] == null ? null : '${r['ref_id']}',
+            spotId: r['spot_id'] == null ? null : '${r['spot_id']}',
+            label: r['label'] as String?,
+          ),
+    ];
   }
 
   @override

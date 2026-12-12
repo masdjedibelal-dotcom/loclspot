@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
@@ -7,6 +8,7 @@ import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/list_media.dart';
+import '../widgets/add_spots_sheet.dart';
 
 /// Eine Liste mit ihren Spots in Reihenfolge.
 class ListScreen extends StatefulWidget {
@@ -21,6 +23,7 @@ class _ListScreenState extends State<ListScreen> {
   late LoclList _list = widget.list;
   List<LoclSpot> _spots = [];
   bool _loading = true;
+  bool _sorting = false;
 
   @override
   void initState() {
@@ -60,8 +63,116 @@ class _ListScreenState extends State<ListScreen> {
   }
 
   Future<void> _remove(LoclSpot s) async {
-    await context.store.api.removeFromList(_list.id, s.id);
+    setState(() => _spots = [for (final x in _spots) if (x.id != s.id) x]);
+    try {
+      await context.store.api.removeFromList(_list.id, s.id);
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Entfernen hat nicht geklappt.');
+    }
     await _load();
+  }
+
+  Future<void> _addSpots() async {
+    if (await addSpotsToList(context, _list)) {
+      await _load();
+      if (mounted) unawaited(context.store.refreshMyLists());
+    }
+  }
+
+  Future<void> _saveOrder() async {
+    setState(() => _sorting = false);
+    try {
+      await context.store.api.reorderList(_list.id, [for (final s in _spots) s.id]);
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Reihenfolge konnte nicht gespeichert werden.');
+    }
+    await _load();
+  }
+
+  Future<void> _deleteList() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('Liste löschen?'),
+        content: Text('„${_list.title}“ verschwindet für alle, auch für die, die ihr folgen.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abbrechen')),
+          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Löschen', style: TextStyle(color: Color(0xFFE5484D)))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await context.store.api.deleteList(_list.id);
+      if (!mounted) return;
+      unawaited(context.store.refreshMyLists());
+      Navigator.pop(context);
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Löschen hat nicht geklappt.');
+    }
+  }
+
+  /// Titel, Beschreibung und Titelbild ändern (nur wer die Liste erstellt hat).
+  Future<void> _editList() async {
+    final title = TextEditingController(text: _list.title);
+    final desc = TextEditingController(text: _list.description ?? '');
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: LoclColors.white,
+      builder: (c) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(c).bottom),
+        child: SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('Liste bearbeiten', style: LoclType.pageTitle),
+            const SizedBox(height: 14),
+            TextField(controller: title, maxLength: 60, textCapitalization: TextCapitalization.sentences, decoration: loclInput('Titel')),
+            const SizedBox(height: 8),
+            TextField(
+              controller: desc,
+              maxLength: 280,
+              minLines: 2,
+              maxLines: 5,
+              keyboardType: TextInputType.multiline,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: loclInput('Beschreibung', hint: 'Worum geht es in der Liste?'),
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.add_photo_alternate_outlined),
+              title: Text('Titelbild ändern', style: LoclType.menu),
+              onTap: () {
+                Navigator.pop(c, false);
+                _changeCover();
+              },
+            ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFE5484D)),
+              title: Text('Liste löschen', style: LoclType.menu.copyWith(color: const Color(0xFFE5484D))),
+              onTap: () {
+                Navigator.pop(c, false);
+                _deleteList();
+              },
+            ),
+            const SizedBox(height: 8),
+            LoclButton(label: 'Speichern', onPressed: () => Navigator.pop(c, true)),
+          ]),
+        ),
+      ),
+    );
+    if (ok == true && title.text.trim().isNotEmpty && mounted) {
+      try {
+        await context.store.api.updateList(_list.id, title: title.text.trim(), description: desc.text);
+        await _load();
+        if (mounted) unawaited(context.store.refreshMyLists());
+      } catch (_) {
+        if (mounted) showLoclSnack(context, 'Speichern hat nicht geklappt.');
+      }
+    }
+    title.dispose();
+    desc.dispose();
   }
 
   void _openStory(int start) => Navigator.of(context).push(PageRouteBuilder(
@@ -83,38 +194,59 @@ class _ListScreenState extends State<ListScreen> {
     final mine = _list.owner.id == store.userId;
     final follows = store.followsList(_list.id);
     final top = MediaQuery.paddingOf(context).top;
+    final desc = _list.description?.trim() ?? '';
+    final cover = _list.coverUrl ?? (_spots.isNotEmpty ? store.coverFor(_spots.first) : null);
     return Scaffold(
       backgroundColor: LoclColors.white,
       body: Stack(children: [ListView(padding: EdgeInsets.zero, children: [
-        // Magazin-Kopf: großes Titelbild des ersten Spots, Titel darüber.
-        SizedBox(
-          height: 360,
-          child: Stack(fit: StackFit.expand, children: [
-            Container(color: _list.color),
-            if (_list.coverUrl != null)
-              Image.network(_list.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
-            else if (_spots.isNotEmpty && store.coverFor(_spots.first) != null)
-              Image.network(store.coverFor(_spots.first)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                  colors: [Colors.black.withValues(alpha: 0.35), Colors.transparent, Colors.black.withValues(alpha: 0.75)],
+        // Magazin-Kopf: Titelbild, darauf Titel und gleich darunter die Beschreibung.
+        Container(
+          constraints: const BoxConstraints(minHeight: 340),
+          child: Stack(children: [
+            Positioned.fill(child: Container(color: _list.color)),
+            if (cover != null)
+              Positioned.fill(child: Image.network(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                    stops: const [0, 0.35, 1],
+                    colors: [Colors.black.withValues(alpha: 0.35), Colors.black.withValues(alpha: 0.1), Colors.black.withValues(alpha: 0.82)],
+                  ),
                 ),
               ),
             ),
-            Positioned(
-              left: 20, right: 20, bottom: 22,
+            Padding(
+              padding: EdgeInsets.fromLTRB(20, top + 120, 20, 22),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('LISTE · ${_list.spotIds.length} SPOTS', style: LoclType.label.copyWith(color: Colors.white, letterSpacing: 1.6)),
-                const SizedBox(height: 6),
-                Text(_list.title, style: LoclType.title.copyWith(fontSize: 38, color: Colors.white, height: 1.0)),
-                if (_spots.isNotEmpty) ...[
-                  const SizedBox(height: 14),
-                  LoclButton(
-                    label: 'Als Story ansehen', icon: Icons.play_arrow_rounded,
-                    onPressed: () => _openStory(0),
+                Row(children: [
+                  Expanded(
+                    child: Text('LISTE · ${_list.spotIds.length} ${_list.spotIds.length == 1 ? 'SPOT' : 'SPOTS'}',
+                        style: LoclType.label.copyWith(color: Colors.white.withValues(alpha: 0.85), letterSpacing: 1.6)),
                   ),
+                  if (_spots.isNotEmpty)
+                    Semantics(
+                      button: true,
+                      label: 'Als Story ansehen',
+                      child: GestureDetector(
+                        onTap: () => _openStory(0),
+                        child: Container(
+                          width: 44, height: 44,
+                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle),
+                          child: Icon(Icons.play_arrow_rounded, color: LoclColors.ink, size: 26),
+                        ),
+                      ),
+                    ),
+                ]),
+                const SizedBox(height: 8),
+                Text(_list.title,
+                    maxLines: 3, overflow: TextOverflow.ellipsis,
+                    style: LoclType.title.copyWith(fontSize: _list.title.length > 28 ? 28 : 34, color: Colors.white, height: 1.05)),
+                if (desc.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(desc, maxLines: 4, overflow: TextOverflow.ellipsis,
+                      style: LoclType.text.copyWith(color: Colors.white.withValues(alpha: 0.92), fontSize: 15, height: 1.35)),
                 ],
               ]),
             ),
@@ -146,26 +278,86 @@ class _ListScreenState extends State<ListScreen> {
                 ),
               ],
             ]),
-            if (_list.description != null && _list.description!.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text(_list.description!, style: LoclType.text),
+            if (mine) ...[
+              const SizedBox(height: 14),
+              Row(children: [
+                Expanded(
+                  child: LoclButton(
+                    label: _sorting ? 'Fertig' : 'Spot hinzufügen',
+                    icon: _sorting ? Icons.check_rounded : Icons.add_rounded,
+                    onPressed: _sorting ? _saveOrder : _addSpots,
+                  ),
+                ),
+                if (_spots.length > 1 && !_sorting) ...[
+                  const SizedBox(width: 8),
+                  LoclButton(label: 'Sortieren', icon: Icons.swap_vert_rounded, variant: LoclButtonVariant.soft, onPressed: () => setState(() => _sorting = true)),
+                ],
+              ]),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 18),
             if (_loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: LoclColors.pink))),
             if (!_loading && _spots.isEmpty)
-              Text(mine ? 'Noch leer. Speichere Spots über das Lesezeichen auf einer Spot-Seite.' : 'Diese Liste ist noch leer.',
-                  style: LoclType.meta),
+              mine
+                  ? EmptyCard(
+                      icon: Icons.add_location_alt_outlined,
+                      title: 'Noch keine Spots',
+                      text: 'Such nach Orten oder nimm welche aus Gespeichert und War hier.',
+                      action: 'Spot hinzufügen',
+                      onAction: _addSpots,
+                    )
+                  : Text('Diese Liste ist noch leer.', style: LoclType.meta),
+            if (_sorting)
+              ReorderableListView(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                buildDefaultDragHandles: false,
+                onReorderItem: (from, to) => setState(() {
+                  final s = _spots.removeAt(from);
+                  _spots.insert(to, s);
+                }),
+                children: [
+                  for (var i = 0; i < _spots.length; i++)
+                    ListTile(
+                      key: ValueKey('sort-${_spots[i].id}'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: SizedBox(
+                          width: 48, height: 48,
+                          child: store.coverFor(_spots[i]) != null
+                              ? Image.network(store.coverFor(_spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: _spots[i].mood.color))
+                              : Container(color: _spots[i].mood.color),
+                        ),
+                      ),
+                      title: Text('${i + 1}. ${_spots[i].name}', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong),
+                      subtitle: Text(_spots[i].meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        IconButton(
+                          tooltip: 'Aus Liste entfernen',
+                          icon: const Icon(Icons.remove_circle_outline_rounded, color: Color(0xFFE5484D)),
+                          onPressed: () => _remove(_spots[i]),
+                        ),
+                        ReorderableDragStartListener(
+                          index: i,
+                          child: Padding(padding: EdgeInsets.all(8), child: Icon(Icons.drag_handle_rounded, color: LoclColors.grey)),
+                        ),
+                      ]),
+                    ),
+                ],
+              )
+            else
             for (var i = 0; i < _spots.length; i++)
               Padding(
-                padding: const EdgeInsets.only(bottom: 18),
+                padding: const EdgeInsets.only(bottom: 26),
                 child: Pressable(
                   onTap: () => _openStory(i),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    // 1. Bild
                     AspectRatio(
-                      aspectRatio: (_list.entries[_spots[i].id]?.media.length ?? 0) > 1 ? 1.0 : i == 0 ? 4 / 3 : 16 / 10,
+                      aspectRatio: (_list.entries[_spots[i].id]?.media.length ?? 0) > 1 ? 1.0 : 4 / 3,
                       child: Container(
                         clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(color: _spots[i].mood.color, borderRadius: BorderRadius.circular(24)),
+                        decoration: BoxDecoration(color: _spots[i].mood.color, borderRadius: BorderRadius.circular(22)),
                         child: Stack(fit: StackFit.expand, children: [
                           if ((_list.entries[_spots[i].id]?.media.length ?? 0) > 1)
                             // Mehrere Fotos/Videos: Bento-Raster, Tipp öffnet Vollbild.
@@ -190,29 +382,20 @@ class _ListScreenState extends State<ListScreen> {
                           if (mine)
                             Positioned(
                               right: 6, top: 6,
-                              child: Row(children: [
-                                RoundIconButton(icon: Icons.edit_outlined, label: 'Text, Foto oder Video', glass: true, onPressed: () => _editEntry(_spots[i])),
-                                const SizedBox(width: 6),
-                                RoundIconButton(icon: Icons.close_rounded, label: 'Aus Liste entfernen', glass: true, onPressed: () => _remove(_spots[i])),
-                              ]),
+                              child: RoundIconButton(icon: Icons.edit_outlined, label: 'Text, Foto oder Video', glass: true, onPressed: () => _editEntry(_spots[i])),
                             ),
                         ]),
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    Text(_spots[i].name, style: LoclType.title.copyWith(fontSize: 22), maxLines: 2, overflow: TextOverflow.ellipsis),
+                    // 2. Name und Meta
+                    const SizedBox(height: 10),
+                    Text(_spots[i].name, style: LoclType.card.copyWith(fontSize: 20), maxLines: 2, overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 2),
                     Text(_spots[i].meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    // 3. Notiz als normaler Text
                     if (_list.entries[_spots[i].id]?.hasNote == true) ...[
                       const SizedBox(height: 8),
-                      Container(
-                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                        decoration: BoxDecoration(color: LoclColors.blush, borderRadius: BorderRadius.circular(14)),
-                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          const Icon(Icons.format_quote_rounded, size: 18, color: LoclColors.pink),
-                          const SizedBox(width: 6),
-                          Expanded(child: Text(_list.entries[_spots[i].id]!.note!.trim(), style: LoclType.text)),
-                        ]),
-                      ),
+                      Text(_list.entries[_spots[i].id]!.note!.trim(), style: LoclType.text.copyWith(height: 1.45)),
                     ] else if (mine) ...[
                       const SizedBox(height: 6),
                       GestureDetector(
@@ -231,7 +414,7 @@ class _ListScreenState extends State<ListScreen> {
         if (mine)
           Positioned(
             right: 14, top: top + 8,
-            child: RoundIconButton(icon: Icons.add_photo_alternate_outlined, label: 'Titelbild ändern', glass: true, onPressed: _changeCover),
+            child: RoundIconButton(icon: Icons.edit_outlined, label: 'Liste bearbeiten', glass: true, onPressed: _editList),
           ),
       ]),
     );

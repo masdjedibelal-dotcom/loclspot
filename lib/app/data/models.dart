@@ -567,6 +567,19 @@ class ChatPref {
   bool muted(DateTime now) => mutedUntil != null && mutedUntil!.isAfter(now);
 }
 
+/// Eintrag in der "Glocke" (Aktivität): follow, join, reaction, list_spot.
+class ActivityItem {
+  const ActivityItem({required this.kind, required this.at, required this.actor, this.refId, this.spotId, this.label});
+  final String kind;
+  final DateTime at;
+  final LoclPerson actor;
+  /// Aktivität (join), Moment (reaction) oder Liste (list_spot).
+  final String? refId;
+  final String? spotId;
+  /// Titel der Aktivität/Liste oder das Emoji.
+  final String? label;
+}
+
 /// Ungefährer Standort eines Freundes, der ihn freiwillig teilt (auf ~1 km gerundet).
 class FriendLocation {
   const FriendLocation({required this.person, required this.lat, required this.lng, required this.updatedAt});

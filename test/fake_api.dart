@@ -146,6 +146,12 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> removeFromList(String listId, String spotId) async {}
   @override
+  Future<void> deleteList(String listId) async {}
+  @override
+  Future<void> reorderList(String listId, List<String> spotIds) async {}
+  @override
+  Future<List<ActivityItem>> myActivity() async => [];
+  @override
   Future<void> setListFollow(String listId, bool follow) async {}
 
   @override
