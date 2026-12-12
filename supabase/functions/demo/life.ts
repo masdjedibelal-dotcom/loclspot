@@ -33,6 +33,10 @@ const WORK: Record<string, [number, number] | null> = {
 };
 const CATS = ["cafe", "food", "bar", "nightlife", "outdoor", "culture", "sport", "other"];
 const ACTIVITIES = ["Tennis", "Padel", "Laufen", "Fitness", "Bouldern", "Fußball", "Tanzen", "Yoga", "Brettspiele", "Ausgehen", "Kaffee", "Sonstiges"];
+// Feste Interessen-Liste der App ("Ihr habt N Gemeinsamkeiten")
+const INTERESTS = ["Kaffee", "Brunch", "Natur", "Drinks", "Essen gehen", "Kultur", "Sport", "Neue Leute", "Musik", "Flohmarkt", "Laufen", "Rooftops", "Tennis", "Fitness", "Yoga", "Tanzen", "Bouldern", "Brettspiele", "Fotografie", "Konzerte"];
+// Welche Interessen zu welcher Gesuch-Aktivität passen
+const FITS: Record<string, string[]> = { Padel: ["Tennis", "Sport"], "Fußball": ["Sport"], Ausgehen: ["Drinks", "Neue Leute", "Musik"], Sonstiges: ["Neue Leute"], Tanzen: ["Tanzen", "Musik"] };
 const PLAN_BATCH = 8;
 const NEW_PLACES_PER_BATCH = 30; // Google-Kosten deckeln
 
@@ -90,7 +94,7 @@ const personaSchema = {
     properties: {
       who: { type: "integer" }, home: { type: "string", enum: Object.keys(AREAS) }, work: { type: "string", enum: Object.keys(WORK) },
       job: str, age: { type: "integer" }, rhythm: { type: "string", enum: ["frueh", "normal", "nachteule"] },
-      routine: str, favorites: { type: "array", items: str }, interests: { type: "array", items: str },
+      routine: str, favorites: { type: "array", items: str }, interests: { type: "array", items: { type: "string", enum: INTERESTS } },
     },
   } } },
 };
@@ -123,7 +127,7 @@ const planSchema = {
       } },
       groups: { type: "array", items: {
         type: "object", additionalProperties: false, required: ["name", "about", "interests"],
-        properties: { name: str, about: str, interests: { type: "array", items: str } },
+        properties: { name: str, about: str, interests: { type: "array", items: { type: "string", enum: INTERESTS } } },
       } },
     },
   } } },
@@ -167,7 +171,7 @@ export function makeLife({ db, resolvePlace, postMoment, createBot }: Deps) {
     const prompt = `Gib jedem dieser Testnutzer ein glaubwürdiges Leben in München. Verteile sie realistisch über die Viertel (Studis eher Maxvorstadt/Schwabing, Familien seltener, Leute in den 30ern Haidhausen/Glockenbach/Sendling usw.).
 Passe alles zur Bio an. routine = 1-2 Sätze mit festen Gewohnheiten (z. B. "Di+Do 19 Uhr Laufen an der Isar, freitags Afterwork, sonntags Flohmarkt oder Brunch").
 favorites = 5-8 echte Lieblingsorte in München (Cafés, Bars, Restaurants, Parks, Sportorte), gern in der Nähe von Wohnung/Arbeit.
-interests = 3-5 Stichwörter, davon mindestens eins aus: ${ACTIVITIES.join(", ")}.
+interests = 3-6 passende Werte aus: ${INTERESTS.join(", ")}.
 Nutzer (Index: Name, Bio):
 ${todo.map((b, i) => `${i}: ${b.display_name} – ${b.bio ?? ""}`).join("\n")}`;
     const r = await claudeJson(SYSTEM, prompt, personaSchema);
@@ -180,9 +184,9 @@ ${todo.map((b, i) => `${i}: ${b.display_name} – ${b.bio ?? ""}`).join("\n")}`;
       rows.push({
         user_id: b.id, home: p.home, home_lat: hl, home_lng: hg, work: p.work,
         work_lat: w ? w[0] : null, work_lng: w ? w[1] : null, job: String(p.job).slice(0, 80), age: p.age,
-        rhythm: p.rhythm, routine: String(p.routine).slice(0, 300), favorites: (p.favorites ?? []).slice(0, 8), interests: (p.interests ?? []).slice(0, 5),
+        rhythm: p.rhythm, routine: String(p.routine).slice(0, 300), favorites: (p.favorites ?? []).slice(0, 8), interests: [...new Set(p.interests ?? [])].slice(0, 6),
       });
-      await db.from("profiles").update({ interests: (p.interests ?? []).slice(0, 5) }).eq("id", b.id);
+      await db.from("profiles").update({ interests: [...new Set(p.interests ?? [])].slice(0, 6) }).eq("id", b.id);
     }
     if (rows.length) await db.from("demo_personas").upsert(rows);
     return { bots: all.length, personas: done.size + rows.length, log };
@@ -380,10 +384,10 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
       if (botJoins >= target || ageMin < 4 + botJoins * 12) continue;
       if (Math.random() > (isBot ? 0.35 : 0.6)) continue;
       const lat = m.spot?.lat ?? m.area_lat, lng = m.spot?.lng ?? m.area_lng;
-      const act = String(m.activity ?? "").toLowerCase();
+      const fits = m.activity ? (FITS[m.activity] ?? [m.activity]) : ["Neue Leute"];
       const cands = people.filter((p) => p.user_id !== m.host_id && !joins.has(p.user_id)).map((p) => {
         let s = Math.random();
-        if (act && (p.interests ?? []).some((x: string) => x.toLowerCase().includes(act) || act.includes(x.toLowerCase()))) s += 2;
+        if ((p.interests ?? []).some((x: string) => fits.includes(x))) s += 2;
         if (lat && Math.abs(p.home_lat - lat) < 0.03 && Math.abs(p.home_lng - lng) < 0.04) s += 1;
         return { p, s };
       }).sort((a, b) => b.s - a.s);
