@@ -203,6 +203,26 @@ class _SpotMapState extends State<SpotMap> {
     }
   }
 
+  final Map<String, DateTime> _noImgSince = {};
+
+  /// Pins ohne Bild erst nach kurzer Wartezeit zeigen: meist kommt das
+  /// Titelbild gleich nach. So blitzen keine weißen Platzhalter-Pins auf,
+  /// die kurz danach zum Foto werden. Bleibt es ohne Bild, kommt der
+  /// Kategorie-Pin nach 1,5 s.
+  bool _readyToShow(LoclSpot s) {
+    if ((widget.pins[s.id]?.image) != null) {
+      _noImgSince.remove(s.id);
+      return true;
+    }
+    final since = _noImgSince.putIfAbsent(s.id, () {
+      Future.delayed(const Duration(milliseconds: 1600), () {
+        if (mounted) setState(() {});
+      });
+      return DateTime.now();
+    });
+    return DateTime.now().difference(since) > const Duration(milliseconds: 1500);
+  }
+
   /// Liegt der Punkt im freien Kartenbereich (nicht unter Kopf/Karten)?
   bool _inSafeArea(double lat, double lng) {
     final b = _bounds;
@@ -579,6 +599,7 @@ class _SpotMapState extends State<SpotMap> {
       },
       markers: {
         for (final s in shown)
+          if (_readyToShow(s))
           // Fehlt das Symbol im neuen Zustand noch, das alte zeigen (kein Aufblitzen).
           if (_pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id == widget._hl}'] ??
                   _pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id != widget._hl}']
