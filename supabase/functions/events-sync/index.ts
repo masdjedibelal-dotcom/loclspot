@@ -126,22 +126,54 @@ async function venueSpot(gkey: string, v: TmVenue, known: Map<string, string>): 
   return id;
 }
 
+// destination.one Open Data (frei, auch kommerziell; Lizenzen CC0 / CC BY / CC BY-SA je Eintrag).
+async function fetchDestinationOne(lat: number, lng: number, radiusKm: number, days: number): Promise<Record<string, unknown>[]> {
+  const out: Record<string, unknown>[] = [];
+  const from = new Date(), until = new Date(Date.now() + days * 86400000);
+  const d = (x: Date) => `${x.getMonth() + 1}/${x.getDate()}/${x.getFullYear()}`;
+  for (let offset = 0; offset < 1000; offset += 200) {
+    const u = new URL("https://meta.et4.de/rest.ashx/search/");
+    u.searchParams.set("experience", "open-data");
+    u.searchParams.set("type", "Event");
+    u.searchParams.set("template", "ET2014A.json");
+    u.searchParams.set("mkt", "de-DE");
+    u.searchParams.set("latitude", String(lat));
+    u.searchParams.set("longitude", String(lng));
+    u.searchParams.set("distance", String(radiusKm * 1000));
+    u.searchParams.set("q", `from:${d(from)} to:${d(until)}`);
+    u.searchParams.set("limit", "200");
+    u.searchParams.set("offset", String(offset));
+    const r = await fetch(u);
+    if (!r.ok) throw new Error(`destination.one ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    const j = await r.json();
+    const items = (j.items ?? []) as Record<string, unknown>[];
+    out.push(...items);
+    if (items.length < 200 || out.length >= (j.overallcount ?? 0)) break;
+  }
+  return out;
+}
+
 Deno.serve(async (req) => {
   const { data: ok } = await db.rpc("push_hook_ok", { s: req.headers.get("x-push-secret") ?? "" });
   if (ok !== true) return new Response("forbidden", { status: 403 });
   const key = Deno.env.get("TICKETMASTER_KEY");
   const gkey = Deno.env.get("GOOGLE_PLACES_KEY");
-  if (!key || !gkey) return Response.json({ error: "TICKETMASTER_KEY oder GOOGLE_PLACES_KEY fehlt" }, { status: 500 });
 
-  let lat = 48.137, lng = 11.575, radiusKm = 15, days = 30, dryRun = false;
+  let lat = 48.137, lng = 11.575, radiusKm = 15, days = 30, dryRun = false, source = "ticketmaster";
   try {
     const b = await req.json();
+    if (b.source === "destination_one") source = "destination_one";
     if (Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng))) { lat = Number(b.lat); lng = Number(b.lng); }
     if (Number.isFinite(Number(b.radiusKm))) radiusKm = Math.min(50, Math.max(1, Number(b.radiusKm)));
     if (Number.isFinite(Number(b.days))) days = Math.min(90, Math.max(1, Number(b.days)));
     dryRun = b.dryRun === true;
   } catch { /* Standardwerte */ }
 
+  if (source === "destination_one") {
+    const items = await fetchDestinationOne(lat, lng, radiusKm, days);
+    return Response.json({ count: items.length, sample: items.slice(0, 2) });
+  }
+  if (!key || !gkey) return Response.json({ error: "TICKETMASTER_KEY oder GOOGLE_PLACES_KEY fehlt" }, { status: 500 });
   const raw = await fetchTicketmaster(key, lat, lng, radiusKm, days);
   // Abgesagte raus, gleiche Veranstaltung (Name + Ort + Start) nur einmal.
   const seen = new Set<string>();
