@@ -42,7 +42,7 @@ export const DALE_LISTS: CList[] = [
     P("Helma", "Minimalistisch, mit Brooklyn-Cheesecake.", "Helma Café Preysingstraße 18"),
     P("Joon", "Avocado-Toast und fluffige Pancakes.", "Joon Theresienstraße 114"),
   ]},
-  { title: "Maxvorstadt & Schwabing in 7 Orten", emoji: "🎓", description: "Das Viertel zwischen Uni, Museen und Englischem Garten.", places: [
+  { title: "Maxvorstadt & Schwabing", emoji: "🎓", description: "Das Viertel zwischen Uni, Museen und Englischem Garten.", places: [
     P("Lenbachhaus", "Blauer Reiter und ein ruhiger Garten.", "Lenbachhaus Luisenstraße 33"),
     P("Pinakothek der Moderne", "Kunst, Design, Architektur unter einem Dach.", "Pinakothek der Moderne Barer Straße 40"),
     P("Café Jasmin", "Café im 50er-Jahre-Stil, gute Kuchen.", "Café Jasmin Steinheilstraße 20"),
@@ -50,7 +50,7 @@ export const DALE_LISTS: CList[] = [
     P("Elisabethmarkt", "Kleiner Markt, mittags ein guter Imbiss.", "Elisabethmarkt München"),
     P("Kaffeehaus Altschwabing", "Altes Schwabinger Kaffeehaus.", "Kaffeehaus Altschwabing Schellingstraße 56"),
   ]},
-  { title: "Glockenbach & Isarvorstadt in 7 Orten", emoji: "🌈", description: "Bars, Cafés und Isar, alles zu Fuß.", places: [
+  { title: "Glockenbach & Isarvorstadt", emoji: "🌈", description: "Bars, Cafés und Isar, alles zu Fuß.", places: [
     P("Gärtnerplatz", "Das Herz vom Viertel.", "Gärtnerplatz München"),
     P("Trachtenvogl", "Gemütlich, bekannt für heiße Schokolade.", "Trachtenvogl Reichenbachstraße 47"),
     P("Holy Home", "Kleine Bar, eng und laut, im besten Sinn.", "Holy Home Reichenbachstraße 21"),
@@ -59,7 +59,7 @@ export const DALE_LISTS: CList[] = [
     P("Levante Glockenbach", "Mezze zum Teilen.", "Levante Mezze Bar Klenzestraße 62"),
     P("Alte Utting", "Ein Schiff auf einer Brücke, mit Bar.", "Alte Utting Lagerhausstraße 15"),
   ]},
-  { title: "Haidhausen in 7 Orten", emoji: "🏘️", description: "Französisches Viertel, Kneipen und Isarhang.", places: [
+  { title: "Haidhausen", emoji: "🏘️", description: "Französisches Viertel, Kneipen und Isarhang.", places: [
     P("Wiener Platz", "Kleiner Markt mit Maibaum, Mittelpunkt vom Viertel.", "Wiener Platz München"),
     P("Johannis Café", "Kult-Boazn, seit Jahrzehnten unverändert.", "Johannis Café Johannisplatz 15"),
     P("Hofbräukeller", "Wirtshaus und Biergarten am Wiener Platz.", "Hofbräukeller Innere Wiener Straße 19"),
