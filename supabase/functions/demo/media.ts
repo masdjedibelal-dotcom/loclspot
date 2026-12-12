@@ -47,8 +47,9 @@ async function photo(...queries: string[]) {
 }
 
 /** Kurzes Video mit MP4/H.264-Fassung (iOS spielt kein WebM). */
-async function video(query: string) {
-  const vids = await commons(query, "video");
+async function video(query: string, must?: string) {
+  const vids = (await commons(query, "video"))
+    .filter((i: any) => !must || decodeURIComponent(new URL(i.url).pathname).toLowerCase().includes(must.toLowerCase()));
   if (trace.length < 30) trace.push(`Video ${query}: ${vids.length} frei, Formate ${[...new Set(vids.flatMap((i: any) => (i.derivatives ?? []).map((d: any) => String(d.type).split(";")[0])))].join(",")}, z. B. ${vids[0]?.url ?? "-"}`);
   for (const i of vids) {
     if (Number(i.duration ?? 0) > 120) continue;
@@ -156,9 +157,11 @@ export async function listMedia(db: any, opts: { videos?: number; force?: boolea
       if (it.media_url && !opts.force) continue;
       const name = nameOf.get(it.spot_id);
       if (!name) continue;
-      if (!videoDone && videosLeft > 0 && k > 0 && tries < 3) {
+      if (!videoDone && videosLeft > 0 && tries < 4) {
         tries++;
-        const v = await video(`${name} München`) ?? (tries === 3 ? await video(["Eisbach surfing Munich", "Viktualienmarkt", "Englischer Garten München", "Munich tram"][videosLeft % 4]) : null);
+        // Nur Videos, die wirklich den Ort zeigen (keine Ersatzmotive)
+        const key = String(name).split(/[\s'-]+/).filter((w) => w.length >= 5 && !/^(münchen|munich|restaurant|terrace)$/i.test(w)).sort((a, b) => b.length - a.length)[0];
+        const v = key ? (await video(String(name), key) ?? await video(`${key} Munich`, key)) : null;
         if (v) {
           await db.from("list_spots").update({ media_url: v.url, media_type: "video", media_credit: v.credit }).eq("list_id", l.id).eq("spot_id", it.spot_id);
           videoDone = true; videosLeft--; log.push(`Video: ${name}`);
