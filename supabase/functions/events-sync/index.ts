@@ -264,6 +264,9 @@ async function syncDestinationOne(gkey: string, lat: number, lng: number, radius
     return { fetched: items.length, upcoming: rows.length, sample: rows.slice(0, 10).map((r) => ({ t: r!.title, s: r!.starts_at, c: r!.category })) };
   }
   const known = new Map<string, string>();
+  const { data: prev } = await db.from("events").select("venue_external_id, spot_id")
+    .eq("source", "destination_one").not("venue_external_id", "is", null).limit(5000);
+  for (const r of prev ?? []) known.set(r.venue_external_id, r.spot_id);
   const rows = [];
   let noSpot = 0;
   for (const it of items) {
