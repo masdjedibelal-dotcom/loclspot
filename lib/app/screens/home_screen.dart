@@ -10,6 +10,7 @@ import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/spot_map.dart';
+import 'meetups_screen.dart';
 import 'shell_screen.dart';
 
 /// Home: „Was ist jetzt um dich los“. Roter Faden: alles hängt am Spot.
@@ -37,12 +38,10 @@ const homeFilters = <(String, String?)>[
   ('Museen & Kunst', 'culture'),
 ];
 
-const _windows = ['Jetzt', 'Heute Abend', 'Wochenende'];
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _feed = true;
   String? _filter;
-  int _window = 0;
   String? _focus;
   final _pages = PageController(viewportFraction: 0.82);
   final _scroll = ScrollController();
@@ -72,6 +71,22 @@ class _HomeScreenState extends State<HomeScreen> {
       final total = _feedSpots(LiveNow(context.store)).length;
       if (_feedCount < total) setState(() => _feedCount += 10);
     }
+  }
+
+  /// Spots, zu denen wir schon gefragt haben ("Bist du gerade hier?").
+  final Set<String> _hereAsked = {};
+
+  /// Der Spot, an dem ich gerade bin (unter 80 m), falls noch nicht gefragt.
+  LoclSpot? _hereSpot() {
+    final store = context.store;
+    if (!store.hasLocation || !store.signedIn) return null;
+    LoclSpot? best;
+    for (final s in store.located) {
+      final d = s.distanceKm;
+      if (d == null || d > 0.08 || !s.hasName || _hereAsked.contains(s.id) || store.hasVisitedToday(s.id)) continue;
+      if (best == null || d < best.distanceKm!) best = s;
+    }
+    return best;
   }
 
   Set<String?> _meetupSpots() => {for (final m in context.store.meetups) m.spotId};
@@ -128,11 +143,22 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   List<LoclSpot> _feedSpots(LiveNow live) {
-    final ok = _matcher(_filter, live);
-    final list = context.store.located
-        .where((s) => (_filter != null || !s.isVenue || live.badge.containsKey(s.id)) && ok(s))
-        .toList()
-      ..sort((a, b) => live.rank(b).compareTo(live.rank(a)));
+    final store = context.store;
+    List<LoclSpot> list;
+    if (_filter == 'meetups' || _filter == 'events') {
+      // Direkt aus den Gesuchen/Events, auch wenn der Spot nicht im Umkreis geladen ist.
+      final ids = _filter == 'meetups' ? _meetupSpots().whereType<String>().toSet() : _eventSpots();
+      list = [for (final id in ids) if (store.spot(id) case final s?) s];
+    } else {
+      final ok = _matcher(_filter, live);
+      list = store.located.where((s) => (_filter != null || !s.isVenue || live.badge.containsKey(s.id)) && ok(s)).toList();
+    }
+    // Freunde zuerst, dann was gerade los ist.
+    list.sort((a, b) {
+      final fa = live.friends.containsKey(a.id) ? 1 : 0, fb = live.friends.containsKey(b.id) ? 1 : 0;
+      if (fa != fb) return fb - fa;
+      return live.rank(b).compareTo(live.rank(a));
+    });
     return list;
   }
 
@@ -226,16 +252,6 @@ class _HomeScreenState extends State<HomeScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
             child: Row(children: [
-              _WindowTabs(
-                index: _window,
-                onChanged: (i) {
-                  setState(() {
-                    _window = i;
-                    _focus = null;
-                  });
-                  if (_pages.hasClients) _pages.jumpToPage(0);
-                },
-              ),
               const Spacer(),
               RoundIconButton(
                 icon: Icons.near_me_rounded,
@@ -254,7 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         item: _NowItem(
                             kind: 'Ruhig gerade',
                             title: 'Sei der Erste vor Ort',
-                            sub: 'Poste einen Moment oder starte ein Treffen',
+                            sub: 'Poste einen Moment, damit andere sehen, was los ist',
                             onTap: () => LoclRoutes.camera(context))),
                   )
                 : PageView.builder(
@@ -321,70 +337,28 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Wischkarten je Zeitfenster: Treffen, Events und Spots mit Leben.
+  /// Wischkarten unter der Karte: nur Spots (was gerade los ist), mit
+  /// Freunden als kleine Avatare und der Zahl der Leute vor Ort.
   List<_NowItem> _nowItems(LiveNow live) {
     final store = context.store;
-    final now = store.now;
-    final items = <_NowItem>[];
-    final today = DateTime(now.year, now.month, now.day);
-    bool inWindow(DateTime t) => switch (_window) {
-          0 => t.isBefore(now.add(const Duration(hours: 2))) && t.isAfter(now.subtract(const Duration(hours: 3))),
-          1 => DateTime(t.year, t.month, t.day) == today && t.hour >= 17,
-          _ => t.weekday >= DateTime.saturday && t.isAfter(now) && t.difference(now).inDays < 7,
-        };
-    for (final m in store.meetups.where((m) => m.startsAt == null ? _window == 0 : inWindow(m.startsAt!))) {
-      final s = m.spotId == null ? null : store.spot(m.spotId!);
-      items.add(_NowItem(
-        kind: '${m.activity ?? 'Wer kommt mit?'} · ${meetupWhen(m, now)}',
-        title: '${m.host.firstName} sucht Leute',
-        sub: [if (s != null && s.hasName) s.name, if (s != null) s.distanceText].where((e) => e.isNotEmpty).join(' · '),
-        spot: s,
-        person: m.host,
-        onTap: () => showMeetup(context, m),
-      ));
+    var spots = store.located.where((s) => s.hasName && (live.count(s.id) > 0 || live.friends.containsKey(s.id) || live.badge.containsKey(s.id))).toList()
+      ..sort((a, b) => live.rank(b).compareTo(live.rank(a)));
+    if (spots.isEmpty) {
+      spots = store.located.where((s) => s.hasName && !s.isVenue).toList()..sort((a, b) => live.rank(b).compareTo(live.rank(a)));
     }
-    for (final e in store.events.where((e) => (_window == 0 && e.isLive(now)) || inWindow(e.start))) {
-      final s = store.spot(e.spotId);
-      items.add(_NowItem(
-        kind: e.isLive(now) ? 'Event · läuft gerade' : 'Event · ${e.dayShort} ${hm(e.start)}',
-        title: e.title,
-        sub: [if (s != null && s.hasName) s.name, if (s != null) s.distanceText].where((x) => x.isNotEmpty).join(' · '),
-        spot: s,
-        time: hm(e.start),
-        onTap: () => LoclRoutes.event(context, e),
-      ));
-    }
-    if (_window == 0) {
-      final spots = store.located.where((s) => s.hasName && (live.count(s.id) > 0 || live.friends.containsKey(s.id))).toList()
-        ..sort((a, b) => live.rank(b).compareTo(live.rank(a)));
-      for (final s in spots.take(8)) {
-        final fr = live.friends[s.id] ?? const <LoclPerson>[];
-        items.add(_NowItem(
-          kind: fr.isNotEmpty ? 'Freunde dort' : 'Gerade los',
+    return [
+      for (final s in spots.take(10))
+        _NowItem(
+          kind: live.badge[s.id] ?? s.categoryLabel,
           title: s.name,
-          sub: fr.isNotEmpty
-              ? '${fr.map((p) => p.firstName).take(2).join(', ')}${fr.length > 2 ? ' + ${fr.length - 2}' : ''} ${fr.length == 1 ? 'ist' : 'sind'} da'
-              : '${live.count(s.id)} Leute · ${s.distanceText}',
+          sub: s.distanceText,
           spot: s,
           image: live.photo[s.id] ?? store.coverFor(s),
+          friends: live.friends[s.id] ?? const [],
+          count: live.count(s.id),
           onTap: () => LoclRoutes.spot(context, s),
-        ));
-      }
-    } else if (items.isEmpty) {
-      // Nichts geplant: Spots, die zum Zeitfenster passen.
-      final cats = _window == 1 ? {'bar', 'nightlife', 'food'} : {'outdoor', 'cafe', 'culture'};
-      final spots = store.located.where((s) => s.hasName && cats.contains(s.category)).toList()..sort((a, b) => live.rank(b).compareTo(live.rank(a)));
-      for (final s in spots.take(6)) {
-        items.add(_NowItem(
-          kind: _window == 1 ? 'Für heute Abend' : 'Fürs Wochenende',
-          title: s.name,
-          sub: s.meta,
-          spot: s,
-          image: store.coverFor(s),
-          onTap: () => LoclRoutes.spot(context, s),
-        ));
-      }
-    }
-    return items;
+        ),
+    ];
   }
 
   // ---------------------------------------------------------------- Feed
@@ -412,11 +386,17 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: EdgeInsets.only(top: top, bottom: tabBarSpace(context)),
         children: [
           _header(),
+          if (store.loading && store.located.isEmpty) ...[
+            const _FeedSkeleton(),
+          ] else ...[
+          if (_hereSpot() case final here?) _HereCard(spot: here, onDone: () => setState(() => _hereAsked.add(here.id))),
           _PeopleStories(live: live),
           _SectionTitle(
-            title: 'Wer kommt mit?',
-            action: '+ Leute suchen',
+            title: 'Leute finden',
+            action: '+ Neu',
             onAction: () => startMeetupAnywhere(context),
+            action2: 'Alle',
+            onAction2: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
           ),
           SizedBox(
             height: 188,
@@ -426,7 +406,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: EmptyCard(
                       title: 'Noch niemand sucht Leute',
                       text: 'Such Leute für Tennis, Laufen, Tanzen oder ein Bier. Ort und Zeit kannst du offen lassen.',
-                      action: 'Leute suchen',
+                      action: 'Leute finden',
                       onAction: () => startMeetupAnywhere(context),
                     ),
                   )
@@ -439,7 +419,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
           ),
-          _SectionTitle(title: 'Wo ist gerade was los', note: 'Freunde zuerst'),
+          _SectionTitle(title: 'Was geht in deiner Umgebung ab?'),
           Padding(padding: const EdgeInsets.only(bottom: 10), child: _filterChips(live, floating: false)),
           if (shown.isEmpty)
             Padding(
@@ -456,6 +436,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const Padding(padding: EdgeInsets.fromLTRB(14, 0, 14, 12), child: _LoadingRow())
           else
             const Padding(padding: EdgeInsets.fromLTRB(18, 4, 18, 0), child: GoogleAttribution()),
+          ],
         ],
       ),
     );
@@ -655,52 +636,16 @@ class _TickerState extends State<_Ticker> {
   }
 }
 
-class _WindowTabs extends StatelessWidget {
-  const _WindowTabs({required this.index, required this.onChanged});
-  final int index;
-  final ValueChanged<int> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(
-          color: LoclColors.white,
-          borderRadius: BorderRadius.circular(21),
-          boxShadow: const [BoxShadow(color: Color(0x1F111111), blurRadius: 14, offset: Offset(0, 4))],
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 0; i < _windows.length; i++)
-            Semantics(
-              button: true,
-              selected: i == index,
-              label: _windows[i],
-              excludeSemantics: true,
-              child: Pressable(
-                onTap: () => onChanged(i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  height: 36,
-                  padding: const EdgeInsets.symmetric(horizontal: 13),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: i == index ? LoclColors.pink : Colors.transparent, borderRadius: BorderRadius.circular(18)),
-                  child: Text(_windows[i], style: LoclType.textStrong.copyWith(fontSize: 13, color: i == index ? LoclColors.pureWhite : LoclColors.ink)),
-                ),
-              ),
-            ),
-        ]),
-      );
-}
-
 class _NowItem {
-  _NowItem({required this.kind, required this.title, required this.sub, required this.onTap, this.spot, this.person, this.time, this.image});
+  _NowItem({required this.kind, required this.title, required this.sub, required this.onTap, this.spot, this.image, this.friends = const [], this.count = 0});
   final String kind;
   final String title;
   final String sub;
   final VoidCallback onTap;
   final LoclSpot? spot;
-  final LoclPerson? person;
-  final String? time;
   final String? image;
+  final List<LoclPerson> friends;
+  final int count;
 }
 
 class _NowCard extends StatelessWidget {
@@ -710,40 +655,53 @@ class _NowCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = item.spot;
-    final Widget lead;
-    if (item.person != null) {
-      lead = Container(
-        color: LoclColors.lilac,
-        alignment: Alignment.center,
-        child: personAvatarOf(item.person!, size: 44),
-      );
-    } else if (item.time != null) {
-      lead = Container(
-        color: const Color(0xFF111111),
-        alignment: Alignment.center,
-        child: Text(item.time!, style: LoclType.heading.copyWith(fontSize: 20, color: LoclColors.pureWhite)),
-      );
-    } else if (item.image != null) {
-      lead = Image.network(item.image!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: s?.mood.color));
-    } else {
-      lead = Container(color: s?.mood.color ?? LoclColors.lilac);
-    }
+    final others = item.count - item.friends.length;
     return SoftCard(
       padding: const EdgeInsets.all(10),
       onTap: item.onTap,
       child: Row(children: [
-        ClipRRect(borderRadius: BorderRadius.circular(16), child: SizedBox(width: 84, height: 84, child: lead)),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox(
+            width: 84, height: 84,
+            child: item.image != null
+                ? Image.network(item.image!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: s?.mood.color))
+                : Container(color: s?.mood.color ?? LoclColors.lilac, child: s == null ? null : Icon(categoryIcon(s.category), color: LoclColors.pink, size: 30)),
+          ),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(item.kind.toUpperCase(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                maxLines: 1, overflow: TextOverflow.ellipsis,
                 style: LoclType.meta.copyWith(fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w800, color: LoclColors.pink)),
-            const SizedBox(height: 3),
-            Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 16)),
             const SizedBox(height: 2),
-            Text(item.sub, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.meta),
+            Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 16)),
+            const SizedBox(height: 6),
+            Row(children: [
+              if (item.friends.isNotEmpty) ...[
+                SizedBox(
+                  width: 20.0 + 16.0 * (item.friends.take(3).length - 1) + 4,
+                  height: 24,
+                  child: Stack(children: [
+                    for (var k = 0; k < item.friends.take(3).length; k++)
+                      Positioned(left: 16.0 * k, child: personAvatarOf(item.friends[k], size: 24)),
+                  ]),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Expanded(
+                child: Text(
+                  item.friends.isNotEmpty
+                      ? '${item.friends.first.firstName}${item.friends.length > 1 ? ' +${item.friends.length - 1}' : ''}${others > 0 ? ' · $others weitere' : ''}'
+                      : item.count > 0
+                          ? '${item.count} gerade dort${item.sub.isNotEmpty ? ' · ${item.sub}' : ''}'
+                          : item.sub,
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: LoclType.meta.copyWith(fontWeight: FontWeight.w700, color: LoclColors.ink),
+                ),
+              ),
+            ]),
           ]),
         ),
       ]),
@@ -752,23 +710,22 @@ class _NowCard extends StatelessWidget {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.action, this.onAction, this.note});
+  const _SectionTitle({required this.title, this.action, this.onAction, this.action2, this.onAction2});
   final String title;
   final String? action;
   final VoidCallback? onAction;
-  final String? note;
+  final String? action2;
+  final VoidCallback? onAction2;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 20, 14, 10),
+        padding: const EdgeInsets.fromLTRB(18, 20, 10, 10),
         child: Row(children: [
           Expanded(child: Text(title, style: LoclType.heading.copyWith(fontSize: 20))),
-          if (note != null) Text(note!, style: LoclType.meta.copyWith(fontWeight: FontWeight.w700)),
           if (action != null)
-            TextButton(
-              onPressed: onAction,
-              child: Text(action!, style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
-            ),
+            TextButton(onPressed: onAction, child: Text(action!, style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14))),
+          if (action2 != null)
+            TextButton(onPressed: onAction2, child: Text(action2!, style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14))),
         ]),
       );
 }
@@ -1155,4 +1112,84 @@ class _LoadingRowState extends State<_LoadingRow> with SingleTickerProviderState
           ]),
         ),
       );
+}
+
+/// Ladezustand des Feeds: ruhig pulsierende Platzhalter, bis alles da ist.
+class _FeedSkeleton extends StatefulWidget {
+  const _FeedSkeleton();
+  @override
+  State<_FeedSkeleton> createState() => _FeedSkeletonState();
+}
+
+class _FeedSkeletonState extends State<_FeedSkeleton> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Widget _box(double w, double h, {double r = 14, bool circle = false}) => Container(
+        width: w, height: h,
+        decoration: BoxDecoration(color: LoclColors.line, borderRadius: circle ? null : BorderRadius.circular(r), shape: circle ? BoxShape.circle : BoxShape.rectangle),
+      );
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: Tween(begin: 0.45, end: 1.0).animate(_c),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [for (var i = 0; i < 5; i++) Padding(padding: const EdgeInsets.only(right: 12), child: _box(58, 58, circle: true))]),
+            const SizedBox(height: 26),
+            _box(150, 20),
+            const SizedBox(height: 12),
+            Row(children: [_box(230, 150, r: 22), const SizedBox(width: 10), Expanded(child: _box(100, 150, r: 22))]),
+            const SizedBox(height: 26),
+            _box(220, 20),
+            const SizedBox(height: 12),
+            for (var i = 0; i < 3; i++) Padding(padding: const EdgeInsets.only(bottom: 12), child: _box(double.infinity, 190, r: 22)),
+            Center(child: Text('Wir schauen, was in deiner Nähe los ist …', style: LoclType.meta)),
+          ]),
+        ),
+      );
+}
+
+/// "Bist du gerade hier?": automatisch, wenn man an einem Spot steht.
+class _HereCard extends StatelessWidget {
+  const _HereCard({required this.spot, required this.onDone});
+  final LoclSpot spot;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+      child: SoftCard(
+        color: LoclColors.blush,
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+        child: Row(children: [
+          const Icon(Icons.where_to_vote_rounded, color: LoclColors.pink),
+          const SizedBox(width: 10),
+          Expanded(child: Text('Bist du gerade bei ${spot.name}?', maxLines: 2, style: LoclType.textStrong)),
+          TextButton(onPressed: onDone, child: Text('Nein', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
+          LoclButton(
+            label: 'Ja',
+            height: 36,
+            onPressed: () async {
+              onDone();
+              try {
+                await store.checkInHere(spot);
+                if (context.mounted) showLoclSnack(context, 'Eingecheckt bei ${spot.name}. Deine Freunde sehen es.');
+              } catch (_) {
+                if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+              }
+            },
+          ),
+        ]),
+      ),
+    );
+  }
 }

@@ -147,6 +147,19 @@ class LoclStore extends ChangeNotifier {
   bool followsList(String listId) => followedLists.any((l) => l.id == listId);
   bool hasVisited(String spotId) => visited.contains(spotId);
 
+  /// Heute schon eingecheckt (in dieser App-Sitzung).
+  final Set<String> _checkedInToday = {};
+  bool hasVisitedToday(String spotId) => _checkedInToday.contains(spotId);
+
+  /// Einchecken + als besucht markieren.
+  Future<void> checkInHere(LoclSpot s) async {
+    await api.checkIn(s.id);
+    _checkedInToday.add(s.id);
+    if (!visited.contains(s.id)) await toggleVisited(s.id);
+    unawaited(markActive());
+    notifyListeners();
+  }
+
   // ---------- Laden ----------
   /// Alle bekannten Spots mit Ort (für die Karte).
   List<LoclSpot> get located => _spots.values.where((s) => s.lat != null && s.category != 'other').toList();
@@ -200,10 +213,10 @@ class LoclStore extends ChangeNotifier {
 
   /// Automatische Stadt-Liste einer Kategorie ("Top Kaffee in deiner Stadt"):
   /// alle bekannten Orte bis 25 km, nach dale-Ranking, ohne Kino/Theater.
-  List<LoclSpot> cityList(String category, {int n = 10}) {
+  List<LoclSpot> cityList(String category, {int n = 10, double maxKm = 25}) {
     final pool = _spots.values
         .where((s) => s.category == category &&
-            (s.distanceKm ?? 0) <= 25 && !s.isVenue)
+            (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm && !s.isVenue)
         .toList()
       ..sort((a, b) => daleScore(b).compareTo(daleScore(a)));
     return pool.take(n).toList();
@@ -211,6 +224,18 @@ class LoclStore extends ChangeNotifier {
 
   /// Offene "Wer kommt mit?"-Treffen in der Nähe (bis 3 km).
   List<LoclMeetup> meetups = [];
+
+  /// Alle aktiven Gesuche (nicht nur in der Nähe), für "Alle Gesuche".
+  List<LoclMeetup> allMeetups = [];
+
+  /// Entfernung eines Gesuchs zu mir in km (null = unbekannt).
+  double? meetupDistance(LoclMeetup m) {
+    if (m.spotId != null) {
+      final s = _spots[m.spotId];
+      return s?.lat == null ? null : distanceKm(lat, lng, s!.lat!, s.lng!);
+    }
+    return m.areaLat == null ? null : distanceKm(lat, lng, m.areaLat!, m.areaLng!);
+  }
 
   Future<void> loadMeetups() async {
     if (!signedIn) {
@@ -232,6 +257,7 @@ class LoclStore extends ChangeNotifier {
         return m.areaLat != null && distanceKm(lat, lng, m.areaLat!, m.areaLng!) <= 10;
       }
       meetups = [for (final m in all) if (near(m) || m.host.id == userId) m];
+      allMeetups = all;
       final withSpot = [for (final m in meetups) if (m.spotId != null && _spots[m.spotId] != null) _spots[m.spotId]!];
       await ensureInfo(withSpot);
       unawaited(ensureCovers(withSpot));

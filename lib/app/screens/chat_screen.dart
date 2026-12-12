@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/invite.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/auth_gate.dart';
@@ -197,7 +198,7 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
     if (pick == '__copy') {
-      await Clipboard.setData(ClipboardData(text: m.body));
+      await Clipboard.setData(ClipboardData(text: parseInvite(m.body).$1));
       if (mounted) showLoclSnack(context, 'Kopiert.');
       return;
     }
@@ -520,6 +521,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                                                   height: 120)),
                                                     ),
                                                   )
+                                                else if (parseInvite(m.body).$2 != null)
+                                                  InviteBubble(body: m.body, mine: mine, sender: m.sender)
                                                 else
                                                   Text(m.body,
                                                       style: LoclType.text
@@ -860,7 +863,7 @@ class _InboxScreenState extends State<InboxScreen> {
                           title: Text(c.partner.name,
                               style: LoclType.textStrong,
                               overflow: TextOverflow.ellipsis),
-                          subtitle: Text(c.last.body,
+                          subtitle: Text(plainMessage(c.last.body),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: LoclType.meta.copyWith(

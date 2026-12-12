@@ -23,6 +23,8 @@ class ListsScreen extends StatefulWidget {
 
 class _ListsScreenState extends State<ListsScreen> {
   String _tab = 'Meine & gefolgt';
+  bool _nearOnly = false;
+  double get _maxKm => _nearOnly ? 4 : 25;
 
   static final _cityLists = <(String, String, Color, IconData)>[
     ('Top Kaffee', 'cafe', LoclColors.sun, Icons.local_cafe_rounded),
@@ -61,7 +63,7 @@ class _ListsScreenState extends State<ListsScreen> {
       }
     }
     for (final c in _cityLists) {
-      spots.addAll(store.cityList(c.$2).take(1));
+      spots.addAll(store.cityList(c.$2, maxKm: _maxKm).take(1));
     }
     final all = spots.take(36).toList();
     for (var i = 0; i < all.length; i += 12) {
@@ -97,7 +99,14 @@ class _ListsScreenState extends State<ListsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (!widget.pushed) ...[
-                  const LoclSectionLabel('Top in deiner Stadt'),
+                  Row(children: [
+                    Expanded(child: LoclSectionLabel(_nearOnly ? 'Top in deiner Umgebung' : 'Top in deiner Stadt')),
+                    for (final (label, near) in const [('Stadt', false), ('Umgebung', true)])
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: LoclChip(label: label, height: 30, selected: _nearOnly == near, onTap: () => setState(() => _nearOnly = near)),
+                      ),
+                  ]),
                   const SizedBox(height: 8),
                   SizedBox(
                     height: 132,
@@ -108,12 +117,12 @@ class _ListsScreenState extends State<ListsScreen> {
                       separatorBuilder: (_, __) => const SizedBox(width: 10),
                       itemBuilder: (_, i) {
                         final (title, cat, color, icon) = _cityLists[i];
-                        final top = store.cityList(cat);
+                        final top = store.cityList(cat, maxKm: _maxKm);
                         final n = top.length;
                         final img = top.isEmpty ? null : store.coverFor(top.first);
                         final fg = img != null ? LoclColors.white : LoclColors.onColor(color);
                         return Pressable(
-                          onTap: () => LoclRoutes.cityList(context, title: title, category: cat, color: color),
+                          onTap: () => LoclRoutes.cityList(context, title: _nearOnly ? '$title in der Nähe' : title, category: cat, color: color, maxKm: _maxKm),
                           child: Container(
                             width: 150,
                             padding: const EdgeInsets.all(14),

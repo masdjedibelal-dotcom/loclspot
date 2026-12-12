@@ -5,7 +5,8 @@ import '../widgets/common.dart';
 
 /// Automatische Stadt-Liste, z. B. "Top Kaffee in deiner Stadt".
 class CityListScreen extends StatefulWidget {
-  const CityListScreen({super.key, required this.title, required this.category, required this.color});
+  const CityListScreen({super.key, required this.title, required this.category, required this.color, this.maxKm = 25});
+  final double maxKm;
   final String title;
   final String category;
   final Color color;
@@ -20,15 +21,15 @@ class _CityListScreenState extends State<CityListScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final store = context.store;
-      store.ensureInfo(store.cityList(widget.category, n: 20));
-      store.ensureCovers(store.cityList(widget.category, n: 20));
+      store.ensureInfo(store.cityList(widget.category, n: 20, maxKm: widget.maxKm));
+      store.ensureCovers(store.cityList(widget.category, n: 20, maxKm: widget.maxKm));
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final spots = store.cityList(widget.category, n: 20).where((s) => s.hasName).toList();
+    final spots = store.cityList(widget.category, n: 20, maxKm: widget.maxKm).where((s) => s.hasName).toList();
     return Scaffold(
       backgroundColor: LoclColors.white,
       body: SafeArea(

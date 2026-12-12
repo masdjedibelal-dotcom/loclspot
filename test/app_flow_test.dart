@@ -99,6 +99,8 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Community').last);
     await settle(tester);
+    await tester.tap(find.text('Gruppen').first);
+    await settle(tester);
     await tester.tap(find.text('Beitreten').first);
     await settle(tester);
     expect(api.members.contains('g1'), isTrue);

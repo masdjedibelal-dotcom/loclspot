@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/meetup_card.dart';
+import 'meetups_screen.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
@@ -38,6 +40,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   List<(String, int)>? _rec;
   String? _tab;
   String _filter = 'Alle';
+  String _section = 'Gesuche';
 
   /// Filter nach Gemeinsamkeiten, über Stichwörter in Name und Beschreibung.
   static const _filters = <String, List<String>>{
@@ -104,16 +107,6 @@ class _GroupsScreenState extends State<GroupsScreen> {
         await _loadRec();
       },
       child: ListView(padding: EdgeInsets.fromLTRB(0, embedded ? 8 : 0, 0, tabBarSpace(context)), children: [
-        if (!embedded)
-          TabHeader(title: 'Community', actions: [
-            RoundIconButton(
-              icon: Icons.add_rounded,
-              label: 'Gruppe gründen',
-              background: LoclColors.pink,
-              foreground: LoclColors.white,
-              onPressed: () => create(context),
-            ),
-          ]),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -185,10 +178,54 @@ class _GroupsScreenState extends State<GroupsScreen> {
         ),
       ]),
     );
-    if (embedded) return list;
+    // Oben zwei Bereiche: Gesuche (Leute finden) und Gruppen.
+    final body = Column(children: [
+      if (!embedded)
+        TabHeader(title: 'Community', actions: [
+          RoundIconButton(
+            icon: Icons.add_rounded,
+            label: _section == 'Gesuche' ? 'Leute finden' : 'Gruppe gründen',
+            background: LoclColors.pink,
+            foreground: LoclColors.white,
+            onPressed: () => _section == 'Gesuche' ? startMeetupAnywhere(context) : create(context),
+          ),
+        ]),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(999)),
+          child: Row(children: [
+            for (final t in const ['Gesuche', 'Gruppen'])
+              Expanded(
+                child: GestureDetector(
+                  onTap: () => setState(() => _section = t),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      color: _section == t ? LoclColors.white : Colors.transparent,
+                      borderRadius: BorderRadius.circular(999),
+                      boxShadow: _section == t ? [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 8)] : null,
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(t, style: LoclType.textStrong.copyWith(fontSize: 14, color: _section == t ? LoclColors.ink : LoclColors.grey)),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      ),
+      Expanded(
+        child: _section == 'Gesuche'
+            ? MeetupsList(padding: EdgeInsets.fromLTRB(14, 0, 14, tabBarSpace(context)))
+            : list,
+      ),
+    ]);
+    if (embedded) return body;
     return Scaffold(
       backgroundColor: LoclColors.white,
-      body: SafeArea(bottom: false, child: list),
+      body: SafeArea(bottom: false, child: body),
     );
   }
 }

@@ -6,14 +6,13 @@ import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/invite.dart';
 import '../widgets/add_to_list_sheet.dart';
 import '../widgets/auth_gate.dart';
-import '../widgets/badges_view.dart';
 import '../widgets/cards.dart';
 import '../widgets/live_window.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/common.dart';
-import '../widgets/text_prompt.dart';
 
 /// Spot-Seite: Google-Details live, Momente der letzten 24 Stunden,
 /// Events hier und wer von deinen Leuten schon da war.
@@ -34,8 +33,8 @@ class _SpotScreenState extends State<SpotScreen> {
   int _coming = 0;
   List<(LoclPerson, DateTime)> _plans = [];
   String _tab = 'Jetzt';
-  List<SpotQuestion> _questions = [];
   bool _checkedIn = false;
+  bool _dismissedHere = false;
   bool _loading = true;
 
   @override
@@ -54,7 +53,6 @@ class _SpotScreenState extends State<SpotScreen> {
       store.api.visitsForSpot(s.id, store.following).catchError((_) => <SpotVisit>[]),
       store.api.spotStats(s.id).catchError((_) => (0, 0)),
       store.signedIn ? store.api.plansForSpot(s.id).catchError((_) => <(LoclPerson, DateTime)>[]) : Future.value(<(LoclPerson, DateTime)>[]),
-      store.signedIn ? store.api.questionsForSpot(s.id).catchError((_) => <SpotQuestion>[]) : Future.value(<SpotQuestion>[]),
     ]);
     if (!mounted) return;
     setState(() {
@@ -66,7 +64,6 @@ class _SpotScreenState extends State<SpotScreen> {
       _live = stats.$1;
       _coming = stats.$2;
       _plans = results[5] as List<(LoclPerson, DateTime)>;
-      _questions = results[6] as List<SpotQuestion>;
       _loading = false;
     });
   }
@@ -129,8 +126,7 @@ class _SpotScreenState extends State<SpotScreen> {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um einzuchecken.')) return;
     if (!mounted) return;
     try {
-      await context.store.api.checkIn(widget.spot.id);
-      unawaited(context.store.markActive());
+      await context.store.checkInHere(widget.spot);
       if (!mounted) return;
       setState(() { _checkedIn = true; _live += 1; });
       showLoclSnack(context, 'Eingecheckt. Deine Freunde sehen, dass du hier bist.');
@@ -139,102 +135,7 @@ class _SpotScreenState extends State<SpotScreen> {
     }
   }
 
-  Future<void> _ask() async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Leuten vor Ort eine Frage zu stellen.')) return;
-    if (!mounted) return;
-    final r = await showTextPrompt(context, title: 'Frag die Leute vor Ort', label: 'Deine Frage',
-        hint: 'Ist es gerade voll? Gibt es noch Plätze draußen?', action: 'Fragen', maxLength: 200);
-    if (r == null || r.$1.length < 3 || !mounted) return;
-    final store = context.store;
-    try {
-      await store.api.askQuestion(widget.spot.id, r.$1);
-      final q = await store.api.questionsForSpot(widget.spot.id);
-      if (!mounted) return;
-      setState(() => _questions = q);
-      showLoclSnack(context, 'Gefragt. Wer gerade hier ist, kann antworten.');
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
-    }
-  }
-
-  Future<void> _answer(SpotQuestion q) async {
-    if (!_checkedIn) {
-      showLoclSnack(context, 'Antworten kann nur, wer gerade hier eingecheckt ist.');
-      return;
-    }
-    final r = await showTextPrompt(context, title: q.body, label: 'Deine Antwort', action: 'Antworten', maxLength: 200);
-    if (r == null || !mounted) return;
-    final store = context.store;
-    try {
-      await store.api.answerQuestion(q.id, r.$1);
-      final list = await store.api.questionsForSpot(widget.spot.id);
-      if (mounted) setState(() => _questions = list);
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Antworten geht nur, wenn du in den letzten 2 Stunden hier eingecheckt hast.');
-    }
-  }
-
-  Widget _questionsSection() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const SizedBox(height: 18),
-        Row(children: [
-          const Expanded(child: LoclSectionLabel('Frag vor Ort')),
-          GestureDetector(
-            onTap: _ask,
-            child: Text('+ Frage stellen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
-          ),
-        ]),
-        const SizedBox(height: 8),
-        if (_questions.isEmpty)
-          Text(_live > 0 ? 'Gerade sind Leute hier. Frag, wie es ist.' : 'Frag, ob es voll ist oder sich lohnt. Wer hier eincheckt, sieht deine Frage.',
-              style: LoclType.meta.copyWith(color: LoclColors.grey)),
-        for (final q in _questions)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: SoftCard(
-              padding: const EdgeInsets.all(12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  personAvatarOf(q.person, size: 26),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(q.body, style: LoclType.textStrong.copyWith(fontSize: 14))),
-                  LevelBadge(person: q.person),
-                ]),
-                for (final a in q.answers)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 34, top: 8),
-                    child: Row(children: [
-                      personAvatarOf(a.$1, size: 22),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text('${a.$1.firstName}: ${a.$2}', style: LoclType.text.copyWith(fontSize: 14))),
-                      LevelBadge(person: a.$1),
-                    ]),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 34, top: 8),
-                  child: GestureDetector(
-                    onTap: () => _answer(q),
-                    child: Text(_checkedIn ? 'Antworten' : 'Antworten, wenn du hier bist',
-                        style: LoclType.meta.copyWith(color: _checkedIn ? LoclColors.pink : LoclColors.grey, fontWeight: FontWeight.w700)),
-                  ),
-                ),
-              ]),
-            ),
-          ),
-      ]);
-
   String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
-  Future<void> _visited() async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Orte abzuhaken.')) return;
-    if (!mounted) return;
-    final store = context.store;
-    try {
-      await store.toggleVisited(widget.spot.id);
-      if (mounted) showLoclSnack(context, store.hasVisited(widget.spot.id) ? 'Abgehakt: du warst hier.' : 'Entfernt.');
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -297,14 +198,33 @@ class _SpotScreenState extends State<SpotScreen> {
               decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.vertical(top: Radius.circular(30))),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Die zwei Haupt-Aktionen ganz oben.
+                // Automatisch: wer gerade hier ist, wird gefragt (statt "War hier").
+                if (_near && !_checkedIn && !_dismissedHere) ...[
+                  SoftCard(
+                    color: LoclColors.blush,
+                    padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
+                    child: Row(children: [
+                      const Icon(Icons.where_to_vote_rounded, color: LoclColors.pink),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text('Bist du gerade hier?', style: LoclType.textStrong)),
+                      TextButton(onPressed: () => setState(() => _dismissedHere = true), child: Text('Nein', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
+                      LoclButton(label: 'Ja', height: 36, onPressed: _checkIn),
+                    ]),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                if (_checkedIn) ...[
+                  Row(children: [
+                    const Icon(Icons.check_circle_rounded, color: LoclColors.pink, size: 18),
+                    const SizedBox(width: 6),
+                    Text('Du bist hier eingecheckt', style: LoclType.textStrong.copyWith(fontSize: 14)),
+                  ]),
+                  const SizedBox(height: 12),
+                ],
                 Row(children: [
-                  Expanded(child: LoclButton(label: 'Leute suchen', icon: Icons.group_add_rounded, variant: LoclButtonVariant.dark, onPressed: () => startMeetup(context, s))),
-                  if (_near) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: LoclButton(label: _checkedIn ? 'Du bist hier' : 'Ich bin hier', icon: _checkedIn ? Icons.check_rounded : Icons.where_to_vote_rounded, onPressed: _checkedIn ? null : _checkIn),
-                    ),
-                  ],
+                  Expanded(child: LoclButton(label: 'Mit Freunden hin', icon: Icons.send_rounded, onPressed: () => inviteFriends(context, s))),
+                  const SizedBox(width: 10),
+                  Expanded(child: LoclButton(label: 'Leute finden', icon: Icons.group_add_rounded, variant: LoclButtonVariant.dark, onPressed: () => startMeetup(context, s))),
                 ]),
                 const SizedBox(height: 14),
                 Row(children: [
@@ -320,11 +240,6 @@ class _SpotScreenState extends State<SpotScreen> {
                       onTap: () => launchUrl(Uri.parse('tel:${info!.phone!.replaceAll(' ', '')}')),
                     ),
                   _ContactAction(icon: Icons.directions_rounded, label: 'Route', onTap: _route),
-                  _ContactAction(
-                    icon: store.hasVisited(s.id) ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
-                    label: store.hasVisited(s.id) ? 'Warst hier' : 'War hier', onTap: _visited,
-                  ),
-                  _ContactAction(icon: Icons.add_rounded, label: 'Leute suchen', onTap: () => startMeetup(context, s)),
                 ]),
                 const SizedBox(height: 18),
                 Container(
@@ -363,7 +278,6 @@ class _SpotScreenState extends State<SpotScreen> {
                         Expanded(child: Text('Noch kein Moment heute. Bist du hier? Zeig, wie es gerade aussieht.', style: LoclType.text.copyWith(fontSize: 14))),
                       ]),
                     ),
-                  _hereNow(s),
                   // Offizielle Events und Gesuche von Leuten bewusst getrennt.
                   if (store.events.any((e) => e.spotId == s.id)) ...[
                     const SizedBox(height: 18),
@@ -372,19 +286,6 @@ class _SpotScreenState extends State<SpotScreen> {
                     for (final e in store.events.where((e) => e.spotId == s.id).take(3))
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: EventCard(event: e, spot: s, going: store.isGoing(e.id), live: e.isLive(store.now))),
                   ],
-                  const SizedBox(height: 18),
-                  Row(children: [
-                    const Expanded(child: LoclSectionLabel('Leute gesucht')),
-                    TextButton(
-                      onPressed: () => startMeetup(context, s),
-                      child: Text('+ Leute suchen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
-                    ),
-                  ]),
-                  if (store.meetups.where((m) => m.spotId == s.id).isEmpty)
-                    Text('Noch niemand sucht hier Leute. Such Mitspieler oder Begleitung, z. B. für Tennis, ein Bier oder einen Spaziergang.', style: LoclType.meta.copyWith(fontSize: 14))
-                  else
-                    for (final m in store.meetups.where((m) => m.spotId == s.id))
-                      Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),
                   if (_plans.isNotEmpty || _coming > 0) ...[
                     const SizedBox(height: 18),
                     const LoclSectionLabel('Kommen gleich'),
@@ -412,7 +313,20 @@ class _SpotScreenState extends State<SpotScreen> {
                   ],
                 ],
                 if (_tab == 'Leute') ...[
-                  if (!_loading) _questionsSection(),
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    const Expanded(child: LoclSectionLabel('Wer hier Leute sucht')),
+                    TextButton(
+                      onPressed: () => startMeetup(context, s),
+                      child: Text('+ Leute finden', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                    ),
+                  ]),
+                  if (store.meetups.where((m) => m.spotId == s.id).isEmpty)
+                    Text('Gerade sucht hier niemand. Such Mitspieler oder Begleitung, z. B. für Tennis oder ein Bier.', style: LoclType.meta.copyWith(fontSize: 14))
+                  else
+                    for (final m in store.meetups.where((m) => m.spotId == s.id))
+                      Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),
+                  _hereNow(s),
                   const SizedBox(height: 18),
                   const LoclSectionLabel('Deine Leute waren hier'),
                   const SizedBox(height: 8),

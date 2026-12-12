@@ -8,6 +8,13 @@ const TOPIC = "com.masdjedi.locl";
 
 type Msg = { title: string; body: string; data: Record<string, string> };
 
+// Einladungen tragen am Ende "⟦spot:<id>|<zeit>⟧": nicht im Push zeigen.
+function plain(body: string): string {
+  if (!/⟦spot:[^⟧]*⟧/.test(body)) return body;
+  const t = body.replace(/\n?⟦spot:[^⟧]*⟧/, "").trim();
+  return t ? `📍 Einladung: ${t}` : "📍 Lädt dich zu einem Spot ein";
+}
+
 // ---------------------------------------------------------------- APNs
 let jwtCache: { token: string; at: number } | null = null;
 
@@ -123,7 +130,7 @@ async function handle(type: string, r: any) {
       if (!friends && await recently(r.recipient_id, "dm_request", 60, r.sender_id)) return;
       return sendTo(r.recipient_id, friends ? "dm" : "dm_request", {
         title: friends ? nameOf(p) : "Neue Nachrichtenanfrage",
-        body: friends ? (r.body ? String(r.body).slice(0, 120) : "📷 Foto") : `${nameOf(p)} möchte dir schreiben`,
+        body: friends ? (r.body ? plain(String(r.body)).slice(0, 120) : "📷 Foto") : `${nameOf(p)} möchte dir schreiben`,
         data: { type: "dm", person: r.sender_id },
       }, r.sender_id);
     }
