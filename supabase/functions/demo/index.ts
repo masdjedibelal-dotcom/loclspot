@@ -505,10 +505,10 @@ Deno.serve(async (req) => {
       : body.action === "life" ? await (async () => {
           const r: any = await life.life({ plan: body.plan !== false });
           // Neue Bot-Listen bekommen gleich Titelbild, Notizen und Fotos
-          if ((r.log ?? []).some((x: string) => x.startsWith("Liste:"))) r.media = await listMedia(db, { videos: 0 });
+          if ((r.log ?? []).some((x: string) => x.startsWith("Liste:") || x.startsWith("Community:"))) r.media = await listMedia(db, { videos: 0 });
           return r;
         })()
-      : body.action === "listmedia" ? await listMedia(db, { videos: Number(body.videos ?? 3), force: !!body.force })
+      : body.action === "listmedia" ? await listMedia(db, { videos: Number(body.videos ?? 0), force: !!body.force })
       : body.action === "clear" ? await clear()
       : body.action === "social" ? await social(typeof body.friend === "string" ? body.friend : undefined)
       : body.action === "dm" ? await (async () => { const ids = await botIds(); return { replies: await dmTick(ids), meetups: await meetupTick(ids) }; })()

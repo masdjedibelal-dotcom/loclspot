@@ -174,5 +174,17 @@ export async function listMedia(db: any, opts: { videos?: number; force?: boolea
       if (p) await db.from("list_spots").update({ media_url: p.url, media_type: "image", media_credit: p.credit }).eq("list_id", l.id).eq("spot_id", it.spot_id);
     }
   }
-  return { lists: demoLists.length, videosLeft, log, trace: trace.splice(0, 30) };
+  // Communities von Bots: Titelbild passend zum Thema
+  const { data: groups } = await db.from("groups").select("id, name, about, cover_url, owner:profiles!groups_owner_id_fkey(is_demo)").eq("is_public", true);
+  const demoGroups = (groups ?? []).filter((g: any) => g.owner?.is_demo);
+  for (const g of groups ?? []) if (g.cover_url && !opts.force) used.add(g.cover_url);
+  const gNeed = demoGroups.filter((g: any) => !g.cover_url || opts.force);
+  const gq = await coverQueries(gNeed.map((g: any) => ({ title: `Community "${g.name}"`, places: [String(g.about ?? "")] })));
+  for (const c of gq) {
+    const g = gNeed[c.i];
+    if (!g) continue;
+    const p = await photo(...c.queries, "München Altstadt");
+    if (p) await db.from("groups").update({ cover_url: p.url }).eq("id", g.id); else log.push(`kein Titelbild: ${g.name}`);
+  }
+  return { lists: demoLists.length, groups: gNeed.length, videosLeft, log, trace: trace.splice(0, 30) };
 }
