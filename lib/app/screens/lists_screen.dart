@@ -9,7 +9,8 @@ import '../widgets/common.dart';
 import '../widgets/text_prompt.dart';
 import 'shell_screen.dart';
 
-/// Listen: meine und gefolgte Listen, Listen anderer zum Entdecken, Tag planen.
+/// Entdecken: automatische Stadt-Listen pro Kategorie, eigene und gefolgte
+/// Listen, Listen anderer und der Assistent "Tag planen".
 class ListsScreen extends StatefulWidget {
   const ListsScreen({super.key, this.pushed = false});
 
@@ -22,6 +23,15 @@ class ListsScreen extends StatefulWidget {
 
 class _ListsScreenState extends State<ListsScreen> {
   String _tab = 'Meine & gefolgt';
+
+  static final _cityLists = <(String, String, Color, IconData)>[
+    ('Top Kaffee', 'cafe', LoclColors.sun, Icons.local_cafe_rounded),
+    ('Bestes Essen', 'food', LoclColors.hotPink, Icons.restaurant_rounded),
+    ('Beste Bars', 'bar', LoclColors.violet, Icons.local_bar_rounded),
+    ('Clubs', 'nightlife', LoclColors.ink, Icons.nightlife_rounded),
+    ('Parks & Seen', 'outdoor', LoclColors.mint, Icons.park_rounded),
+    ('Museen & Kunst', 'culture', LoclColors.sky, Icons.museum_rounded),
+  ];
 
   Future<void> _newList() async {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen anzulegen.')) return;
@@ -53,7 +63,7 @@ class _ListsScreenState extends State<ListsScreen> {
           color: LoclColors.pink,
           onRefresh: store.signedInChanged,
           child: ListView(padding: EdgeInsets.fromLTRB(0, 0, 0, tabBarSpace(context)), children: [
-            TabHeader(title: 'Listen', leading: widget.pushed ? const BackButtonRound() : null, actions: [
+            TabHeader(title: widget.pushed ? 'Listen' : 'Entdecken', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               RoundIconButton(
                 icon: Icons.add_rounded, label: 'Neue Liste', background: LoclColors.pink, foreground: LoclColors.white,
                 onPressed: _newList,
@@ -62,6 +72,38 @@ class _ListsScreenState extends State<ListsScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                if (!widget.pushed) ...[
+                  const LoclSectionLabel('Top in deiner Stadt'),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 132,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      itemCount: _cityLists.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (_, i) {
+                        final (title, cat, color, icon) = _cityLists[i];
+                        final n = store.cityList(cat).length;
+                        return Pressable(
+                          onTap: () => LoclRoutes.cityList(context, title: title, category: cat, color: color),
+                          child: Container(
+                            width: 150,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(22)),
+                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                              Icon(icon, color: LoclColors.onColor(color)),
+                              const Spacer(),
+                              Text(title, maxLines: 2, style: LoclType.card.copyWith(fontSize: 16, color: LoclColors.onColor(color))),
+                              Text(n == 0 ? 'Wird gefüllt' : 'Top $n', style: LoclType.meta.copyWith(color: LoclColors.onColor(color), fontSize: 12)),
+                            ]),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                ],
                 Row(children: [
                   for (final t in ['Meine & gefolgt', 'Für dich'])
                     Padding(

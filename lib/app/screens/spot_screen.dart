@@ -82,6 +82,11 @@ class _SpotScreenState extends State<SpotScreen> {
   /// Nur wer wirklich in der Nähe ist (200 m), kann einchecken.
   bool get _near => (widget.spot.distanceKm ?? 99) <= 0.2;
 
+  Future<void> _startEvent(LoclSpot s) async {
+    if (!await ensureSignedIn(context, reason: 'Melde dich an, um ein Event zu starten.')) return;
+    if (mounted) await showCreateEventSheet(context, s);
+  }
+
   Future<void> _checkIn() async {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um einzuchecken.')) return;
     if (!mounted) return;
@@ -255,7 +260,7 @@ class _SpotScreenState extends State<SpotScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Die zwei Haupt-Aktionen ganz oben.
                 Row(children: [
-                  Expanded(child: LoclButton(label: 'Wer kommt mit?', icon: Icons.group_add_rounded, variant: LoclButtonVariant.dark, onPressed: () => startMeetup(context, s))),
+                  Expanded(child: LoclButton(label: 'Event starten', icon: Icons.group_add_rounded, variant: LoclButtonVariant.dark, onPressed: () => _startEvent(s))),
                   if (_near) ...[
                     const SizedBox(width: 10),
                     Expanded(
@@ -322,17 +327,20 @@ class _SpotScreenState extends State<SpotScreen> {
                     ),
                   const SizedBox(height: 18),
                   Row(children: [
-                    const Expanded(child: LoclSectionLabel('Wer kommt mit?')),
+                    const Expanded(child: LoclSectionLabel('Events hier')),
                     TextButton(
-                      onPressed: () => startMeetup(context, s),
-                      child: Text('Treffen starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                      onPressed: () => _startEvent(s),
+                      child: Text('Event starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
                     ),
                   ]),
-                  if (store.meetups.where((m) => m.spotId == s.id).isEmpty)
-                    Text('Allein unterwegs? Starte ein Treffen, Leute in der Nähe können zusagen.', style: LoclType.meta.copyWith(fontSize: 14))
-                  else
+                  if (store.meetups.where((m) => m.spotId == s.id).isEmpty && store.events.where((e) => e.spotId == s.id).isEmpty)
+                    Text('Wer kommt mit? Starte ein Event, nur für Freunde oder offen für alle. Andere können zusagen.', style: LoclType.meta.copyWith(fontSize: 14))
+                  else ...[
+                    for (final e in store.events.where((e) => e.spotId == s.id).take(3))
+                      Padding(padding: const EdgeInsets.only(bottom: 8), child: EventCard(event: e, spot: s, going: store.isGoing(e.id), live: e.isLive(store.now))),
                     for (final m in store.meetups.where((m) => m.spotId == s.id))
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),
+                  ],
                   if (_plans.isNotEmpty || _coming > 0) ...[
                     const SizedBox(height: 18),
                     const LoclSectionLabel('Kommen gleich'),

@@ -106,7 +106,7 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<LoclEvent?> event(String id) async => events.where((e) => e.id == id).firstOrNull;
   @override
-  Future<LoclEvent> createEvent({required String spotId, required String title, required DateTime start, String? description, String? groupId}) async {
+  Future<LoclEvent> createEvent({required String spotId, required String title, required DateTime start, String? description, String? groupId, bool isPublic = true}) async {
     final e = LoclEvent(id: 'e${events.length + 1}', spotId: spotId, title: title, start: start, host: me, going: 1, groupId: groupId);
     events.add(e);
     going.add(e.id);
@@ -148,6 +148,8 @@ class FakeLoclApi implements LoclApi {
   Future<List<LoclGroup>> myGroups() async => groups.where((g) => members.contains(g.id)).toList();
   @override
   Future<List<LoclGroup>> publicGroups({int limit = 30}) async => groups;
+  @override
+  Future<List<(String, int)>> recommendedGroups(double? lat, double? lng) async => [for (final g in groups) (g.id, 1)];
   @override
   Future<LoclGroup?> group(String id) async => groups.where((g) => g.id == id).firstOrNull;
   @override

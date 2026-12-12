@@ -197,6 +197,17 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Automatische Stadt-Liste einer Kategorie ("Top Kaffee in deiner Stadt"):
+  /// alle bekannten Orte bis 25 km, nach dale-Ranking, ohne Kino/Theater.
+  List<LoclSpot> cityList(String category, {int n = 10}) {
+    final pool = _spots.values
+        .where((s) => s.category == category &&
+            (s.distanceKm ?? 0) <= 25 && !s.isVenue)
+        .toList()
+      ..sort((a, b) => daleScore(b).compareTo(daleScore(a)));
+    return pool.take(n).toList();
+  }
+
   /// Offene "Wer kommt mit?"-Treffen in der Nähe (bis 3 km).
   List<LoclMeetup> meetups = [];
 
@@ -613,8 +624,8 @@ class LoclStore extends ChangeNotifier {
     }
   }
 
-  Future<LoclEvent> createEvent({required LoclSpot spot, required String title, required DateTime start, String? description, String? groupId}) async {
-    final e = await api.createEvent(spotId: spot.id, title: title, start: start, description: description, groupId: groupId);
+  Future<LoclEvent> createEvent({required LoclSpot spot, required String title, required DateTime start, String? description, String? groupId, bool isPublic = true}) async {
+    final e = await api.createEvent(spotId: spot.id, title: title, start: start, description: description, groupId: groupId, isPublic: isPublic);
     myEventIds.add(e.id);
     events = [...events, e]..sort((a, b) => a.start.compareTo(b.start));
     notifyListeners();

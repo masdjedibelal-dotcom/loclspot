@@ -41,7 +41,9 @@ abstract class LoclApi {
   Future<List<LoclEvent>> eventsForSpot(String spotId);
   Future<List<LoclEvent>> eventsForGroup(String groupId);
   Future<LoclEvent?> event(String id);
-  Future<LoclEvent> createEvent({required String spotId, required String title, required DateTime start, String? description, String? groupId});
+  Future<LoclEvent> createEvent({required String spotId, required String title, required DateTime start, String? description, String? groupId, bool isPublic = true});
+  /// Empfohlene Gruppen: (Gruppen-ID, Freunde darin), schon nach Punkten sortiert.
+  Future<List<(String, int)>> recommendedGroups(double? lat, double? lng);
   Future<Set<String>> myEventIds();
   Future<void> setGoing(String eventId, bool going);
   Future<List<LoclPerson>> attendees(String eventId);
@@ -371,7 +373,7 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<LoclEvent> createEvent({required String spotId, required String title, required DateTime start, String? description, String? groupId}) async {
+  Future<LoclEvent> createEvent({required String spotId, required String title, required DateTime start, String? description, String? groupId, bool isPublic = true}) async {
     final uid = _uid;
     final data = await _db.from('events').insert({
       'spot_id': spotId,
@@ -380,6 +382,7 @@ class SupabaseLoclApi implements LoclApi {
       'description': (description ?? '').trim().isEmpty ? null : description!.trim(),
       'starts_at': start.toUtc().toIso8601String(),
       'group_id': groupId,
+      'is_public': isPublic,
     }).select(_eventCols).single();
     await _db.from('event_attendees').upsert({'event_id': data['id'], 'user_id': uid, 'status': 'going'});
     return LoclEvent.fromJson(Map<String, dynamic>.from(data));
@@ -481,6 +484,13 @@ class SupabaseLoclApi implements LoclApi {
     if (groupIds.isEmpty) return [];
     final data = await _db.from('groups').select(_groupCols).inFilter('id', groupIds);
     return [for (final r in _rows(data)) LoclGroup.fromJson(r)];
+  }
+
+  @override
+  Future<List<(String, int)>> recommendedGroups(double? lat, double? lng) async {
+    if (userId == null) return [];
+    final data = await _db.rpc('recommended_groups', params: {'p_lat': lat, 'p_lng': lng});
+    return [for (final r in _rows(data)) ('${r['group_id']}', (r['friends'] as num?)?.toInt() ?? 0)];
   }
 
   @override

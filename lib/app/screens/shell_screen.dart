@@ -2,15 +2,15 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../routes.dart';
 import 'home_screen.dart';
-import 'map_screen.dart';
-import 'people_screen.dart';
+import 'groups_screen.dart';
+import 'lists_screen.dart';
 import 'profile_screen.dart';
 
 /// Die vier Tabs neben dem Kamera-Knopf.
-enum ShellTab { now, map, people, profile }
+enum ShellTab { home, discover, community, profile }
 
 /// Hauptansicht mit der schwebenden Tab-Leiste:
-/// Home · Karte · (Kamera) · Community · Profil.
+/// Home (Karte) · Entdecken · (Kamera) · Community · Profil.
 class ShellScreen extends StatefulWidget {
   const ShellScreen({super.key, this.initialTab = 0});
   final int initialTab;
@@ -33,7 +33,7 @@ class ShellScreenState extends State<ShellScreen> {
 
   void selectTab(int i) => setState(() => _tab = i);
 
-  static const _pages = [HomeScreen(), MapScreen(inTab: true), PeopleScreen(), ProfileScreen()];
+  static const _pages = [HomeScreen(), ListsScreen(), GroupsScreen(), ProfileScreen()];
 
   @override
   Widget build(BuildContext context) {

@@ -687,7 +687,50 @@ class _InboxScreenState extends State<InboxScreen> {
           const SizedBox(width: 6),
         ],
       ),
-      body: _body(),
+      body: Column(children: [
+        if (!_requests && context.store.myGroups.isNotEmpty) _groupChats(),
+        Expanded(child: _body()),
+      ]),
+    );
+  }
+
+  /// Gruppen-Chats oben im Briefkasten, darunter die Direktnachrichten.
+  Widget _groupChats() {
+    final groups = context.store.myGroups;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 4, 0, 12),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: LoclColors.line))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const LoclSectionLabel('Gruppen-Chats'),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 84,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: groups.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (_, i) {
+              final g = groups[i];
+              return Pressable(
+                onTap: () => LoclRoutes.groupChat(context, g),
+                child: SizedBox(
+                  width: 68,
+                  child: Column(children: [
+                    Container(
+                      width: 56, height: 56,
+                      decoration: BoxDecoration(color: g.color, borderRadius: BorderRadius.circular(18)),
+                      alignment: Alignment.center,
+                      child: Text(g.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(g.color))),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12)),
+                  ]),
+                ),
+              );
+            },
+          ),
+        ),
+      ]),
     );
   }
 

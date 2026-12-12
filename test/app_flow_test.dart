@@ -56,7 +56,7 @@ void main() {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    for (final tab in ['Karte', 'Community', 'Profil', 'Home']) {
+    for (final tab in ['Entdecken', 'Community', 'Profil', 'Home']) {
       await tester.tap(find.bySemanticsLabel(tab).last);
       await settle(tester);
       expect(tester.takeException(), isNull, reason: tab);
@@ -83,10 +83,10 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
 
-    // Events von heute stehen auf Home unter "Heute los".
-    final vertical = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
-    await tester.scrollUntilVisible(find.text('Feierabend-Drinks'), 300, scrollable: vertical);
-    expect(find.text('Heute los'), findsOneWidget);
+    // Events von heute zeigt Home über den Filter "Events" in der Liste unter der Karte.
+    await tester.tap(find.text('Events').first);
+    await settle(tester);
+    await tester.drag(find.text('Feierabend-Drinks').first, const Offset(0, -200));
     await settle(tester);
     await tester.tap(find.text('Feierabend-Drinks').first);
     await settle(tester);
@@ -98,8 +98,6 @@ void main() {
     await settle(tester);
 
     await tester.tap(find.bySemanticsLabel('Community').last);
-    await settle(tester);
-    await tester.tap(find.text('Gruppen').last);
     await settle(tester);
     await tester.tap(find.text('Beitreten').first);
     await settle(tester);
