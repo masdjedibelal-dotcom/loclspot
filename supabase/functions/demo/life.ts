@@ -382,6 +382,7 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
       const target = isBot ? Math.floor(hash(m.id) * 5) : 2;
       const botJoins = [...joins].filter((u) => byId.has(u as string)).length;
       if (botJoins >= target || ageMin < 4 + botJoins * 12) continue;
+      if (m.starts_at && Date.parse(m.starts_at) < Date.now() - 30 * 60e3) continue; // schon vorbei
       if (Math.random() > (isBot ? 0.35 : 0.6)) continue;
       const lat = m.spot?.lat ?? m.area_lat, lng = m.spot?.lng ?? m.area_lng;
       const fits = m.activity ? (FITS[m.activity] ?? [m.activity]) : ["Neue Leute"];
@@ -398,7 +399,7 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
       n++;
       // Termin in den Plan übernehmen, damit der Bot dann auch wirklich dort eincheckt
       const d = plans.get(c.p.user_id);
-      if (d && m.spot_id && m.starts_at && planDay(new Date(m.starts_at)) === day) {
+      if (d && m.spot_id && m.starts_at && Date.parse(m.starts_at) > Date.now() && planDay(new Date(m.starts_at)) === day) {
         const from = Date.parse(m.starts_at), to = from + 100 * 60e3;
         const stops = (d.plan.stops ?? []).filter((s: any) => Date.parse(s.to) <= from || Date.parse(s.from) >= to);
         stops.push({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), place: "", spot_id: m.spot_id, lat: m.spot?.lat, lng: m.spot?.lng, category: m.spot?.category ?? "other", activity: m.activity ?? "Treffen", moment: Math.random() < 0.3, caption: "" });
