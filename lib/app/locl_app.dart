@@ -26,9 +26,15 @@ class LoclApp extends StatelessWidget {
       store: s,
       child: ValueListenableBuilder<bool>(
         valueListenable: LoclTheme.dark,
-        builder: (context, dark, _) => MaterialApp(
-        key: ValueKey(dark),
-        title: 'locl',
+        builder: (context, dark, _) {
+          // Beim Umschalten alles neu zeichnen, ohne die Navigation zu verlieren:
+          // man bleibt in den Einstellungen statt auf Home zu landen.
+          if (dark != _lastDark) {
+            _lastDark = dark;
+            WidgetsBinding.instance.addPostFrameCallback((_) => _rebuildAll(context));
+          }
+          return MaterialApp(
+        title: 'dale',
         debugShowCheckedModeBanner: false,
         theme: LoclTheme.light(),
         locale: const Locale('de'),
@@ -39,10 +45,21 @@ class LoclApp extends StatelessWidget {
           GlobalCupertinoLocalizations.delegate,
         ],
         home: _Gate(skipIntro: skipIntro || dark != _startDark),
-      ),
+      );
+        },
       ),
     );
   }
+}
+
+bool _lastDark = _startDark;
+
+void _rebuildAll(BuildContext context) {
+  void mark(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(mark);
+  }
+  if (context is Element && context.mounted) context.visitChildren(mark);
 }
 
 enum _Step { loading, login, interests, app }

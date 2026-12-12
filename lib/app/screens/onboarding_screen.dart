@@ -97,4 +97,12 @@ final loclInterests = [
   ('Flohmarkt', LoclColors.mint),
   ('Laufen', LoclColors.sky),
   ('Rooftops', LoclColors.violet),
+  ('Tennis', LoclColors.mint),
+  ('Fitness', LoclColors.ice),
+  ('Yoga', LoclColors.blush),
+  ('Tanzen', LoclColors.hotPink),
+  ('Bouldern', LoclColors.sun),
+  ('Brettspiele', LoclColors.lilac),
+  ('Fotografie', LoclColors.sky),
+  ('Konzerte', LoclColors.violet),
 ];

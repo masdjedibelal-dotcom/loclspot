@@ -15,7 +15,11 @@ class LoclListCover extends StatelessWidget {
     required this.owner,
     this.height = 170,
     this.onTap,
+    this.imageUrl,
   });
+
+  /// Titelbild (z. B. Foto des ersten Spots). Ohne Bild bleibt die Farbfläche.
+  final String? imageUrl;
 
   final String title;
   final String subtitle;
@@ -26,7 +30,8 @@ class LoclListCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = LoclColors.onColor(color);
+    final hasImage = imageUrl != null;
+    final fg = hasImage ? LoclColors.white : LoclColors.onColor(color);
     return Semantics(
       button: onTap != null,
       label: '$title, $subtitle',
@@ -36,9 +41,18 @@ class LoclListCover extends StatelessWidget {
         child: Container(
           height: height,
           padding: const EdgeInsets.all(14),
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(LoclRadius.m),
+            image: hasImage
+                ? DecorationImage(
+                    image: NetworkImage(imageUrl!),
+                    fit: BoxFit.cover,
+                    onError: (_, __) {},
+                    colorFilter: const ColorFilter.mode(Color(0x55000000), BlendMode.darken),
+                  )
+                : null,
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

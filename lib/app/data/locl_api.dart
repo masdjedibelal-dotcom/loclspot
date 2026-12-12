@@ -55,6 +55,9 @@ abstract class LoclApi {
   Future<LoclList?> list(String id);
   Future<LoclList> createList(String title, {String? description});
   Future<void> addToList(String listId, String spotId);
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false});
+  Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media});
+  Future<String> uploadListMedia(List<int> bytes, String mime);
   Future<void> removeFromList(String listId, String spotId);
   Future<void> setListFollow(String listId, bool follow);
 
@@ -70,6 +73,8 @@ abstract class LoclApi {
   Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio});
   Future<List<LoclPerson>> searchPeople(String q);
   Future<Set<String>> followingIds();
+  /// Profile der Leute, denen ich folge (für "Freunde" im Postfach).
+  Future<List<LoclPerson>> followingPeople();
   Future<void> setFollow(String personId, bool follow);
   Future<int> followerCount(String personId);
   Future<List<String>> visitedSpotIds(String userId);
@@ -84,7 +89,13 @@ abstract class LoclApi {
   /// "Ich komm vorbei": geplante Ankunft an einem Spot.
   Future<void> planVisit(String spotId, DateTime arriveAt);
   Future<List<LoclMeetup>> meetups();
-  Future<void> createMeetup(String spotId, DateTime startsAt, String? note);
+  /// Spots, an denen Mitglieder einer Community oft sind (ab 2 Mitgliedern).
+  Future<List<(String, int)>> groupSpots(String groupId);
+  /// Communities, deren Mitglieder oft an diesem Spot sind.
+  Future<List<(String, int)>> spotGroups(String spotId);
+  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng});
+  Future<List<LoclPerson>> groupMembers(String groupId);
+  Future<void> savePushDevice(String token, double lat, double lng);
   Future<void> setMeetupJoined(String meetupId, bool joined);
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
   // Chats
@@ -137,12 +148,12 @@ class SupabaseLoclApi implements LoclApi {
   final SupabaseClient _db;
 
   static const _spotCols = 'id, google_place_id, category, lat, lng';
-  static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo';
+  static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo, interests';
   static const _eventCols =
       'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(count)';
   static const _listCols =
-      'id, title, description, is_public, owner_id, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position), list_follows(count)';
-  static const _groupCols = 'id, name, about, city, owner_id, group_members(count)';
+      'id, title, description, is_public, owner_id, cover_url, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position, note, media, media_url, media_type, media_credit), list_follows(count)';
+  static const _groupCols = 'id, name, about, city, owner_id, cover_url, group_members(count)';
 
   @override
   String? get userId => _db.auth.currentUser?.id;
@@ -456,6 +467,39 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false}) async {
+    await _db.from('lists').update({
+      if (title != null) 'title': title.trim(),
+      if (description != null) 'description': description.trim().isEmpty ? null : description.trim(),
+      if (coverUrl != null || clearCover) 'cover_url': clearCover ? null : coverUrl,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }).eq('id', listId);
+  }
+
+  @override
+  Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media}) async {
+    final m = media?.take(ListEntry.maxMedia).toList();
+    await _db.from('list_spots').update({
+      if (note != null) 'note': note.trim().isEmpty ? null : note.trim().substring(0, math.min(note.trim().length, 280)),
+      // Neue Spalte media (Liste) plus das erste Medium in den alten Feldern,
+      // damit ältere App-Versionen weiter ein Bild sehen.
+      if (m != null) 'media': [for (final x in m) x.toJson()],
+      if (m != null) 'media_url': m.isEmpty ? null : m.first.url,
+      if (m != null) 'media_type': m.isEmpty ? null : m.first.type,
+      if (m != null) 'media_credit': m.isEmpty ? null : m.first.credit,
+    }).eq('list_id', listId).eq('spot_id', spotId);
+  }
+
+  /// Lädt ein Foto oder Video für eine Liste in den öffentlichen Bucket.
+  @override
+  Future<String> uploadListMedia(List<int> bytes, String mime) async {
+    final ext = mime.startsWith('video') ? 'mp4' : (mime.contains('png') ? 'png' : 'jpg');
+    final path = '$_uid/lists/${DateTime.now().millisecondsSinceEpoch}-${bytes.length}.$ext';
+    await _db.storage.from('avatars').uploadBinary(path, Uint8List.fromList(bytes), fileOptions: FileOptions(contentType: mime));
+    return _db.storage.from('avatars').getPublicUrl(path);
+  }
+
+  @override
   Future<void> addToList(String listId, String spotId) async {
     await _db.from('list_spots').upsert({'list_id': listId, 'spot_id': spotId, 'position': DateTime.now().millisecondsSinceEpoch ~/ 1000});
     await _db.from('lists').update({'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', listId);
@@ -546,6 +590,33 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
+  Future<void> savePushDevice(String token, double lat, double lng) async {
+    double round(double v) => (v * 100).round() / 100;
+    await _db.from('push_devices').upsert({
+      'token': token, 'user_id': _uid, 'platform': 'ios',
+      'last_lat': round(lat), 'last_lng': round(lng), 'seen_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  @override
+  Future<List<LoclPerson>> groupMembers(String groupId) async {
+    final data = await _db.from('group_members').select('user:profiles!group_members_user_id_fkey($_personCols)').eq('group_id', groupId).limit(200);
+    return [
+      for (final r in _rows(data))
+        if (r['user'] is Map) LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)),
+    ];
+  }
+
+  @override
+  Future<List<LoclPerson>> followingPeople() async {
+    if (userId == null) return [];
+    final ids = await followingIds();
+    if (ids.isEmpty) return [];
+    final data = await _db.from('profiles').select(_personCols).inFilter('id', ids.toList()).limit(200);
+    return [for (final r in _rows(data)) LoclPerson.fromJson(r)];
+  }
+
+  @override
   Future<List<LoclPerson>> searchPeople(String q) async {
     final term = q.trim().replaceAll(RegExp(r'[%,()]'), '');
     if (term.length < 2) return [];
@@ -619,20 +690,37 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
+  Future<List<(String, int)>> groupSpots(String groupId) async {
+    final data = await _db.rpc('group_spots', params: {'p_group': groupId});
+    return [for (final r in _rows(data)) ('${r['spot_id']}', (r['members'] as num?)?.toInt() ?? 0)];
+  }
+
+  @override
+  Future<List<(String, int)>> spotGroups(String spotId) async {
+    final data = await _db.rpc('spot_groups', params: {'p_spot': spotId});
+    return [for (final r in _rows(data)) ('${r['group_id']}', (r['members'] as num?)?.toInt() ?? 0)];
+  }
+
+  @override
   Future<List<LoclMeetup>> meetups() async {
-    final since = DateTime.now().toUtc().subtract(const Duration(hours: 3)).toIso8601String();
+    final now = DateTime.now().toUtc().toIso8601String();
     final data = await _db.from('meetups')
-        .select('id, spot_id, starts_at, note, host:profiles!meetups_host_id_fkey($_personCols), '
+        .select('id, spot_id, starts_at, note, activity, group_id, event_id, area_lat, area_lng, host:profiles!meetups_host_id_fkey($_personCols), '
             'joins:meetup_joins(user:profiles!meetup_joins_user_id_fkey($_personCols))')
-        .gte('starts_at', since).order('starts_at').limit(40);
+        .gt('expires_at', now).order('starts_at', nullsFirst: false).limit(60);
     return [
       for (final r in _rows(data))
         if (r['host'] is Map)
           LoclMeetup(
             id: '${r['id']}',
-            spotId: '${r['spot_id']}',
-            startsAt: DateTime.parse('${r['starts_at']}').toLocal(),
+            spotId: r['spot_id'] == null ? null : '${r['spot_id']}',
+            startsAt: r['starts_at'] == null ? null : DateTime.parse('${r['starts_at']}').toLocal(),
             note: r['note'] as String?,
+            activity: r['activity'] as String?,
+            groupId: r['group_id'] == null ? null : '${r['group_id']}',
+            eventId: r['event_id'] == null ? null : '${r['event_id']}',
+            areaLat: (r['area_lat'] as num?)?.toDouble(),
+            areaLng: (r['area_lng'] as num?)?.toDouble(),
             host: LoclPerson.fromJson(Map<String, dynamic>.from(r['host'] as Map)),
             joiners: [
               for (final j in (r['joins'] as List? ?? const []))
@@ -643,10 +731,18 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<void> createMeetup(String spotId, DateTime startsAt, String? note) async {
+  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng}) async {
+    // Ohne Ort nur grob die Gegend speichern (auf ca. 1 km gerundet).
+    double round(double v) => (v * 100).round() / 100;
     await _db.from('meetups').insert({
-      'host_id': _uid, 'spot_id': spotId, 'starts_at': startsAt.toUtc().toIso8601String(),
+      'host_id': _uid,
+      if (spotId != null) 'spot_id': spotId,
+      if (startsAt != null) 'starts_at': startsAt.toUtc().toIso8601String(),
       if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+      if (activity != null) 'activity': activity,
+      if (groupId != null) 'group_id': groupId,
+      if (eventId != null) 'event_id': eventId,
+      if (spotId == null && lat != null && lng != null) ...{'area_lat': round(lat), 'area_lng': round(lng)},
     });
   }
 

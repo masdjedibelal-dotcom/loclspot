@@ -1,0 +1,207 @@
+// Push-Mitteilungen über Apple Push (APNs), ausgelöst von Datenbank-Triggern
+// (public.push_enqueue → pg_net). Geprüft über das Header-Geheimnis aus dem Vault.
+// Secrets: APNS_KEY_P8, APNS_KEY_ID, APNS_TEAM_ID (setzt Belal bzw. Claude).
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
+const TOPIC = "com.masdjedi.locl";
+
+type Msg = { title: string; body: string; data: Record<string, string> };
+
+// Einladungen tragen am Ende "⟦spot:<id>|<zeit>⟧": nicht im Push zeigen.
+function plain(body: string): string {
+  if (!/⟦spot:[^⟧]*⟧/.test(body)) return body;
+  const t = body.replace(/\n?⟦spot:[^⟧]*⟧/, "").trim();
+  return t ? `📍 Einladung: ${t}` : "📍 Lädt dich zu einem Spot ein";
+}
+
+// ---------------------------------------------------------------- APNs
+let jwtCache: { token: string; at: number } | null = null;
+
+function b64url(buf: ArrayBuffer | Uint8Array | string): string {
+  const bytes = typeof buf === "string" ? new TextEncoder().encode(buf) : new Uint8Array(buf as ArrayBuffer);
+  let s = "";
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function apnsJwt(): Promise<string | null> {
+  const p8 = Deno.env.get("APNS_KEY_P8");
+  const kid = Deno.env.get("APNS_KEY_ID");
+  const team = Deno.env.get("APNS_TEAM_ID") ?? "C2J6T7FN33";
+  if (!p8 || !kid) return null;
+  if (jwtCache && Date.now() - jwtCache.at < 45 * 60 * 1000) return jwtCache.token;
+  // Zeilenumbrüche (echt oder als "\n" eingefügt) und Kopf-/Fußzeilen entfernen.
+  const pem = p8.replace(/\\n/g, "").replace(/-----[^-]+-----/g, "").replace(/[^A-Za-z0-9+/=]/g, "");
+  const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const head = b64url(JSON.stringify({ alg: "ES256", kid }));
+  const claims = b64url(JSON.stringify({ iss: team, iat: Math.floor(Date.now() / 1000) }));
+  const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(`${head}.${claims}`));
+  const token = `${head}.${claims}.${b64url(sig)}`;
+  jwtCache = { token, at: Date.now() };
+  return token;
+}
+
+async function sendTo(userId: string, kind: string, msg: Msg, ref?: string) {
+  const { data: devices } = await db.from("push_devices").select("token").eq("user_id", userId);
+  if (!devices?.length) return 0;
+  const jwt = await apnsJwt();
+  if (!jwt) {
+    console.log("push: APNS-Schlüssel fehlt noch");
+    return 0;
+  }
+  let sent = 0;
+  for (const d of devices) {
+    const res = await fetch(`https://api.push.apple.com/3/device/${d.token}`, {
+      method: "POST",
+      headers: {
+        authorization: `bearer ${jwt}`,
+        "apns-topic": TOPIC,
+        "apns-push-type": "alert",
+        "apns-priority": "10",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ aps: { alert: { title: msg.title, body: msg.body }, sound: "default" }, ...msg.data }),
+    });
+    if (res.ok) sent++;
+    else {
+      const err = await res.text();
+      console.log("push: apns", res.status, err);
+      if (res.status === 410 || err.includes("BadDeviceToken") || err.includes("Unregistered")) {
+        await db.from("push_devices").delete().eq("token", d.token);
+      }
+    }
+  }
+  if (sent) await db.from("push_log").insert({ user_id: userId, kind, ref: ref ?? null });
+  return sent;
+}
+
+// ---------------------------------------------------------------- Hilfen
+async function person(id: string) {
+  const { data } = await db.from("profiles").select("id, display_name, username, is_demo").eq("id", id).maybeSingle();
+  return data as { id: string; display_name: string | null; username: string | null; is_demo: boolean } | null;
+}
+const nameOf = (p: { display_name: string | null; username: string | null } | null) =>
+  (p?.display_name?.trim() || p?.username || "Jemand").split(" ")[0];
+
+async function blocked(a: string, b: string) {
+  const { count } = await db.from("blocks").select("blocker_id", { count: "exact", head: true })
+    .or(`and(blocker_id.eq.${a},blocked_id.eq.${b}),and(blocker_id.eq.${b},blocked_id.eq.${a})`);
+  return (count ?? 0) > 0;
+}
+async function follows(a: string, b: string) {
+  const { count } = await db.from("follows").select("follower_id", { count: "exact", head: true }).eq("follower_id", a).eq("followee_id", b);
+  return (count ?? 0) > 0;
+}
+async function recently(userId: string, kind: string, minutes: number, ref?: string) {
+  let q = db.from("push_log").select("id", { count: "exact", head: true }).eq("user_id", userId).eq("kind", kind)
+    .gte("sent_at", new Date(Date.now() - minutes * 60000).toISOString());
+  if (ref) q = q.eq("ref", ref);
+  const { count } = await q;
+  return (count ?? 0) > 0;
+}
+function km(aLat: number, aLng: number, bLat: number, bLng: number) {
+  const r = 6371, dLat = (bLat - aLat) * Math.PI / 180, dLng = (bLng - aLng) * Math.PI / 180;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(aLat * Math.PI / 180) * Math.cos(bLat * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+  return 2 * r * Math.asin(Math.sqrt(x));
+}
+
+// ---------------------------------------------------------------- Fälle
+// deno-lint-ignore no-explicit-any
+async function handle(type: string, r: any) {
+  switch (type) {
+    case "meetup_joins": {
+      const { data: m } = await db.from("meetups").select("id, host_id, activity, note").eq("id", r.meetup_id).maybeSingle();
+      if (!m || m.host_id === r.user_id) return;
+      if (await blocked(m.host_id, r.user_id)) return;
+      const p = await person(r.user_id);
+      return sendTo(m.host_id, "meetup_join", {
+        title: `${nameOf(p)} kommt mit`,
+        body: m.activity ? `Zu deinem Gesuch: ${m.activity}` : (m.note ?? "Zu deinem Gesuch"),
+        data: { type: "meetup", id: m.id },
+      }, m.id);
+    }
+    case "direct_messages": {
+      if (r.sender_id === r.recipient_id || await blocked(r.sender_id, r.recipient_id)) return;
+      const p = await person(r.sender_id);
+      const friends = await follows(r.recipient_id, r.sender_id);
+      // Anfragen von Fremden nur einmal pro Stunde und ohne Text.
+      if (!friends && await recently(r.recipient_id, "dm_request", 60, r.sender_id)) return;
+      return sendTo(r.recipient_id, friends ? "dm" : "dm_request", {
+        title: friends ? nameOf(p) : "Neue Nachrichtenanfrage",
+        body: friends ? (r.body ? plain(String(r.body)).slice(0, 120) : "📷 Foto") : `${nameOf(p)} möchte dir schreiben`,
+        data: { type: "dm", person: r.sender_id },
+      }, r.sender_id);
+    }
+    case "follows": {
+      const p = await person(r.follower_id);
+      if (!p || p.is_demo) return;
+      if (await blocked(r.follower_id, r.followee_id)) return;
+      if (await recently(r.followee_id, "follow", 24 * 60, r.follower_id)) return;
+      const mutual = await follows(r.followee_id, r.follower_id);
+      return sendTo(r.followee_id, "follow", {
+        title: mutual ? `Ihr seid jetzt Freunde` : `${nameOf(p)} folgt dir jetzt`,
+        body: mutual ? `Du siehst jetzt, wo ${nameOf(p)} unterwegs ist.` : "Folg zurück, dann seht ihr, wo ihr unterwegs seid.",
+        data: { type: "person", id: r.follower_id },
+      }, r.follower_id);
+    }
+    case "moments": {
+      const p = await person(r.author_id);
+      if (!p || p.is_demo || !r.spot_id) return; // keine Pushes von Demo-Bots
+      const { data: spot } = await db.from("spots").select("id, lat, lng").eq("id", r.spot_id).maybeSingle();
+      if (!spot?.lat) return;
+      // Freunde = folgen sich gegenseitig.
+      const { data: f1 } = await db.from("follows").select("follower_id").eq("followee_id", r.author_id);
+      const { data: f2 } = await db.from("follows").select("followee_id").eq("follower_id", r.author_id);
+      const back = new Set((f2 ?? []).map((x) => x.followee_id));
+      const friends = (f1 ?? []).map((x) => x.follower_id).filter((id) => back.has(id));
+      if (!friends.length) return;
+      const since = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
+      const { data: devs } = await db.from("push_devices").select("user_id, last_lat, last_lng")
+        .in("user_id", friends).gte("seen_at", since).not("last_lat", "is", null);
+      const done = new Set<string>();
+      for (const d of devs ?? []) {
+        if (done.has(d.user_id)) continue;
+        const dist = km(d.last_lat, d.last_lng, spot.lat, spot.lng);
+        if (dist > 2) continue;
+        if (await recently(d.user_id, "nearby", 60)) continue;
+        done.add(d.user_id);
+        await sendTo(d.user_id, "nearby", {
+          title: `${nameOf(p)} ist gerade in deiner Nähe`,
+          body: `${dist < 1 ? `${Math.max(100, Math.round(dist * 10) * 100)} m` : `${dist.toFixed(1).replace(".", ",")} km`} entfernt · Moment ansehen`,
+          data: { type: "spot", id: spot.id },
+        }, spot.id);
+      }
+      return;
+    }
+  }
+}
+
+Deno.serve(async (req) => {
+  const secret = req.headers.get("x-push-secret") ?? "";
+  const { data: ok } = await db.rpc("push_hook_ok", { s: secret });
+  if (ok !== true) return new Response("forbidden", { status: 403 });
+  try {
+    const { type, record } = await req.json();
+    if (type === "selftest") {
+      // Prüft Schlüssel + Anmeldung bei Apple mit einem Schein-Token:
+      // 400 BadDeviceToken = Schlüssel ok, 403 = Schlüssel falsch.
+      const jwt = await apnsJwt();
+      if (!jwt) return Response.json({ ok: false, reason: "no key" });
+      const res = await fetch(`https://api.push.apple.com/3/device/${"0".repeat(64)}`, {
+        method: "POST",
+        headers: { authorization: `bearer ${jwt}`, "apns-topic": TOPIC, "apns-push-type": "alert", "content-type": "application/json" },
+        body: JSON.stringify({ aps: { alert: "test" } }),
+      });
+      const text = await res.text();
+      console.log("selftest", res.status, text);
+      return Response.json({ status: res.status, body: text });
+    }
+    await handle(type, record);
+    return Response.json({ ok: true });
+  } catch (e) {
+    console.error("push-dispatch", e);
+    return Response.json({ ok: false }, { status: 500 });
+  }
+});

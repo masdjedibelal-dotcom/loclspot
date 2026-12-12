@@ -46,8 +46,8 @@ class LoclRoutes {
   }
 
   static Future<void> trip(BuildContext c, {String? prompt}) => _push(c, TripScreen(prompt: prompt));
-  static Future<void> cityList(BuildContext c, {required String title, required String category, required Color color}) =>
-      _push(c, CityListScreen(title: title, category: category, color: color));
+  static Future<void> cityList(BuildContext c, {required String title, required String category, required Color color, double maxKm = 25}) =>
+      _push(c, CityListScreen(title: title, category: category, color: color, maxKm: maxKm));
   static Future<void> lists(BuildContext c) => _push(c, const ListsScreen(pushed: true));
   static Future<void> events(BuildContext c) => _push(c, const EventsScreen(pushed: true));
   static Future<void> friends(BuildContext c) => _push(c, const FriendsScreen());

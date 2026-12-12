@@ -9,6 +9,7 @@ import '../widgets/common.dart';
 import '../widgets/badges_view.dart';
 import '../widgets/login_options.dart';
 import '../widgets/spot_map.dart';
+import 'onboarding_screen.dart';
 import 'settings_screen.dart';
 import 'shell_screen.dart';
 import '../widgets/legal_links.dart';
@@ -37,6 +38,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _edit() => editNameAndUsername(context);
   Future<void> _editBio() => editBio(context);
+
+  /// Interessen ändern: daraus entstehen "Gemeinsamkeiten" bei anderen.
+  Future<void> _editInterests() async {
+    final store = context.store;
+    final sel = {...store.interests};
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: LoclColors.white,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Deine Interessen', style: LoclType.heading),
+              const SizedBox(height: 4),
+              Text('Andere sehen, was ihr gemeinsam habt.', style: LoclType.meta),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final (name, _) in loclInterests)
+                  LoclChip(label: name, height: 34, selected: sel.contains(name), onTap: () => set(() => sel.contains(name) ? sel.remove(name) : sel.add(name))),
+              ]),
+              const SizedBox(height: 16),
+              LoclButton(label: 'Speichern', expand: true, onPressed: () {
+                store.setInterests(sel);
+                Navigator.pop(c);
+              }),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -98,7 +133,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
             TextButton(onPressed: _edit, style: TextButton.styleFrom(padding: EdgeInsets.zero),
                 child: Text('Nutzernamen wählen, damit Freunde dich finden', style: LoclType.textStrong.copyWith(color: LoclColors.pink))),
           const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [for (final i in store.interests) InfoPill(i, color: LoclColors.butter)]),
+          GestureDetector(
+            onTap: _editInterests,
+            child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              for (final i in store.interests) InfoPill(i, color: LoclColors.butter),
+              Text(store.interests.isEmpty ? '+ Interessen wählen' : 'Bearbeiten', style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800)),
+            ]),
+          ),
           const SizedBox(height: 14),
           Row(children: [
             Expanded(child: LoclButton(label: 'Profil bearbeiten', expand: true, height: 46, variant: LoclButtonVariant.soft, onPressed: () => LoclRoutes.settings(context))),
@@ -152,7 +193,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Padding(
               padding: const EdgeInsets.all(20),
               child: Center(
-                child: Text(_tab == 'Besucht' ? 'Markier Spots mit „Ich war hier“ oder poste einen Moment vor Ort.' : 'Noch nichts gespeichert.',
+                child: Text(_tab == 'Besucht' ? 'Check an Spots ein oder poste einen Moment vor Ort.' : 'Noch nichts gespeichert.',
                     textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey)),
               ),
             ),
@@ -243,7 +284,7 @@ class _NeighbourhoodProgress extends StatelessWidget {
           ]),
           const SizedBox(height: 6),
           Text(done == 0
-              ? 'Alles im Umkreis von 1 km. Markier Spots mit „Ich bin hier“.'
+              ? 'Alles im Umkreis von 1 km. Check vor Ort ein, dann füllt sich dein Viertel.'
               : pct >= 1 ? 'Du kennst dein Viertel komplett.' : 'Noch ${around.length - done} Spots in deiner Nähe warten auf dich.',
               style: LoclType.meta.copyWith(color: LoclColors.grey)),
         ]),
@@ -297,7 +338,7 @@ class _WhereIWasState extends State<_WhereIWas> {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
-                    child: Text('Deine Karte füllt sich, sobald du an Spots eincheckst oder „War hier“ tippst.',
+                    child: Text('Deine Karte füllt sich, sobald du an Spots eincheckst oder Momente postest.',
                         textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 14)),
                   ),
                 )
@@ -305,7 +346,6 @@ class _WhereIWasState extends State<_WhereIWas> {
                   ignoring: false,
                   child: SpotMap(
                     spots: _spots,
-                    live: const {},
                     maxPins: 60,
                     padding: const EdgeInsets.all(20),
                     onSpotTap: (s) => LoclRoutes.spot(context, s),

@@ -259,9 +259,13 @@ class GroupRow extends StatelessWidget {
         child: Row(children: [
           Container(
             width: 52, height: 52,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(color: group.color, borderRadius: BorderRadius.circular(18)),
             alignment: Alignment.center,
-            child: Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))),
+            child: group.coverUrl != null
+                ? Image.network(group.coverUrl!, width: 52, height: 52, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))))
+                : Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -285,6 +289,7 @@ class ListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoclListCover(
+        imageUrl: list.coverUrl ?? listCoverOf(context, list.spotIds),
         title: list.title,
         subtitle: '${list.spotIds.length} Spots · ${mine ? 'von dir' : list.owner.displayName}',
         color: list.color,
@@ -292,6 +297,17 @@ class ListCard extends StatelessWidget {
         height: height,
         onTap: () => LoclRoutes.list(context, list),
       );
+}
+
+/// Titelbild einer Liste: das erste Spot-Foto, das schon geladen ist.
+String? listCoverOf(BuildContext context, List<String> spotIds) {
+  final store = context.store;
+  for (final id in spotIds.take(4)) {
+    final s = store.spot(id);
+    final c = s == null ? null : store.coverFor(s);
+    if (c != null) return c;
+  }
+  return null;
 }
 
 /// Kopfzeile eines Tabs mit Titel und Knöpfen rechts.

@@ -4,6 +4,7 @@ import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/meetup_card.dart';
 import 'shell_screen.dart';
 
 /// Events in der Nähe: heute, am Wochenende, meine Gruppen, zugesagt.
@@ -64,11 +65,8 @@ class _EventsScreenState extends State<EventsScreen> {
             TabHeader(title: 'Events', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
               RoundIconButton(
-                icon: Icons.add_rounded, label: 'Event erstellen', background: LoclColors.pink, foreground: LoclColors.white,
-                onPressed: () {
-                  showLoclSnack(context, 'Such dir einen Spot aus und tipp auf „Event planen“.');
-                  LoclRoutes.search(context);
-                },
+                icon: Icons.add_rounded, label: 'Aktivität starten', background: LoclColors.pink, foreground: LoclColors.white,
+                onPressed: () => startMeetupAnywhere(context),
               ),
             ]),
             SizedBox(

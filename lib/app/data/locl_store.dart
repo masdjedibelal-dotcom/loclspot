@@ -7,7 +7,10 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'locl_api.dart';
 import 'badges.dart';
+import 'interests.dart';
 import 'models.dart';
+import 'push.dart';
+import 'here.dart';
 import 'trip_planner.dart';
 
 typedef Locator = Future<(double, double)?> Function();
@@ -146,6 +149,19 @@ class LoclStore extends ChangeNotifier {
   bool followsList(String listId) => followedLists.any((l) => l.id == listId);
   bool hasVisited(String spotId) => visited.contains(spotId);
 
+  /// Heute schon eingecheckt (in dieser App-Sitzung).
+  final Set<String> _checkedInToday = {};
+  bool hasVisitedToday(String spotId) => _checkedInToday.contains(spotId);
+
+  /// Einchecken + als besucht markieren.
+  Future<void> checkInHere(LoclSpot s) async {
+    await api.checkIn(s.id);
+    _checkedInToday.add(s.id);
+    if (!visited.contains(s.id)) await toggleVisited(s.id);
+    unawaited(markActive());
+    notifyListeners();
+  }
+
   // ---------- Laden ----------
   /// Alle bekannten Spots mit Ort (für die Karte).
   List<LoclSpot> get located => _spots.values.where((s) => s.lat != null && s.category != 'other').toList();
@@ -199,17 +215,34 @@ class LoclStore extends ChangeNotifier {
 
   /// Automatische Stadt-Liste einer Kategorie ("Top Kaffee in deiner Stadt"):
   /// alle bekannten Orte bis 25 km, nach dale-Ranking, ohne Kino/Theater.
-  List<LoclSpot> cityList(String category, {int n = 10}) {
+  List<LoclSpot> cityList(String category, {int n = 10, double maxKm = 25}) {
     final pool = _spots.values
         .where((s) => s.category == category &&
-            (s.distanceKm ?? 0) <= 25 && !s.isVenue)
+            (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm && !s.isVenue)
         .toList()
-      ..sort((a, b) => daleScore(b).compareTo(daleScore(a)));
+      // Umgebung: Nähe zählt stark (jeder km kostet deutlich), Stadt: kaum.
+      ..sort((a, b) {
+        final w = maxKm < 25 ? 2.5 : 0.15;
+        double sc(LoclSpot s) => daleScore(s) - (s.distanceKm ?? maxKm) * w;
+        return sc(b).compareTo(sc(a));
+      });
     return pool.take(n).toList();
   }
 
   /// Offene "Wer kommt mit?"-Treffen in der Nähe (bis 3 km).
   List<LoclMeetup> meetups = [];
+
+  /// Alle aktiven Gesuche (nicht nur in der Nähe), für "Alle Gesuche".
+  List<LoclMeetup> allMeetups = [];
+
+  /// Entfernung eines Gesuchs zu mir in km (null = unbekannt).
+  double? meetupDistance(LoclMeetup m) {
+    if (m.spotId != null) {
+      final s = _spots[m.spotId];
+      return s?.lat == null ? null : distanceKm(lat, lng, s!.lat!, s.lng!);
+    }
+    return m.areaLat == null ? null : distanceKm(lat, lng, m.areaLat!, m.areaLng!);
+  }
 
   Future<void> loadMeetups() async {
     if (!signedIn) {
@@ -218,16 +251,23 @@ class LoclStore extends ChangeNotifier {
     }
     try {
       final all = await api.meetups();
-      final missing = all.map((m) => m.spotId).where((id) => !_spots.containsKey(id)).toSet().toList();
+      final missing = all.map((m) => m.spotId).whereType<String>().where((id) => !_spots.containsKey(id)).toSet().toList();
       if (missing.isNotEmpty) await fetchSpots(missing);
-      meetups = [
-        for (final m in all)
-          if (_spots[m.spotId] != null &&
-              (_spots[m.spotId]!.lat == null || distanceKm(lat, lng, _spots[m.spotId]!.lat!, _spots[m.spotId]!.lng!) <= 3))
-            m,
-      ];
-      await ensureInfo([for (final m in meetups) _spots[m.spotId]!]);
-      unawaited(ensureCovers([for (final m in meetups) _spots[m.spotId]!]));
+      final myGroupIds = myGroups.map((g) => g.id).toSet();
+      bool near(LoclMeetup m) {
+        if (m.spotId != null) {
+          final s = _spots[m.spotId];
+          return s != null && (s.lat == null || distanceKm(lat, lng, s.lat!, s.lng!) <= 3);
+        }
+        // Gesuch ohne Ort: in der Gegend (10 km) oder in einer meiner Gruppen.
+        if (m.groupId != null && myGroupIds.contains(m.groupId)) return true;
+        return m.areaLat != null && distanceKm(lat, lng, m.areaLat!, m.areaLng!) <= 10;
+      }
+      meetups = [for (final m in all) if (near(m) || m.host.id == userId) m];
+      allMeetups = all;
+      final withSpot = [for (final m in meetups) if (m.spotId != null && _spots[m.spotId] != null) _spots[m.spotId]!];
+      await ensureInfo(withSpot);
+      unawaited(ensureCovers(withSpot));
     } catch (e) {
       debugPrint('LoclStore: Treffen: $e');
     }
@@ -243,10 +283,32 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> createMeetup(String spotId, DateTime at, String? note) async {
-    await api.createMeetup(spotId, at, note);
+  Future<void> createMeetup({String? spotId, DateTime? at, String? note, String? activity, String? groupId, String? eventId}) async {
+    await api.createMeetup(spotId: spotId, startsAt: at, note: note, activity: activity, groupId: groupId, eventId: eventId, lat: lat, lng: lng);
     await loadMeetups();
   }
+
+  /// Gesuche einer Gruppe: direkt der Gruppe zugeordnet oder mit gleichem
+  /// Interesse (z. B. Tennis-Gesuch in der Tennis-Community).
+  List<LoclMeetup> meetupsForGroup(LoclGroup g) => [for (final m in meetups) if (meetupFitsGroup(m, g)) m];
+
+  /// Passende Community zu einem Gesuch (eigene zuerst, dann öffentliche).
+  LoclGroup? groupForMeetup(LoclMeetup m) {
+    if (m.groupId != null) {
+      for (final g in [...myGroups, ...publicGroups]) {
+        if (g.id == m.groupId) return g;
+      }
+    }
+    final mine = myGroups.map((g) => g.id).toSet();
+    final cands = [...publicGroups.where((g) => !mine.contains(g.id)), ...myGroups].where((g) => meetupFitsGroup(m, g)).toList();
+    return cands.isEmpty ? null : cands.first;
+  }
+
+  /// Meine Interessen (Profil).
+  Set<String> get myInterests => {...?me?.interests};
+
+  /// Wie gut passt etwas zu meinen Interessen (Anzahl Überschneidungen).
+  int interestScore(Set<String> tags) => tags.intersection(myInterests).length;
 
   Future<void> load() async {
     loading = true;
@@ -284,6 +346,8 @@ class LoclStore extends ChangeNotifier {
     unawaited(loadCityTop());
     notifyListeners();
     unawaited(HomeWidgetSync.push(this));
+    unawaited(PushService.touch());
+    unawaited(HereService.sync(this));
   }
 
   /// "Gerade hier": Check-ins der letzten 2 Stunden pro Spot.

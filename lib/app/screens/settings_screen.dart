@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/here.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -18,6 +19,10 @@ Future<void> changeAvatar(BuildContext context) async {
     final bytes = await file.readAsBytes();
     final name = file.name.toLowerCase();
     if (!context.mounted) return;
+    if (bytes.length > 5 * 1024 * 1024) {
+      showLoclSnack(context, 'Das Bild ist zu groß (max. 5 MB).');
+      return;
+    }
     await context.store.uploadAvatar(bytes, name.contains('.') ? name.split('.').last : 'jpg');
     if (context.mounted) showLoclSnack(context, 'Profilbild gespeichert.');
   } catch (_) {
@@ -85,6 +90,7 @@ class SettingsScreen extends StatelessWidget {
               me?.username != null ? '${me!.name} · @${me.username}' : (me?.name ?? ''), () => editNameAndUsername(context)),
           _Tile(Icons.short_text_rounded, 'Über dich', me?.bio ?? 'Noch leer', () => editBio(context)),
         ]),
+        _Section('Mitteilungen', [const _HereTile()]),
         _Section('Darstellung', [
           ValueListenableBuilder<bool>(
             valueListenable: LoclTheme.dark,
@@ -269,5 +275,47 @@ class _BlockedScreenState extends State<_BlockedScreen> {
                         ),
                       ),
                   ]),
+      );
+}
+
+/// "Bist du gerade hier?"-Hinweise per Geofencing an/aus.
+class _HereTile extends StatefulWidget {
+  const _HereTile();
+  @override
+  State<_HereTile> createState() => _HereTileState();
+}
+
+class _HereTileState extends State<_HereTile> {
+  bool? _on;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+  }
+
+  Future<void> _read() async {
+    final on = await HereService.enabled();
+    if (mounted) setState(() => _on = on);
+  }
+
+  @override
+  Widget build(BuildContext context) => SwitchListTile(
+        secondary: const Icon(Icons.where_to_vote_outlined),
+        title: Text('„Bist du gerade hier?“', style: LoclType.textStrong),
+        subtitle: Text('Hinweis, wenn du an gespeicherten Spots oder bei Freunden ankommst', style: LoclType.meta),
+        value: _on ?? false,
+        activeTrackColor: LoclColors.pink,
+        onChanged: _on == null
+            ? null
+            : (v) async {
+                final store = context.store;
+                if (v && await HereService.status() != 'always') {
+                  if (context.mounted) await HereService.explain(context, store);
+                } else {
+                  await HereService.setOff(!v, store);
+                }
+                await _read();
+              },
       );
 }

@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/invite.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/auth_gate.dart';
@@ -197,7 +198,7 @@ class _ChatScreenState extends State<ChatScreen> {
       ),
     );
     if (pick == '__copy') {
-      await Clipboard.setData(ClipboardData(text: m.body));
+      await Clipboard.setData(ClipboardData(text: parseInvite(m.body).$1));
       if (mounted) showLoclSnack(context, 'Kopiert.');
       return;
     }
@@ -214,7 +215,7 @@ class _ChatScreenState extends State<ChatScreen> {
       await _load(force: true);
     } catch (_) {
       if (mounted)
-        showLoclSnack(context, 'Reaktionen kommen mit dem nächsten Update.');
+        showLoclSnack(context, 'Das klappt gerade nicht. Versuch es gleich nochmal.');
     }
   }
 
@@ -237,6 +238,10 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _sending = true);
     try {
       final bytes = await file.readAsBytes();
+      if (bytes.length > 10 * 1024 * 1024) {
+        if (mounted) showLoclSnack(context, 'Das Foto ist zu groß (max. 10 MB).');
+        return;
+      }
       final mime =
           file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
       await context.store.api.sendChatImage(
@@ -301,6 +306,62 @@ class _ChatScreenState extends State<ChatScreen> {
     return '${t.day}.${t.month}. $hm';
   }
 
+  /// Mitglieder der Gruppe: Tipp öffnet das Profil (dort folgen/schreiben).
+  Future<void> _showMembers(LoclGroup g) async {
+    final store = context.store;
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: LoclColors.white,
+      builder: (c) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(c).height * 0.6,
+          child: FutureBuilder<List<LoclPerson>>(
+            future: store.api.groupMembers(g.id),
+            builder: (c, snap) {
+              if (!snap.hasData) return const Center(child: CircularProgressIndicator(color: LoclColors.pink));
+              final people = [...snap.data!]..sort((a, b) => (store.following.contains(b.id) ? 1 : 0) - (store.following.contains(a.id) ? 1 : 0));
+              return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+                Text('${people.length} Mitglieder', style: LoclType.heading),
+                const SizedBox(height: 8),
+                for (final p in people)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: personAvatarOf(p, size: 42),
+                    title: Text(p.name, style: LoclType.textStrong),
+                    subtitle: Text(
+                        p.id == store.userId
+                            ? 'Du'
+                            : [
+                                if (store.following.contains(p.id)) 'Du folgst',
+                                if (p.interests.any(store.interests.contains))
+                                  '${p.interests.where(store.interests.contains).length} Gemeinsamkeiten: ${p.interests.where(store.interests.contains).take(2).join(', ')}',
+                              ].join(' · ').ifEmpty('Profil ansehen'),
+                        style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: p.id == store.userId
+                        ? null
+                        : IconButton(
+                            tooltip: 'Nachricht',
+                            icon: const Icon(Icons.chat_bubble_outline_rounded),
+                            onPressed: () {
+                              Navigator.pop(c);
+                              LoclRoutes.dm(context, p);
+                            },
+                          ),
+                    onTap: () {
+                      Navigator.pop(c);
+                      LoclRoutes.person(context, p);
+                    },
+                  ),
+              ]);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -319,6 +380,12 @@ class _ChatScreenState extends State<ChatScreen> {
         foregroundColor: LoclColors.ink,
         titleSpacing: 0,
         actions: [
+          if (isGroup)
+            IconButton(
+              tooltip: 'Mitglieder',
+              icon: const Icon(Icons.people_alt_outlined),
+              onPressed: () => _showMembers(widget.group!),
+            ),
           PopupMenuButton<String>(
             tooltip: 'Mehr',
             icon: const Icon(Icons.more_horiz_rounded),
@@ -458,6 +525,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                                                   height: 120)),
                                                     ),
                                                   )
+                                                else if (parseInvite(m.body).$2 != null)
+                                                  InviteBubble(body: m.body, mine: mine, sender: m.sender)
                                                 else
                                                   Text(m.body,
                                                       style: LoclType.text
@@ -582,13 +651,18 @@ class _ChatScreenState extends State<ChatScreen> {
                 Expanded(
                   child: TextField(
                     controller: _text,
+                    inputFormatters: [LengthLimitingTextInputFormatter(1000)],
                     minLines: 1,
-                    maxLines: 4,
+                    maxLines: 6,
                     maxLength: 1000,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
                     textCapitalization: TextCapitalization.sentences,
-                    decoration:
-                        loclInput('Nachricht …').copyWith(counterText: ''),
-                    onSubmitted: (_) => _send(),
+                    decoration: loclInput('Nachricht …'),
+                    // Zähler erst ab 800 Zeichen, damit die Leiste ruhig bleibt.
+                    buildCounter: (context, {required currentLength, required isFocused, maxLength}) => currentLength < 800
+                        ? null
+                        : Text('$currentLength/$maxLength', style: LoclType.meta.copyWith(fontSize: 11)),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -617,6 +691,7 @@ class InboxScreen extends StatefulWidget {
 
 class _InboxScreenState extends State<InboxScreen> {
   List<Conversation> _all = [];
+  List<LoclPerson> _friends = [];
   bool _loading = true;
   bool _requests = false;
 
@@ -631,10 +706,13 @@ class _InboxScreenState extends State<InboxScreen> {
 
   Future<void> _load() async {
     try {
-      final list = await context.store.api.inbox();
+      final api = context.store.api;
+      final list = await api.inbox();
+      final friends = await api.followingPeople().catchError((_) => <LoclPerson>[]);
       if (mounted)
         setState(() {
           _all = list;
+          _friends = friends;
           _loading = false;
         });
     } catch (_) {
@@ -688,47 +766,76 @@ class _InboxScreenState extends State<InboxScreen> {
         ],
       ),
       body: Column(children: [
-        if (!_requests && context.store.myGroups.isNotEmpty) _groupChats(),
+        if (!_requests) _friendsRow(),
         Expanded(child: _body()),
       ]),
     );
   }
 
-  /// Gruppen-Chats oben im Briefkasten, darunter die Direktnachrichten.
-  Widget _groupChats() {
-    final groups = context.store.myGroups;
+  /// Freunde oben im Postfach: wer gerade unterwegs ist (Moment in den
+  /// letzten 2 Stunden) zuerst, mit Ort. Gruppen-Chats bleiben in den Gruppen.
+  Widget _friendsRow() {
+    final store = context.store;
+    final now = store.now;
+    final recent = <String, LoclMoment>{};
+    for (final m in store.moments) {
+      if (now.difference(m.createdAt).inMinutes >= 120) continue;
+      final cur = recent[m.author.id];
+      if (cur == null || m.createdAt.isAfter(cur.createdAt)) recent[m.author.id] = m;
+    }
+    final people = [..._friends]..sort((a, b) => (recent.containsKey(b.id) ? 1 : 0) - (recent.containsKey(a.id) ? 1 : 0));
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 4, 0, 12),
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: LoclColors.line))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const LoclSectionLabel('Gruppen-Chats'),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 84,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: groups.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) {
-              final g = groups[i];
-              return Pressable(
-                onTap: () => LoclRoutes.groupChat(context, g),
-                child: SizedBox(
-                  width: 68,
-                  child: Column(children: [
-                    Container(
-                      width: 56, height: 56,
-                      decoration: BoxDecoration(color: g.color, borderRadius: BorderRadius.circular(18)),
-                      alignment: Alignment.center,
-                      child: Text(g.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(g.color))),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12)),
-                  ]),
-                ),
-              );
-            },
+        Row(children: [
+          const Expanded(child: LoclSectionLabel('Freunde')),
+          TextButton(
+            onPressed: () => LoclRoutes.friends(context),
+            child: Text(people.isEmpty ? 'Freunde finden' : 'Alle', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
           ),
+          const SizedBox(width: 8),
+        ]),
+        SizedBox(
+          height: 104,
+          child: people.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.only(right: 16, top: 8),
+                  child: Text('Folge Leuten, dann siehst du hier, wer gerade unterwegs ist.', style: LoclType.meta.copyWith(fontSize: 14)),
+                )
+              : ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: people.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) {
+                    final p = people[i];
+                    final m = recent[p.id];
+                    final at = m == null ? null : store.spot(m.spotId);
+                    return Pressable(
+                      onTap: () => LoclRoutes.dm(context, p),
+                      child: SizedBox(
+                        width: 70,
+                        child: Column(children: [
+                          Stack(clipBehavior: Clip.none, children: [
+                            personAvatarOf(p, size: 56, ring: m != null),
+                            if (m != null)
+                              Positioned(
+                                right: 0, bottom: 0,
+                                child: Container(
+                                  width: 16, height: 16,
+                                  decoration: BoxDecoration(color: const Color(0xFF3FB993), shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 2.5)),
+                                ),
+                              ),
+                          ]),
+                          const SizedBox(height: 4),
+                          Text(p.firstName, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
+                          Text(at?.hasName == true ? at!.name : (m != null ? 'unterwegs' : ''), maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.pink, fontWeight: FontWeight.w700)),
+                        ]),
+                      ),
+                    );
+                  },
+                ),
         ),
       ]),
     );
@@ -765,7 +872,7 @@ class _InboxScreenState extends State<InboxScreen> {
                           title: Text(c.partner.name,
                               style: LoclType.textStrong,
                               overflow: TextOverflow.ellipsis),
-                          subtitle: Text(c.last.body,
+                          subtitle: Text(plainMessage(c.last.body),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: LoclType.meta.copyWith(
@@ -797,4 +904,9 @@ class _InboxScreenState extends State<InboxScreen> {
                     ),
             );
   }
+}
+
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
 }

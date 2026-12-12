@@ -65,7 +65,11 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<List<LoclMeetup>> meetups() async => [];
   @override
-  Future<void> createMeetup(String spotId, DateTime startsAt, String? note) async {}
+  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng}) async {}
+  @override
+  Future<List<LoclPerson>> groupMembers(String groupId) async => const [];
+  @override
+  Future<void> savePushDevice(String token, double lat, double lng) async {}
   @override
   Future<void> setMeetupJoined(String meetupId, bool joined) async {}
   @override
@@ -169,6 +173,9 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<List<LoclPerson>> searchPeople(String q) async => [lena, me].where((p) => p.username!.startsWith(q)).toList();
   @override
+  Future<List<LoclPerson>> followingPeople() async => const [];
+
+  @override
   Future<Set<String>> followingIds() async => {...follows};
   @override
   Future<void> setFollow(String personId, bool follow) async => follow ? follows.add(personId) : follows.remove(personId);
@@ -234,4 +241,15 @@ class FakeLoclApi implements LoclApi {
   Future<void> sendDm(String partnerId, String body) async {}
   @override
   Future<void> markRead(String partnerId) async {}
+
+  @override
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false}) async {}
+  @override
+  Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media}) async {}
+  @override
+  Future<String> uploadListMedia(List<int> bytes, String mime) async => 'https://example.com/x.jpg';
+  @override
+  Future<List<(String, int)>> groupSpots(String groupId) async => [];
+  @override
+  Future<List<(String, int)>> spotGroups(String spotId) async => [];
 }

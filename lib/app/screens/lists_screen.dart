@@ -22,7 +22,9 @@ class ListsScreen extends StatefulWidget {
 }
 
 class _ListsScreenState extends State<ListsScreen> {
-  String _tab = 'Meine & gefolgt';
+  String _tab = 'Für dich';
+  bool _nearOnly = false;
+  double get _maxKm => _nearOnly ? 4 : 25;
 
   static final _cityLists = <(String, String, Color, IconData)>[
     ('Top Kaffee', 'cafe', LoclColors.sun, Icons.local_cafe_rounded),
@@ -46,9 +48,33 @@ class _ListsScreenState extends State<ListsScreen> {
     }
   }
 
+  bool _coversAsked = false;
+
+  /// Titelbilder für Listen und Stadt-Listen einmal nachladen (erste Spots).
+  void _askCovers() {
+    if (_coversAsked) return;
+    _coversAsked = true;
+    final store = context.store;
+    final spots = <LoclSpot>[];
+    for (final l in [...store.myLists, ...store.followedLists, ...store.forYouLists]) {
+      for (final id in l.spotIds.take(2)) {
+        final s = store.spot(id);
+        if (s != null) spots.add(s);
+      }
+    }
+    for (final c in _cityLists) {
+      spots.addAll(store.cityList(c.$2, maxKm: _maxKm).take(1));
+    }
+    final all = spots.take(36).toList();
+    for (var i = 0; i < all.length; i += 12) {
+      store.ensureCovers(all.sublist(i, i + 12 > all.length ? all.length : i + 12));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
+    WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _askCovers(); });
     final mineIds = store.myLists.map((l) => l.id).toSet();
     final followed = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
     return Scaffold(
@@ -84,18 +110,29 @@ class _ListsScreenState extends State<ListsScreen> {
                       separatorBuilder: (_, __) => const SizedBox(width: 10),
                       itemBuilder: (_, i) {
                         final (title, cat, color, icon) = _cityLists[i];
-                        final n = store.cityList(cat).length;
+                        final top = store.cityList(cat, maxKm: _maxKm);
+                        final n = top.length;
+                        final img = top.isEmpty ? null : store.coverFor(top.first);
+                        final fg = img != null ? LoclColors.white : LoclColors.onColor(color);
                         return Pressable(
-                          onTap: () => LoclRoutes.cityList(context, title: title, category: cat, color: color),
+                          onTap: () => LoclRoutes.cityList(context, title: _nearOnly ? '$title in der Nähe' : title, category: cat, color: color, maxKm: _maxKm),
                           child: Container(
                             width: 150,
                             padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(22)),
+                            decoration: BoxDecoration(
+                              color: color,
+                              borderRadius: BorderRadius.circular(22),
+                              image: img == null
+                                  ? null
+                                  : DecorationImage(
+                                      image: NetworkImage(img), fit: BoxFit.cover, onError: (_, __) {},
+                                      colorFilter: const ColorFilter.mode(Color(0x66000000), BlendMode.darken)),
+                            ),
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Icon(icon, color: LoclColors.onColor(color)),
+                              Icon(icon, color: fg),
                               const Spacer(),
-                              Text(title, maxLines: 2, style: LoclType.card.copyWith(fontSize: 16, color: LoclColors.onColor(color))),
-                              Text(n == 0 ? 'Wird gefüllt' : 'Top $n', style: LoclType.meta.copyWith(color: LoclColors.onColor(color), fontSize: 12)),
+                              Text(title, maxLines: 2, style: LoclType.card.copyWith(fontSize: 16, color: fg)),
+                              Text(n == 0 ? 'Wird gefüllt' : 'Top $n', style: LoclType.meta.copyWith(color: fg, fontSize: 12)),
                             ]),
                           ),
                         );
@@ -105,7 +142,7 @@ class _ListsScreenState extends State<ListsScreen> {
                   const SizedBox(height: 18),
                 ],
                 Row(children: [
-                  for (final t in ['Meine & gefolgt', 'Für dich'])
+                  for (final t in ['Für dich', 'Meine & gefolgt'])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t)),

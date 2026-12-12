@@ -95,7 +95,7 @@ class WeeklyQuest extends StatelessWidget {
     final tasks = [
       ('Einen neuen Spot besuchen', st['kenner']! > 0),
       ('Einen Moment vor Ort posten', st['moment']! > 0),
-      ('Bei einem Treffen mitmachen', st['mitnehmer']! > 0),
+      ('Bei einer Aktivität mitmachen', st['mitnehmer']! > 0),
     ];
     final done = tasks.where((t) => t.$2).length;
     return SoftCard(

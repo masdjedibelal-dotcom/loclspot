@@ -5,6 +5,7 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/meetup_card.dart';
 
 /// Ein Event: wann, wo, wer kommt, zusagen.
 class EventScreen extends StatefulWidget {
@@ -116,6 +117,24 @@ class _EventScreenState extends State<EventScreen> {
                 const SizedBox(height: 14),
                 Text(_event.description!, style: LoclType.text),
               ],
+              const SizedBox(height: 18),
+              // Gesuche zu diesem Event (von Leuten, getrennt vom offiziellen Event).
+              Row(children: [
+                const Expanded(child: LoclSectionLabel('Wer kommt mit?')),
+                TextButton(
+                  onPressed: () => startMeetup(context, store.spot(_event.spotId), event: _event),
+                  child: Text('+ Aktivität starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                ),
+              ]),
+              Builder(builder: (context) {
+                final gesuche = store.meetups.where((m) => m.eventId == _event.id).toList();
+                if (gesuche.isEmpty) {
+                  return Text('Noch keine Aktivität dazu. Du willst nicht allein hin? Starte eine.', style: LoclType.meta.copyWith(fontSize: 14));
+                }
+                return Column(children: [
+                  for (final m in gesuche) Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),
+                ]);
+              }),
               const SizedBox(height: 18),
               LoclSectionLabel('${_event.going} sind dabei'),
               const SizedBox(height: 8),

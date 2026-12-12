@@ -6,6 +6,7 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/list_media.dart';
 
 /// Eine Liste mit ihren Spots in Reihenfolge.
 class ListScreen extends StatefulWidget {
@@ -43,6 +44,21 @@ class _ListScreenState extends State<ListScreen> {
     }
   }
 
+  Future<void> _changeCover() async {
+    try {
+      final r = await pickAndUploadListMedia(context, allowVideo: false);
+      if (r == null || !mounted) return;
+      await context.store.api.updateList(_list.id, coverUrl: r.$1);
+      await _load();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Titelbild konnte nicht gespeichert werden.')));
+    }
+  }
+
+  Future<void> _editEntry(LoclSpot s) async {
+    if (await editListEntry(context, _list, s)) await _load();
+  }
+
   Future<void> _remove(LoclSpot s) async {
     await context.store.api.removeFromList(_list.id, s.id);
     await _load();
@@ -75,7 +91,9 @@ class _ListScreenState extends State<ListScreen> {
           height: 360,
           child: Stack(fit: StackFit.expand, children: [
             Container(color: _list.color),
-            if (_spots.isNotEmpty && store.coverFor(_spots.first) != null)
+            if (_list.coverUrl != null)
+              Image.network(_list.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
+            else if (_spots.isNotEmpty && store.coverFor(_spots.first) != null)
               Image.network(store.coverFor(_spots.first)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
             DecoratedBox(
               decoration: BoxDecoration(
@@ -144,13 +162,23 @@ class _ListScreenState extends State<ListScreen> {
                   onTap: () => _openStory(i),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     AspectRatio(
-                      aspectRatio: i == 0 ? 4 / 3 : 16 / 10,
+                      aspectRatio: (_list.entries[_spots[i].id]?.media.length ?? 0) > 1 ? 1.0 : i == 0 ? 4 / 3 : 16 / 10,
                       child: Container(
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(color: _spots[i].mood.color, borderRadius: BorderRadius.circular(24)),
                         child: Stack(fit: StackFit.expand, children: [
-                          if (store.coverFor(_spots[i]) != null)
+                          if ((_list.entries[_spots[i].id]?.media.length ?? 0) > 1)
+                            // Mehrere Fotos/Videos: Bento-Raster, Tipp öffnet Vollbild.
+                            Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: LayoutBuilder(builder: (_, c) => MediaBento(items: _list.entries[_spots[i].id]!.media, height: c.maxHeight)),
+                            )
+                          else if (_list.entries[_spots[i].id]?.hasMedia == true)
+                            ListMedia(url: _list.entries[_spots[i].id]!.mediaUrl!, video: _list.entries[_spots[i].id]!.isVideo)
+                          else if (store.coverFor(_spots[i]) != null)
                             Image.network(store.coverFor(_spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                          if (_list.entries[_spots[i].id]?.mediaCredit != null && (_list.entries[_spots[i].id]?.media.length ?? 0) <= 1)
+                            Positioned(left: 10, bottom: 8, right: 60, child: Align(alignment: Alignment.centerLeft, child: MediaCredit(_list.entries[_spots[i].id]!.mediaCredit!))),
                           Positioned(
                             left: 12, top: 12,
                             child: Container(
@@ -162,7 +190,11 @@ class _ListScreenState extends State<ListScreen> {
                           if (mine)
                             Positioned(
                               right: 6, top: 6,
-                              child: RoundIconButton(icon: Icons.close_rounded, label: 'Aus Liste entfernen', glass: true, onPressed: () => _remove(_spots[i])),
+                              child: Row(children: [
+                                RoundIconButton(icon: Icons.edit_outlined, label: 'Text, Foto oder Video', glass: true, onPressed: () => _editEntry(_spots[i])),
+                                const SizedBox(width: 6),
+                                RoundIconButton(icon: Icons.close_rounded, label: 'Aus Liste entfernen', glass: true, onPressed: () => _remove(_spots[i])),
+                              ]),
                             ),
                         ]),
                       ),
@@ -170,6 +202,24 @@ class _ListScreenState extends State<ListScreen> {
                     const SizedBox(height: 8),
                     Text(_spots[i].name, style: LoclType.title.copyWith(fontSize: 22), maxLines: 2, overflow: TextOverflow.ellipsis),
                     Text(_spots[i].meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    if (_list.entries[_spots[i].id]?.hasNote == true) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                        decoration: BoxDecoration(color: LoclColors.blush, borderRadius: BorderRadius.circular(14)),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const Icon(Icons.format_quote_rounded, size: 18, color: LoclColors.pink),
+                          const SizedBox(width: 6),
+                          Expanded(child: Text(_list.entries[_spots[i].id]!.note!.trim(), style: LoclType.text)),
+                        ]),
+                      ),
+                    ] else if (mine) ...[
+                      const SizedBox(height: 6),
+                      GestureDetector(
+                        onTap: () => _editEntry(_spots[i]),
+                        child: Text('+ Text, Foto oder Video hinzufügen', style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w600)),
+                      ),
+                    ],
                   ]),
                 ),
               ),
@@ -178,6 +228,11 @@ class _ListScreenState extends State<ListScreen> {
         ),
       ]),
         Positioned(left: 14, top: top + 8, child: const BackButtonRound(glass: true)),
+        if (mine)
+          Positioned(
+            right: 14, top: top + 8,
+            child: RoundIconButton(icon: Icons.add_photo_alternate_outlined, label: 'Titelbild ändern', glass: true, onPressed: _changeCover),
+          ),
       ]),
     );
   }
@@ -211,6 +266,7 @@ class _ListStoryState extends State<_ListStory> {
   Widget build(BuildContext context) {
     final store = context.store;
     final s = widget.spots[_i];
+    final entry = widget.list.entries[s.id];
     final img = store.coverFor(s);
     final top = MediaQuery.paddingOf(context).top;
     return Scaffold(
@@ -225,7 +281,9 @@ class _ListStoryState extends State<_ListStory> {
             child: Container(
               key: ValueKey(s.id),
               color: s.mood.color,
-              child: img == null ? null : Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+              child: entry?.hasMedia == true
+                  ? ListMedia(url: entry!.mediaUrl!, video: entry.isVideo)
+                  : img == null ? null : Image.network(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
             ),
           ),
           const DecoratedBox(
@@ -283,6 +341,15 @@ class _ListStoryState extends State<_ListStory> {
               Text(s.name, style: LoclType.title.copyWith(fontSize: 34, color: Colors.white, height: 1.02)),
               const SizedBox(height: 4),
               Text(s.meta, style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.9), fontSize: 14)),
+              if (entry?.hasNote == true) ...[
+                const SizedBox(height: 10),
+                Text('„${entry!.note!.trim()}“', maxLines: 5, overflow: TextOverflow.ellipsis,
+                    style: LoclType.text.copyWith(color: Colors.white, fontSize: 16, height: 1.35)),
+              ],
+              if (entry?.mediaCredit != null) ...[
+                const SizedBox(height: 6),
+                MediaCredit(entry!.mediaCredit!),
+              ],
               const SizedBox(height: 14),
               LoclButton(
                 label: 'Zum Spot', icon: Icons.place_outlined, expand: true, variant: LoclButtonVariant.dark,

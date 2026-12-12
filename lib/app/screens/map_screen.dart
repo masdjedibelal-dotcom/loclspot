@@ -5,6 +5,7 @@ import '../routes.dart';
 import '../widgets/assistant_button.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../data/live_now.dart';
 import '../widgets/spot_map.dart';
 import 'shell_screen.dart';
 
@@ -86,13 +87,14 @@ class _MapScreenState extends State<MapScreen> {
       body: Stack(children: [
         Positioned.fill(
           child: SpotMap(
-            spots: spots, live: live, heat: store.heat,
-            people: {for (final e in friendAt.entries) e.key: e.value.author},
+            spots: spots, pins: LiveNow(store).pins, heat: store.heat,
+            me: store.me, myPosition: store.hasLocation ? (store.lat, store.lng) : null,
             center: (store.lat, store.lng),
             onSpotTap: (s) => LoclRoutes.spot(context, s),
             rank: (s) => store.daleScore(s) - (s.distanceKm ?? 0) * 0.3,
             maxPins: 10,
             searchButton: true,
+            padding: const EdgeInsets.only(top: 192, bottom: 300),
             onAreaChanged: (la, ln) => store.exploreArea(la, ln),
             onVisible: (v) {
               // Namen nur für die sichtbaren Orte nachladen.

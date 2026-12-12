@@ -148,7 +148,9 @@ class SoftCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(radius),
-            boxShadow: color == LoclColors.white
+            // Im Dunkelmodus trägt ein feiner Rand statt eines unsichtbaren Schattens.
+            border: LoclColors.dark && color == LoclColors.white ? Border.all(color: LoclColors.line) : null,
+            boxShadow: color == LoclColors.white && !LoclColors.dark
                 ? const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))]
                 : null,
           ),
@@ -173,7 +175,8 @@ void showLoclSnack(BuildContext context, String text) {
 InputDecoration loclInput(String label, {String? hint}) => InputDecoration(
       labelText: label,
       hintText: hint,
-      counterText: '',
+      // Zeichenzähler sichtbar (z. B. 12/140), klein und grau.
+      counterStyle: LoclType.meta.copyWith(fontSize: 11),
       filled: true,
       fillColor: LoclColors.lilac,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
@@ -212,7 +215,7 @@ class GoogleAttribution extends StatelessWidget {
   const GoogleAttribution({super.key});
   @override
   Widget build(BuildContext context) =>
-      Text('Ortsdaten: Google', style: LoclType.meta.copyWith(fontSize: 11));
+      Text('Google', style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
 }
 
 /// Kleines Abzeichen für Test-Profile (Demo-Bots).
@@ -263,19 +266,21 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
 }
 
 class LivePill extends StatelessWidget {
-  const LivePill({super.key, required this.count, this.compact = false});
+  const LivePill({super.key, required this.count, this.compact = false, this.onPhoto = false});
   final int count;
   final bool compact;
+  /// Auf Fotos: dunkle Pille mit weißer Schrift, damit sie nicht untergeht.
+  final bool onPhoto;
 
   @override
   Widget build(BuildContext context) => Container(
         padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: compact ? 3 : 5),
-        decoration: BoxDecoration(color: LoclColors.mint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
+        decoration: BoxDecoration(color: onPhoto ? Colors.black.withValues(alpha: 0.5) : LoclColors.mint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const LiveDot(size: 7),
+          LiveDot(size: onPhoto ? 8 : 7),
           const SizedBox(width: 6),
           Text(compact ? '$count' : (count == 1 ? '1 Person gerade hier' : '$count gerade hier'),
-              style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800, fontSize: compact ? 11 : 13)),
+              style: LoclType.meta.copyWith(color: onPhoto ? Colors.white : LoclColors.ink, fontWeight: FontWeight.w800, fontSize: compact ? 11 : 13)),
         ]),
       );
 }

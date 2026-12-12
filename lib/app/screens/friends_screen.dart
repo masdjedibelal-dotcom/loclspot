@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
@@ -56,7 +57,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final me = context.store.me;
     final handle = (me?.username?.isNotEmpty ?? false) ? ' Such mich dort: @${me!.username}' : '';
     SharePlus.instance.share(ShareParams(
-      text: 'Ich bin auf dale: sehen, was gerade wirklich in deiner Nähe los ist.$handle\nhttps://apps.apple.com/app/id6845815702',
+      text: 'Ich bin auf dale. Da siehst du, was gerade um dich los ist, und gehst einfach hin.$handle\nhttps://apps.apple.com/app/id6845815702',
       subject: 'Komm zu dale',
     ));
   }
@@ -96,6 +97,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
           const SizedBox(height: 20),
           TextField(
             controller: _q,
+            inputFormatters: [LengthLimitingTextInputFormatter(40)],
             onChanged: _onChanged,
             textInputAction: TextInputAction.search,
             onSubmitted: _search,

@@ -7,7 +7,7 @@ import 'common.dart';
 
 /// Event an einem Spot planen: Titel, Tag, Uhrzeit, optional Gruppe.
 Future<void> showCreateEventSheet(BuildContext context, LoclSpot spot, {LoclGroup? group}) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Events zu planen.')) return;
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Aktivität zu starten.')) return;
   if (!context.mounted) return;
   final store = context.store;
   final event = await showModalBottomSheet<LoclEvent>(
@@ -89,7 +89,7 @@ class _CreateEventState extends State<_CreateEvent> {
           const SizedBox(height: 14),
           TextField(controller: _title, maxLength: 80, decoration: loclInput('Was ist geplant?', hint: 'z. B. Feierabend-Drinks')),
           const SizedBox(height: 10),
-          TextField(controller: _about, maxLength: 1000, maxLines: 3, minLines: 1, decoration: loclInput('Beschreibung (optional)')),
+          TextField(controller: _about, maxLength: 1000, maxLines: 6, minLines: 3, keyboardType: TextInputType.multiline, decoration: loclInput('Beschreibung (optional)')),
           const SizedBox(height: 12),
           Row(children: [
             Expanded(

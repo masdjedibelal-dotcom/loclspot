@@ -26,7 +26,11 @@ class LoclPerson {
     this.isCreator = false,
     this.isDemo = false,
     this.followers = 0,
+    this.interests = const [],
   });
+
+  /// Interessen (Onboarding/Profil), z. B. "Tennis", "Kaffee".
+  final List<String> interests;
 
   final String id;
   final String name;
@@ -52,6 +56,7 @@ class LoclPerson {
         bio: j['bio'] as String?,
         isCreator: j['is_creator'] == true,
         isDemo: j['is_demo'] == true,
+        interests: [for (final i in (j['interests'] as List? ?? const [])) '$i'],
       );
 }
 
@@ -59,6 +64,7 @@ class LoclPerson {
 class PlaceInfo {
   const PlaceInfo({
     required this.name,
+    this.type,
     this.typeLabel,
     this.shortAddress,
     this.address,
@@ -78,6 +84,8 @@ class PlaceInfo {
   });
 
   final String name;
+  /// Googles Haupttyp (z. B. "night_club", "sports_club").
+  final String? type;
   final String? typeLabel;
   final String? shortAddress;
   final String? address;
@@ -105,6 +113,7 @@ class PlaceInfo {
 
   factory PlaceInfo.fromJson(Map<String, dynamic> j) => PlaceInfo(
         name: '${j['name'] ?? 'Unbekannter Ort'}',
+        type: j['type'] as String?,
         typeLabel: j['typeLabel'] as String?,
         shortAddress: j['shortAddress'] as String?,
         address: j['address'] as String?,
@@ -137,20 +146,50 @@ class PlacePhoto {
 
 /// Ein echter Ort. Wir speichern nur die Google-ID und Koordinaten,
 /// Name und Details kommen live als [info].
+/// Googles Haupttyp → dale-Kategorie. null: passt in keine Kategorie
+/// (z. B. Sportverein, Supermarkt), dann erscheint der Ort in keinem Filter.
+String? categoryForType(String t) {
+  const map = {
+    'cafe': 'cafe', 'coffee_shop': 'cafe', 'bakery': 'cafe', 'brunch_restaurant': 'cafe', 'breakfast_restaurant': 'cafe',
+    'tea_house': 'cafe', 'cafeteria': 'cafe', 'dessert_shop': 'cafe', 'ice_cream_shop': 'cafe', 'confectionery': 'cafe',
+    'bar': 'bar', 'wine_bar': 'bar', 'pub': 'bar', 'cocktail_bar': 'bar', 'lounge_bar': 'bar', 'irish_pub': 'bar',
+    'sports_bar': 'bar', 'hookah_bar': 'bar', 'brewpub': 'bar', 'bar_and_grill': 'bar',
+    'beer_garden': 'outdoor', 'park': 'outdoor', 'beach': 'outdoor', 'hiking_area': 'outdoor', 'garden': 'outdoor',
+    'botanical_garden': 'outdoor', 'national_park': 'outdoor', 'state_park': 'outdoor', 'lake': 'outdoor',
+    'dog_park': 'outdoor', 'picnic_ground': 'outdoor', 'plaza': 'outdoor', 'observation_deck': 'outdoor',
+    'museum': 'culture', 'art_gallery': 'culture', 'art_museum': 'culture', 'history_museum': 'culture',
+    'movie_theater': 'culture', 'performing_arts_theater': 'culture', 'opera_house': 'culture', 'cultural_center': 'culture',
+    'night_club': 'nightlife', 'live_music_venue': 'nightlife', 'concert_hall': 'nightlife', 'dance_hall': 'nightlife',
+    'karaoke': 'nightlife', 'comedy_club': 'nightlife', 'jazz_club': 'nightlife',
+  };
+  final c = map[t];
+  if (c != null) return c;
+  if (t.contains('restaurant') || t == 'food_court' || t == 'diner' || t == 'meal_takeaway' || t == 'pizza_delivery') return 'food';
+  return null;
+}
+
 class LoclSpot {
   LoclSpot({
     required this.id,
     required this.placeId,
-    required this.category,
+    required String category,
     this.lat,
     this.lng,
     this.info,
     this.distanceKm,
-  });
+  }) : storedCategory = category;
 
   final String id;
   final String placeId;
-  final String category;
+  /// Kategorie aus der Datenbank. Beim Import kam sie teils aus dem
+  /// Suchbegriff ("Club München" fand auch Sportvereine), daher gilt
+  /// Googles Haupttyp, sobald er bekannt ist.
+  final String storedCategory;
+  String get category {
+    final t = info?.type;
+    if (t == null || t.isEmpty) return storedCategory;
+    return categoryForType(t) ?? 'other';
+  }
   final double? lat;
   final double? lng;
   PlaceInfo? info;
@@ -343,6 +382,8 @@ class LoclList {
     this.spotIds = const [],
     this.isPublic = true,
     this.followers = 0,
+    this.coverUrl,
+    this.entries = const {},
   });
 
   final String id;
@@ -352,6 +393,12 @@ class LoclList {
   final List<String> spotIds;
   final bool isPublic;
   final int followers;
+
+  /// Eigenes Titelbild der Liste (sonst das erste Spot-Foto).
+  final String? coverUrl;
+
+  /// Text, Foto oder Video pro Eintrag, nach Spot-ID.
+  final Map<String, ListEntry> entries;
 
   Color get color => coverColorFor(id);
 
@@ -370,10 +417,56 @@ class LoclList {
           ? LoclPerson.fromJson(Map<String, dynamic>.from(j['owner'] as Map))
           : LoclPerson(id: '${j['owner_id']}', name: ''),
       spotIds: [for (final s in spots) '${s['spot_id']}'],
+      coverUrl: (j['cover_url'] as String?)?.trim().isEmpty == true ? null : j['cover_url'] as String?,
+      entries: {
+        for (final s in spots)
+          if (ListEntry.fromJson(Map<String, dynamic>.from(s)).hasContent) '${s['spot_id']}': ListEntry.fromJson(Map<String, dynamic>.from(s)),
+      },
       followers: follows is List && follows.isNotEmpty && follows.first is Map
           ? (((follows.first as Map)['count'] as num?)?.toInt() ?? 0)
           : 0,
     );
+  }
+}
+
+/// Was der Ersteller zu einem Spot in seiner Liste geschrieben oder gezeigt hat.
+/// Ein Foto oder Video in einem Listen-Eintrag.
+class MediaItem {
+  const MediaItem({required this.url, this.type = 'image', this.credit});
+  final String url;
+  final String type;
+  final String? credit;
+  bool get isVideo => type == 'video';
+  Map<String, dynamic> toJson() => {'url': url, 'type': type, if (credit != null) 'credit': credit};
+}
+
+class ListEntry {
+  const ListEntry({this.note, this.media = const []});
+  final String? note;
+
+  /// Bis zu [maxMedia] Fotos/Videos, das erste ist das Hauptbild.
+  final List<MediaItem> media;
+  static const maxMedia = 6;
+
+  String? get mediaUrl => media.isEmpty ? null : media.first.url;
+  String? get mediaType => media.isEmpty ? null : media.first.type;
+  String? get mediaCredit => media.isEmpty ? null : media.first.credit;
+  bool get isVideo => media.isNotEmpty && media.first.isVideo;
+  bool get hasMedia => media.isNotEmpty;
+  bool get hasNote => note != null && note!.trim().isNotEmpty;
+  bool get hasContent => hasMedia || hasNote;
+
+  factory ListEntry.fromJson(Map<String, dynamic> j) {
+    final items = <MediaItem>[
+      for (final m in (j['media'] as List? ?? const []))
+        if (m is Map && m['url'] is String && (m['url'] as String).isNotEmpty)
+          MediaItem(url: m['url'] as String, type: m['type'] == 'video' ? 'video' : 'image', credit: m['credit'] as String?),
+    ];
+    final single = j['media_url'] as String?;
+    if (items.isEmpty && single != null && single.isNotEmpty) {
+      items.add(MediaItem(url: single, type: j['media_type'] == 'video' ? 'video' : 'image', credit: j['media_credit'] as String?));
+    }
+    return ListEntry(note: j['note'] as String?, media: items);
   }
 }
 
@@ -386,11 +479,13 @@ class LoclGroup {
     this.about,
     this.city = '',
     this.memberCount = 0,
+    this.coverUrl,
   });
 
   final String id;
   final String name;
   final String ownerId;
+  final String? coverUrl;
   final String? about;
   final String city;
   final int memberCount;
@@ -405,6 +500,7 @@ class LoclGroup {
       ownerId: '${j['owner_id']}',
       about: j['about'] as String?,
       city: '${j['city'] ?? ''}',
+      coverUrl: (j['cover_url'] as String?)?.trim().isEmpty == true ? null : j['cover_url'] as String?,
       memberCount: m is List && m.isNotEmpty && m.first is Map
           ? (((m.first as Map)['count'] as num?)?.toInt() ?? 0)
           : 0,
@@ -442,15 +538,47 @@ class Conversation {
 }
 
 /// "Wer kommt mit?": spontanes Treffen an einem Spot, 3 Std. nach Start weg.
+/// "Wer kommt mit?" bzw. Gesuch (z. B. Tennispartner gesucht): ein kleines
+/// selbst veranstaltetes Event. Ort und Zeit sind optional. Mit Ort hängt es
+/// am Spot (Karte), ohne Ort steht es im Feed und in der passenden Gruppe.
 class LoclMeetup {
-  LoclMeetup({required this.id, required this.host, required this.spotId, required this.startsAt, this.note, this.joiners = const []});
+  LoclMeetup({
+    required this.id,
+    required this.host,
+    this.spotId,
+    this.startsAt,
+    this.note,
+    this.activity,
+    this.groupId,
+    this.eventId,
+    this.areaLat,
+    this.areaLng,
+    this.joiners = const [],
+  });
+  final double? areaLat;
+  final double? areaLng;
+
+  /// Gesuch zu einem offiziellen Event, z. B. "Wer kommt mit zum Konzert?".
+  final String? eventId;
   final String id;
   final LoclPerson host;
-  final String spotId;
-  final DateTime startsAt;
+  final String? spotId;
+  final DateTime? startsAt;
   final String? note;
+
+  /// Worum es geht, z. B. "Tennis" oder "Tanzen".
+  final String? activity;
+  final String? groupId;
   List<LoclPerson> joiners;
+
+  bool get isOpen => startsAt == null;
+
+  /// Überschrift, z. B. "Tennis-Partner gesucht".
+  String get headline => activity == null || activity!.isEmpty ? 'Aktivität' : activity!;
 }
+
+/// Aktivitäten für Gesuche (Auswahl beim Anlegen, Filter in Gruppen).
+const meetupActivities = ['Tennis', 'Padel', 'Laufen', 'Fitness', 'Bouldern', 'Fußball', 'Tanzen', 'Yoga', 'Brettspiele', 'Ausgehen', 'Kaffee', 'Sonstiges'];
 
 /// "Frag vor Ort": Frage an Leute, die gerade am Spot sind.
 class SpotQuestion {

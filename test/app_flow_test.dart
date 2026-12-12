@@ -36,7 +36,7 @@ void main() {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
-    expect(find.text('Was gerade wirklich in deiner Nähe los ist.'), findsOneWidget);
+    expect(find.text('Sieh, was jetzt um dich los ist. Und geh hin.'), findsOneWidget);
 
     await tester.tap(find.text('Erst mal umschauen'));
     await settle(tester);
@@ -83,10 +83,10 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
 
-    // Events von heute zeigt Home über den Filter "Events" in der Liste unter der Karte.
-    await tester.tap(find.text('Events').first);
+    // Events zeigt der Feed (Umschalter oben) im Karussell "Wer kommt mit?".
+    await tester.tap(find.text('Feed').first);
     await settle(tester);
-    await tester.drag(find.text('Feierabend-Drinks').first, const Offset(0, -200));
+    await tester.ensureVisible(find.text('Feierabend-Drinks').first);
     await settle(tester);
     await tester.tap(find.text('Feierabend-Drinks').first);
     await settle(tester);
@@ -98,6 +98,8 @@ void main() {
     await settle(tester);
 
     await tester.tap(find.bySemanticsLabel('Community').last);
+    await settle(tester);
+    await tester.tap(find.text('Gruppen').first);
     await settle(tester);
     await tester.tap(find.text('Beitreten').first);
     await settle(tester);

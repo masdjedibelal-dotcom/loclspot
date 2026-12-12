@@ -22,7 +22,7 @@ class _AgeScreenState extends State<AgeScreen> {
     try {
       await context.store.setBirthdate(_date!);
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich noch mal.');
+      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _saving = false);
     }

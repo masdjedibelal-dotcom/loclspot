@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../data/push.dart';
+import '../widgets/common.dart';
 import '../../design/locl_design.dart';
 import '../routes.dart';
 import 'home_screen.dart';
@@ -30,10 +32,32 @@ class ShellScreen extends StatefulWidget {
 
 class ShellScreenState extends State<ShellScreen> {
   late int _tab = widget.initialTab.clamp(0, ShellTab.values.length - 1);
+  /// Beim Runterscrollen wird die Leiste kleiner, beim Hochscrollen wieder groß.
+  bool _small = false;
 
-  void selectTab(int i) => setState(() => _tab = i);
+  void selectTab(int i) => setState(() {
+        _tab = i;
+        _small = false;
+      });
+
+  bool _onScroll(ScrollUpdateNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    final d = n.scrollDelta ?? 0;
+    final small = n.metrics.pixels <= 8 ? false : (d > 4 ? true : (d < -4 ? false : _small));
+    if (small != _small) setState(() => _small = small);
+    return false;
+  }
 
   static const _pages = [HomeScreen(), ListsScreen(), GroupsScreen(), ProfileScreen()];
+
+  @override
+  void initState() {
+    super.initState();
+    // Push: nach dem ersten Bild fragen, damit die App schon zu sehen ist.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PushService.start(context.store, () => context);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -43,12 +67,20 @@ class ShellScreenState extends State<ShellScreen> {
       extendBody: true,
       resizeToAvoidBottomInset: false,
       body: Stack(children: [
-        Positioned.fill(child: IndexedStack(index: _tab, children: _pages)),
+        Positioned.fill(
+          child: NotificationListener<ScrollUpdateNotification>(
+            onNotification: _onScroll,
+            child: IndexedStack(index: _tab, children: _pages),
+          ),
+        ),
         if (!keyboard)
-          Positioned(
-            left: 14, right: 14,
-            bottom: 14 + MediaQuery.paddingOf(context).bottom * 0.5,
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 260),
+            curve: Curves.easeOutCubic,
+            left: _small ? 54 : 14, right: _small ? 54 : 14,
+            bottom: (_small ? 8 : 14) + MediaQuery.paddingOf(context).bottom * 0.5,
             child: LoclTabBar(
+              small: _small,
               items: LoclTabBar.defaultItems,
               currentIndex: _tab,
               onTap: selectTab,

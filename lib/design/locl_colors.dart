@@ -22,7 +22,7 @@ class LoclColors {
   static Color get grey => dark ? const Color(0xFFA3A3A3) : const Color(0xFF6B6B6B); // Nebentext
   static Color get cream => dark ? const Color(0xFF1A1A1A) : const Color(0xFFF7F7F7); // Flächen
   static Color get white => dark ? const Color(0xFF0B0B0B) : const Color(0xFFFFFFFF); // Hintergrund
-  static Color get lilac => dark ? const Color(0xFF2B1A21) : const Color(0xFFF7E3EA); // weiche Buttons, Tracks
+  static Color get lilac => dark ? const Color(0xFF232326) : const Color(0xFFF7E3EA); // weiche Buttons, Tracks
   static Color get line => dark ? const Color(0xFF262626) : const Color(0xFFEAEAEA); // Rahmen
   /// Immer weiß, z. B. Text auf Pink.
   static const pureWhite = Color(0xFFFFFFFF);

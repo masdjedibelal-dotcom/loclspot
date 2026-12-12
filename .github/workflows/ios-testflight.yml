@@ -90,6 +90,37 @@ jobs:
           PY
           sed -i '' "s/__TEAM_ID__/$APPLE_TEAM_ID/" ios/ExportOptions.plist
 
+      - name: Alte CI-Entwicklungszertifikate aufräumen
+        # Jeder Lauf erzeugt per -allowProvisioningUpdates ein neues
+        # Entwicklungszertifikat, dessen privater Schlüssel mit dem Runner
+        # verschwindet. Diese Wegwerf-Zertifikate ("Created via API") widerrufen
+        # wir vor dem Bauen, damit das Apple-Limit nicht vollläuft.
+        # Manuell angelegte Zertifikate und Distribution-Zertifikate bleiben.
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pyjwt cryptography
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          import json, os, time, urllib.request, jwt
+          key = open(os.path.join(os.environ["RUNNER_TEMP"], "asc", "AuthKey.p8")).read()
+          tok = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": int(time.time()), "exp": int(time.time()) + 600, "aud": "appstoreconnect-v1"},
+                           key, algorithm="ES256", headers={"kid": os.environ["ASC_KEY_ID"]})
+          def call(method, path):
+              req = urllib.request.Request("https://api.appstoreconnect.apple.com" + path, method=method, headers={"Authorization": f"Bearer {tok}"})
+              with urllib.request.urlopen(req) as r:
+                  body = r.read()
+                  return json.loads(body) if body else {}
+          certs = call("GET", "/v1/certificates?limit=200")["data"]
+          dev = [c for c in certs if c["attributes"].get("certificateType") in ("DEVELOPMENT", "IOS_DEVELOPMENT")]
+          throwaway = [c for c in dev if "Created via API" in (c["attributes"].get("displayName") or c["attributes"].get("name") or "")]
+          print(f"{len(dev)} Entwicklungszertifikate, davon {len(throwaway)} von CI-Läufen")
+          for c in throwaway:
+              try:
+                  call("DELETE", f"/v1/certificates/{c['id']}")
+                  print("widerrufen:", c["attributes"].get("serialNumber"))
+              except Exception as e:
+                  print("konnte nicht widerrufen:", c["id"], e)
+          PY
+
       - name: Tests
         run: |
           flutter pub get
