@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import '../../config/app_config.dart';
@@ -134,7 +135,7 @@ class _SpotMapState extends State<SpotMap> {
     if (key != _heatKey || _heatCache == null) {
       _heatKey = key;
       final pts = <gm.WeightedLatLng>[];
-      const ring = [(0.0011, 0.0), (-0.0011, 0.0), (0.0, 0.0016), (0.0, -0.0016), (0.0008, 0.0011), (-0.0008, -0.0011)];
+      const ring = [(0.0005, 0.0), (-0.0005, 0.0), (0.0, 0.0007), (0.0, -0.0007)];
       for (final (la, ln, w) in _heatAcc.values) {
         pts.add(gm.WeightedLatLng(gm.LatLng(la, ln), weight: w));
         for (final (dy, dx) in ring) {
@@ -190,6 +191,9 @@ class _SpotMapState extends State<SpotMap> {
     final f = widget.focus;
     if (f != null && f != old.focus) {
       final s = widget.spots.where((x) => x.id == f && x.lat != null).firstOrNull;
+      // Steht der Pin schon frei im Bild (Karussell = sichtbare Pins), nur
+      // hervorheben und die Karte NICHT bewegen: kein Springen durch die Stadt.
+      if (s != null && _inSafeArea(s.lat!, s.lng!)) return;
       if (s != null) {
         // Kamerafahrt vom Karussell: Pins und Karussell bleiben dabei stehen,
         // sonst flackern beim schnellen Wischen kurz andere Pins auf.
@@ -197,6 +201,18 @@ class _SpotMapState extends State<SpotMap> {
         _ctrl?.animateCamera(gm.CameraUpdate.newLatLng(gm.LatLng(s.lat!, s.lng!)));
       }
     }
+  }
+
+  /// Liegt der Punkt im freien Kartenbereich (nicht unter Kopf/Karten)?
+  bool _inSafeArea(double lat, double lng) {
+    final b = _bounds;
+    if (b == null || !mounted) return false;
+    final size = MediaQuery.sizeOf(context);
+    final pad = widget.padding;
+    final latSpan = (b.northeast.latitude - b.southwest.latitude).abs();
+    final north = b.northeast.latitude - latSpan * ((pad.top + 90) / size.height);
+    final south = b.southwest.latitude + latSpan * (pad.bottom / size.height);
+    return b.contains(gm.LatLng(lat, lng)) && lat <= north && lat >= south;
   }
 
   @override
@@ -547,7 +563,8 @@ class _SpotMapState extends State<SpotMap> {
           gm.Heatmap(
             heatmapId: const gm.HeatmapId('heat'),
             data: _heatData(located),
-            radius: const gm.HeatmapRadius.fromPixels(50),
+            // iOS erlaubt größere Radien (Android max. 50): weicher, flächiger.
+            radius: gm.HeatmapRadius.fromPixels(defaultTargetPlatform == TargetPlatform.iOS ? 80 : 50),
             opacity: 0.7,
             maxIntensity: 5,
             gradient: const gm.HeatmapGradient([
