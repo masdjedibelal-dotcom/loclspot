@@ -103,3 +103,8 @@ create trigger friend_location_round before insert or update on public.friend_lo
 -- Abgelaufene Einträge stündlich löschen.
 select cron.schedule('friend-locations-cleanup', '17 * * * *',
   $$delete from public.friend_locations where expires_at < now()$$);
+
+-- Trigger-Funktionen nicht über die API aufrufbar machen.
+revoke execute on function public.dm_guard_update() from public, anon, authenticated;
+revoke execute on function public.gm_guard_update() from public, anon, authenticated;
+revoke execute on function public.friend_location_round() from public, anon, authenticated;
