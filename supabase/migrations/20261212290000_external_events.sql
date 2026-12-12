@@ -38,6 +38,11 @@ create policy events_insert on public.events for insert to authenticated with ch
   source = 'user' and host_id = auth.uid() and public.is_adult()
   and (group_id is null or public.is_group_member(group_id)));
 
+-- Eigene Events dürfen nicht zu "offiziellen" umgebaut werden.
+drop policy if exists events_update on public.events;
+create policy events_update on public.events for update using (host_id = auth.uid())
+  with check (host_id = auth.uid() and source = 'user' and external_id is null);
+
 -- Täglich 5:07 Uhr (UTC) Events für München holen. Gleiches Geheimnis wie push-dispatch.
 create or replace function public.events_sync_cron() returns void
 language plpgsql security definer set search_path = public, vault, net as $$
