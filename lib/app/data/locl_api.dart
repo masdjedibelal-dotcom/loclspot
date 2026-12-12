@@ -102,6 +102,14 @@ abstract class LoclApi {
   Future<List<(String, int)>> spotGroups(String spotId);
   Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng});
   Future<List<LoclPerson>> groupMembers(String groupId);
+  /// Ids der Admins (Rolle host) einer Gruppe.
+  Future<Set<String>> groupHosts(String groupId);
+  /// Nur Admins: Name, Beschreibung, Titelbild, Kategorie.
+  Future<void> updateGroup(String groupId, {String? name, String? about, String? coverUrl, String? category});
+  Future<void> deleteGroup(String groupId);
+  Future<void> removeMember(String groupId, String userId);
+  /// Admin machen oder wieder normales Mitglied (braucht Schema-Freigabe).
+  Future<void> setMemberRole(String groupId, String userId, bool admin);
   Future<void> savePushDevice(String token, double lat, double lng);
   Future<void> setMeetupJoined(String meetupId, bool joined);
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
@@ -175,7 +183,20 @@ class SupabaseLoclApi implements LoclApi {
       'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(count)';
   static const _listCols =
       'id, title, description, is_public, owner_id, cover_url, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position, note, media, media_url, media_type, media_credit), list_follows(count)';
-  static const _groupCols = 'id, name, about, city, owner_id, cover_url, group_members(count)';
+  static const _groupColsBase = 'id, name, about, city, owner_id, cover_url, group_members(count)';
+  /// Spalte category kommt mit einer Schema-Änderung; bis dahin ohne.
+  bool? _groupCat;
+  Future<String> _gc() async {
+    if (_groupCat == null) {
+      try {
+        await _db.from('groups').select('category').limit(1);
+        _groupCat = true;
+      } catch (_) {
+        _groupCat = false;
+      }
+    }
+    return _groupCat! ? '$_groupColsBase, category' : _groupColsBase;
+  }
 
   @override
   String? get userId => _db.auth.currentUser?.id;
@@ -586,7 +607,7 @@ class SupabaseLoclApi implements LoclApi {
     final ids = await _db.from('group_members').select('group_id').eq('user_id', userId!);
     final groupIds = [for (final r in _rows(ids)) '${r['group_id']}'];
     if (groupIds.isEmpty) return [];
-    final data = await _db.from('groups').select(_groupCols).inFilter('id', groupIds);
+    final data = await _db.from('groups').select(await _gc()).inFilter('id', groupIds);
     return [for (final r in _rows(data)) LoclGroup.fromJson(r)];
   }
 
@@ -599,13 +620,13 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<List<LoclGroup>> publicGroups({int limit = 30}) async {
-    final data = await _db.from('groups').select(_groupCols).eq('is_public', true).order('created_at', ascending: false).limit(limit);
+    final data = await _db.from('groups').select(await _gc()).eq('is_public', true).order('created_at', ascending: false).limit(limit);
     return [for (final r in _rows(data)) LoclGroup.fromJson(r)];
   }
 
   @override
   Future<LoclGroup?> group(String id) async {
-    final data = await _db.from('groups').select(_groupCols).eq('id', id).maybeSingle();
+    final data = await _db.from('groups').select(await _gc()).eq('id', id).maybeSingle();
     return data == null ? null : LoclGroup.fromJson(Map<String, dynamic>.from(data));
   }
 
@@ -616,7 +637,7 @@ class SupabaseLoclApi implements LoclApi {
       'name': name.trim(),
       'about': (about ?? '').trim().isEmpty ? null : about!.trim(),
       'city': city,
-    }).select(_groupCols).single();
+    }).select(await _gc()).single();
     return LoclGroup.fromJson(Map<String, dynamic>.from(data));
   }
 
@@ -665,6 +686,37 @@ class SupabaseLoclApi implements LoclApi {
       for (final r in _rows(data))
         if (r['user'] is Map) LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)),
     ];
+  }
+
+  @override
+  Future<Set<String>> groupHosts(String groupId) async {
+    final data = await _db.from('group_members').select('user_id').eq('group_id', groupId).eq('role', 'host');
+    return {for (final r in _rows(data)) '${r['user_id']}'};
+  }
+
+  @override
+  Future<void> updateGroup(String groupId, {String? name, String? about, String? coverUrl, String? category}) async {
+    await _db.from('groups').update({
+      if (name != null) 'name': name.trim(),
+      if (about != null) 'about': about.trim().isEmpty ? null : about.trim(),
+      if (coverUrl != null) 'cover_url': coverUrl,
+      if (category != null) 'category': category,
+    }).eq('id', groupId);
+  }
+
+  @override
+  Future<void> deleteGroup(String groupId) async {
+    await _db.from('groups').delete().eq('id', groupId).eq('owner_id', _uid);
+  }
+
+  @override
+  Future<void> removeMember(String groupId, String userId) async {
+    await _db.from('group_members').delete().eq('group_id', groupId).eq('user_id', userId);
+  }
+
+  @override
+  Future<void> setMemberRole(String groupId, String userId, bool admin) async {
+    await _db.from('group_members').update({'role': admin ? 'host' : 'member'}).eq('group_id', groupId).eq('user_id', userId);
   }
 
   @override

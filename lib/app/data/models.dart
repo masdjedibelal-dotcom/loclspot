@@ -505,11 +505,14 @@ class LoclGroup {
     this.city = '',
     this.memberCount = 0,
     this.coverUrl,
+    this.category,
   });
 
   final String id;
   final String name;
   final String ownerId;
+  /// Thema (Sport, Ausgehen …), gesetzt von Admins.
+  final String? category;
   final String? coverUrl;
   final String? about;
   final String city;
@@ -526,6 +529,7 @@ class LoclGroup {
       about: j['about'] as String?,
       city: '${j['city'] ?? ''}',
       coverUrl: (j['cover_url'] as String?)?.trim().isEmpty == true ? null : j['cover_url'] as String?,
+      category: j['category'] as String?,
       memberCount: m is List && m.isNotEmpty && m.first is Map
           ? (((m.first as Map)['count'] as num?)?.toInt() ?? 0)
           : 0,

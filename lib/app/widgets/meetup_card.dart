@@ -3,6 +3,7 @@ import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import 'auth_gate.dart';
+import 'avatar_stack.dart';
 import 'cards.dart';
 import 'common.dart';
 import 'report_sheet.dart';
@@ -38,6 +39,28 @@ String meetupWhere(BuildContext context, LoclMeetup m) {
   return 'Ort offen';
 }
 
+/// Zeit und Ort in einer Zeile, ohne doppeltes "offen": "Um 18:00 · SPIN",
+/// "Zeit offen · SPIN", "Um 18:00" oder "Zeit und Ort offen".
+String meetupWhenWhere(BuildContext context, LoclMeetup m, {bool showSpot = true}) {
+  final store = context.store;
+  final hasTime = m.startsAt != null;
+  final where = meetupWhere(context, m);
+  final hasPlace = showSpot && where != 'Ort offen';
+  if (!hasTime && !hasPlace) return showSpot ? 'Zeit und Ort offen' : 'Zeit offen';
+  return [meetupWhen(m, store.now), if (hasPlace) where].join(' · ');
+}
+
+Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async {
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
+  if (!context.mounted) return;
+  try {
+    await context.store.toggleMeetup(m);
+    if (context.mounted && !joined) afterJoin(context, m);
+  } catch (_) {
+    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+  }
+}
+
 /// Karte für ein "Wer kommt mit?"-Treffen.
 class MeetupCard extends StatelessWidget {
   const MeetupCard({super.key, required this.meetup, this.showSpot = true, this.width = 260});
@@ -58,51 +81,50 @@ class MeetupCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         onTap: () => showMeetup(context, m),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          // 1. Wer · was
           Row(children: [
-            personAvatarOf(m.host, size: 34),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(999)),
-              child: Text('AKTIVITÄT', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite)),
-            ),
-            const SizedBox(width: 6),
+            personAvatarOf(m.host, size: 32),
+            const SizedBox(width: 10),
             Expanded(
-              child: Text(mine ? 'Deine Aktivität' : m.activity == null ? '${m.host.name} · Aktivität' : '${m.host.name} · ${m.activity}',
-                  style: LoclType.textStrong.copyWith(fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 15)),
+                  TextSpan(text: ' · ${m.activity ?? 'Aktivität'}', style: LoclType.textStrong.copyWith(fontSize: 15, color: LoclColors.pink)),
+                ]),
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+              ),
             ),
           ]),
+          // 2. Zeit · Ort, normal
           const SizedBox(height: 8),
-          Text(
-            '${meetupWhen(m, store.now)}${showSpot ? ' · ${meetupWhere(context, m)}' : ''}',
-            style: LoclType.card.copyWith(fontSize: 17), maxLines: 2, overflow: TextOverflow.ellipsis,
-          ),
-          if (m.note != null) ...[
-            const SizedBox(height: 4),
-            Text(m.note!, style: LoclType.text.copyWith(fontSize: 14), maxLines: 2, overflow: TextOverflow.ellipsis),
+          Row(children: [
+            Icon(Icons.schedule_rounded, size: 15, color: LoclColors.grey),
+            const SizedBox(width: 5),
+            Expanded(
+              child: Text(meetupWhenWhere(context, m, showSpot: showSpot),
+                  style: LoclType.meta.copyWith(fontSize: 14, color: LoclColors.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ]),
+          // 3. Text
+          if (m.note != null && m.note!.trim().isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(m.note!, style: LoclType.text.copyWith(fontSize: 15, height: 1.35), maxLines: 3, overflow: TextOverflow.ellipsis),
           ],
-          const SizedBox(height: 10),
+          // 4. Wer dabei ist + Bin dabei
+          const SizedBox(height: 12),
           Row(children: [
             Expanded(
-              child: Text(
-                people.length == 1 ? 'Noch niemand dabei' : '${people.length} dabei',
-                style: LoclType.meta,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: AvatarStack(people: people, size: 28, suffix: 'dabei'),
               ),
             ),
             if (!mine)
               LoclButton(
-                label: joined ? 'Bin dabei ✓' : 'Bin dabei',
-                height: 38,
+                label: joined ? 'Dabei ✓' : 'Bin dabei',
+                height: 34,
                 variant: joined ? LoclButtonVariant.soft : LoclButtonVariant.primary,
-                onPressed: () async {
-                  if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
-                  try {
-                    await store.toggleMeetup(m);
-                    if (context.mounted && !joined) afterJoin(context, m);
-                  } catch (_) {
-                    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
-                  }
-                },
+                onPressed: () => _toggleJoin(context, m, joined),
               ),
           ]),
         ]),
@@ -156,25 +178,17 @@ class MeetupMini extends StatelessWidget {
                 ),
               ]),
               const SizedBox(height: 4),
-              Text(m.note?.isNotEmpty == true ? '${meetupWhere(context, m)} · ${m.note}' : meetupWhere(context, m),
+              Text(m.note?.isNotEmpty == true ? m.note! : meetupWhenWhere(context, m),
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
               const SizedBox(height: 8),
               Row(children: [
-                Expanded(child: Text(count == 1 ? 'Noch niemand dabei' : '$count dabei', style: LoclType.meta.copyWith(fontWeight: FontWeight.w700))),
+                Expanded(child: Align(alignment: Alignment.centerLeft, child: AvatarStack(people: [m.host, ...m.joiners], total: count, size: 24, max: 4))),
                 if (!mine)
                   LoclButton(
                     label: joined ? 'Dabei ✓' : 'Bin dabei',
                     height: 32,
                     variant: joined ? LoclButtonVariant.soft : LoclButtonVariant.primary,
-                    onPressed: () async {
-                      if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
-                      try {
-                        await store.toggleMeetup(m);
-                        if (context.mounted && !joined) afterJoin(context, m);
-                      } catch (_) {
-                        if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
-                      }
-                    },
+                    onPressed: () => _toggleJoin(context, m, joined),
                   ),
               ]),
             ]),
@@ -440,11 +454,8 @@ class _GesuchSheetState extends State<_GesuchSheet> {
 }
 
 /// Das "Inserat" eines Treffens: wer, wann, wo, was, wer schon dabei ist.
-Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      backgroundColor: LoclColors.white,
+Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
+      context,
       builder: (c) => ListenableBuilder(
         listenable: context.store,
         builder: (c, _) {
@@ -467,8 +478,8 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
                       Text(
                           [
                             if (m.activity != null) m.activity!,
-                            t == null ? 'Zeit offen, schreib einfach' : '${meetupWhen(m, store.now)} · bis ${_hm(t.add(const Duration(hours: 3)))}',
-                            if (spot == null) meetupWhere(context, m),
+                            t == null ? 'Zeit offen' : '${meetupWhen(m, store.now)} · bis ${_hm(t.add(const Duration(hours: 3)))}',
+                            if (spot == null && meetupWhere(context, m) != 'Ort offen') meetupWhere(context, m),
                           ].join(' · '),
                           style: LoclType.meta.copyWith(fontSize: 14)),
                     ]),
@@ -540,16 +551,12 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
                     style: LoclType.textStrong),
                 if (m.joiners.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final p in m.joiners)
-                      GestureDetector(
-                        onTap: () => LoclRoutes.person(context, p),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          personAvatarOf(p, size: 40),
-                          Text(p.name, style: LoclType.meta.copyWith(fontSize: 11)),
-                        ]),
-                      ),
-                  ]),
+                  AvatarStack(
+                    people: m.joiners,
+                    size: 38,
+                    suffix: 'Alle ansehen',
+                    onTap: () => showPeopleSheet(context, title: 'Kommen mit', people: [m.host, ...m.joiners]),
+                  ),
                 ],
                 const SizedBox(height: 6),
                 Row(children: [

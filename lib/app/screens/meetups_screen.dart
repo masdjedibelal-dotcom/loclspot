@@ -61,26 +61,27 @@ class _MeetupsListState extends State<MeetupsList> {
         SizedBox(
           height: 36,
           child: ListView(scrollDirection: Axis.horizontal, children: [
-            PopupMenuButton<String>(
-              initialValue: _area,
-              onSelected: (a) => setState(() => _area = a),
-              position: PopupMenuPosition.under,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              itemBuilder: (_) => [
-                for (final a in _areas.keys)
-                  loclMenuItem(a, a == _area ? Icons.check_rounded : Icons.near_me_outlined, a == 'Nähe' ? 'In der Nähe (3 km)' : a == 'Stadt' ? 'Ganze Stadt' : 'Überall'),
-              ],
-              child: Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(16)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.near_me_rounded, size: 15, color: LoclColors.white),
-                  const SizedBox(width: 5),
-                  Text(_area == 'Nähe' ? 'In der Nähe' : _area == 'Stadt' ? 'Stadt' : 'Überall',
-                      style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.white)),
-                  Icon(Icons.expand_more_rounded, size: 18, color: LoclColors.white),
-                ]),
+            Builder(
+              builder: (b) => GestureDetector(
+                onTap: () async {
+                  final a = await showGlassMenu<String>(b, [
+                    for (final a in _areas.keys)
+                      GlassMenuItem(a, Icons.near_me_outlined, a == 'Nähe' ? 'In der Nähe (3 km)' : a == 'Stadt' ? 'Ganze Stadt' : 'Überall', selected: a == _area),
+                  ]);
+                  if (a != null) setState(() => _area = a);
+                },
+                child: Container(
+                  height: 32,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(16)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.near_me_rounded, size: 15, color: LoclColors.white),
+                    const SizedBox(width: 5),
+                    Text(_area == 'Nähe' ? 'In der Nähe' : _area == 'Stadt' ? 'Stadt' : 'Überall',
+                        style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.white)),
+                    Icon(Icons.expand_more_rounded, size: 18, color: LoclColors.white),
+                  ]),
+                ),
               ),
             ),
             Container(width: 1, height: 20, margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), color: LoclColors.line),

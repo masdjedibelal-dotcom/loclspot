@@ -30,7 +30,7 @@ class LoclTabBar extends StatelessWidget {
   /// Standard-Tabs: Home · Entdecken · (Kamera) · Community · Profil.
   static const defaultItems = [
     LoclTabItem(icon: Icons.home_rounded, label: 'Home'),
-    LoclTabItem(icon: Icons.explore_outlined, label: 'Entdecken'),
+    LoclTabItem(icon: Icons.lightbulb_outline_rounded, label: 'Ideen'),
     LoclTabItem(icon: Icons.groups_outlined, label: 'Community'),
     LoclTabItem(icon: Icons.person_outline_rounded, label: 'Profil'),
   ];

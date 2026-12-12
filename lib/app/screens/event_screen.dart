@@ -4,6 +4,7 @@ import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
+import '../widgets/avatar_stack.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 
@@ -138,19 +139,14 @@ class _EventScreenState extends State<EventScreen> {
               const SizedBox(height: 18),
               LoclSectionLabel('${_event.going} sind dabei'),
               const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final p in _people)
-                  GestureDetector(
-                    onTap: () => LoclRoutes.person(context, p),
-                    child: Chip(
-                      avatar: personAvatarOf(p, size: 24),
-                      label: Text(p.firstName, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
-                      backgroundColor: LoclColors.lilac,
-                      side: BorderSide.none,
-                      shape: const StadiumBorder(),
-                    ),
-                  ),
-              ]),
+              if (_people.isNotEmpty)
+                AvatarStack(
+                  people: _people,
+                  total: _event.going > _people.length ? _event.going : _people.length,
+                  size: 38,
+                  suffix: 'Alle ansehen',
+                  onTap: () => showPeopleSheet(context, title: 'Dabei', people: _people),
+                ),
             ]),
           ),
         ]),

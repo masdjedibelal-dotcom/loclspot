@@ -781,6 +781,14 @@ class LoclStore extends ChangeNotifier {
     return g;
   }
 
+  Future<void> refreshGroups() async {
+    try {
+      myGroups = await api.myGroups();
+      publicGroups = await api.publicGroups();
+      notifyListeners();
+    } catch (_) {}
+  }
+
   Future<void> toggleMember(LoclGroup g) async {
     final join = !isMember(g.id);
     await api.setMember(g.id, join);

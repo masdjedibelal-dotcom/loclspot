@@ -200,7 +200,7 @@ class _ChatScreenState extends State<ChatScreen> {
               top: y - 72, left: 16, right: 16,
               child: Align(
                 alignment: align,
-                child: _Glass(
+                child: LoclGlass(
                   radius: 999,
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -229,7 +229,7 @@ class _ChatScreenState extends State<ChatScreen> {
               alignment: align,
               child: SizedBox(
                 width: 230,
-                child: _Glass(
+                child: LoclGlass(
                   radius: 16,
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     _popItem(ctx, Icons.reply_rounded, 'Antworten', '__reply'),
@@ -327,7 +327,7 @@ class _ChatScreenState extends State<ChatScreen> {
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: _Glass(
+          child: LoclGlass(
             radius: 22,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _plusItem(c, Icons.photo_camera_outlined, 'Kamera', 'camera'),
@@ -468,7 +468,7 @@ class _ChatScreenState extends State<ChatScreen> {
               if (!snap.hasData) return const Center(child: CircularProgressIndicator(color: LoclColors.pink));
               final people = [...snap.data!]..sort((a, b) => (store.following.contains(b.id) ? 1 : 0) - (store.following.contains(a.id) ? 1 : 0));
               return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
-                Text('${people.length} Mitglieder', style: LoclType.heading),
+                Text(membersText(people.length), style: LoclType.heading),
                 const SizedBox(height: 8),
                 for (final p in people)
                   ListTile(
@@ -531,14 +531,18 @@ class _ChatScreenState extends State<ChatScreen> {
               icon: const Icon(Icons.people_alt_outlined),
               onPressed: () => _showMembers(widget.group!),
             ),
-          PopupMenuButton<String>(
-            tooltip: 'Mehr',
-            icon: const Icon(Icons.more_horiz_rounded),
-            onSelected: _menu,
-            itemBuilder: (_) => [
-              loclMenuItem('report', Icons.flag_outlined, isGroup ? 'Gruppe melden' : 'Melden', destructive: true),
-              if (!isGroup) loclMenuItem('block', Icons.block_rounded, '${widget.partner!.firstName} blockieren', destructive: true),
-            ],
+          Builder(
+            builder: (b) => IconButton(
+              tooltip: 'Mehr',
+              icon: const Icon(Icons.more_horiz_rounded),
+              onPressed: () async {
+                final c = await showGlassMenu<String>(b, [
+                  GlassMenuItem('report', Icons.flag_outlined, isGroup ? 'Gruppe melden' : 'Melden', destructive: true),
+                  if (!isGroup) GlassMenuItem('block', Icons.block_rounded, '${widget.partner!.firstName} blockieren', destructive: true),
+                ]);
+                if (c != null) _menu(c);
+              },
+            ),
           ),
           const SizedBox(width: 6),
         ],
@@ -945,34 +949,6 @@ class _ChatScreenState extends State<ChatScreen> {
       ]),
     );
   }
-}
-
-/// Milchglas wie bei iOS-Kontextmenüs.
-class _Glass extends StatelessWidget {
-  const _Glass({required this.child, this.radius = 16, this.padding = EdgeInsets.zero});
-  final Widget child;
-  final double radius;
-  final EdgeInsets padding;
-  @override
-  Widget build(BuildContext context) => Material(
-        type: MaterialType.transparency,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(radius),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-            child: Container(
-              padding: padding,
-              decoration: BoxDecoration(
-                color: LoclColors.pureWhite.withValues(alpha: 0.82),
-                borderRadius: BorderRadius.circular(radius),
-                border: Border.all(color: LoclColors.ink.withValues(alpha: 0.06)),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 24, offset: const Offset(0, 8))],
-              ),
-              child: child,
-            ),
-          ),
-        ),
-      );
 }
 
 /// Übersicht aller Direktnachrichten.

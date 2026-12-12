@@ -390,3 +390,122 @@ PopupMenuItem<T> loclMenuItem<T>(T value, IconData icon, String label, {bool des
     ]),
   );
 }
+
+/// Milchglas wie bei iOS (Liquid Glass): für Menüs, Blätter und Overlays.
+class LoclGlass extends StatelessWidget {
+  const LoclGlass({super.key, required this.child, this.radius = 16, this.padding = EdgeInsets.zero, this.borderRadius});
+  final Widget child;
+  final double radius;
+  final EdgeInsets padding;
+  final BorderRadius? borderRadius;
+  @override
+  Widget build(BuildContext context) {
+    final br = borderRadius ?? BorderRadius.circular(radius);
+    return Material(
+      type: MaterialType.transparency,
+      child: ClipRRect(
+        borderRadius: br,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              color: LoclColors.white.withValues(alpha: 0.84),
+              borderRadius: br,
+              border: Border.all(color: LoclColors.ink.withValues(alpha: 0.06)),
+              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 24, offset: const Offset(0, 8))],
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Eintrag für [showGlassMenu].
+class GlassMenuItem<T> {
+  const GlassMenuItem(this.value, this.icon, this.label, {this.destructive = false, this.selected = false});
+  final T value;
+  final IconData icon;
+  final String label;
+  final bool destructive;
+  final bool selected;
+}
+
+/// Menü in Liquid Glass direkt unter dem Element mit [anchor] (BuildContext
+/// des Knopfs). Ersetzt die Material-Popups, damit alle Menüs gleich aussehen.
+Future<T?> showGlassMenu<T>(BuildContext anchor, List<GlassMenuItem<T>> items, {double width = 240}) {
+  final box = anchor.findRenderObject() as RenderBox?;
+  final origin = box == null ? Offset.zero : box.localToGlobal(Offset.zero);
+  final size = box?.size ?? Size.zero;
+  return showGeneralDialog<T>(
+    context: anchor,
+    barrierDismissible: true,
+    barrierLabel: 'Schließen',
+    barrierColor: Colors.black.withValues(alpha: 0.08),
+    transitionDuration: const Duration(milliseconds: 160),
+    pageBuilder: (ctx, _, __) {
+      final screen = MediaQuery.sizeOf(ctx);
+      final left = origin.dx.clamp(12.0, screen.width - width - 12);
+      final top = origin.dy + size.height + 6;
+      return Stack(children: [
+        Positioned(
+          left: left, top: top, width: width,
+          child: LoclGlass(
+            radius: 18,
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final it in items)
+                InkWell(
+                  onTap: () => Navigator.pop(ctx, it.value),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text(it.label,
+                            style: LoclType.menu.copyWith(
+                                color: it.destructive ? const Color(0xFFE5484D) : LoclColors.ink,
+                                fontWeight: it.selected ? FontWeight.w600 : FontWeight.w400)),
+                      ),
+                      const SizedBox(width: 12),
+                      Icon(it.selected ? Icons.check_rounded : it.icon, size: 20,
+                          color: it.destructive ? const Color(0xFFE5484D) : LoclColors.ink),
+                    ]),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      ]);
+    },
+    transitionBuilder: (_, a, __, child) => FadeTransition(
+      opacity: a,
+      child: ScaleTransition(alignment: Alignment.topLeft, scale: Tween(begin: 0.92, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
+    ),
+  );
+}
+
+/// Blatt von unten in Liquid Glass.
+Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder builder, bool scrollControlled = true}) =>
+    showModalBottomSheet<T>(
+      context: context,
+      isScrollControlled: scrollControlled,
+      backgroundColor: Colors.transparent,
+      showDragHandle: false,
+      barrierColor: Colors.black.withValues(alpha: 0.25),
+      builder: (c) => LoclGlass(
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+            margin: const EdgeInsets.only(top: 10, bottom: 8),
+            width: 38, height: 5,
+            decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(3)),
+          ),
+          Flexible(child: SingleChildScrollView(child: builder(c))),
+        ]),
+      ),
+    );
+
+/// "1 Mitglied" / "5 Mitglieder".
+String membersText(int n) => n == 1 ? '1 Mitglied' : '$n Mitglieder';

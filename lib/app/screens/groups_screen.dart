@@ -44,7 +44,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   String _section = 'Aktivitäten';
 
   /// Filter nach Gemeinsamkeiten, über Stichwörter in Name und Beschreibung.
-  static const _filters = <String, List<String>>{
+  static const filters = <String, List<String>>{
     'Alle': [],
     'Freunde drin': [],
     'Sport': ['lauf', 'run', 'sport', 'yoga', 'fußball', 'fussball', 'rad', 'bike', 'klettern', 'bouldern', 'fitness', 'tennis', 'schwimm', 'volley'],
@@ -58,8 +58,9 @@ class _GroupsScreenState extends State<GroupsScreen> {
   bool _matches(LoclGroup g, Map<String, int> friendsIn) {
     if (_filter == 'Alle') return true;
     if (_filter == 'Freunde drin') return (friendsIn[g.id] ?? 0) > 0;
+    if (g.category != null) return g.category == _filter;
     final text = '${g.name} ${g.about ?? ''}'.toLowerCase();
-    return _filters[_filter]!.any(text.contains);
+    return filters[_filter]!.any(text.contains);
   }
 
   bool get embedded => widget.embedded;
@@ -84,7 +85,14 @@ class _GroupsScreenState extends State<GroupsScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final mine = store.myGroups;
+    // "Meine": beigetreten und selbst erstellt (eigene zuerst).
+    final mine = <LoclGroup>[
+      for (final g in [...store.myGroups, ...store.publicGroups])
+        if (g.ownerId == store.userId) g,
+      ...store.myGroups,
+    ];
+    final seenMine = <String>{};
+    mine.retainWhere((g) => seenMine.add(g.id));
     final mineIds = mine.map((g) => g.id).toSet();
     final byId = {for (final g in store.publicGroups) g.id: g};
     final friendsIn = <String, int>{for (final r in _rec ?? const <(String, int)>[]) r.$1: r.$2};
@@ -114,8 +122,6 @@ class _GroupsScreenState extends State<GroupsScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Leute mit denselben Plänen. Gruppen treffen sich an echten Spots.', style: LoclType.text),
-            const SizedBox(height: 16),
             if (upcoming.isNotEmpty) ...[
               const LoclSectionLabel('Als Nächstes in deinen Gruppen'),
               const SizedBox(height: 8),
@@ -126,21 +132,25 @@ class _GroupsScreenState extends State<GroupsScreen> {
                 ),
               const SizedBox(height: 8),
             ],
-            Row(children: [
-              for (final t in ['Meine', 'Für dich'])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: LoclChip(label: t, selected: tab == t, onTap: () => setState(() => _tab = t)),
-                ),
-            ]),
-            const SizedBox(height: 10),
+            // Eine Zeile: Meine / Für dich, Trenner, dann die Kategorien.
             SizedBox(
               height: 36,
               child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
-                for (final f in _filters.keys)
+                for (final t in ['Meine', 'Für dich'])
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
-                    child: LoclChip(label: f, height: 34, selected: _filter == f, onTap: () => setState(() => _filter = f)),
+                    child: LoclChip(label: t, height: 34, selected: tab == t, onTap: () => setState(() => _tab = t)),
+                  ),
+                Container(width: 1, height: 20, margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), color: LoclColors.line),
+                for (final f in filters.keys)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: LoclChip(
+                      label: f == 'Alle' ? 'Alle Themen' : f,
+                      height: 34,
+                      selected: _filter == f,
+                      onTap: () => setState(() => _filter = _filter == f ? 'Alle' : f),
+                    ),
                   ),
               ]),
             ),
@@ -150,13 +160,17 @@ class _GroupsScreenState extends State<GroupsScreen> {
                 EmptyCard(
                   icon: Icons.groups_outlined,
                   title: 'Noch in keiner Gruppe',
-                  text: 'Tritt einer Gruppe bei oder gründe deine eigene, z. B. für Laufen, Brettspiele oder Feierabend.',
+                  text: 'Tritt einer bei oder gründe deine eigene.',
                   action: 'Gruppe gründen',
                   onAction: () => create(context),
                 )
               else if (mineShown.isEmpty)
                 Text('Keine deiner Gruppen passt zu „$_filter“.', style: LoclType.meta),
-              for (final g in mineShown) Padding(padding: const EdgeInsets.only(bottom: 10), child: GroupRow(group: g)),
+              for (final g in mineShown)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: GroupRow(group: g, subtitle: g.ownerId == store.userId ? 'Von dir · ${membersText(g.memberCount)}' : null),
+                ),
             ] else ...[
               if (discoverShown.isEmpty)
                 Text(discover.isEmpty ? 'Noch keine weiteren Gruppen. Gründ doch die erste.' : 'Gerade keine Gruppe zu „$_filter“. Gründe doch eine.', style: LoclType.meta),
@@ -165,7 +179,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                   padding: const EdgeInsets.only(bottom: 10),
                   child: GroupRow(
                     group: g,
-                    subtitle: (friendsIn[g.id] ?? 0) > 0 ? '${friendsIn[g.id] == 1 ? '1 Freund' : '${friendsIn[g.id]} Freunde'} drin · ${g.memberCount} Mitglieder' : null,
+                    subtitle: (friendsIn[g.id] ?? 0) > 0 ? '${friendsIn[g.id] == 1 ? '1 Freund' : '${friendsIn[g.id]} Freunde'} drin · ${membersText(g.memberCount)}' : null,
                     trailing: LoclButton(
                       label: 'Beitreten',
                       variant: LoclButtonVariant.soft,

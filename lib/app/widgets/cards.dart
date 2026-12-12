@@ -271,7 +271,7 @@ class GroupRow extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(group.name, style: LoclType.card.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text(subtitle ?? '${group.memberCount} Mitglieder${group.about == null ? '' : ' · ${group.about}'}',
+              Text(subtitle ?? '${membersText(group.memberCount)}${group.about == null ? '' : ' · ${group.about}'}',
                   style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
             ]),
           ),
