@@ -30,7 +30,14 @@ const used = new Set<string>();
 async function photo(...queries: string[]) {
   for (const q of queries) {
     const all = await commons(q, "image");
-    const ok = all.filter((i) => i.thumburl && !used.has(i.thumburl) && (i.width ?? 0) >= 900 && (i.width ?? 0) >= (i.height ?? 0) && /\.jpe?g$/i.test(new URL(i.url).pathname));
+    const first = q.split(/\s+/)[0];
+    const strong = first.length >= 6 && /^[A-ZÄÖÜ]/.test(first) && !/^(Munich|München|Muenchen)$/i.test(first) ? first.toLowerCase() : null;
+    const fits = (i: any) => {
+      const f = decodeURIComponent(new URL(i.url).pathname.split("/").pop() ?? "").toLowerCase();
+      if (/abfall|müll|muell|trash|garbage|toilet|unfall|polizei|demo|portrait|porträt|19\d\ds|18\d\d/.test(f)) return false;
+      return /munich|münchen|muenchen|munchen/.test(f) || (strong !== null && f.includes(strong));
+    };
+    const ok = all.filter((i) => i.thumburl && fits(i) && !used.has(i.thumburl) && (i.width ?? 0) >= 900 && (i.width ?? 0) >= (i.height ?? 0) && /\.jpe?g$/i.test(new URL(i.url).pathname));
     if (!ok.length) continue;
     const i = ok[Math.floor(Math.random() * Math.min(ok.length, 3))];
     used.add(i.thumburl);
@@ -42,12 +49,14 @@ async function photo(...queries: string[]) {
 /** Kurzes Video mit MP4/H.264-Fassung (iOS spielt kein WebM). */
 async function video(query: string) {
   const vids = await commons(query, "video");
-  if (trace.length < 20) trace.push(`Video ${query}: ${vids.length} frei, Formate ${[...new Set(vids.flatMap((i: any) => (i.derivatives ?? []).map((d: any) => String(d.type).split(";")[0])))].join(",")}`);
+  if (trace.length < 30) trace.push(`Video ${query}: ${vids.length} frei, Formate ${[...new Set(vids.flatMap((i: any) => (i.derivatives ?? []).map((d: any) => String(d.type).split(";")[0])))].join(",")}, z. B. ${vids[0]?.url ?? "-"}`);
   for (const i of vids) {
     if (Number(i.duration ?? 0) > 120) continue;
-    const mp4 = (i.derivatives ?? []).filter((d: any) => String(d.type).startsWith("video/mp4"))
+    const mp4 = (i.derivatives ?? []).filter((d: any) => /^video\/(mp4|quicktime)/.test(String(d.type)))
       .sort((a: any, b: any) => Math.abs((a.height ?? 0) - 720) - Math.abs((b.height ?? 0) - 720))[0];
     if (mp4?.src) return { url: mp4.src as string, credit: credit(i.extmetadata) };
+    // Original als MP4/MOV (Handy-Videos sind H.264, spielt iOS ab), höchstens 40 MB
+    if (/\.(mp4|mov|m4v)$/i.test(new URL(i.url).pathname) && Number(i.size ?? 0) < 40e6) return { url: i.url.split("?")[0] as string, credit: credit(i.extmetadata) };
   }
   return null;
 }
@@ -149,7 +158,7 @@ export async function listMedia(db: any, opts: { videos?: number; force?: boolea
       if (!name) continue;
       if (!videoDone && videosLeft > 0 && k > 0 && tries < 3) {
         tries++;
-        const v = await video(`${name} München`) ?? (tries === 3 ? await video(THEME[catOf.get(it.spot_id) ?? "other"]?.[0] ?? "München") : null);
+        const v = await video(`${name} München`) ?? (tries === 3 ? await video(["Eisbach surfing Munich", "Viktualienmarkt", "Englischer Garten München", "Munich tram"][videosLeft % 4]) : null);
         if (v) {
           await db.from("list_spots").update({ media_url: v.url, media_type: "video", media_credit: v.credit }).eq("list_id", l.id).eq("spot_id", it.spot_id);
           videoDone = true; videosLeft--; log.push(`Video: ${name}`);
