@@ -81,7 +81,7 @@ export async function listMedia(db: any, opts: { videos?: number; force?: boolea
     const want = Math.max(0, Math.ceil(items.length / 2) - (items.length - without.length));
     if (want > 0) {
       const pick = without.slice(0, want);
-      const notes = await writeNotes(l.owner.display_name, l.title, pick.map((it: any) => nameOf.get(it.spot_id)));
+      const notes = await writeNotes(l.owner.display_name, l.title, pick.map((it: any) => nameOf.get(it.spot_id) ?? ""));
       for (const n of notes) {
         const it = pick[n.i];
         if (it) await db.from("list_spots").update({ note: String(n.note).slice(0, 300) }).eq("list_id", l.id).eq("spot_id", it.spot_id);
