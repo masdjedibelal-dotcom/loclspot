@@ -18,6 +18,9 @@ export const DALE_LISTS: CList[] = [
     P("Kencho Matcha", "Matcha, Pancakes und Ramen.", "Kencho Matcha Schellingstraße 15"),
     P("Lou Lou Tagesbar", "Small Plates zum Teilen, vom Frühstück bis abends.", "Lou Lou Tagesbar Türkenstraße 37"),
     P("Porto Nero", "Aperitivo-Bar: Porto Tonic, Pinsa, Sardinen.", "Porto Nero Neureutherstraße 21"),
+    P("Yanova", "Sichuan zum Teilen, mit eigenem Karaoke-Raum.", "Yanova Sezuan Fusion Guardinistraße 98"),
+    P("Bolzanino", "Südtiroler Sharing Plates.", "Bolzanino Giselastraße 10"),
+    P("Bloomer", "Shared Plates in einem grünen, versteckten Hof.", "Bloomer Schellingstraße 147"),
   ]},
   { title: "Bars, über die München gerade redet", emoji: "🍸", description: "Die Bars, die gerade überall auftauchen.", places: [
     P("Boazn", "Beliebteste Bar 2026 im Leser-Voting von 1000things. Früher ein öffentliches Klo, heute mit DJs und Terrasse.", "Boazn Karl-Müller-Weg 2"),
@@ -26,6 +29,8 @@ export const DALE_LISTS: CList[] = [
     P("Zephyr Bar", "Kleine Bar mit preisgekrönten Drinks.", "Zephyr Bar Baaderstraße 68"),
     P("Les Fleurs du Mal", "Bar in der Bar über Schumann's, mit 9-Meter-Tresen aus einem einzigen Baum.", "Les Fleurs du Mal Odeonsplatz"),
     P("Call Soul", "Drinks aus dem Reagenzglas, die dampfen.", "Call Soul Breaking Bar Biedersteiner Straße 6"),
+    P("Goldene Bar", "Im Haus der Kunst, spät noch Drinks, tagsüber Terrasse.", "Goldene Bar Haus der Kunst Prinzregentenstraße 1"),
+    P("Schumann's", "Der Klassiker am Hofgarten, sonntags Aperitivo.", "Schumann's Bar am Hofgarten Odeonsplatz 6"),
     P("Paloma Bar", "Naturwein, günstige Drinks, oft DJs.", "Paloma Bar Barer Straße 40"),
   ]},
   { title: "Brunch, für den sich Anstehen lohnt", emoji: "🥞", description: "Die Antworten auf die Frage aller Fragen: Wo brunchen?", places: [
@@ -38,7 +43,7 @@ export const DALE_LISTS: CList[] = [
     P("Joon", "Avocado-Toast und fluffige Pancakes.", "Joon Theresienstraße 114"),
   ]},
   { title: "Maxvorstadt & Schwabing in 7 Orten", emoji: "🎓", description: "Das Viertel zwischen Uni, Museen und Englischem Garten.", places: [
-    P("Café Vorhoelzer Forum", "Auf dem Dach der TU, Kaffee mit Blick.", "Café Vorhoelzer Forum Arcisstraße 21"),
+    P("Café Vorhoelzer Forum", "Auf dem Dach der TU, Kaffee mit Blick.", "Vorhoelzer Forum Café Dachterrasse TU München"),
     P("Lenbachhaus", "Blauer Reiter und ein ruhiger Garten.", "Lenbachhaus Luisenstraße 33"),
     P("Pinakothek der Moderne", "Kunst, Design, Architektur unter einem Dach.", "Pinakothek der Moderne Barer Straße 40"),
     P("Café Jasmin", "Café im 50er-Jahre-Stil, gute Kuchen.", "Café Jasmin Steinheilstraße 20"),
@@ -51,8 +56,8 @@ export const DALE_LISTS: CList[] = [
     P("Trachtenvogl", "Gemütlich, bekannt für heiße Schokolade.", "Trachtenvogl Reichenbachstraße 47"),
     P("Holy Home", "Kleine Bar, eng und laut, im besten Sinn.", "Holy Home Reichenbachstraße 21"),
     P("Flushing Meadows", "Rooftop-Bar über dem Glockenbach.", "Flushing Meadows Fraunhoferstraße 32"),
-    P("Deutsche Eiche", "Wirtshaus und Dachterrasse, queere Institution.", "Deutsche Eiche Reichenbachstraße 13"),
-    P("Levante Glockenbach", "Mezze zum Teilen.", "Levante Glockenbach München"),
+    P("Deutsche Eiche", "Wirtshaus und Dachterrasse, queere Institution.", "Hotel Deutsche Eiche Restaurant Reichenbachstraße 13"),
+    P("Levante Glockenbach", "Mezze zum Teilen.", "Levante Mezze Bar Klenzestraße 62"),
     P("Alte Utting", "Ein Schiff auf einer Brücke, mit Bar.", "Alte Utting Lagerhausstraße 15"),
   ]},
   { title: "Haidhausen in 7 Orten", emoji: "🏘️", description: "Französisches Viertel, Kneipen und Isarhang.", places: [
@@ -65,8 +70,7 @@ export const DALE_LISTS: CList[] = [
     P("Café Dankl", "Klein und gemütlich.", "Café Dankl München"),
   ]},
   { title: "Winter in München", emoji: "❄️", expires: "2027-01-07T00:00:00+01:00", description: "Bis zum 6. Januar: Märkte, Eis und Sauna.", places: [
-    P("Tollwood Winterfestival", "Weihnachtsmarkt, Artistik und Silvesterparty auf der Theresienwiese.", "Tollwood Winterfestival Theresienwiese"),
-    P("Münchner Eiszauber", "Schlittschuhlaufen mitten am Stachus.", "Münchner Eiszauber Karlsplatz Stachus"),
+    P("Tollwood Winterfestival", "Weihnachtsmarkt, Artistik und Silvesterparty auf der Theresienwiese.", "Tollwood Festival München Theresienwiese"),
     P("Pink Christmas", "Der queere Weihnachtsmarkt am Stephansplatz.", "Pink Christmas Stephansplatz München"),
     P("Christkindlmarkt am Marienplatz", "Einmal muss man durch.", "Christkindlmarkt Marienplatz München"),
     P("Alte Utting", "Weihnachtsmarkt auf dem Schiff.", "Alte Utting Lagerhausstraße 15"),
@@ -88,15 +92,16 @@ export const DALE_LISTS: CList[] = [
     P("april ceramics", "Töpferkurse in kleinen Gruppen.", "april ceramics Arcisstraße 66"),
     P("Boulderwelt München Ost", "Am Boulder redet man automatisch mit Fremden.", "Boulderwelt München Ost"),
     P("Bahnwärter Thiel", "Konzerte und Partys in alten Waggons.", "Bahnwärter Thiel Tumblingerstraße"),
+    P("Spielwiese Brettspielcafé", "Spiele leihen, an großen Tischen sitzen.", "Spielwiese Brettspielcafé München"),
     P("Kulturdachgarten", "Dachgarten mit Programm.", "Kulturdachgarten München"),
   ]},
   { title: "Zum Teilen mit der ganzen Runde", emoji: "🍽️", description: "Wenn eine Aktivität vorbei ist und alle noch essen wollen.", places: [
-    P("Yanova", "Sichuan zum Teilen, mit eigenem Karaoke-Raum.", "Yanova Sezuan Fusion Guardinistraße 98"),
     P("Shoo Loong Kan", "Hot Pot mit Sauce-Bar, perfekt für Gruppen.", "Shoo Loong Kan Hot Pot Theresienhöhe 5"),
-    P("Bolzanino", "Südtiroler Sharing Plates.", "Bolzanino Giselastraße 10"),
-    P("Bloomer", "Shared Plates in einem grünen, versteckten Hof.", "Bloomer Schellingstraße 147"),
-    P("Preysinggarten", "Tapas und Paella.", "Preysinggarten Preysingstraße 69"),
+    P("Preysinggarten", "Tapas und Paella.", "Preysinggarten Restaurant Preysingstraße 69 Haidhausen"),
     P("NENI München", "Teilen ist hier Pflicht.", "NENI München Bayerstraße"),
+    P("Levante Glockenbach", "Mezze für den ganzen Tisch.", "Levante Mezze Bar Klenzestraße 62"),
+    P("Augustiner Bräustuben", "Lange Tische, schnell Platz, bayerisch.", "Augustiner Bräustuben Landsberger Straße 19"),
+    P("Cooperativa", "Italienisch, laut und herzlich.", "Cooperativa Restaurant München Jahnstraße"),
   ]},
 ];
 
