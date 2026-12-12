@@ -240,7 +240,7 @@ class EventCard extends StatelessWidget {
                 style: LoclType.meta, maxLines: 2, overflow: TextOverflow.ellipsis),
             if (event.isOfficial) ...[
               const SizedBox(height: 4),
-              Text([if (event.categoryLabel != null) event.categoryLabel!, if (event.priceText != null) event.priceText!, 'Tickets bei ${event.sourceLabel}'].join(' · '),
+              Text([if (event.categoryLabel != null) event.categoryLabel!, if (event.priceText != null) event.priceText!, if (event.sellsTickets) 'Tickets bei ${event.sourceLabel}'].join(' · '),
                   style: LoclType.meta.copyWith(color: LoclColors.violet, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
             ],
             const SizedBox(height: 6),

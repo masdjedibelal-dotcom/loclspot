@@ -127,10 +127,19 @@ async function venueSpot(gkey: string, v: TmVenue, known: Map<string, string>): 
 }
 
 // destination.one Open Data (frei, auch kommerziell; Lizenzen CC0 / CC BY / CC BY-SA je Eintrag).
-async function fetchDestinationOne(lat: number, lng: number, radiusKm: number, days: number): Promise<Record<string, unknown>[]> {
-  const out: Record<string, unknown>[] = [];
-  const from = new Date(), until = new Date(Date.now() + days * 86400000);
-  const d = (x: Date) => `${x.getMonth() + 1}/${x.getDate()}/${x.getFullYear()}`;
+type DoItem = {
+  id: string; title: string; categories?: string[]; city?: string; street?: string; zip?: string; name?: string;
+  texts?: { rel: string; type: string; value?: string }[];
+  geo?: { main?: { latitude?: number; longitude?: number } };
+  timeIntervals?: { start: string; end?: string; weekdays?: string[]; freq?: string; interval?: number; repeatUntil?: string }[];
+  media_objects?: { rel?: string; type?: string; url?: string; license?: string; author?: string; source?: string }[];
+  attributes?: { key: string; value: string }[];
+  addresses?: { rel?: string; name?: string; web?: string }[];
+  source?: { url?: string; value?: string };
+};
+
+async function fetchDestinationOne(lat: number, lng: number, radiusKm: number): Promise<DoItem[]> {
+  const out: DoItem[] = [];
   for (let offset = 0; offset < 1000; offset += 200) {
     const u = new URL("https://meta.et4.de/rest.ashx/search/");
     u.searchParams.set("experience", "open-data");
@@ -140,17 +149,143 @@ async function fetchDestinationOne(lat: number, lng: number, radiusKm: number, d
     u.searchParams.set("latitude", String(lat));
     u.searchParams.set("longitude", String(lng));
     u.searchParams.set("distance", String(radiusKm * 1000));
-    u.searchParams.set("q", `from:${d(from)} to:${d(until)}`);
     u.searchParams.set("limit", "200");
     u.searchParams.set("offset", String(offset));
     const r = await fetch(u);
     if (!r.ok) throw new Error(`destination.one ${r.status}: ${(await r.text()).slice(0, 200)}`);
     const j = await r.json();
-    const items = (j.items ?? []) as Record<string, unknown>[];
+    const items = (j.items ?? []) as DoItem[];
     out.push(...items);
     if (items.length < 200 || out.length >= (j.overallcount ?? 0)) break;
   }
   return out;
+}
+
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// Nächster Termin ab jetzt (innerhalb von `days`). Laufende mehrtägige Events (Märkte) zählen ab heute.
+function nextOccurrence(it: DoItem, days: number): { start: Date; end: Date | null } | null {
+  const now = new Date(), until = new Date(now.getTime() + days * 86400000);
+  let best: { start: Date; end: Date | null } | null = null;
+  const take = (start: Date, end: Date | null) => {
+    if (start > until) return;
+    if (!best || start < best.start) best = { start, end };
+  };
+  for (const t of it.timeIntervals ?? []) {
+    const s = new Date(t.start), e = t.end ? new Date(t.end) : null;
+    if (isNaN(s.getTime())) continue;
+    const dur = e ? e.getTime() - s.getTime() : 0;
+    if (!t.freq) {
+      if (s >= now) take(s, e);
+      else if (e && e > now) {
+        // Läuft schon (z. B. Weihnachtsmarkt): heute zur gleichen Uhrzeit wie der erste Tag, sonst 10 Uhr.
+        const today = new Date(now);
+        const hh = s.getUTCHours(), mm = s.getUTCMinutes();
+        if (hh === 23 && mm === 0) today.setUTCHours(9, 0, 0, 0); // 0 Uhr Ortszeit -> 10 Uhr
+        else today.setUTCHours(hh, mm, 0, 0);
+        take(today < e ? today : now, e);
+      }
+      continue;
+    }
+    const stopAt = t.repeatUntil ? new Date(t.repeatUntil) : until;
+    const step = (t.interval ?? 1);
+    for (let k = 0; k < 400; k++) {
+      const d = new Date(s.getTime() + k * 86400000);
+      if (d > stopAt || d > until) break;
+      if (d.getTime() + dur < now.getTime()) continue;
+      const ok = t.freq === "Daily" ? k % step === 0
+        : t.freq === "Weekly" ? (t.weekdays?.length ? t.weekdays.includes(DAYS[d.getUTCDay()]) : k % (7 * step) === 0)
+        : t.freq === "Monthly" ? d.getUTCDate() === s.getUTCDate()
+        : k === 0;
+      if (ok) { take(d, dur > 0 ? new Date(d.getTime() + dur) : null); break; }
+    }
+  }
+  return best;
+}
+
+function doCategory(cats: string[] | undefined): string {
+  const c = (cats ?? []).join(" ").toLowerCase();
+  if (/weihnachtsm|markt|flohm/.test(c)) return "markt";
+  if (/führung|besichtigung|rundgang|tour/.test(c)) return "fuehrung";
+  if (/konzert|musik/.test(c)) return "konzert";
+  if (/fest|feier|volksfest/.test(c)) return "fest";
+  if (/sport/.test(c)) return "sport";
+  if (/party|club/.test(c)) return "party";
+  if (/theater|ausstellung|museum|kultur|kunst|film|lesung/.test(c)) return "kultur";
+  return "sonstiges";
+}
+
+function attr(it: DoItem, key: string) {
+  return it.attributes?.find((a) => a.key === key)?.value ?? null;
+}
+
+const OPEN = /^(cc0|cc-?by(-?sa)?)/i;
+
+function doRow(it: DoItem, spotId: string, days: number, now: string) {
+  const occ = nextOccurrence(it, days);
+  if (!occ) return null;
+  const text = it.texts?.find((t) => t.rel === "details" && t.type === "text/plain")?.value
+    ?? it.texts?.find((t) => t.rel === "teaser" && t.type === "text/plain")?.value ?? null;
+  const note = it.texts?.find((t) => /anmerkung/i.test(t.rel) && t.value)?.value?.replace(/<[^>]+>/g, "") ?? null;
+  const lic = attr(it, "license") ?? "";
+  const img = (it.media_objects ?? []).find((m) => /image/.test(m.type ?? "image") && m.url && OPEN.test(m.license ?? ""));
+  const origin = /bayerncloud/i.test(it.source?.url ?? "") ? "BayernCloud Tourismus" : (it.source?.value || "Tourismusdaten");
+  const org = it.addresses?.find((a) => a.rel === "organizer" && (a.name || a.web));
+  const parts = [`Daten: ${origin} über destination.one${lic ? ` (${lic})` : ""}`];
+  if (img) parts.push(`Bild: ${img.author || img.source || "unbekannt"} (${img.license})`);
+  const desc = [text, note].filter(Boolean).join("\n\n");
+  const end = occ.end && occ.end > occ.start ? occ.end.toISOString() : null;
+  return {
+    source: "destination_one",
+    external_id: it.id,
+    venue_external_id: null as string | null,
+    spot_id: spotId,
+    host_id: null,
+    title: it.title.slice(0, 200),
+    description: desc ? desc.slice(0, 1000) : null,
+    starts_at: occ.start.toISOString(),
+    ends_at: end,
+    ticket_url: org?.web || null,
+    image_url: img?.url ?? null,
+    category: doCategory(it.categories),
+    price_text: null,
+    attribution: parts.join(" · "),
+    is_public: true,
+    synced_at: now,
+  };
+}
+
+async function syncDestinationOne(gkey: string, lat: number, lng: number, radiusKm: number, days: number, dryRun: boolean) {
+  const items = (await fetchDestinationOne(lat, lng, radiusKm))
+    .filter((it) => OPEN.test(attr(it, "license") ?? "") && it.geo?.main?.latitude);
+  const now = new Date().toISOString();
+  if (dryRun) {
+    const rows = items.map((it) => doRow(it, "-", days, now)).filter(Boolean);
+    return { fetched: items.length, upcoming: rows.length, sample: rows.slice(0, 10).map((r) => ({ t: r!.title, s: r!.starts_at, c: r!.category })) };
+  }
+  const known = new Map<string, string>();
+  const rows = [];
+  let noSpot = 0;
+  for (const it of items) {
+    const g = it.geo!.main!;
+    const v: TmVenue = {
+      id: `do:${(it.name || it.street || "").toLowerCase()}|${g.latitude!.toFixed(4)},${g.longitude!.toFixed(4)}`,
+      name: it.name || it.street, address: { line1: it.street }, city: { name: it.city },
+      location: { latitude: String(g.latitude), longitude: String(g.longitude) },
+    };
+    if (!nextOccurrence(it, days)) continue;
+    const spotId = await venueSpot(gkey, v, known);
+    if (!spotId) { noSpot++; continue; }
+    const row = doRow(it, spotId, days, now);
+    if (row) rows.push({ ...row, venue_external_id: v.id });
+  }
+  let saved = 0;
+  for (let i = 0; i < rows.length; i += 200) {
+    const { error, count } = await db.from("events").upsert(rows.slice(i, i + 200), { onConflict: "source,external_id", count: "exact" });
+    if (error) throw new Error(error.message);
+    saved += count ?? 0;
+  }
+  return { fetched: items.length, upcoming: rows.length + noSpot, saved, noSpot };
 }
 
 Deno.serve(async (req) => {
@@ -159,19 +294,24 @@ Deno.serve(async (req) => {
   const key = Deno.env.get("TICKETMASTER_KEY");
   const gkey = Deno.env.get("GOOGLE_PLACES_KEY");
 
-  let lat = 48.137, lng = 11.575, radiusKm = 15, days = 30, dryRun = false, source = "ticketmaster";
+  let lat = 48.137, lng = 11.575, radiusKm = 15, days = 30, dryRun = false, source = "all";
   try {
     const b = await req.json();
-    if (b.source === "destination_one") source = "destination_one";
+    if (b.source === "destination_one" || b.source === "ticketmaster" || b.source === "all") source = b.source;
     if (Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng))) { lat = Number(b.lat); lng = Number(b.lng); }
     if (Number.isFinite(Number(b.radiusKm))) radiusKm = Math.min(50, Math.max(1, Number(b.radiusKm)));
     if (Number.isFinite(Number(b.days))) days = Math.min(90, Math.max(1, Number(b.days)));
     dryRun = b.dryRun === true;
   } catch { /* Standardwerte */ }
 
-  if (source === "destination_one") {
-    const items = await fetchDestinationOne(lat, lng, radiusKm, days);
-    return Response.json({ count: items.length, sample: items.slice(0, 2) });
+  let d1: unknown = null;
+  if (source === "destination_one" || source === "all") {
+    if (!gkey) return Response.json({ error: "GOOGLE_PLACES_KEY fehlt" }, { status: 500 });
+    try { d1 = await syncDestinationOne(gkey, lat, lng, radiusKm, days, dryRun); } catch (e) { d1 = { error: String(e) }; }
+    console.log("destination_one", d1);
+    if (source === "destination_one") return Response.json(d1);
+    // "all": danach Ticketmaster, falls ein Schlüssel da ist.
+    if (!key) return Response.json({ destination_one: d1, ticketmaster: "kein TICKETMASTER_KEY" });
   }
   if (!key || !gkey) return Response.json({ error: "TICKETMASTER_KEY oder GOOGLE_PLACES_KEY fehlt" }, { status: 500 });
   const raw = await fetchTicketmaster(key, lat, lng, radiusKm, days);
@@ -236,7 +376,7 @@ Deno.serve(async (req) => {
   const cancelled = raw.filter((e) => e.dates?.status?.code === "cancelled").map((e) => e.id);
   if (cancelled.length) await db.from("events").delete().eq("source", "ticketmaster").in("external_id", cancelled);
 
-  const res = { fetched: raw.length, usable: events.length, saved, noSpot, venues: known.size, cancelled: cancelled.length };
+  const res = { destination_one: d1, fetched: raw.length, usable: events.length, saved, noSpot, venues: known.size, cancelled: cancelled.length };
   console.log("events-sync", res);
   return Response.json(res);
 });

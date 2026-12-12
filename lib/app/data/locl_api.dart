@@ -219,6 +219,7 @@ class SupabaseLoclApi implements LoclApi {
       'id, title, description, is_public, owner_id, cover_url, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position, note, media, media_url, media_type, media_credit), list_follows(count)';
   /// Spalten für offizielle Events (Ticketmaster) kommen mit einer Schema-Änderung; bis dahin ohne.
   bool? _eventExt;
+  bool? _eventAttr;
   Future<String> _ec() async {
     if (_eventExt == null) {
       try {
@@ -227,8 +228,15 @@ class SupabaseLoclApi implements LoclApi {
       } catch (_) {
         _eventExt = false;
       }
+      try {
+        await _db.from('events').select('attribution').limit(1);
+        _eventAttr = true;
+      } catch (_) {
+        _eventAttr = false;
+      }
     }
-    return _eventExt! ? '$_eventCols, source, ticket_url, image_url, category, price_text' : _eventCols;
+    if (!_eventExt!) return _eventCols;
+    return '$_eventCols, source, ticket_url, image_url, category, price_text${_eventAttr == true ? ', attribution' : ''}';
   }
   static const _groupColsBase = 'id, name, about, city, owner_id, cover_url, group_members(count)';
   /// Spalte category kommt mit einer Schema-Änderung; bis dahin ohne.

@@ -141,11 +141,11 @@ class _EventScreenState extends State<EventScreen> {
                   color: LoclColors.lilac,
                   onTap: _openTickets,
                   child: Row(children: [
-                    const Icon(Icons.confirmation_number_outlined),
+                    Icon(_event.sellsTickets ? Icons.confirmation_number_outlined : Icons.info_outline_rounded),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Tickets', style: LoclType.card.copyWith(fontSize: 16)),
+                        Text(_event.sellsTickets ? 'Tickets' : 'Mehr Infos', style: LoclType.card.copyWith(fontSize: 16)),
                         Text([if (_event.priceText != null) _event.priceText!, 'bei ${_event.sourceLabel}'].join(' · '), style: LoclType.meta),
                       ]),
                     ),
@@ -168,6 +168,10 @@ class _EventScreenState extends State<EventScreen> {
               if (_event.description != null) ...[
                 const SizedBox(height: 14),
                 Text(_event.description!, style: LoclType.text),
+              ],
+              if (_event.attribution != null) ...[
+                const SizedBox(height: 10),
+                Text(_event.attribution!, style: LoclType.meta.copyWith(fontSize: 11)),
               ],
               const SizedBox(height: 18),
               // Gesuche zu diesem Event (von Leuten, getrennt vom offiziellen Event).

@@ -356,6 +356,7 @@ class LoclEvent {
     this.imageUrl,
     this.category,
     this.priceText,
+    this.attribution,
   });
 
   final String id;
@@ -367,11 +368,16 @@ class LoclEvent {
   final String? imageUrl;
   final String? category;
   final String? priceText;
+
+  /// Quellen-/Lizenzhinweis (Pflicht bei CC BY), z. B. "Daten: BayernCloud Tourismus über destination.one (CC-BY)".
+  final String? attribution;
   bool get isOfficial => source != 'user';
-  String get sourceLabel => switch (source) { 'ticketmaster' => 'Ticketmaster', _ => 'dale' };
+  String get sourceLabel => switch (source) { 'ticketmaster' => 'Ticketmaster', 'destination_one' => 'Veranstalter', _ => 'dale' };
+  bool get sellsTickets => source == 'ticketmaster';
   String? get categoryLabel => switch (category) {
         'konzert' => 'Konzert', 'sport' => 'Sport', 'kultur' => 'Kultur',
-        'comedy' => 'Comedy', 'party' => 'Party', _ => null,
+        'comedy' => 'Comedy', 'party' => 'Party', 'markt' => 'Markt',
+        'fuehrung' => 'Führung', 'fest' => 'Fest', _ => null,
       };
   final String title;
   final DateTime start;
@@ -430,6 +436,7 @@ class LoclEvent {
       imageUrl: j['image_url'] as String?,
       category: j['category'] as String?,
       priceText: j['price_text'] as String?,
+      attribution: j['attribution'] as String?,
     );
   }
 }
