@@ -24,7 +24,8 @@ async function apnsJwt(): Promise<string | null> {
   const team = Deno.env.get("APNS_TEAM_ID") ?? "C2J6T7FN33";
   if (!p8 || !kid) return null;
   if (jwtCache && Date.now() - jwtCache.at < 45 * 60 * 1000) return jwtCache.token;
-  const pem = p8.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
+  // Zeilenumbrüche (echt oder als "\n" eingefügt) und Kopf-/Fußzeilen entfernen.
+  const pem = p8.replace(/\\n/g, "").replace(/-----[^-]+-----/g, "").replace(/[^A-Za-z0-9+/=]/g, "");
   const der = Uint8Array.from(atob(pem), (c) => c.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8", der, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
   const head = b64url(JSON.stringify({ alg: "ES256", kid }));
@@ -176,6 +177,20 @@ Deno.serve(async (req) => {
   if (ok !== true) return new Response("forbidden", { status: 403 });
   try {
     const { type, record } = await req.json();
+    if (type === "selftest") {
+      // Prüft Schlüssel + Anmeldung bei Apple mit einem Schein-Token:
+      // 400 BadDeviceToken = Schlüssel ok, 403 = Schlüssel falsch.
+      const jwt = await apnsJwt();
+      if (!jwt) return Response.json({ ok: false, reason: "no key" });
+      const res = await fetch(`https://api.push.apple.com/3/device/${"0".repeat(64)}`, {
+        method: "POST",
+        headers: { authorization: `bearer ${jwt}`, "apns-topic": TOPIC, "apns-push-type": "alert", "content-type": "application/json" },
+        body: JSON.stringify({ aps: { alert: "test" } }),
+      });
+      const text = await res.text();
+      console.log("selftest", res.status, text);
+      return Response.json({ status: res.status, body: text });
+    }
     await handle(type, record);
     return Response.json({ ok: true });
   } catch (e) {
