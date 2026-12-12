@@ -238,6 +238,10 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() => _sending = true);
     try {
       final bytes = await file.readAsBytes();
+      if (bytes.length > 10 * 1024 * 1024) {
+        if (mounted) showLoclSnack(context, 'Das Foto ist zu groß (max. 10 MB).');
+        return;
+      }
       final mime =
           file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
       await context.store.api.sendChatImage(
@@ -647,6 +651,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 Expanded(
                   child: TextField(
                     controller: _text,
+                    inputFormatters: [LengthLimitingTextInputFormatter(1000)],
                     minLines: 1,
                     maxLines: 4,
                     maxLength: 1000,

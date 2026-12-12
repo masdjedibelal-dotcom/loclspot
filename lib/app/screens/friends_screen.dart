@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
@@ -96,6 +97,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
           const SizedBox(height: 20),
           TextField(
             controller: _q,
+            inputFormatters: [LengthLimitingTextInputFormatter(40)],
             onChanged: _onChanged,
             textInputAction: TextInputAction.search,
             onSubmitted: _search,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../routes.dart';
 import 'common.dart';
@@ -52,6 +53,7 @@ class AssistantButton extends StatelessWidget {
             const SizedBox(height: 14),
             TextField(
               controller: text,
+              inputFormatters: [LengthLimitingTextInputFormatter(300)],
               textInputAction: TextInputAction.go,
               onSubmitted: (v) {
                 if (v.trim().isNotEmpty) go(v.trim());

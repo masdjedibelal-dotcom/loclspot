@@ -379,10 +379,34 @@ class _GesuchSheetState extends State<_GesuchSheet> {
             style: LoclType.meta.copyWith(fontSize: 14),
           ),
           _label('1. Wofür?'),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final a in meetupActivities)
-              LoclChip(label: a, height: 34, selected: _activity == a, onTap: () => setState(() => _activity = _activity == a ? null : a)),
-          ]),
+          // Kompaktes Raster mit Symbolen statt langer Liste untereinander.
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 1.05,
+            children: [
+              for (final a in meetupActivities)
+                GestureDetector(
+                  onTap: () => setState(() => _activity = _activity == a ? null : a),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    decoration: BoxDecoration(
+                      color: _activity == a ? LoclColors.pink : LoclColors.lilac,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(activityIcon(a), size: 24, color: _activity == a ? LoclColors.pureWhite : LoclColors.pink),
+                      const SizedBox(height: 4),
+                      Text(a, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: _activity == a ? LoclColors.pureWhite : LoclColors.ink)),
+                    ]),
+                  ),
+                ),
+            ],
+          ),
           _label('2. Was hast du vor?'),
           TextField(controller: _note, maxLength: 140, maxLines: 3, minLines: 2, decoration: loclInput('Beschreibung', hint: 'z. B. Suche Tennispartner, mittleres Niveau')),
           _label('3. Wo?', 'Optional'),
@@ -595,3 +619,18 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
         },
       ),
     );
+
+/// Symbol je Aktivität (Raster beim Starten).
+IconData activityIcon(String a) => switch (a) {
+      'Tennis' || 'Padel' => Icons.sports_tennis_rounded,
+      'Laufen' => Icons.directions_run_rounded,
+      'Fitness' => Icons.fitness_center_rounded,
+      'Bouldern' => Icons.terrain_rounded,
+      'Fußball' => Icons.sports_soccer_rounded,
+      'Tanzen' => Icons.nightlife_rounded,
+      'Yoga' => Icons.self_improvement_rounded,
+      'Brettspiele' => Icons.casino_rounded,
+      'Ausgehen' => Icons.local_bar_rounded,
+      'Kaffee' => Icons.local_cafe_rounded,
+      _ => Icons.auto_awesome_rounded,
+    };

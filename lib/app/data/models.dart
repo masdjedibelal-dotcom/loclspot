@@ -430,24 +430,44 @@ class LoclList {
 }
 
 /// Was der Ersteller zu einem Spot in seiner Liste geschrieben oder gezeigt hat.
-class ListEntry {
-  const ListEntry({this.note, this.mediaUrl, this.mediaType, this.mediaCredit});
-  final String? note;
-  final String? mediaUrl;
-  final String? mediaType;
-  final String? mediaCredit;
+/// Ein Foto oder Video in einem Listen-Eintrag.
+class MediaItem {
+  const MediaItem({required this.url, this.type = 'image', this.credit});
+  final String url;
+  final String type;
+  final String? credit;
+  bool get isVideo => type == 'video';
+  Map<String, dynamic> toJson() => {'url': url, 'type': type, if (credit != null) 'credit': credit};
+}
 
-  bool get isVideo => mediaType == 'video';
-  bool get hasMedia => mediaUrl != null && mediaUrl!.isNotEmpty;
+class ListEntry {
+  const ListEntry({this.note, this.media = const []});
+  final String? note;
+
+  /// Bis zu [maxMedia] Fotos/Videos, das erste ist das Hauptbild.
+  final List<MediaItem> media;
+  static const maxMedia = 6;
+
+  String? get mediaUrl => media.isEmpty ? null : media.first.url;
+  String? get mediaType => media.isEmpty ? null : media.first.type;
+  String? get mediaCredit => media.isEmpty ? null : media.first.credit;
+  bool get isVideo => media.isNotEmpty && media.first.isVideo;
+  bool get hasMedia => media.isNotEmpty;
   bool get hasNote => note != null && note!.trim().isNotEmpty;
   bool get hasContent => hasMedia || hasNote;
 
-  factory ListEntry.fromJson(Map<String, dynamic> j) => ListEntry(
-        note: j['note'] as String?,
-        mediaUrl: j['media_url'] as String?,
-        mediaType: j['media_type'] as String?,
-        mediaCredit: j['media_credit'] as String?,
-      );
+  factory ListEntry.fromJson(Map<String, dynamic> j) {
+    final items = <MediaItem>[
+      for (final m in (j['media'] as List? ?? const []))
+        if (m is Map && m['url'] is String && (m['url'] as String).isNotEmpty)
+          MediaItem(url: m['url'] as String, type: m['type'] == 'video' ? 'video' : 'image', credit: m['credit'] as String?),
+    ];
+    final single = j['media_url'] as String?;
+    if (items.isEmpty && single != null && single.isNotEmpty) {
+      items.add(MediaItem(url: single, type: j['media_type'] == 'video' ? 'video' : 'image', credit: j['media_credit'] as String?));
+    }
+    return ListEntry(note: j['note'] as String?, media: items);
+  }
 }
 
 /// Eine Gruppe, die sich an Spots trifft.

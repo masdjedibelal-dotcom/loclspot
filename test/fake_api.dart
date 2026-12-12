@@ -245,7 +245,7 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false}) async {}
   @override
-  Future<void> updateListEntry(String listId, String spotId, {String? note, String? mediaUrl, String? mediaType, bool clearMedia = false}) async {}
+  Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media}) async {}
   @override
   Future<String> uploadListMedia(List<int> bytes, String mime) async => 'https://example.com/x.jpg';
   @override

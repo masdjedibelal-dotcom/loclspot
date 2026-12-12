@@ -207,6 +207,10 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
       if (file == null || !mounted) return;
       final bytes = await file.readAsBytes();
       final name = file.name.toLowerCase();
+      if (bytes.length > 50 * 1024 * 1024) {
+        if (mounted) showLoclSnack(context, 'Die Aufnahme ist zu groß (max. 50 MB).');
+        return;
+      }
       setState(() {
         _bytes = bytes;
         _ext = name.contains('.') ? name.split('.').last : (_video ? 'mp4' : 'jpg');

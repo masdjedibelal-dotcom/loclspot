@@ -44,6 +44,9 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _filter;
   String? _focus;
   final _pages = PageController(viewportFraction: 0.82);
+
+  /// Spots, die gerade als Pin auf der Karte stehen (Reihenfolge der Karte).
+  List<String>? _shown;
   final _scroll = ScrollController();
   int _feedCount = 10;
 
@@ -215,7 +218,7 @@ class _HomeScreenState extends State<HomeScreen> {
           myPosition: store.hasLocation ? (store.lat, store.lng) : null,
           focus: _focus,
           highlight: _focus ?? items.firstOrNull?.spot?.id,
-          padding: EdgeInsets.only(top: top + 212, bottom: 250),
+          padding: EdgeInsets.only(top: top + 160, bottom: 250),
           maxPins: 12,
           searchButton: true,
           onSpotTap: (s) => LoclRoutes.spot(context, s),
@@ -224,6 +227,19 @@ class _HomeScreenState extends State<HomeScreen> {
           onVisible: (v) {
             store.ensureInfo(v.where((s) => !s.hasName).toList());
             store.ensureCovers(v);
+            // Karussell = genau die sichtbaren Pins.
+            final ids = v.map((s) => s.id).toList();
+            if (_shown?.join(',') == ids.join(',')) return;
+            setState(() {
+              _shown = ids;
+              if (_focus != null && !ids.contains(_focus)) _focus = null;
+            });
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted || !_pages.hasClients) return;
+              final list = _nowItems(LiveNow(store));
+              final i = _focus == null ? 0 : list.indexWhere((x) => x.spot?.id == _focus);
+              if (i >= 0 && (_pages.page?.round() ?? 0) != i) _pages.jumpToPage(i);
+            });
           },
         ),
       ),
@@ -354,16 +370,19 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Freunden als kleine Avatare und der Zahl der Leute vor Ort.
   List<_NowItem> _nowItems(LiveNow live) {
     final store = context.store;
-    var spots = store.located.where((s) => s.hasName && (live.count(s.id) > 0 || live.friends.containsKey(s.id) || live.badge.containsKey(s.id))).toList()
-      ..sort((a, b) => live.rank(b).compareTo(live.rank(a)));
+    final shown = _shown;
+    var spots = shown != null && shown.isNotEmpty
+        ? shown.map(store.spot).whereType<LoclSpot>().toList()
+        : (store.located.where((s) => s.hasName && (live.count(s.id) > 0 || live.friends.containsKey(s.id) || live.badge.containsKey(s.id))).toList()
+          ..sort((a, b) => live.rank(b).compareTo(live.rank(a))));
     if (spots.isEmpty) {
       spots = store.located.where((s) => s.hasName && !s.isVenue).toList()..sort((a, b) => live.rank(b).compareTo(live.rank(a)));
     }
     return [
-      for (final s in spots.take(10))
+      for (final s in spots.take(12))
         _NowItem(
           kind: live.badge[s.id] ?? s.categoryLabel,
-          title: s.name,
+          title: s.hasName ? s.name : 'Lädt …',
           sub: s.distanceText,
           spot: s,
           image: live.photo[s.id] ?? store.coverFor(s),

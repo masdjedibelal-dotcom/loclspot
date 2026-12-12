@@ -18,6 +18,10 @@ Future<void> changeAvatar(BuildContext context) async {
     final bytes = await file.readAsBytes();
     final name = file.name.toLowerCase();
     if (!context.mounted) return;
+    if (bytes.length > 5 * 1024 * 1024) {
+      showLoclSnack(context, 'Das Bild ist zu groß (max. 5 MB).');
+      return;
+    }
     await context.store.uploadAvatar(bytes, name.contains('.') ? name.split('.').last : 'jpg');
     if (context.mounted) showLoclSnack(context, 'Profilbild gespeichert.');
   } catch (_) {

@@ -162,16 +162,22 @@ class _ListScreenState extends State<ListScreen> {
                   onTap: () => _openStory(i),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     AspectRatio(
-                      aspectRatio: i == 0 ? 4 / 3 : 16 / 10,
+                      aspectRatio: (_list.entries[_spots[i].id]?.media.length ?? 0) > 1 ? 1.0 : i == 0 ? 4 / 3 : 16 / 10,
                       child: Container(
                         clipBehavior: Clip.antiAlias,
                         decoration: BoxDecoration(color: _spots[i].mood.color, borderRadius: BorderRadius.circular(24)),
                         child: Stack(fit: StackFit.expand, children: [
-                          if (_list.entries[_spots[i].id]?.hasMedia == true)
+                          if ((_list.entries[_spots[i].id]?.media.length ?? 0) > 1)
+                            // Mehrere Fotos/Videos: Bento-Raster, Tipp öffnet Vollbild.
+                            Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: LayoutBuilder(builder: (_, c) => MediaBento(items: _list.entries[_spots[i].id]!.media, height: c.maxHeight)),
+                            )
+                          else if (_list.entries[_spots[i].id]?.hasMedia == true)
                             ListMedia(url: _list.entries[_spots[i].id]!.mediaUrl!, video: _list.entries[_spots[i].id]!.isVideo)
                           else if (store.coverFor(_spots[i]) != null)
                             Image.network(store.coverFor(_spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-                          if (_list.entries[_spots[i].id]?.mediaCredit != null)
+                          if (_list.entries[_spots[i].id]?.mediaCredit != null && (_list.entries[_spots[i].id]?.media.length ?? 0) <= 1)
                             Positioned(left: 10, bottom: 8, right: 60, child: Align(alignment: Alignment.centerLeft, child: MediaCredit(_list.entries[_spots[i].id]!.mediaCredit!))),
                           Positioned(
                             left: 12, top: 12,

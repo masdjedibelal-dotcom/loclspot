@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -113,6 +114,7 @@ class _SearchScreenState extends State<SearchScreen> {
               Expanded(
                 child: TextField(
                   controller: _q,
+                  inputFormatters: [LengthLimitingTextInputFormatter(80)],
                   autofocus: true,
                   textInputAction: TextInputAction.search,
                   onChanged: _changed,

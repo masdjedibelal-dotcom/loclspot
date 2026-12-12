@@ -397,16 +397,7 @@ class _SpotMapState extends State<SpotMap> {
   }
 
   gm.LatLngBounds? _pending;
-
-  bool _movedAway(gm.LatLngBounds a, gm.LatLngBounds b) {
-    final dLat = (a.northeast.latitude - a.southwest.latitude).abs();
-    double mid(gm.LatLngBounds x, bool lat) => lat
-        ? (x.northeast.latitude + x.southwest.latitude) / 2
-        : (x.northeast.longitude + x.southwest.longitude) / 2;
-    final shift = (mid(a, true) - mid(b, true)).abs() + (mid(a, false) - mid(b, false)).abs();
-    final zoom = ((b.northeast.latitude - b.southwest.latitude).abs() / (dLat == 0 ? 1 : dLat) - 1).abs();
-    return shift > dLat * 0.3 || zoom > 0.35;
-  }
+  String _shownKey = '';
 
   void _searchHere() {
     final p = _pending;
@@ -426,11 +417,7 @@ class _SpotMapState extends State<SpotMap> {
     if (ctrl == null) return;
     final b = await ctrl.getVisibleRegion();
     if (!mounted) return;
-    if (widget.searchButton && _bounds != null) {
-      // Erst auf Knopfdruck neu laden, damit die Pins beim Verschieben nicht springen.
-      setState(() => _pending = _movedAway(_bounds!, b) ? b : null);
-      return;
-    }
+    // Pins und Karussell folgen dem Ausschnitt automatisch (kein "Hier suchen").
     setState(() => _bounds = b);
     final c = ((b.northeast.latitude + b.southwest.latitude) / 2, (b.northeast.longitude + b.southwest.longitude) / 2);
     final last = _lastCenter;
@@ -438,7 +425,6 @@ class _SpotMapState extends State<SpotMap> {
       _lastCenter = c;
       widget.onAreaChanged?.call(c.$1, c.$2);
     }
-    widget.onVisible?.call(_visible());
   }
 
   List<LoclSpot> _visible() {
@@ -502,6 +488,14 @@ class _SpotMapState extends State<SpotMap> {
       return _DrawnMap(spots: located.isEmpty ? widget.spots : located, onSpotTap: widget.onSpotTap);
     }
     final shown = _visible();
+    // Wer die sichtbaren Pins kennt (Karussell unten), erfährt jede Änderung.
+    final shownKey = shown.map((x) => x.id).join(',');
+    if (shownKey != _shownKey && _bounds != null) {
+      _shownKey = shownKey;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onVisible?.call(shown);
+      });
+    }
     final center = widget.center;
     _ensureIcons(shown);
     final me = widget.myPosition;
@@ -580,7 +574,8 @@ class _SpotMapState extends State<SpotMap> {
           ),
       },
     );
-    if (!widget.searchButton) return map;
+    // Kein "In diesem Bereich suchen" mehr: alles lädt beim Verschieben.
+    if (!widget.searchButton || _pending == null) return map;
     return Stack(children: [
       Positioned.fill(child: map),
       Positioned(

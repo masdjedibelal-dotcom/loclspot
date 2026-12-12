@@ -56,7 +56,7 @@ abstract class LoclApi {
   Future<LoclList> createList(String title, {String? description});
   Future<void> addToList(String listId, String spotId);
   Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false});
-  Future<void> updateListEntry(String listId, String spotId, {String? note, String? mediaUrl, String? mediaType, bool clearMedia = false});
+  Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media});
   Future<String> uploadListMedia(List<int> bytes, String mime);
   Future<void> removeFromList(String listId, String spotId);
   Future<void> setListFollow(String listId, bool follow);
@@ -152,7 +152,7 @@ class SupabaseLoclApi implements LoclApi {
   static const _eventCols =
       'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(count)';
   static const _listCols =
-      'id, title, description, is_public, owner_id, cover_url, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position, note, media_url, media_type, media_credit), list_follows(count)';
+      'id, title, description, is_public, owner_id, cover_url, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position, note, media, media_url, media_type, media_credit), list_follows(count)';
   static const _groupCols = 'id, name, about, city, owner_id, cover_url, group_members(count)';
 
   @override
@@ -477,12 +477,16 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<void> updateListEntry(String listId, String spotId, {String? note, String? mediaUrl, String? mediaType, bool clearMedia = false}) async {
+  Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media}) async {
+    final m = media?.take(ListEntry.maxMedia).toList();
     await _db.from('list_spots').update({
-      if (note != null) 'note': note.trim().isEmpty ? null : note.trim(),
-      if (mediaUrl != null || clearMedia) 'media_url': clearMedia ? null : mediaUrl,
-      if (mediaUrl != null || clearMedia) 'media_type': clearMedia ? null : mediaType,
-      if (mediaUrl != null || clearMedia) 'media_credit': null,
+      if (note != null) 'note': note.trim().isEmpty ? null : note.trim().substring(0, math.min(note.trim().length, 280)),
+      // Neue Spalte media (Liste) plus das erste Medium in den alten Feldern,
+      // damit ältere App-Versionen weiter ein Bild sehen.
+      if (m != null) 'media': [for (final x in m) x.toJson()],
+      if (m != null) 'media_url': m.isEmpty ? null : m.first.url,
+      if (m != null) 'media_type': m.isEmpty ? null : m.first.type,
+      if (m != null) 'media_credit': m.isEmpty ? null : m.first.credit,
     }).eq('list_id', listId).eq('spot_id', spotId);
   }
 

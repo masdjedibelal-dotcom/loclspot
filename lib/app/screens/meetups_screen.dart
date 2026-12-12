@@ -69,22 +69,40 @@ class _MeetupsListState extends State<MeetupsList> {
       color: LoclColors.pink,
       onRefresh: store.loadMeetups,
       child: ListView(padding: widget.padding, children: [
+        // Eine Filterzeile: Umkreis als Auswahl-Pille, danach die Aktivitäten.
         SizedBox(
-          height: 40,
+          height: 36,
           child: ListView(scrollDirection: Axis.horizontal, children: [
-            for (final a in _areas.keys)
-              Padding(padding: const EdgeInsets.only(right: 8), child: LoclChip(label: a == 'Nähe' ? 'In der Nähe' : a, height: 34, selected: _area == a, onTap: () => setState(() => _area = a))),
+            PopupMenuButton<String>(
+              initialValue: _area,
+              onSelected: (a) => setState(() => _area = a),
+              position: PopupMenuPosition.under,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              itemBuilder: (_) => [
+                for (final a in _areas.keys)
+                  PopupMenuItem(value: a, child: Text(a == 'Nähe' ? 'In der Nähe (3 km)' : a == 'Stadt' ? 'Ganze Stadt' : 'Überall')),
+              ],
+              child: Container(
+                height: 32,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(16)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.near_me_rounded, size: 15, color: LoclColors.white),
+                  const SizedBox(width: 5),
+                  Text(_area == 'Nähe' ? 'In der Nähe' : _area == 'Stadt' ? 'Stadt' : 'Überall',
+                      style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.white)),
+                  Icon(Icons.expand_more_rounded, size: 18, color: LoclColors.white),
+                ]),
+              ),
+            ),
+            Container(width: 1, height: 20, margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 8), color: LoclColors.line),
+            for (final a in acts)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: _SmallChip(label: a, selected: _activity == a, onTap: () => setState(() => _activity = _activity == a ? null : a)),
+              ),
           ]),
         ),
-        if (acts.isNotEmpty)
-          SizedBox(
-            height: 40,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              Padding(padding: const EdgeInsets.only(right: 8), child: LoclChip(label: 'Alle', height: 34, selected: _activity == null, onTap: () => setState(() => _activity = null))),
-              for (final a in acts)
-                Padding(padding: const EdgeInsets.only(right: 8), child: LoclChip(label: a, height: 34, selected: _activity == a, onTap: () => setState(() => _activity = _activity == a ? null : a))),
-            ]),
-          ),
         const SizedBox(height: 8),
         if (all.isEmpty)
           EmptyCard(
@@ -97,4 +115,27 @@ class _MeetupsListState extends State<MeetupsList> {
       ]),
     );
   }
+}
+
+class _SmallChip extends StatelessWidget {
+  const _SmallChip({required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? LoclColors.pink : LoclColors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: selected ? LoclColors.pink : LoclColors.line),
+          ),
+          child: Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: selected ? LoclColors.pureWhite : LoclColors.ink)),
+        ),
+      );
 }
