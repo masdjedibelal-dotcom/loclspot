@@ -6,6 +6,7 @@ import '../data/locl_store.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../data/badges.dart';
 import '../widgets/badges_view.dart';
 import '../widgets/login_options.dart';
 import '../widgets/spot_map.dart';
@@ -23,7 +24,7 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  String _tab = 'Besucht';
+  String _tab = 'War hier';
   List<LoclSpot> _spots = [];
   Set<String> _loadedFor = {};
 
@@ -79,6 +80,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!store.signedIn) return _guest(context);
     final me = store.me;
     final ids = _tab == 'Gespeichert' ? store.saved : store.visited;
+    final myBadges = computeBadges(store.myStats);
     WidgetsBinding.instance.addPostFrameCallback((_) => _ensureSpots(ids));
     final shown = _spots.where((s) => ids.contains(s.id)).toList();
     return Scaffold(
@@ -112,20 +114,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(width: 18),
             Expanded(
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-                _stat('${store.visited.length}', 'Orte'),
+                _stat('${store.visited.length}', 'Spots'),
+                _stat('${store.myLists.length}', 'Listen'),
                 _stat('${store.following.length}', 'Folge ich'),
-                _stat(store.streak > 0 ? '🔥${store.streak}' : '0', 'Streak'),
               ]),
             ),
           ]),
           const SizedBox(height: 12),
           Row(children: [
-            Flexible(child: Text(me?.displayName ?? '', style: LoclType.heading.copyWith(fontSize: 22), overflow: TextOverflow.ellipsis)),
+            Flexible(child: Text(me?.displayName ?? '', style: LoclType.card.copyWith(fontSize: 19), overflow: TextOverflow.ellipsis)),
             if (me != null) ...[const SizedBox(width: 8), LevelBadge(person: me)],
+            if (store.streak > 0) Padding(padding: const EdgeInsets.only(left: 6), child: Text('🔥${store.streak}', style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink))),
           ]),
           if (me?.bio != null) ...[
             const SizedBox(height: 4),
-            Text(me!.bio!, style: LoclType.text.copyWith(fontSize: 15)),
+            GestureDetector(
+              onTap: _editBio,
+              child: Text('„${me!.bio!.trim()}“', style: LoclType.text.copyWith(fontSize: 14, color: LoclColors.ink.withValues(alpha: 0.8))),
+            ),
           ] else
             TextButton(onPressed: _editBio, style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
                 child: Text('+ Kurzbeschreibung hinzufügen', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
@@ -136,7 +142,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           GestureDetector(
             onTap: _editInterests,
             child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              for (final i in store.interests) InfoPill(i, color: LoclColors.butter),
+              for (final i in store.interests)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), border: Border.all(color: LoclColors.line)),
+                  child: Text(i, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
+                ),
               Text(store.interests.isEmpty ? '+ Interessen wählen' : 'Bearbeiten', style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800)),
             ]),
           ),
@@ -148,78 +159,90 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 onPressed: () => SharePlus.instance.share(ShareParams(
                     text: me?.username != null ? 'Folg mir auf dale: @${me!.username}' : 'Komm zu dale und zeig mir deine Lieblingsorte!')))),
           ]),
-          const SizedBox(height: 16),
-          SoftCard(
-            onTap: () => LoclRoutes.lists(context),
-            padding: const EdgeInsets.all(16),
-            child: Row(children: [
-              Container(
-                width: 44, height: 44,
-                decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(14)),
-                child: const Icon(Icons.bookmark_rounded, color: LoclColors.pink),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Listen', style: LoclType.textStrong),
-                  Text(
-                    store.myLists.isEmpty && store.followedLists.isEmpty
-                        ? 'Sammle Spots, folge Listen oder lass dir einen Tag planen'
-                        : [
-                            if (store.myLists.isNotEmpty) '${store.myLists.length} eigene',
-                            if (store.followedLists.isNotEmpty) '${store.followedLists.length} gefolgt',
-                          ].join(' · '),
-                    style: LoclType.meta.copyWith(fontSize: 13),
-                  ),
-                ]),
-              ),
-              const Icon(Icons.chevron_right_rounded),
-            ]),
-          ),
-          const SizedBox(height: 16),
-          _WhereIWas(store: store),
-          const SizedBox(height: 16),
-          _NeighbourhoodProgress(store: store),
-          const SizedBox(height: 16),
+          // Inhalte als Tabs, wie auf fremden Profilen.
+          const SizedBox(height: 18),
           Row(children: [
-            for (final t in ['Besucht', 'Gespeichert'])
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t)),
+            for (final t in const ['War hier', 'Listen', 'Gespeichert', 'Badges'])
+              Expanded(
+                child: InkWell(
+                  onTap: () => setState(() => _tab = t),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: _tab == t ? LoclColors.ink : LoclColors.line, width: _tab == t ? 2 : 1)),
+                    ),
+                    alignment: Alignment.center,
+                    child: Text(t, style: LoclType.textStrong.copyWith(fontSize: 14, color: _tab == t ? LoclColors.ink : LoclColors.grey)),
+                  ),
+                ),
               ),
           ]),
           const SizedBox(height: 12),
-          if (shown.isEmpty)
-            Padding(
-              padding: const EdgeInsets.all(20),
-              child: Center(
-                child: Text(_tab == 'Besucht' ? 'Check an Spots ein oder poste einen Moment vor Ort.' : 'Noch nichts gespeichert.',
-                    textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey)),
+          if (_tab == 'Listen') ...[
+            if (store.myLists.isEmpty && store.followedLists.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Center(child: Text('Sammle Spots in Listen oder folge Listen von anderen.', textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey))),
+              )
+            else
+              GridView.count(
+                crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.9,
+                children: [for (final l in [...store.myLists, ...store.followedLists]) ListCard(list: l, height: 180)],
               ),
-            ),
-          GridView.count(
-            crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 6, crossAxisSpacing: 6,
-            children: [
-              for (final s in shown)
-                GestureDetector(
-                  onTap: () => LoclRoutes.spot(context, s),
-                  child: Container(
-                    decoration: BoxDecoration(color: s.mood.color, borderRadius: BorderRadius.circular(14)),
-                    padding: const EdgeInsets.all(8),
-                    alignment: Alignment.bottomLeft,
-                    child: Text(s.name, maxLines: 3, overflow: TextOverflow.ellipsis,
-                        style: LoclType.meta.copyWith(color: s.mood.onColor, fontWeight: FontWeight.w800)),
-                  ),
+            const SizedBox(height: 8),
+            Center(child: TextButton(onPressed: () => LoclRoutes.lists(context), child: Text('Alle Listen öffnen', style: LoclType.textStrong.copyWith(fontSize: 14)))),
+          ],
+          if (_tab == 'Badges') BadgesSection(badges: myBadges, title: 'Badges'),
+          if (_tab == 'War hier') ...[
+            _WhereIWas(store: store),
+            const SizedBox(height: 16),
+            _NeighbourhoodProgress(store: store),
+            const SizedBox(height: 16),
+          ],
+          if (_tab == 'War hier' || _tab == 'Gespeichert') ...[
+            if (shown.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Center(
+                  child: Text(_tab == 'War hier' ? 'Check an Spots ein oder poste einen Moment vor Ort.' : 'Noch nichts gespeichert.',
+                      textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey)),
                 ),
-            ],
-          ),
+              ),
+            GridView.count(
+              crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 4, crossAxisSpacing: 4,
+              children: [
+                for (final s in shown)
+                  GestureDetector(
+                    onTap: () => LoclRoutes.spot(context, s),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Stack(fit: StackFit.expand, children: [
+                        Container(color: s.mood.color),
+                        if (store.coverFor(s) != null) Image.network(store.coverFor(s)!, fit: BoxFit.cover, errorBuilder: (c, e, st) => const SizedBox()),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(begin: Alignment.center, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xAA000000)]),
+                          ),
+                        ),
+                        Positioned(
+                          left: 6, right: 6, bottom: 6,
+                          child: Text(s.name, maxLines: 2, overflow: TextOverflow.ellipsis,
+                              style: LoclType.meta.copyWith(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11)),
+                        ),
+                      ]),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ]),
       ),
     );
   }
 
-  Widget _stat(String v, String l) => Column(children: [Text(v, style: LoclType.heading), Text(l, style: LoclType.meta)]);
+  Widget _stat(String v, String l) => Column(children: [Text(v, style: LoclType.card.copyWith(fontSize: 18)), Text(l, style: LoclType.meta.copyWith(fontSize: 12))]);
 
   Widget _guest(BuildContext context) => Scaffold(
         backgroundColor: LoclColors.cream,
