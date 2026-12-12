@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -100,10 +101,25 @@ abstract class LoclApi {
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
   // Chats
   Future<List<ChatMessage>> groupMessages(String groupId);
-  Future<void> sendGroupMessage(String groupId, String body);
+  Future<void> sendGroupMessage(String groupId, String body, {String? replyTo});
   Future<List<Conversation>> inbox();
   Future<List<ChatMessage>> conversation(String partnerId);
-  Future<void> sendDm(String partnerId, String body);
+  Future<void> sendDm(String partnerId, String body, {String? replyTo});
+  /// Löscht eine eigene Nachricht für alle (kind: group/dm).
+  Future<void> deleteMessage(String messageId, String kind);
+  /// Ändert den Text einer eigenen Nachricht (braucht Spalte edited_at).
+  Future<void> editMessage(String messageId, String kind, String body);
+  /// Ob Bearbeiten/Antworten schon im Schema stehen.
+  bool get chatEditing;
+  /// "schreibt gerade…": flüchtiger Kanal ohne Datenbank.
+  TypingRoom typingRoom(String room);
+  /// Eigene Chat-Einstellungen (Partner-Id → Einstellung).
+  Future<Map<String, ChatPref>> chatPrefs();
+  Future<void> setChatPref(String partnerId, {bool? pinned, DateTime? mutedUntil, bool unmute = false, DateTime? hiddenBefore, bool? unread});
+  /// Standort mit Freunden teilen (freiwillig, gerundet, läuft nach 3 h ab).
+  Future<void> shareLocation(double lat, double lng);
+  Future<void> stopSharingLocation();
+  Future<List<FriendLocation>> friendLocations();
   Future<void> markRead(String partnerId);
   /// Reagiert auf eine Chat-Nachricht (kind: group/dm); null nimmt die Reaktion weg.
   Future<void> reactMessage(String messageId, String kind, String? emoji);
@@ -816,7 +832,28 @@ class SupabaseLoclApi implements LoclApi {
         body: '${r['body']}',
         createdAt: DateTime.parse('${r['created_at']}').toLocal(),
         readAt: r['read_at'] == null ? null : DateTime.tryParse('${r['read_at']}')?.toLocal(),
+        editedAt: r['edited_at'] == null ? null : DateTime.tryParse('${r['edited_at']}')?.toLocal(),
+        replyTo: r['reply_to'] == null ? null : '${r['reply_to']}',
       );
+
+  /// null = noch nicht geprüft; danach, ob edited_at/reply_to existieren.
+  bool? _chatV2;
+  @override
+  bool get chatEditing => _chatV2 == true;
+
+  /// Lädt mit den neuesten Spalten und fällt auf ältere Schemata zurück.
+  Future<dynamic> _chatQuery(Future<dynamic> Function(String extra) q) async {
+    if (_chatV2 != false) {
+      try {
+        final d = await q(', image_path, edited_at, reply_to');
+        _chatV2 = true;
+        return d;
+      } catch (_) {
+        _chatV2 = false;
+      }
+    }
+    try { return await q(', image_path'); } catch (_) { return q(''); }
+  }
 
   @override
   Future<List<ChatMessage>> groupMessages(String groupId) async {
@@ -826,14 +863,98 @@ class SupabaseLoclApi implements LoclApi {
         // Gruppen-Chats sind flüchtig: nur die letzten 6 Stunden.
         .gte('created_at', DateTime.now().toUtc().subtract(const Duration(hours: 6)).toIso8601String())
         .order('created_at', ascending: false).limit(100);
-    dynamic data;
-    try { data = await q(', image_path'); } catch (_) { data = await q(''); }
+    final data = await _chatQuery(q);
     return _withExtras([for (final r in _rows(data).reversed) if (r['sender'] is Map) r], 'group');
   }
 
   @override
-  Future<void> sendGroupMessage(String groupId, String body) async {
-    await _db.from('group_messages').insert({'group_id': groupId, 'user_id': _uid, 'body': body});
+  Future<void> sendGroupMessage(String groupId, String body, {String? replyTo}) async {
+    await _db.from('group_messages').insert({'group_id': groupId, 'user_id': _uid, 'body': body,
+      if (replyTo != null && chatEditing) 'reply_to': replyTo});
+  }
+
+  @override
+  Future<void> deleteMessage(String messageId, String kind) async {
+    await _db.from(kind == 'dm' ? 'direct_messages' : 'group_messages').delete()
+        .eq('id', messageId).eq(kind == 'dm' ? 'sender_id' : 'user_id', _uid);
+  }
+
+  @override
+  Future<void> editMessage(String messageId, String kind, String body) async {
+    await _db.from(kind == 'dm' ? 'direct_messages' : 'group_messages').update({'body': body})
+        .eq('id', messageId).eq(kind == 'dm' ? 'sender_id' : 'user_id', _uid);
+  }
+
+  @override
+  TypingRoom typingRoom(String room) {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) return NoTypingRoom();
+    final meta = _db.auth.currentUser?.userMetadata;
+    final name = '${meta?['full_name'] ?? meta?['name'] ?? 'Jemand'}'.split(' ').first;
+    return _SupabaseTypingRoom(_db, room, me, name);
+  }
+
+  @override
+  Future<Map<String, ChatPref>> chatPrefs() async {
+    try {
+      final data = await _db.from('chat_prefs').select('partner_id, pinned, muted_until, hidden_before, marked_unread').eq('user_id', _uid);
+      return {
+        for (final r in _rows(data))
+          '${r['partner_id']}': ChatPref(
+            pinned: r['pinned'] == true,
+            mutedUntil: DateTime.tryParse('${r['muted_until']}')?.toLocal(),
+            hiddenBefore: DateTime.tryParse('${r['hidden_before']}')?.toLocal(),
+            unread: r['marked_unread'] == true,
+          ),
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  @override
+  Future<void> setChatPref(String partnerId, {bool? pinned, DateTime? mutedUntil, bool unmute = false, DateTime? hiddenBefore, bool? unread}) async {
+    await _db.from('chat_prefs').upsert({
+      'user_id': _uid,
+      'partner_id': partnerId,
+      if (pinned != null) 'pinned': pinned,
+      if (mutedUntil != null) 'muted_until': mutedUntil.toUtc().toIso8601String(),
+      if (unmute) 'muted_until': null,
+      if (hiddenBefore != null) 'hidden_before': hiddenBefore.toUtc().toIso8601String(),
+      if (unread != null) 'marked_unread': unread,
+    });
+  }
+
+  @override
+  Future<void> shareLocation(double lat, double lng) async {
+    // Die Datenbank rundet zusätzlich auf ~1 km und setzt das Ablaufdatum.
+    await _db.from('friend_locations').upsert({'user_id': _uid, 'lat': lat, 'lng': lng});
+  }
+
+  @override
+  Future<void> stopSharingLocation() async {
+    await _db.from('friend_locations').delete().eq('user_id', _uid);
+  }
+
+  @override
+  Future<List<FriendLocation>> friendLocations() async {
+    try {
+      final data = await _db.from('friend_locations')
+          .select('lat, lng, updated_at, person:profiles!friend_locations_user_id_fkey($_personCols)')
+          .neq('user_id', _uid).gt('expires_at', DateTime.now().toUtc().toIso8601String());
+      return [
+        for (final r in _rows(data))
+          if (r['person'] is Map)
+            FriendLocation(
+              person: LoclPerson.fromJson(Map<String, dynamic>.from(r['person'] as Map)),
+              lat: (r['lat'] as num).toDouble(),
+              lng: (r['lng'] as num).toDouble(),
+              updatedAt: DateTime.parse('${r['updated_at']}').toLocal(),
+            ),
+      ];
+    } catch (_) {
+      return [];
+    }
   }
 
   @override
@@ -870,14 +991,14 @@ class SupabaseLoclApi implements LoclApi {
         .select('id, body, created_at, read_at$extra, sender:profiles!direct_messages_sender_id_fkey($_personCols)')
         .or('and(sender_id.eq.$me,recipient_id.eq.$partnerId),and(sender_id.eq.$partnerId,recipient_id.eq.$me)')
         .order('created_at', ascending: false).limit(100);
-    dynamic data;
-    try { data = await q(', image_path'); } catch (_) { data = await q(''); }
+    final data = await _chatQuery(q);
     return _withExtras([for (final r in _rows(data).reversed) if (r['sender'] is Map) r], 'dm');
   }
 
   @override
-  Future<void> sendDm(String partnerId, String body) async {
-    await _db.from('direct_messages').insert({'sender_id': _uid, 'recipient_id': partnerId, 'body': body});
+  Future<void> sendDm(String partnerId, String body, {String? replyTo}) async {
+    await _db.from('direct_messages').insert({'sender_id': _uid, 'recipient_id': partnerId, 'body': body,
+      if (replyTo != null && chatEditing) 'reply_to': replyTo});
   }
 
   @override
@@ -1079,5 +1200,65 @@ class SupabaseLoclApi implements LoclApi {
   Future<void> deleteAccount() async {
     await _db.functions.invoke('delete-account');
     await _db.auth.signOut();
+  }
+}
+
+
+/// Kanal für "schreibt gerade…". [typing] liefert die Vornamen, die gerade tippen.
+abstract class TypingRoom {
+  Stream<Set<String>> get typing;
+  void ping();
+  void dispose();
+}
+
+class NoTypingRoom implements TypingRoom {
+  @override
+  Stream<Set<String>> get typing => const Stream.empty();
+  @override
+  void ping() {}
+  @override
+  void dispose() {}
+}
+
+class _SupabaseTypingRoom implements TypingRoom {
+  _SupabaseTypingRoom(this._db, String room, this._me, this._name) {
+    _ch = _db.channel('typing:$room', opts: const RealtimeChannelConfig(self: false));
+    _ch.onBroadcast(event: 'typing', callback: (payload) {
+      final id = '${payload['id']}';
+      if (id == _me) return;
+      _seen[id] = ('${payload['name']}', DateTime.now());
+      _emit();
+      Timer(const Duration(seconds: 4), _emit);
+    }).subscribe();
+  }
+  final SupabaseClient _db;
+  final String _me, _name;
+  late final RealtimeChannel _ch;
+  final _seen = <String, (String, DateTime)>{};
+  final _out = StreamController<Set<String>>.broadcast();
+  DateTime _last = DateTime(2000);
+
+  void _emit() {
+    if (_out.isClosed) return;
+    final now = DateTime.now();
+    _seen.removeWhere((_, v) => now.difference(v.$2).inMilliseconds > 3500);
+    _out.add({for (final v in _seen.values) v.$1});
+  }
+
+  @override
+  Stream<Set<String>> get typing => _out.stream;
+
+  @override
+  void ping() {
+    final now = DateTime.now();
+    if (now.difference(_last).inMilliseconds < 2000) return;
+    _last = now;
+    _ch.sendBroadcastMessage(event: 'typing', payload: {'id': _me, 'name': _name}).catchError((_) => ChannelResponse.error);
+  }
+
+  @override
+  void dispose() {
+    _out.close();
+    _db.removeChannel(_ch);
   }
 }

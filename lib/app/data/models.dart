@@ -536,19 +536,43 @@ class LoclGroup {
 /// Eine Chat-Nachricht (Gruppe oder DM).
 class ChatMessage {
   const ChatMessage({required this.id, required this.sender, required this.body, required this.createdAt, this.readAt,
-      this.imageUrl, this.reactions = const {}, this.myReaction});
+      this.imageUrl, this.reactions = const {}, this.myReaction, this.editedAt, this.replyTo});
   final String? imageUrl;
   /// Emoji → Anzahl, wie bei WhatsApp unter der Nachricht.
   final Map<String, int> reactions;
   final String? myReaction;
-  ChatMessage withExtras({String? imageUrl, Map<String, int>? reactions, String? myReaction}) => ChatMessage(
-      id: id, sender: sender, body: body, createdAt: createdAt, readAt: readAt,
-      imageUrl: imageUrl ?? this.imageUrl, reactions: reactions ?? this.reactions, myReaction: myReaction ?? this.myReaction);
+  /// Gesetzt, wenn der Absender die Nachricht nachträglich geändert hat.
+  final DateTime? editedAt;
+  /// Id der Nachricht, auf die geantwortet wird.
+  final String? replyTo;
+  ChatMessage withExtras({String? imageUrl, Map<String, int>? reactions, String? myReaction, String? body, DateTime? editedAt}) => ChatMessage(
+      id: id, sender: sender, body: body ?? this.body, createdAt: createdAt, readAt: readAt,
+      imageUrl: imageUrl ?? this.imageUrl, reactions: reactions ?? this.reactions, myReaction: myReaction ?? this.myReaction,
+      editedAt: editedAt ?? this.editedAt, replyTo: replyTo);
   final String id;
   final LoclPerson sender;
   final String body;
   final DateTime createdAt;
   final DateTime? readAt;
+}
+
+/// Eigene Einstellungen pro Chat (nur für mich sichtbar): anpinnen,
+/// stummschalten, als ungelesen markieren, Verlauf ausblenden.
+class ChatPref {
+  const ChatPref({this.pinned = false, this.mutedUntil, this.hiddenBefore, this.unread = false});
+  final bool pinned;
+  final DateTime? mutedUntil;
+  final DateTime? hiddenBefore;
+  final bool unread;
+  bool muted(DateTime now) => mutedUntil != null && mutedUntil!.isAfter(now);
+}
+
+/// Ungefährer Standort eines Freundes, der ihn freiwillig teilt (auf ~1 km gerundet).
+class FriendLocation {
+  const FriendLocation({required this.person, required this.lat, required this.lng, required this.updatedAt});
+  final LoclPerson person;
+  final double lat, lng;
+  final DateTime updatedAt;
 }
 
 /// Eine DM-Unterhaltung in der Übersicht: letzte Nachricht, ungelesen.

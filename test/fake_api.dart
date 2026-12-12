@@ -228,7 +228,25 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<List<ChatMessage>> groupMessages(String groupId) async => [];
   @override
-  Future<void> sendGroupMessage(String groupId, String body) async {}
+  Future<void> sendGroupMessage(String groupId, String body, {String? replyTo}) async {}
+  @override
+  Future<void> deleteMessage(String messageId, String kind) async {}
+  @override
+  Future<void> editMessage(String messageId, String kind, String body) async {}
+  @override
+  bool get chatEditing => true;
+  @override
+  TypingRoom typingRoom(String room) => NoTypingRoom();
+  @override
+  Future<Map<String, ChatPref>> chatPrefs() async => {};
+  @override
+  Future<void> setChatPref(String partnerId, {bool? pinned, DateTime? mutedUntil, bool unmute = false, DateTime? hiddenBefore, bool? unread}) async {}
+  @override
+  Future<void> shareLocation(double lat, double lng) async {}
+  @override
+  Future<void> stopSharingLocation() async {}
+  @override
+  Future<List<FriendLocation>> friendLocations() async => [];
   @override
   Future<void> reactMessage(String messageId, String kind, String? emoji) async {}
   @override
@@ -238,7 +256,7 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<List<ChatMessage>> conversation(String partnerId) async => [];
   @override
-  Future<void> sendDm(String partnerId, String body) async {}
+  Future<void> sendDm(String partnerId, String body, {String? replyTo}) async {}
   @override
   Future<void> markRead(String partnerId) async {}
 

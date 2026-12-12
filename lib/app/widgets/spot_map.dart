@@ -51,8 +51,12 @@ class SpotMap extends StatefulWidget {
     super.key, required this.spots, required this.onSpotTap, this.center, this.pins = const {}, this.heat = const {},
     this.padding = const EdgeInsets.only(top: 130, bottom: 300), this.rank, this.maxPins = 12, this.onAreaChanged, this.onVisible,
     this.searchButton = false, this.me, this.myPosition, this.focus, this.highlight, this.bubbles = const [],
+    this.friends = const [], this.onFriendTap,
   });
   final List<MapBubble> bubbles;
+  /// Freunde, die ihren Standort freiwillig teilen (ungefähr, ~1 km).
+  final List<FriendLocation> friends;
+  final ValueChanged<LoclPerson>? onFriendTap;
   /// Pins nur neu laden, wenn man nach dem Verschieben auf "In diesem Bereich suchen" tippt.
   final bool searchButton;
   final Map<String, SpotPinData> pins;
@@ -181,6 +185,8 @@ class _SpotMapState extends State<SpotMap> {
   double _breath = 0;
   final Map<String, gm.BitmapDescriptor> _bubbleIcons = {};
   final Set<String> _bubbleAsked = {};
+  final Map<String, gm.BitmapDescriptor> _friendIcons = {};
+  final Set<String> _friendAsked = {};
   /// Neue Momente ploppen kurz auf: Spot -> bis wann der Pin größer pulsiert.
   final Map<String, int> _lastCount = {};
   final Map<String, DateTime> _popUntil = {};
@@ -413,6 +419,29 @@ class _SpotMapState extends State<SpotMap> {
     return gm.BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), imagePixelRatio: _pr);
   }
 
+  /// Freund mit ungefährem Standort: Avatar mit pinkem Ring und Vorname.
+  Future<gm.BitmapDescriptor> _buildFriend(LoclPerson p) async {
+    const w = 80.0, h = 70.0;
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec)..scale(_pr);
+    const c = Offset(w / 2, 24);
+    canvas.drawCircle(c.translate(0, 2), 20, Paint()..color = const Color(0x44000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+    canvas.drawCircle(c, 20, Paint()..color = LoclColors.pink);
+    await _avatar(canvas, p, c, 16);
+    final tp = TextPainter(
+      text: TextSpan(text: p.firstName, style: TextStyle(fontFamily: LoclType.body, fontSize: 10, fontWeight: FontWeight.w700, color: const Color(0xFF111111))),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: w - 20);
+    final r = RRect.fromRectAndRadius(Rect.fromCenter(center: const Offset(w / 2, 54), width: tp.width + 14, height: 17), const Radius.circular(9));
+    canvas.drawRRect(r, Paint()..color = Colors.white);
+    tp.paint(canvas, Offset(r.left + 7, r.top + (17 - tp.height) / 2));
+    final out = await rec.endRecording().toImage((w * _pr).toInt(), (h * _pr).toInt());
+    final bytes = await out.toByteData(format: ui.ImageByteFormat.png);
+    return gm.BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), imagePixelRatio: _pr);
+  }
+
   /// Pille "🎾 Tennis" für Aktivitäten ohne Ort.
   Future<gm.BitmapDescriptor> _bubbleIcon(String label) async {
     final rec = ui.PictureRecorder();
@@ -435,6 +464,14 @@ class _SpotMapState extends State<SpotMap> {
   }
 
   void _ensureIcons(List<LoclSpot> shown) {
+    for (final f in widget.friends) {
+      final k = '${f.person.id}|${f.person.avatarUrl}';
+      if (_friendAsked.add(k)) {
+        _buildFriend(f.person).then((i) {
+          if (mounted) setState(() => _friendIcons[k] = i);
+        });
+      }
+    }
     for (final b in widget.bubbles) {
       if (_bubbleAsked.add(b.label)) {
         _bubbleIcon(b.label).then((i) {
@@ -624,6 +661,17 @@ class _SpotMapState extends State<SpotMap> {
             strokeWidth: 1,
             zIndex: 0,
           ),
+        // Freunde mit geteiltem Standort: ruhiger Hof, weil nur ungefähr.
+        for (final f in widget.friends)
+          gm.Circle(
+            circleId: gm.CircleId('f_${f.person.id}'),
+            center: gm.LatLng(f.lat, f.lng),
+            radius: 350,
+            fillColor: LoclColors.pink.withValues(alpha: 0.07),
+            strokeColor: LoclColors.pink.withValues(alpha: 0.25),
+            strokeWidth: 1,
+            zIndex: 0,
+          ),
         // Neuer Moment: kräftiger Extra-Ring.
         for (final s in shown)
           if (_popUntil[s.id]?.isAfter(DateTime.now()) ?? false)
@@ -694,6 +742,16 @@ class _SpotMapState extends State<SpotMap> {
               anchor: const Offset(0.5, 0.5),
               zIndexInt: 1,
               onTap: b.onTap,
+            ),
+        for (final f in widget.friends)
+          if (_friendIcons['${f.person.id}|${f.person.avatarUrl}'] case final icon?)
+            gm.Marker(
+              markerId: gm.MarkerId('f_${f.person.id}'),
+              position: gm.LatLng(f.lat, f.lng),
+              icon: icon,
+              anchor: const Offset(0.5, 24 / 70),
+              zIndexInt: 8,
+              onTap: widget.onFriendTap == null ? null : () => widget.onFriendTap!(f.person),
             ),
         if (me != null && _meIcon != null)
           gm.Marker(

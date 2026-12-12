@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
@@ -18,10 +19,21 @@ final _marker = RegExp(r'\n?⟦spot:([^|⟧]+)\|([^⟧]*)⟧');
   return (body.replaceFirst(_marker, '').trim(), m.group(1), DateTime.tryParse(m.group(2) ?? '')?.toLocal());
 }
 
+/// Zeit-Feld "tipp": Spot nur geteilt, keine Einladung mit Uhrzeit.
+const _shareTag = 'tipp';
+
+/// Markierung für eine Spot-Nachricht: Einladung (mit Zeit) oder Spot-Tipp.
+String spotMarker(String spotId, {DateTime? at, bool share = false}) =>
+    '\n⟦spot:$spotId|${share ? _shareTag : at?.toUtc().toIso8601String() ?? ''}⟧';
+
+bool isSpotShare(String body) => _marker.firstMatch(body)?.group(2) == _shareTag;
+
 /// Nachrichtentext ohne Einladungs-Markierung (für Vorschauen).
 String plainMessage(String body) {
   final (t, id, _) = parseInvite(body);
-  return id == null ? body : '📍 Einladung${t.isEmpty ? '' : ': $t'}';
+  if (id == null) return body;
+  final label = isSpotShare(body) ? '📍 Spot geteilt' : '📍 Einladung';
+  return '$label${t.isEmpty ? '' : ': $t'}';
 }
 
 String _when(DateTime? t, DateTime now) {
@@ -44,6 +56,7 @@ class InviteBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final (text, spotId, at) = parseInvite(body);
+    final share = isSpotShare(body);
     final spot = spotId == null ? null : store.spot(spotId);
     if (spot == null && spotId != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => store.fetchSpots([spotId]));
@@ -53,7 +66,7 @@ class InviteBubble extends StatelessWidget {
     return SizedBox(
       width: 230,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('📍 EINLADUNG', style: LoclType.meta.copyWith(fontSize: 10.5, fontWeight: FontWeight.w800, color: mine ? LoclColors.pureWhite : LoclColors.pink)),
+        Text(share ? '📍 SPOT-TIPP' : '📍 EINLADUNG', style: LoclType.meta.copyWith(fontSize: 10.5, fontWeight: FontWeight.w800, color: mine ? LoclColors.pureWhite : LoclColors.pink)),
         const SizedBox(height: 6),
         GestureDetector(
           onTap: spot == null ? null : () => LoclRoutes.spot(context, spot),
@@ -71,7 +84,11 @@ class InviteBubble extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(spot?.name ?? 'Spot', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: LoclColors.ink)),
-                  Text('${_when(at, store.now)}${spot != null && spot.distanceText.isNotEmpty ? ' · ${spot.distanceText}' : ''}',
+                  Text([
+                    if (!share) _when(at, store.now),
+                    if (share && spot != null) spot.categoryLabel,
+                    if (spot != null && spot.distanceText.isNotEmpty) spot.distanceText,
+                  ].join(' · '),
                       style: LoclType.meta.copyWith(fontWeight: FontWeight.w700, color: LoclColors.pink)),
                 ]),
               ),
@@ -82,7 +99,7 @@ class InviteBubble extends StatelessWidget {
           const SizedBox(height: 6),
           Text(text, style: LoclType.text.copyWith(color: fg, fontSize: 15)),
         ],
-        if (!mine) ...[
+        if (!mine && !share) ...[
           const SizedBox(height: 8),
           Row(children: [
             _Quick(label: 'Bin dabei 🙌', onTap: () => _reply(context, 'Bin dabei 🙌')),
@@ -149,7 +166,7 @@ class _InviteSheetState extends State<_InviteSheet> {
   String _when = 'Jetzt';
   bool _busy = false;
 
-  static const _whens = ['Jetzt', 'In 1 Std', 'Heute Abend', 'Morgen', 'Offen'];
+  static const _whens = inviteWhens;
 
   @override
   void initState() {
@@ -186,17 +203,7 @@ class _InviteSheetState extends State<_InviteSheet> {
     super.dispose();
   }
 
-  DateTime? _at() {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    return switch (_when) {
-      'Jetzt' => now,
-      'In 1 Std' => now.add(const Duration(hours: 1)),
-      'Heute Abend' => now.hour >= 19 ? now.add(const Duration(minutes: 30)) : today.add(const Duration(hours: 19)),
-      'Morgen' => today.add(const Duration(days: 1, hours: 18)),
-      _ => null,
-    };
-  }
+  DateTime? _at() => inviteTime(_when);
 
   int get _count => _picked.length + _pickedGroups.length;
 
@@ -204,7 +211,7 @@ class _InviteSheetState extends State<_InviteSheet> {
     if (_count == 0) return;
     setState(() => _busy = true);
     final at = _at();
-    final body = '${_text.text.trim()}\n⟦spot:${widget.spot.id}|${at?.toUtc().toIso8601String() ?? ''}⟧';
+    final body = '${_text.text.trim()}${spotMarker(widget.spot.id, at: at)}';
     final api = context.store.api;
     try {
       for (final id in _picked) {
@@ -391,4 +398,187 @@ class _Picked extends StatelessWidget {
           ]),
         ),
       );
+}
+
+const inviteWhens = ['Jetzt', 'In 1 Std', 'Heute Abend', 'Morgen', 'Offen'];
+
+DateTime? inviteTime(String when) {
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  return switch (when) {
+    'Jetzt' => now,
+    'In 1 Std' => now.add(const Duration(hours: 1)),
+    'Heute Abend' => now.hour >= 19 ? now.add(const Duration(minutes: 30)) : today.add(const Duration(hours: 19)),
+    'Morgen' => today.add(const Duration(days: 1, hours: 18)),
+    _ => null,
+  };
+}
+
+/// Spot im Chat teilen oder als Aktivität vorschlagen: oben der Spot, an dem
+/// ich gerade bin, darunter Suche und Spots in der Nähe.
+/// Ergebnis: (Spot, Uhrzeit bei Vorschlag, Begleittext).
+Future<(LoclSpot, DateTime?, String)?> pickSpotForChat(BuildContext context, {required bool withTime}) =>
+    showModalBottomSheet<(LoclSpot, DateTime?, String)>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: LoclColors.white,
+      builder: (_) => _SpotPickSheet(withTime: withTime),
+    );
+
+class _SpotPickSheet extends StatefulWidget {
+  const _SpotPickSheet({required this.withTime});
+  final bool withTime;
+  @override
+  State<_SpotPickSheet> createState() => _SpotPickSheetState();
+}
+
+class _SpotPickSheetState extends State<_SpotPickSheet> {
+  final _search = TextEditingController();
+  final _note = TextEditingController();
+  List<LoclSpot> _here = [];
+  List<LoclSpot>? _results;
+  LoclSpot? _picked;
+  String _when = 'Heute Abend';
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final here = await context.store.spotsHere();
+        if (mounted) setState(() => _here = here.take(3).toList());
+      } catch (_) {}
+    });
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _query(String q) {
+    _debounce?.cancel();
+    if (q.trim().length < 2) {
+      setState(() => _results = null);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 350), () async {
+      try {
+        final r = await context.store.search(q.trim());
+        if (mounted) setState(() => _results = r);
+      } catch (_) {
+        if (mounted) setState(() => _results = []);
+      }
+    });
+  }
+
+  void _choose(LoclSpot s) {
+    if (!widget.withTime) {
+      Navigator.pop(context, (s, null, ''));
+      return;
+    }
+    setState(() => _picked = s);
+  }
+
+  Widget _row(LoclSpot s, {bool here = false}) {
+    final store = context.store;
+    final cover = store.coverFor(s);
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      onTap: () => _choose(s),
+      leading: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: SizedBox(
+          width: 46, height: 46,
+          child: cover != null
+              ? Image.network(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: s.mood.color))
+              : Container(color: s.mood.color),
+        ),
+      ),
+      title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong),
+      subtitle: Text(
+          [if (here) 'Du bist gerade hier', s.categoryLabel, if (!here && s.distanceText.isNotEmpty) s.distanceText].join(' · '),
+          maxLines: 1, overflow: TextOverflow.ellipsis,
+          style: LoclType.meta.copyWith(color: here ? LoclColors.pink : LoclColors.grey)),
+      trailing: _picked?.id == s.id ? const Icon(Icons.check_circle_rounded, color: LoclColors.pink) : null,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final list = _results ?? store.nearby.where((s) => s.hasName).take(20).toList();
+    final h = MediaQuery.sizeOf(context).height;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: SizedBox(
+          height: h * 0.72,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(widget.withTime ? 'Aktivität vorschlagen' : 'Spot teilen', style: LoclType.pageTitle),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _search,
+                onChanged: _query,
+                textInputAction: TextInputAction.search,
+                decoration: loclInput('Spot suchen', hint: 'Name oder Kategorie').copyWith(prefixIcon: const Icon(Icons.search_rounded)),
+              ),
+              const SizedBox(height: 6),
+              Expanded(
+                child: ListView(children: [
+                  if (_results == null)
+                    for (final s in _here) _row(s, here: true),
+                  if (_results == null && list.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10, bottom: 2),
+                      child: Text('In der Nähe', style: LoclType.meta),
+                    ),
+                  for (final s in list) _row(s),
+                  if (_results != null && _results!.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text('Nichts gefunden.', textAlign: TextAlign.center, style: LoclType.meta),
+                    ),
+                ]),
+              ),
+              if (widget.withTime && _picked != null) ...[
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 36,
+                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                    for (final w in inviteWhens)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
+                      ),
+                  ]),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _note,
+                  minLines: 1,
+                  maxLines: 3,
+                  maxLength: 140,
+                  keyboardType: TextInputType.multiline,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: loclInput('Nachricht (optional)', hint: 'Lust auf …?'),
+                ),
+                LoclButton(
+                  label: '${_picked!.name} vorschlagen',
+                  onPressed: () => Navigator.pop(context, (_picked!, inviteTime(_when), _note.text.trim())),
+                ),
+              ],
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
 }

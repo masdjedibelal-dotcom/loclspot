@@ -12,6 +12,7 @@ type Msg = { title: string; body: string; data: Record<string, string> };
 function plain(body: string): string {
   if (!/⟦spot:[^⟧]*⟧/.test(body)) return body;
   const t = body.replace(/\n?⟦spot:[^⟧]*⟧/, "").trim();
+  if (/⟦spot:[^|⟧]+\|tipp⟧/.test(body)) return t ? `📍 Spot-Tipp: ${t}` : "📍 Hat einen Spot geteilt";
   return t ? `📍 Einladung: ${t}` : "📍 Lädt dich zu einem Spot ein";
 }
 
@@ -124,6 +125,10 @@ async function handle(type: string, r: any) {
     }
     case "direct_messages": {
       if (r.sender_id === r.recipient_id || await blocked(r.sender_id, r.recipient_id)) return;
+      // Stummgeschalteter Chat: keine Mitteilung.
+      const { data: pref } = await db.from("chat_prefs").select("muted_until")
+        .eq("user_id", r.recipient_id).eq("partner_id", r.sender_id).maybeSingle();
+      if (pref?.muted_until && new Date(pref.muted_until) > new Date()) return;
       const p = await person(r.sender_id);
       const friends = await follows(r.recipient_id, r.sender_id);
       // Anfragen von Fremden nur einmal pro Stunde und ohne Text.

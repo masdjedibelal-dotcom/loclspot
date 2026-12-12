@@ -58,6 +58,7 @@ dependencies:
   home_widget: ^0.10.0
   camera: ^0.12.2
   image: ^4.13.1
+  flutter_slidable: ^5.2.0
 
 dev_dependencies:
   flutter_test:

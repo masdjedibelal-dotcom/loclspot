@@ -85,6 +85,19 @@ class SettingsScreen extends StatelessWidget {
           _Tile(Icons.short_text_rounded, 'Über dich', me?.bio ?? 'Noch leer', () => editBio(context)),
         ]),
         _Section('Mitteilungen', [const _HereTile()]),
+        _Section('Privatsphäre', [
+          SwitchListTile(
+            secondary: const Icon(Icons.share_location_outlined),
+            title: Text('Standort mit Freunden teilen', style: LoclType.textStrong),
+            subtitle: Text('Freunde sehen ungefähr, in welcher Gegend du bist (auf ca. 1 km gerundet, verschwindet nach 3 Std.). Nur Freunde, die dir auch folgen.',
+                style: LoclType.meta),
+            value: store.sharingLocation,
+            activeTrackColor: LoclColors.pink,
+            onChanged: (v) => store.setSharingLocation(v).catchError((_) {
+              if (context.mounted) showLoclSnack(context, 'Das klappt gerade nicht.');
+            }),
+          ),
+        ]),
         _Section('Darstellung', [
           ValueListenableBuilder<bool>(
             valueListenable: LoclTheme.dark,

@@ -371,6 +371,7 @@ class LoclStore extends ChangeNotifier {
     unawaited(HomeWidgetSync.push(this));
     unawaited(PushService.touch());
     unawaited(HereService.sync(this));
+    unawaited(syncFriendLocations());
   }
 
   /// "Gerade hier": Check-ins der letzten 2 Stunden pro Spot.
@@ -779,7 +780,39 @@ class LoclStore extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final i = prefs.getStringList('locl_interests');
       if (i != null) interests = i.toSet();
+      sharingLocation = prefs.getBool('share.loc') ?? false;
     } catch (_) {}
+  }
+
+  // ---------- Standort mit Freunden teilen (freiwillig) ----------
+  /// Aus, bis man es selbst einschaltet. Geteilt wird nur grob (~1 km),
+  /// nur mit Freunden (gegenseitig folgen), und es läuft nach 3 h ab.
+  bool sharingLocation = false;
+  List<FriendLocation> friendLocations = [];
+  DateTime? _lastShared;
+
+  Future<void> setSharingLocation(bool on) async {
+    sharingLocation = on;
+    _lastShared = null;
+    notifyListeners();
+    (await SharedPreferences.getInstance()).setBool('share.loc', on);
+    if (!signedIn) return;
+    on ? await syncFriendLocations() : await api.stopSharingLocation();
+  }
+
+  Future<void> syncFriendLocations() async {
+    if (!signedIn) return;
+    try {
+      final t = DateTime.now();
+      if (sharingLocation && hasLocation && (_lastShared == null || t.difference(_lastShared!).inMinutes >= 10)) {
+        await api.shareLocation(lat, lng);
+        _lastShared = t;
+      }
+      friendLocations = await api.friendLocations();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('LoclStore: Standort teilen: $e');
+    }
   }
 
   Future<TripPlan> planTrip(String prompt) async {

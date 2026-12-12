@@ -240,6 +240,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   onTap: () => showMeetup(context, m),
                 ),
           ],
+          // Freunde, die ihren Standort teilen und gerade an keinem Spot posten.
+          friends: [
+            if (_filter == null)
+              for (final f in store.friendLocations)
+                if (!store.moments.any((m) => m.author.id == f.person.id && store.now.difference(m.createdAt).inMinutes < 120)) f,
+          ],
+          onFriendTap: (p) => LoclRoutes.person(context, p),
           center: (store.lat, store.lng),
           me: store.me,
           myPosition: store.hasLocation ? (store.lat, store.lng) : null,
