@@ -23,11 +23,11 @@ class LoclTabBar extends StatelessWidget {
     this.centerLabel = 'Kamera',
   });
 
-  /// Standard-Tabs: Home · Karte · (Kamera) · Community · Profil.
+  /// Standard-Tabs: Home · Entdecken · (Kamera) · Community · Profil.
   static const defaultItems = [
     LoclTabItem(icon: Icons.home_rounded, label: 'Home'),
-    LoclTabItem(icon: Icons.map_outlined, label: 'Karte'),
-    LoclTabItem(icon: Icons.forum_outlined, label: 'Community'),
+    LoclTabItem(icon: Icons.explore_outlined, label: 'Entdecken'),
+    LoclTabItem(icon: Icons.groups_outlined, label: 'Community'),
     LoclTabItem(icon: Icons.person_outline_rounded, label: 'Profil'),
   ];
 

@@ -56,27 +56,24 @@ void main() {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    for (final tab in ['Karte', 'Community', 'Profil', 'Home']) {
+    for (final tab in ['Entdecken', 'Community', 'Profil', 'Home']) {
       await tester.tap(find.bySemanticsLabel(tab).last);
       await settle(tester);
       expect(tester.takeException(), isNull, reason: tab);
     }
   });
 
-  testWidgets('Kamera-Knopf öffnet die Kamera mit Modi', (tester) async {
+  testWidgets('Kamera-Knopf öffnet die Kamera mit Foto und Video', (tester) async {
     store = makeStore(uid: 'u1');
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('Kamera').last);
     await settle(tester);
-    expect(find.text('Moment posten'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Treffen').last);
+    expect(find.bySemanticsLabel('Foto machen'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Video').last);
     await settle(tester);
-    expect(find.text('Treffen starten'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Frage').last);
-    await settle(tester);
-    expect(find.text('Frag die Leute vor Ort'), findsOneWidget);
+    expect(find.bySemanticsLabel('Video aufnehmen'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -86,10 +83,10 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
 
-    // Events von heute stehen auf Home unter "Heute los".
-    final vertical = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
-    await tester.scrollUntilVisible(find.text('Feierabend-Drinks'), 300, scrollable: vertical);
-    expect(find.text('Heute los'), findsOneWidget);
+    // Events von heute zeigt Home über den Filter "Events" in der Liste unter der Karte.
+    await tester.tap(find.text('Events').first);
+    await settle(tester);
+    await tester.drag(find.text('Feierabend-Drinks').first, const Offset(0, -200));
     await settle(tester);
     await tester.tap(find.text('Feierabend-Drinks').first);
     await settle(tester);
@@ -101,8 +98,6 @@ void main() {
     await settle(tester);
 
     await tester.tap(find.bySemanticsLabel('Community').last);
-    await settle(tester);
-    await tester.tap(find.text('Gruppen').last);
     await settle(tester);
     await tester.tap(find.text('Beitreten').first);
     await settle(tester);

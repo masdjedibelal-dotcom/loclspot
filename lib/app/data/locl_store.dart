@@ -197,6 +197,17 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Automatische Stadt-Liste einer Kategorie ("Top Kaffee in deiner Stadt"):
+  /// alle bekannten Orte bis 25 km, nach dale-Ranking, ohne Kino/Theater.
+  List<LoclSpot> cityList(String category, {int n = 10}) {
+    final pool = _spots.values
+        .where((s) => s.category == category &&
+            (s.distanceKm ?? 0) <= 25 && !s.isVenue)
+        .toList()
+      ..sort((a, b) => daleScore(b).compareTo(daleScore(a)));
+    return pool.take(n).toList();
+  }
+
   /// Offene "Wer kommt mit?"-Treffen in der Nähe (bis 3 km).
   List<LoclMeetup> meetups = [];
 
@@ -486,13 +497,37 @@ class LoclStore extends ChangeNotifier {
     }
   }
 
+  /// Suchbegriffe, die eine Kategorie meinen ("Bar", "Kaffee" ...).
+  static String? categoryFor(String q) {
+    final t = q.toLowerCase().trim();
+    if (RegExp(r'^(bar|bars|kneipe|pub|cocktail|drinks?|wein)').hasMatch(t)) return 'bar';
+    if (RegExp(r'^(caf[eé]s?|kaffee|coffee|frühstück|brunch)').hasMatch(t)) return 'cafe';
+    if (RegExp(r'^(essen|restaurant|pizza|burger|sushi|döner|food)').hasMatch(t)) return 'food';
+    if (RegExp(r'^(club|clubs|feiern|tanzen|nachtleben)').hasMatch(t)) return 'nightlife';
+    if (RegExp(r'^(park|parks|see|seen|natur|biergarten|draußen)').hasMatch(t)) return 'outdoor';
+    if (RegExp(r'^(museum|museen|galerie|kunst)').hasMatch(t)) return 'culture';
+    return null;
+  }
+
+  /// Google-Treffer plus unsere eigenen Spots in der Nähe, die passen
+  /// (die kosten nichts und bringen bei Kategorien deutlich mehr Treffer).
   Future<List<LoclSpot>> search(String q) async {
     final results = await api.searchPlaces(q, lat, lng);
     for (final s in results) {
       _info[s.placeId] = s.info!;
       _remember(s);
     }
-    return [for (final s in results) _spots[s.id]!];
+    final google = [for (final s in results) _spots[s.id]!];
+    final cat = categoryFor(q);
+    final term = q.toLowerCase().trim();
+    final local = located.where((s) {
+      if (!s.hasName) return false;
+      if (cat != null) return s.category == cat || (cat == 'bar' && s.category == 'nightlife');
+      return term.length >= 3 && s.name.toLowerCase().contains(term);
+    }).toList()
+      ..sort((a, b) => (daleScore(b) - (b.distanceKm ?? 0) * 0.3).compareTo(daleScore(a) - (a.distanceKm ?? 0) * 0.3));
+    final seen = <String>{};
+    return [...google, ...local].where((s) => seen.add(s.id)).take(40).toList();
   }
 
   Future<List<LoclMoment>> momentsForSpot(String spotId) async {
@@ -589,8 +624,8 @@ class LoclStore extends ChangeNotifier {
     }
   }
 
-  Future<LoclEvent> createEvent({required LoclSpot spot, required String title, required DateTime start, String? description, String? groupId}) async {
-    final e = await api.createEvent(spotId: spot.id, title: title, start: start, description: description, groupId: groupId);
+  Future<LoclEvent> createEvent({required LoclSpot spot, required String title, required DateTime start, String? description, String? groupId, bool isPublic = true}) async {
+    final e = await api.createEvent(spotId: spot.id, title: title, start: start, description: description, groupId: groupId, isPublic: isPublic);
     myEventIds.add(e.id);
     events = [...events, e]..sort((a, b) => a.start.compareTo(b.start));
     notifyListeners();

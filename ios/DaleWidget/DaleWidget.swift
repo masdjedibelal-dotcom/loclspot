@@ -8,34 +8,40 @@ private let appGroup = "group.com.masdjedi.locl"
 private let berry = Color(red: 200/255, green: 70/255, blue: 110/255)
 private let berryLight = Color(red: 247/255, green: 227/255, blue: 234/255)
 
+struct Spot {
+  let name: String
+  let meta: String
+  let live: Bool
+}
+
 struct DaleEntry: TimelineEntry {
   let date: Date
-  let hotName: String
-  let hotMeta: String
-  let hotHeat: Int
-  let live: Int
-  let meetups: Int
-  let streak: Int
-  let moments: Int
+  let headline: String
+  let spots: [Spot]
 }
 
 struct DaleProvider: TimelineProvider {
   func read() -> DaleEntry {
     let d = UserDefaults(suiteName: appGroup)
+    var spots: [Spot] = []
+    for k in 1...3 {
+      let name = d?.string(forKey: "top\(k)") ?? ""
+      if name.isEmpty { continue }
+      spots.append(Spot(name: name, meta: d?.string(forKey: "top\(k)_meta") ?? "", live: d?.bool(forKey: "top\(k)_live") ?? false))
+    }
     return DaleEntry(
       date: Date(),
-      hotName: d?.string(forKey: "hot_name") ?? "Entdecke deine Stadt",
-      hotMeta: d?.string(forKey: "hot_meta") ?? "",
-      hotHeat: d?.integer(forKey: "hot_heat") ?? 0,
-      live: d?.integer(forKey: "live") ?? 0,
-      meetups: d?.integer(forKey: "meetups") ?? 0,
-      streak: d?.integer(forKey: "streak") ?? 0,
-      moments: d?.integer(forKey: "moments") ?? 0
+      headline: d?.string(forKey: "headline") ?? "Schau, was um dich los ist",
+      spots: spots
     )
   }
 
   func placeholder(in context: Context) -> DaleEntry {
-    DaleEntry(date: Date(), hotName: "Café am Eck", hotMeta: "Kaffee · 300 m", hotHeat: 6, live: 12, meetups: 3, streak: 4, moments: 8)
+    DaleEntry(date: Date(), headline: "3 Freunde gerade unterwegs", spots: [
+      Spot(name: "Café am Eck", meta: "4 da · 2 Momente", live: true),
+      Spot(name: "Isarufer", meta: "6 da", live: true),
+      Spot(name: "Bar Centrale", meta: "Bar · 400 m", live: false),
+    ])
   }
 
   func getSnapshot(in context: Context, completion: @escaping (DaleEntry) -> Void) {
@@ -57,13 +63,17 @@ struct Wordmark: View {
   }
 }
 
-struct Stat: View {
-  let value: String
-  let label: String
+struct SpotRow: View {
+  let spot: Spot
   var body: some View {
-    VStack(alignment: .leading, spacing: 0) {
-      Text(value).font(.system(size: 20, weight: .heavy, design: .rounded))
-      Text(label).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+    HStack(alignment: .center, spacing: 8) {
+      Circle().fill(spot.live ? berry : Color.secondary.opacity(0.35)).frame(width: 8, height: 8)
+      VStack(alignment: .leading, spacing: 0) {
+        Text(spot.name).font(.system(size: 13, weight: .heavy, design: .rounded)).lineLimit(1)
+        if !spot.meta.isEmpty {
+          Text(spot.meta).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary).lineLimit(1)
+        }
+      }
     }
   }
 }
@@ -72,15 +82,10 @@ struct DaleWidgetView: View {
   @Environment(\.widgetFamily) var family
   let entry: DaleEntry
 
-  var hot: some View {
-    VStack(alignment: .leading, spacing: 2) {
-      Text(entry.hotHeat > 0 ? "🔥 Gerade angesagt" : "✨ Tipp für dich")
-        .font(.system(size: 11, weight: .bold)).foregroundStyle(berry)
-      Text(entry.hotName).font(.system(size: 17, weight: .heavy, design: .rounded)).lineLimit(2)
-      if !entry.hotMeta.isEmpty {
-        Text(entry.hotMeta).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
-      }
-    }
+  var headline: some View {
+    Text(entry.headline)
+      .font(.system(size: family == .systemSmall ? 16 : 18, weight: .heavy, design: .rounded))
+      .lineLimit(3)
   }
 
   var body: some View {
@@ -89,23 +94,25 @@ struct DaleWidgetView: View {
         VStack(alignment: .leading, spacing: 6) {
           Wordmark()
           Spacer(minLength: 0)
-          hot
-          Text("\(entry.live) unterwegs").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+          headline
+          if let first = entry.spots.first { SpotRow(spot: first) }
         }
       } else {
         HStack(alignment: .top, spacing: 14) {
           VStack(alignment: .leading, spacing: 6) {
             Wordmark()
             Spacer(minLength: 0)
-            hot
+            headline
           }
-          Spacer(minLength: 0)
+          .frame(maxWidth: .infinity, alignment: .leading)
           VStack(alignment: .leading, spacing: 8) {
-            Stat(value: "\(entry.live)", label: "gerade unterwegs")
-            Stat(value: "\(entry.meetups)", label: "suchen Begleitung")
-            Stat(value: entry.streak > 0 ? "🔥\(entry.streak)" : "\(entry.moments)", label: entry.streak > 0 ? "Tage Streak" : "Momente heute")
+            ForEach(Array(entry.spots.enumerated()), id: \.offset) { _, s in SpotRow(spot: s) }
+            if entry.spots.isEmpty {
+              Text("Öffne dale, um Orte in deiner Nähe zu sehen.").font(.system(size: 11)).foregroundStyle(.secondary)
+            }
           }
           .padding(10)
+          .frame(maxWidth: .infinity, alignment: .leading)
           .background(RoundedRectangle(cornerRadius: 16).fill(berryLight))
         }
       }

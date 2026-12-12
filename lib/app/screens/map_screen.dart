@@ -26,13 +26,15 @@ class _MapScreenState extends State<MapScreen> {
 
   static const _filters = {
     'Alle': null,
+    'Freunde': 'friends',
     'Live jetzt': 'live',
     'Heute los': 'events',
     'Kaffee': 'cafe',
-    'Drinks': 'bar',
     'Essen': 'food',
-    'Draußen': 'outdoor',
-    'Kultur': 'culture',
+    'Bars': 'bar',
+    'Clubs': 'nightlife',
+    'Parks & Seen': 'outdoor',
+    'Museen & Kunst': 'culture',
   };
 
   @override
@@ -49,6 +51,16 @@ class _MapScreenState extends State<MapScreen> {
     final store = context.store;
     final live = store.momentsBySpot.keys.toSet();
     final f = _filters[_filter];
+    // Freunde nur dort, wo sie in den letzten 2 Stunden vor Ort gepostet haben.
+    // Kein Live-Standort: niemand wird ständig geortet.
+    final friendAt = <String, LoclMoment>{};
+    for (final e in store.momentsBySpot.entries) {
+      for (final m in e.value) {
+        if (!store.following.contains(m.author.id) || store.now.difference(m.createdAt).inMinutes >= 120) continue;
+        final cur = friendAt[e.key];
+        if (cur == null || m.createdAt.isAfter(cur.createdAt)) friendAt[e.key] = m;
+      }
+    }
     final eventSpots = {
       for (final e in store.events)
         if (e.isLive(store.now) || store.eventsOn(store.now).contains(e)) e.spotId,
@@ -56,26 +68,35 @@ class _MapScreenState extends State<MapScreen> {
     final spots = store.located.where((s) {
       if (f == null) return true;
       if (f == 'live') return live.contains(s.id);
+      if (f == 'friends') return friendAt.containsKey(s.id);
       if (f == 'events') return eventSpots.contains(s.id);
-      if (f == 'bar') return s.category == 'bar' || s.category == 'nightlife';
+      if (f == 'culture') return s.category == 'culture' && !s.isVenue;
       return s.category == f;
     }).toList();
-    final named = (_visible.isEmpty ? spots.where((s) => s.hasName).take(20) : _visible.where((s) => s.hasName)).toList();
+    // Nach einem Filterwechsel sofort die passenden Orte zeigen, nicht die alten.
+    final visibleNow = _visible.where((s) => spots.contains(s)).toList();
+    final named = (visibleNow.isEmpty
+            ? (spots.where((s) => s.hasName).toList()
+                  ..sort((a, b) => (store.daleScore(b) - (b.distanceKm ?? 0) * 0.3).compareTo(store.daleScore(a) - (a.distanceKm ?? 0) * 0.3)))
+                .take(10)
+            : visibleNow.where((s) => s.hasName))
+        .toList();
 
     return Scaffold(
       body: Stack(children: [
         Positioned.fill(
           child: SpotMap(
             spots: spots, live: live, heat: store.heat,
-            people: {
-              for (final e in store.momentsBySpot.entries)
-                if (e.value.isNotEmpty) e.key: e.value.first.author,
-            },
+            people: {for (final e in friendAt.entries) e.key: e.value.author},
             center: (store.lat, store.lng),
             onSpotTap: (s) => LoclRoutes.spot(context, s),
             rank: (s) => store.daleScore(s) - (s.distanceKm ?? 0) * 0.3,
+            maxPins: 10,
+            searchButton: true,
             onAreaChanged: (la, ln) => store.exploreArea(la, ln),
             onVisible: (v) {
+              // Namen nur für die sichtbaren Orte nachladen.
+              store.ensureInfo(v.where((s) => !s.hasName).toList());
               if (mounted) setState(() => _visible = v);
             },
           ),
@@ -115,10 +136,13 @@ class _MapScreenState extends State<MapScreen> {
                   scrollDirection: Axis.horizontal,
                   children: [
                     for (final name in _filters.keys)
-                      if (name != 'Heute los' || eventSpots.isNotEmpty)
+                      if ((name != 'Heute los' || eventSpots.isNotEmpty) && (name != 'Freunde' || friendAt.isNotEmpty))
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
-                        child: LoclChip(label: name, height: 38, selected: _filter == name, onTap: () => setState(() => _filter = name)),
+                        child: LoclChip(label: name, height: 38, selected: _filter == name, onTap: () => setState(() {
+                          _filter = name;
+                          _visible = [];
+                        })),
                       ),
                   ],
                 ),
@@ -131,7 +155,12 @@ class _MapScreenState extends State<MapScreen> {
         Positioned(
           left: 0, right: 0,
           bottom: widget.inTab ? tabBarSpace(context) - 10 : MediaQuery.paddingOf(context).bottom + 16,
-          child: named.isEmpty
+          child: f == 'friends'
+              ? _FriendsCarousel(entries: [
+                  for (final e in friendAt.entries)
+                    if (store.spot(e.key) != null) (e.value, store.spot(e.key)!),
+                ]..sort((a, b) => b.$1.createdAt.compareTo(a.$1.createdAt)))
+              : named.isEmpty
               ? Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: EmptyCard(title: 'Hier ist gerade nichts', text: 'Probier einen anderen Filter.', icon: Icons.map_outlined),
@@ -139,6 +168,51 @@ class _MapScreenState extends State<MapScreen> {
               : SpotCarousel(key: ValueKey(named.first.id), spots: named),
         ),
       ]),
+    );
+  }
+}
+
+/// Unten bei "Freunde": Personen statt Orte. Tipp öffnet die Person.
+class _FriendsCarousel extends StatelessWidget {
+  const _FriendsCarousel({required this.entries});
+  final List<(LoclMoment, LoclSpot)> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = context.store.now;
+    return SizedBox(
+      height: 92,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        itemCount: entries.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (_, i) {
+          final (m, spot) = entries[i];
+          return Pressable(
+            onTap: () => LoclRoutes.person(context, m.author),
+            child: Container(
+              width: 240,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: LoclColors.white, borderRadius: BorderRadius.circular(22),
+                boxShadow: const [BoxShadow(color: Color(0x1F111111), blurRadius: 22, offset: Offset(0, 8))],
+              ),
+              child: Row(children: [
+                personAvatarOf(m.author, size: 52, ring: true),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(m.author.firstName, style: LoclType.textStrong, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text('bei ${spot.name}', style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(m.agoText(now), style: LoclType.meta.copyWith(fontSize: 12)),
+                  ]),
+                ),
+              ]),
+            ),
+          );
+        },
+      ),
     );
   }
 }

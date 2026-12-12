@@ -78,6 +78,40 @@ class MeetupCard extends StatelessWidget {
   }
 }
 
+/// Treffen ohne vorher gewählten Spot (z. B. das "+" bei "Wer kommt mit?"):
+/// erst einen Ort in der Nähe wählen, dann Zeit und Notiz.
+Future<bool> startMeetupAnywhere(BuildContext context) async {
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um ein Treffen zu starten.')) return false;
+  if (!context.mounted) return false;
+  final store = context.store;
+  final spots = store.namedNearby.where((s) => !s.isVenue).take(8).toList();
+  final spot = await showModalBottomSheet<LoclSpot>(
+    context: context,
+    showDragHandle: true,
+    backgroundColor: LoclColors.white,
+    builder: (c) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Wo triffst du dich?', style: LoclType.heading),
+          const SizedBox(height: 8),
+          if (spots.isEmpty) Text('Wir finden gerade keine Orte in deiner Nähe.', style: LoclType.text),
+          for (final s in spots)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.place_outlined),
+              title: Text(s.name, style: LoclType.textStrong),
+              subtitle: Text('${s.categoryLabel} · ${s.distanceText}', style: LoclType.meta),
+              onTap: () => Navigator.pop(c, s),
+            ),
+        ]),
+      ),
+    ),
+  );
+  if (spot == null || !context.mounted) return false;
+  return startMeetup(context, spot);
+}
+
 /// Fragt Zeit und Notiz ab und legt ein Treffen an. true, wenn es angelegt wurde.
 Future<bool> startMeetup(BuildContext context, LoclSpot spot) async {
   if (!await ensureSignedIn(context, reason: 'Melde dich an, um ein Treffen zu starten.')) return false;
@@ -147,11 +181,12 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
                 ]),
                 if (m.note != null) ...[
                   const SizedBox(height: 14),
+                  // Der Text der Person als Zitat, ruhig in Schwarz (max. 140 Zeichen).
                   Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(18)),
-                    child: Text('„${m.note!}“', style: LoclType.text.copyWith(fontSize: 17)),
+                    padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
+                    decoration: BoxDecoration(border: Border(left: BorderSide(color: LoclColors.ink, width: 3))),
+                    child: Text('„${m.note!}“', style: LoclType.text.copyWith(fontSize: 17, fontWeight: FontWeight.w600, color: LoclColors.ink)),
                   ),
                 ],
                 if (spot != null) ...[
@@ -192,23 +227,34 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
                       ),
                   ]),
                 ],
-                const SizedBox(height: 14),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(14)),
-                  child: Text('Sicher treffen: nur an öffentlichen Orten, sag jemandem Bescheid, wo du bist, und geh, wenn sich etwas falsch anfühlt.',
-                      style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
-                ),
-                if (!mine)
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      onPressed: () => reportContent(context, type: 'meetup', id: m.id, what: 'Treffen'),
-                      icon: const Icon(Icons.flag_outlined, size: 18),
-                      label: const Text('Treffen melden'),
+                const SizedBox(height: 6),
+                Row(children: [
+                  // Sicherheitstipps als kleines Popover hinter dem ⓘ statt als Kasten.
+                  Tooltip(
+                    triggerMode: TooltipTriggerMode.tap,
+                    showDuration: const Duration(seconds: 6),
+                    margin: const EdgeInsets.symmetric(horizontal: 24),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(14)),
+                    textStyle: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontSize: 13),
+                    message: 'Triff dich nur an öffentlichen Orten, sag jemandem Bescheid, wo du bist, und geh, wenn sich etwas falsch anfühlt.',
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.info_outline_rounded, size: 18, color: LoclColors.grey),
+                        const SizedBox(width: 6),
+                        Text('Sicher treffen', style: LoclType.meta.copyWith(fontSize: 13)),
+                      ]),
                     ),
                   ),
+                  const Spacer(),
+                  if (!mine)
+                    TextButton.icon(
+                      onPressed: () => reportContent(context, type: 'meetup', id: m.id, what: 'Treffen'),
+                      icon: Icon(Icons.flag_outlined, size: 18, color: LoclColors.grey),
+                      label: Text('Melden', style: LoclType.meta.copyWith(fontSize: 13)),
+                    ),
+                ]),
                 const SizedBox(height: 8),
                 if (!mine)
                   Row(children: [

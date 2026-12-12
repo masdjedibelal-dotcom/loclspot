@@ -7,8 +7,9 @@ import '../widgets/common.dart';
 import '../widgets/text_prompt.dart';
 import 'shell_screen.dart';
 
-/// Gruppen: meine Gruppen und Gruppen zum Entdecken.
-class GroupsScreen extends StatelessWidget {
+/// Community: nur Gruppen. "Meine Gruppen" und "Empfohlen", sortiert nach
+/// Freunden in der Gruppe, Nähe (Events in der Umgebung) und Aktivität.
+class GroupsScreen extends StatefulWidget {
   const GroupsScreen({super.key, this.embedded = false});
 
   /// Im Community-Tab: ohne eigene Kopfzeile.
@@ -29,17 +30,54 @@ class GroupsScreen extends StatelessWidget {
   }
 
   @override
+  State<GroupsScreen> createState() => _GroupsScreenState();
+}
+
+class _GroupsScreenState extends State<GroupsScreen> {
+  /// Empfehlungen vom Server: (Gruppen-ID, Freunde drin), schon sortiert.
+  List<(String, int)>? _rec;
+
+  bool get embedded => widget.embedded;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadRec());
+  }
+
+  Future<void> _loadRec() async {
+    final store = context.store;
+    if (!store.signedIn) return;
+    try {
+      final r = await store.api.recommendedGroups(store.lat, store.lng);
+      if (mounted) setState(() => _rec = r);
+    } catch (_) {}
+  }
+
+  Future<void> create(BuildContext context) => GroupsScreen.create(context);
+
+  @override
   Widget build(BuildContext context) {
     final store = context.store;
     final mine = store.myGroups;
     final mineIds = mine.map((g) => g.id).toSet();
-    final discover = store.publicGroups.where((g) => !mineIds.contains(g.id)).toList();
+    final byId = {for (final g in store.publicGroups) g.id: g};
+    final friendsIn = <String, int>{for (final r in _rec ?? const <(String, int)>[]) r.$1: r.$2};
+    final ranked = [for (final r in _rec ?? const <(String, int)>[]) if (byId[r.$1] != null && !mineIds.contains(r.$1)) byId[r.$1]!];
+    final rankedIds = ranked.map((g) => g.id).toSet();
+    final discover = [
+      ...ranked,
+      ...store.publicGroups.where((g) => !mineIds.contains(g.id) && !rankedIds.contains(g.id)),
+    ];
     final upcoming = store.events.where((e) => e.groupId != null && mineIds.contains(e.groupId)).take(3).toList();
     final list = RefreshIndicator(
           color: LoclColors.pink,
-          onRefresh: store.signedInChanged,
+          onRefresh: () async {
+            await store.signedInChanged();
+            await _loadRec();
+          },
           child: ListView(padding: EdgeInsets.fromLTRB(0, embedded ? 8 : 0, 0, tabBarSpace(context)), children: [
-            if (!embedded) TabHeader(title: 'Gruppen', actions: [
+            if (!embedded) TabHeader(title: 'Community', actions: [
               RoundIconButton(
                 icon: Icons.add_rounded, label: 'Gruppe gründen', background: LoclColors.pink, foreground: LoclColors.white,
                 onPressed: () => create(context),
@@ -60,7 +98,7 @@ class GroupsScreen extends StatelessWidget {
                     ),
                   const SizedBox(height: 8),
                 ],
-                const LoclSectionLabel('Deine Gruppen'),
+                const LoclSectionLabel('Meine Gruppen'),
                 const SizedBox(height: 8),
                 if (mine.isEmpty)
                   EmptyCard(
@@ -72,7 +110,7 @@ class GroupsScreen extends StatelessWidget {
                   ),
                 for (final g in mine) Padding(padding: const EdgeInsets.only(bottom: 10), child: GroupRow(group: g)),
                 const SizedBox(height: 14),
-                const LoclSectionLabel('Entdecken'),
+                const LoclSectionLabel('Empfohlen'),
                 const SizedBox(height: 8),
                 if (discover.isEmpty)
                   Text('Noch keine weiteren Gruppen. Sei die erste Person, die eine gründet.', style: LoclType.meta),
@@ -81,11 +119,15 @@ class GroupsScreen extends StatelessWidget {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: GroupRow(
                       group: g,
+                      subtitle: (friendsIn[g.id] ?? 0) > 0
+                          ? '${friendsIn[g.id] == 1 ? '1 Freund' : '${friendsIn[g.id]} Freunde'} drin · ${g.memberCount} Mitglieder'
+                          : null,
                       trailing: LoclButton(
                         label: 'Beitreten', variant: LoclButtonVariant.soft,
                         onPressed: () async {
                           if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
                           if (context.mounted) await context.store.toggleMember(g);
+                          _loadRec();
                         },
                       ),
                     ),

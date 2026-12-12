@@ -37,6 +37,7 @@ class _CreateEventState extends State<_CreateEvent> {
   late DateTime _day;
   TimeOfDay _time = const TimeOfDay(hour: 19, minute: 0);
   String? _groupId;
+  bool _open = true;
   bool _busy = false;
 
   @override
@@ -64,7 +65,7 @@ class _CreateEventState extends State<_CreateEvent> {
     setState(() => _busy = true);
     try {
       final e = await context.store.createEvent(
-        spot: widget.spot, title: _title.text, start: _start, description: _about.text, groupId: _groupId,
+        spot: widget.spot, title: _title.text, start: _start, description: _about.text, groupId: _groupId, isPublic: _groupId != null || _open,
       );
       if (mounted) Navigator.of(context).pop(e);
     } catch (_) {
@@ -82,7 +83,7 @@ class _CreateEventState extends State<_CreateEvent> {
       padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Event planen', style: LoclType.heading),
+          Text('Event starten', style: LoclType.heading),
           const SizedBox(height: 4),
           Text('bei ${widget.spot.name}', style: LoclType.meta.copyWith(fontSize: 14)),
           const SizedBox(height: 14),
@@ -116,18 +117,25 @@ class _CreateEventState extends State<_CreateEvent> {
               ),
             ),
           ]),
+          const SizedBox(height: 14),
+          Text('WER SIEHT ES?', style: LoclType.label),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            LoclChip(label: 'Offen für alle', selected: _groupId == null && _open, onTap: () => setState(() { _groupId = null; _open = true; })),
+            LoclChip(label: 'Nur Freunde', selected: _groupId == null && !_open, onTap: () => setState(() { _groupId = null; _open = false; })),
+          ]),
           if (store.myGroups.isNotEmpty) ...[
             const SizedBox(height: 14),
             Text('FÜR EINE GRUPPE?', style: LoclType.label),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              LoclChip(label: 'Offen für alle', selected: _groupId == null, onTap: () => setState(() => _groupId = null)),
+              LoclChip(label: 'Keine Gruppe', selected: _groupId == null, onTap: () => setState(() => _groupId = null)),
               for (final g in store.myGroups)
                 LoclChip(label: g.name, selected: _groupId == g.id, onTap: () => setState(() => _groupId = g.id)),
             ]),
           ],
           const SizedBox(height: 18),
-          LoclButton(label: _busy ? 'Wird angelegt …' : 'Event anlegen', expand: true, onPressed: _busy ? null : _save),
+          LoclButton(label: _busy ? 'Wird angelegt …' : 'Event starten', expand: true, onPressed: _busy ? null : _save),
         ]),
       ),
     );

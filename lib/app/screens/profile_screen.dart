@@ -7,7 +7,6 @@ import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/badges_view.dart';
-import '../data/badges.dart';
 import '../widgets/login_options.dart';
 import '../widgets/spot_map.dart';
 import 'settings_screen.dart';
@@ -79,13 +78,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Expanded(
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
                 _stat('${store.visited.length}', 'Orte'),
-                _stat('${computeBadges(store.myStats).where((b) => b.tier > 0).length}', 'Badges'),
+                _stat('${store.following.length}', 'Folge ich'),
                 _stat(store.streak > 0 ? '🔥${store.streak}' : '0', 'Streak'),
               ]),
             ),
           ]),
           const SizedBox(height: 12),
-          Text(me?.displayName ?? '', style: LoclType.heading.copyWith(fontSize: 22)),
+          Row(children: [
+            Flexible(child: Text(me?.displayName ?? '', style: LoclType.heading.copyWith(fontSize: 22), overflow: TextOverflow.ellipsis)),
+            if (me != null) ...[const SizedBox(width: 8), LevelBadge(person: me)],
+          ]),
           if (me?.bio != null) ...[
             const SizedBox(height: 4),
             Text(me!.bio!, style: LoclType.text.copyWith(fontSize: 15)),
@@ -137,10 +139,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _WhereIWas(store: store),
           const SizedBox(height: 16),
           _NeighbourhoodProgress(store: store),
-          BadgesSection(badges: computeBadges(store.myStats), streak: store.streak),
-          const SizedBox(height: 12),
-          const WeeklyQuest(),
-          const SizedBox(height: 16),
           const SizedBox(height: 16),
           Row(children: [
             for (final t in ['Besucht', 'Gespeichert'])
