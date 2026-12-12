@@ -307,8 +307,12 @@ async function syncDestinationOne(gkey: string, lat: number, lng: number, radius
     saved += count ?? 0;
   }
   // Was dieser Lauf nicht mehr geliefert hat (vorbei, abgesagt, jetzt ausgefiltert), fliegt raus.
-  const { count: removed } = await db.from("events").delete({ count: "exact" })
-    .eq("source", "destination_one").lt("synced_at", now);
+  // Nur wenn der Abruf etwas geliefert hat, damit eine leere Antwort nicht alles löscht.
+  let removed = 0;
+  if (rows.length > 0) {
+    const { count } = await db.from("events").delete({ count: "exact" }).eq("source", "destination_one").lt("synced_at", now);
+    removed = count ?? 0;
+  }
   return { fetched: items.length, upcoming: rows.length + noSpot, saved, noSpot, removed };
 }
 
