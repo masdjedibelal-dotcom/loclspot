@@ -7,6 +7,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { BOTS, LISTS, PLACES, QUOTES, CAPTIONS } from "./data.ts";
 import { extraBots, GROUPS, groupChatter, dmReply, OPENERS } from "./social.ts";
 import { makeLife } from "./life.ts";
+import { listMedia } from "./media.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -501,7 +502,13 @@ Deno.serve(async (req) => {
     const life = makeLife({ db, resolvePlace, postMoment, createBot });
     const out = body.action === "seed" ? await seed()
       : body.action === "personas" ? await life.personas(Number(body.target) || 0)
-      : body.action === "life" ? await life.life({ plan: body.plan !== false })
+      : body.action === "life" ? await (async () => {
+          const r: any = await life.life({ plan: body.plan !== false });
+          // Neue Bot-Listen bekommen gleich Titelbild, Notizen und Fotos
+          if ((r.log ?? []).some((x: string) => x.startsWith("Liste:"))) r.media = await listMedia(db, { videos: 0 });
+          return r;
+        })()
+      : body.action === "listmedia" ? await listMedia(db, { videos: Number(body.videos ?? 3), force: !!body.force })
       : body.action === "clear" ? await clear()
       : body.action === "social" ? await social(typeof body.friend === "string" ? body.friend : undefined)
       : body.action === "dm" ? await (async () => { const ids = await botIds(); return { replies: await dmTick(ids), meetups: await meetupTick(ids) }; })()

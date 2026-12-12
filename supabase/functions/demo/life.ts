@@ -442,7 +442,7 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
       if (s && !rows.some((r) => r.spot_id === s.id)) rows.push({ spot_id: s.id, position: k, note: String(pl.note).slice(0, 200) });
     }
     if (rows.length < 3) return;
-    const { data: created, error } = await db.from("lists").insert({ owner_id: owner, title: String(l.title).slice(0, 80), description: String(l.description).slice(0, 200), emoji: l.emoji, is_public: true }).select("id").single();
+    const { data: created, error } = await db.from("lists").insert({ owner_id: owner, title: String(l.title).slice(0, 60), description: String(l.description).slice(0, 200), emoji: l.emoji, is_public: true }).select("id").single();
     if (error || !created) { log.push(`Liste: ${error?.message}`); return; }
     await db.from("list_spots").upsert(rows.map((r) => ({ ...r, list_id: created.id })), { onConflict: "list_id,spot_id" });
     const fans = people.filter((p) => p.user_id !== owner && Math.random() < 0.12).map((p) => ({ user_id: p.user_id, list_id: created.id }));
