@@ -22,19 +22,22 @@ class LiveNow {
         }
       }
     }
+    // Pro Spot genau EIN Pin. Was dort geplant ist, wird gesammelt und nach
+    // Wichtigkeit sortiert: laufendes Event > Event in den nächsten 12 h >
+    // Gesuch. Das wichtigste steht im Badge, der Rest als "+N". Ein Event
+    // übernimmt den Fokus (Titel statt Spot-Name).
+    final plans = <String, List<(int, DateTime, String, bool, String?)>>{};
     for (final m in store.meetups) {
       final sid = m.spotId;
       if (sid == null) continue; // Gesuche ohne Ort stehen nur im Feed.
       final t = m.startsAt;
-      if (t != null && t.isBefore(now.subtract(const Duration(hours: 3)))) continue;
-      if (badge[sid] == null) {
-        badge[sid] = t == null
-            ? '${m.activity ?? 'Leute'} gesucht'
-            : t.isAfter(now)
-                ? '${hm(t)} · ${m.activity ?? 'sucht Leute'}'
-                : 'Wer kommt mit?';
-        badgeLive[sid] = true;
-      }
+      if (t != null && t.isBefore(now.subtract(const Duration(hours: 3)))) continue; // abgelaufen
+      final label = t == null
+          ? '${m.activity ?? 'Leute'} gesucht'
+          : t.isAfter(now)
+              ? '${hm(t)} · ${m.activity ?? 'Wer kommt mit?'}'
+              : (m.activity ?? 'Wer kommt mit?');
+      (plans[sid] ??= []).add((1, t ?? now.add(const Duration(days: 30)), label, true, null));
       for (final p in [m.host, ...m.joiners]) {
         if (store.following.contains(p.id) && !(friends[sid] ?? const []).any((x) => x.id == p.id)) {
           (friends[sid] ??= []).add(p);
@@ -42,13 +45,19 @@ class LiveNow {
       }
     }
     for (final e in store.events) {
-      // Events (offiziell) schwarz mit Stern, Gesuche von Leuten pink.
       if (e.isLive(now)) {
-        badge[e.spotId] = '★ LIVE';
-        badgeLive[e.spotId] = false;
-      } else if (e.start.isAfter(now) && e.start.difference(now).inHours < 12 && !badge.containsKey(e.spotId)) {
-        badge[e.spotId] = '★ ${hm(e.start)}';
+        (plans[e.spotId] ??= []).add((3, e.start, '★ LIVE', false, e.title));
+      } else if (e.start.isAfter(now) && e.start.difference(now).inHours < 12) {
+        (plans[e.spotId] ??= []).add((2, e.start, '★ ${hm(e.start)}', false, e.title));
       }
+    }
+    for (final entry in plans.entries) {
+      final list = entry.value..sort((a, b) => a.$1 != b.$1 ? b.$1.compareTo(a.$1) : a.$2.compareTo(b.$2));
+      final top = list.first;
+      badge[entry.key] = list.length > 1 ? '${top.$3} +${list.length - 1}' : top.$3;
+      badgeLive[entry.key] = top.$4;
+      if (top.$5 != null) focus[entry.key] = top.$5!;
+      if (top.$1 >= 2) eventPrio[entry.key] = top.$1;
     }
   }
 
@@ -59,12 +68,16 @@ class LiveNow {
   final Map<String, String> badge = {};
   final Map<String, bool> badgeLive = {};
 
+  /// Event-Titel, der den Spot-Namen auf dem Pin ersetzt (Event im Fokus).
+  final Map<String, String> focus = {};
+  final Map<String, int> eventPrio = {};
+
   /// Leute gerade dort: Check-ins plus Momente.
   int count(String spotId) => (store.live[spotId] ?? 0) + (store.momentsBySpot[spotId]?.length ?? 0);
 
   /// Reihenfolge: Freunde dort > Andrang > Event/Treffen > dale-Ranking > Nähe.
   double rank(LoclSpot s) =>
-      (friends[s.id]?.length ?? 0) * 10 + count(s.id) * 2 + (badge.containsKey(s.id) ? 4 : 0) + store.daleScore(s) - (s.distanceKm ?? 0) * 0.3;
+      (friends[s.id]?.length ?? 0) * 10 + count(s.id) * 2 + (badge.containsKey(s.id) ? 4 : 0) + (eventPrio[s.id] ?? 0) * 4 + store.daleScore(s) - (s.distanceKm ?? 0) * 0.3;
 
   Map<String, SpotPinData> get pins => {
         for (final s in store.located)
@@ -75,6 +88,7 @@ class LiveNow {
             count: count(s.id),
             badge: badge[s.id],
             badgeLive: badgeLive[s.id] ?? false,
+            title: focus[s.id],
           ),
       };
 }

@@ -249,8 +249,8 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> createMeetup({String? spotId, DateTime? at, String? note, String? activity, String? groupId}) async {
-    await api.createMeetup(spotId: spotId, startsAt: at, note: note, activity: activity, groupId: groupId, lat: lat, lng: lng);
+  Future<void> createMeetup({String? spotId, DateTime? at, String? note, String? activity, String? groupId, String? eventId}) async {
+    await api.createMeetup(spotId: spotId, startsAt: at, note: note, activity: activity, groupId: groupId, eventId: eventId, lat: lat, lng: lng);
     await loadMeetups();
   }
 

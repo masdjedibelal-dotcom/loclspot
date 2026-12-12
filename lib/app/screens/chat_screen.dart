@@ -301,6 +301,54 @@ class _ChatScreenState extends State<ChatScreen> {
     return '${t.day}.${t.month}. $hm';
   }
 
+  /// Mitglieder der Gruppe: Tipp öffnet das Profil (dort folgen/schreiben).
+  Future<void> _showMembers(LoclGroup g) async {
+    final store = context.store;
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: LoclColors.white,
+      builder: (c) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(c).height * 0.6,
+          child: FutureBuilder<List<LoclPerson>>(
+            future: store.api.groupMembers(g.id),
+            builder: (c, snap) {
+              if (!snap.hasData) return const Center(child: CircularProgressIndicator(color: LoclColors.pink));
+              final people = [...snap.data!]..sort((a, b) => (store.following.contains(b.id) ? 1 : 0) - (store.following.contains(a.id) ? 1 : 0));
+              return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+                Text('${people.length} Mitglieder', style: LoclType.heading),
+                const SizedBox(height: 8),
+                for (final p in people)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: personAvatarOf(p, size: 42),
+                    title: Text(p.name, style: LoclType.textStrong),
+                    subtitle: Text(p.id == store.userId ? 'Du' : store.following.contains(p.id) ? 'Du folgst' : 'Profil ansehen', style: LoclType.meta),
+                    trailing: p.id == store.userId
+                        ? null
+                        : IconButton(
+                            tooltip: 'Nachricht',
+                            icon: const Icon(Icons.chat_bubble_outline_rounded),
+                            onPressed: () {
+                              Navigator.pop(c);
+                              LoclRoutes.dm(context, p);
+                            },
+                          ),
+                    onTap: () {
+                      Navigator.pop(c);
+                      LoclRoutes.person(context, p);
+                    },
+                  ),
+              ]);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -319,6 +367,12 @@ class _ChatScreenState extends State<ChatScreen> {
         foregroundColor: LoclColors.ink,
         titleSpacing: 0,
         actions: [
+          if (isGroup)
+            IconButton(
+              tooltip: 'Mitglieder',
+              icon: const Icon(Icons.people_alt_outlined),
+              onPressed: () => _showMembers(widget.group!),
+            ),
           PopupMenuButton<String>(
             tooltip: 'Mehr',
             icon: const Icon(Icons.more_horiz_rounded),

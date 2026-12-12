@@ -11,14 +11,17 @@ import '../data/models.dart';
 /// Was ein Spot-Pin zeigt: Bild des letzten Moments, Freunde dort,
 /// wie viel los ist (Puls) und ein Uhr-Badge für Events/Treffen.
 class SpotPinData {
-  const SpotPinData({this.image, this.friends = const [], this.count = 0, this.badge, this.badgeLive = false});
+  const SpotPinData({this.image, this.friends = const [], this.count = 0, this.badge, this.badgeLive = false, this.title});
+
+  /// Ersetzt den Spot-Namen, z. B. durch den Titel eines laufenden Events.
+  final String? title;
   final String? image;
   final List<LoclPerson> friends;
   final int count;
   final String? badge;
   final bool badgeLive;
   bool get notable => image != null || friends.isNotEmpty || count > 0 || badge != null;
-  String get key => '${image ?? ''}|${friends.map((p) => p.id).join(',')}|$count|${badge ?? ''}|$badgeLive';
+  String get key => '${image ?? ''}|${friends.map((p) => p.id).join(',')}|$count|${badge ?? ''}|$badgeLive|${title ?? ''}';
 }
 
 /// Karte mit Spots. Nutzt Google Maps (eigener ruhiger Look), wenn ein Key
@@ -239,7 +242,7 @@ class _SpotMapState extends State<SpotMap> {
     // Name · Andrang
     final label = TextPainter(
       text: TextSpan(style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF111111)), children: [
-        TextSpan(text: s.name),
+        TextSpan(text: d.title ?? s.name),
         if (d.count > 0) TextSpan(text: ' · ${d.count}', style: const TextStyle(color: LoclColors.pink)),
       ]),
       maxLines: 1,
@@ -374,7 +377,15 @@ class _SpotMapState extends State<SpotMap> {
     final inView = b == null ? located.toList() : located.where((s) => b.contains(gm.LatLng(s.lat!, s.lng!))).toList();
     final rank = widget.rank;
     if (rank != null) inView.sort((x, y) => rank(y).compareTo(rank(x)));
-    return inView.take(widget.maxPins).toList();
+    // Nie zwei Pins übereinander: liegt ein Spot fast auf einem besser
+    // platzierten (z. B. Halle im Park), zeigt die Karte nur den wichtigeren.
+    final out = <LoclSpot>[];
+    for (final s in inView) {
+      if (out.length >= widget.maxPins) break;
+      final clash = out.any((o) => (o.lat! - s.lat!).abs() < 0.0003 && (o.lng! - s.lng!).abs() < 0.0004);
+      if (!clash) out.add(s);
+    }
+    return out;
   }
 
   @override

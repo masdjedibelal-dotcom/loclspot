@@ -488,12 +488,16 @@ class LoclMeetup {
     this.note,
     this.activity,
     this.groupId,
+    this.eventId,
     this.areaLat,
     this.areaLng,
     this.joiners = const [],
   });
   final double? areaLat;
   final double? areaLng;
+
+  /// Gesuch zu einem offiziellen Event, z. B. "Wer kommt mit zum Konzert?".
+  final String? eventId;
   final String id;
   final LoclPerson host;
   final String? spotId;

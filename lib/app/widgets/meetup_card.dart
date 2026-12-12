@@ -115,7 +115,7 @@ Future<bool> startMeetupAnywhere(BuildContext context, {LoclGroup? group}) => st
 
 /// Legt ein Gesuch an: Aktivität, Text, optional Ort, Zeit und Gruppe.
 /// true, wenn es angelegt wurde.
-Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group}) async {
+Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group, LoclEvent? event}) async {
   if (!await ensureSignedIn(context, reason: 'Melde dich an, um Leute zu suchen.')) return false;
   if (!context.mounted) return false;
   final r = await showModalBottomSheet<_Gesuch>(
@@ -123,11 +123,11 @@ Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group
     showDragHandle: true,
     isScrollControlled: true,
     backgroundColor: LoclColors.white,
-    builder: (c) => _GesuchSheet(spot: spot, group: group),
+    builder: (c) => _GesuchSheet(spot: spot, group: group, event: event),
   );
   if (r == null || !context.mounted) return false;
   try {
-    await context.store.createMeetup(spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id);
+    await context.store.createMeetup(spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id);
     if (context.mounted) showLoclSnack(context, 'Dein Gesuch ist drin. Wir sagen dir, wer mitmacht.');
     return true;
   } catch (_) {
@@ -146,9 +146,10 @@ class _Gesuch {
 }
 
 class _GesuchSheet extends StatefulWidget {
-  const _GesuchSheet({this.spot, this.group});
+  const _GesuchSheet({this.spot, this.group, this.event});
   final LoclSpot? spot;
   final LoclGroup? group;
+  final LoclEvent? event;
   @override
   State<_GesuchSheet> createState() => _GesuchSheetState();
 }
@@ -167,6 +168,12 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     super.initState();
     _spot = widget.spot;
     _group = widget.group;
+    final e = widget.event;
+    if (e != null) {
+      _spot = context.store.spot(e.spotId) ?? _spot;
+      _when = 'Zum Event';
+      _note.text = 'Wer kommt mit zu ${e.title}?';
+    }
   }
 
   @override
@@ -179,6 +186,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     return switch (_when) {
+      'Zum Event' => widget.event?.start,
       'Jetzt' => now,
       'In 1 Std' => now.add(const Duration(hours: 1)),
       'Heute Abend' => now.hour >= 19 ? now.add(const Duration(minutes: 30)) : today.add(const Duration(hours: 19)),
@@ -222,7 +230,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
       padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(context).bottom + 20),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Leute suchen', style: LoclType.heading),
+          Text(widget.event != null ? 'Wer kommt mit zu ${widget.event!.title}?' : 'Leute suchen', style: LoclType.heading),
           const SizedBox(height: 4),
           Text('Z. B. Tennispartner, Laufgruppe oder jemand fürs Konzert. Ort und Zeit kannst du offen lassen.', style: LoclType.meta),
           _label('Wofür?'),
@@ -239,7 +247,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           ]),
           _label('Wann?'),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final w in _whens) LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
+            for (final w in [if (widget.event != null) 'Zum Event', ..._whens]) LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
           ]),
           if (groups.isNotEmpty) ...[
             _label('In einer Gruppe zeigen? (optional)'),

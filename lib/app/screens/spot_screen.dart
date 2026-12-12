@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
+import '../data/live_now.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/add_to_list_sheet.dart';
@@ -80,6 +81,49 @@ class _SpotScreenState extends State<SpotScreen> {
 
   /// Nur wer wirklich in der Nähe ist (200 m), kann einchecken.
   bool get _near => (widget.spot.distanceKm ?? 99) <= 0.2;
+
+  /// "Wer ist gerade hier": wer in den letzten 2 Stunden hier gepostet hat
+  /// (öffentlich, weil vor Ort gepostet) und Freunde, die eingecheckt sind.
+  /// Andere Check-ins nur als Zahl (Datenschutz).
+  Widget _hereNow(LoclSpot s) {
+    final store = context.store;
+    final now = store.now;
+    final people = <LoclPerson>[];
+    for (final m in [..._moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt))) {
+      if (now.difference(m.createdAt).inMinutes < 120 && !people.any((p) => p.id == m.author.id)) people.add(m.author);
+    }
+    for (final p in LiveNow(store).friends[s.id] ?? const <LoclPerson>[]) {
+      if (!people.any((x) => x.id == p.id)) people.insert(0, p);
+    }
+    final others = (store.live[s.id] ?? 0) - people.length;
+    if (people.isEmpty && others <= 0) return const SizedBox();
+    return Padding(
+      padding: const EdgeInsets.only(top: 18),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        LoclSectionLabel('Wer ist gerade hier${others > 0 ? ' · +$others' : ''}'),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 78,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final p in people)
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: Pressable(
+                  onTap: () => LoclRoutes.person(context, p),
+                  child: Column(children: [
+                    personAvatarOf(p, size: 50, ring: store.following.contains(p.id)),
+                    const SizedBox(height: 4),
+                    Text(p.firstName, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
+              ),
+            if (people.isEmpty)
+              Center(child: Text('${others == 1 ? '1 Person ist' : '$others Leute sind'} gerade eingecheckt.', style: LoclType.meta.copyWith(fontSize: 14))),
+          ]),
+        ),
+      ]),
+    );
+  }
 
   Future<void> _checkIn() async {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um einzuchecken.')) return;
@@ -319,22 +363,28 @@ class _SpotScreenState extends State<SpotScreen> {
                         Expanded(child: Text('Noch kein Moment heute. Bist du hier? Zeig, wie es gerade aussieht.', style: LoclType.text.copyWith(fontSize: 14))),
                       ]),
                     ),
-                  const SizedBox(height: 18),
-                  Row(children: [
-                    const Expanded(child: LoclSectionLabel('Events hier')),
-                    TextButton(
-                      onPressed: () => startMeetup(context, s),
-                      child: Text('Leute suchen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
-                    ),
-                  ]),
-                  if (store.meetups.where((m) => m.spotId == s.id).isEmpty && store.events.where((e) => e.spotId == s.id).isEmpty)
-                    Text('Noch nichts geplant. Such Leute, die mitkommen, z. B. für Tennis, ein Bier oder einen Spaziergang.', style: LoclType.meta.copyWith(fontSize: 14))
-                  else ...[
+                  _hereNow(s),
+                  // Offizielle Events und Gesuche von Leuten bewusst getrennt.
+                  if (store.events.any((e) => e.spotId == s.id)) ...[
+                    const SizedBox(height: 18),
+                    const LoclSectionLabel('★ Events hier'),
+                    const SizedBox(height: 8),
                     for (final e in store.events.where((e) => e.spotId == s.id).take(3))
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: EventCard(event: e, spot: s, going: store.isGoing(e.id), live: e.isLive(store.now))),
+                  ],
+                  const SizedBox(height: 18),
+                  Row(children: [
+                    const Expanded(child: LoclSectionLabel('Leute gesucht')),
+                    TextButton(
+                      onPressed: () => startMeetup(context, s),
+                      child: Text('+ Leute suchen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                    ),
+                  ]),
+                  if (store.meetups.where((m) => m.spotId == s.id).isEmpty)
+                    Text('Noch niemand sucht hier Leute. Such Mitspieler oder Begleitung, z. B. für Tennis, ein Bier oder einen Spaziergang.', style: LoclType.meta.copyWith(fontSize: 14))
+                  else
                     for (final m in store.meetups.where((m) => m.spotId == s.id))
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),
-                  ],
                   if (_plans.isNotEmpty || _coming > 0) ...[
                     const SizedBox(height: 18),
                     const LoclSectionLabel('Kommen gleich'),
