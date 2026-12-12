@@ -5,6 +5,7 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/meetup_card.dart';
 
 /// Eine Gruppe: Infos, Beitreten, Events der Gruppe.
 class GroupScreen extends StatefulWidget {
@@ -106,6 +107,36 @@ class _GroupScreenState extends State<GroupScreen> {
               itemBuilder: (_, i) => EventCard(event: _events[i], spot: store.spot(_events[i].spotId), going: store.isGoing(_events[i].id), live: _events[i].isLive(store.now)),
             ),
           ],
+          // Gesuche dieser Gruppe (z. B. Tennispartner gesucht), Ort und Zeit optional.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
+            child: Row(children: [
+              const Expanded(child: LoclSectionLabel('Leute gesucht')),
+              TextButton(
+                onPressed: () => startMeetupAnywhere(context, group: member ? _group : null),
+                child: Text('+ Leute suchen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+              ),
+            ]),
+          ),
+          Builder(builder: (context) {
+            final gesuche = store.meetupsForGroup(_group);
+            if (gesuche.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text('Noch keine Gesuche. Such hier z. B. Partner fürs Training oder fürs nächste Treffen.', style: LoclType.meta),
+              );
+            }
+            return SizedBox(
+              height: 160,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final m in gesuche) Padding(padding: const EdgeInsets.only(right: 10), child: MeetupCard(meetup: m, width: 270)),
+                ],
+              ),
+            );
+          }),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
             child: Row(children: [

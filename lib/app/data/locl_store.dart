@@ -218,16 +218,22 @@ class LoclStore extends ChangeNotifier {
     }
     try {
       final all = await api.meetups();
-      final missing = all.map((m) => m.spotId).where((id) => !_spots.containsKey(id)).toSet().toList();
+      final missing = all.map((m) => m.spotId).whereType<String>().where((id) => !_spots.containsKey(id)).toSet().toList();
       if (missing.isNotEmpty) await fetchSpots(missing);
-      meetups = [
-        for (final m in all)
-          if (_spots[m.spotId] != null &&
-              (_spots[m.spotId]!.lat == null || distanceKm(lat, lng, _spots[m.spotId]!.lat!, _spots[m.spotId]!.lng!) <= 3))
-            m,
-      ];
-      await ensureInfo([for (final m in meetups) _spots[m.spotId]!]);
-      unawaited(ensureCovers([for (final m in meetups) _spots[m.spotId]!]));
+      final myGroupIds = myGroups.map((g) => g.id).toSet();
+      bool near(LoclMeetup m) {
+        if (m.spotId != null) {
+          final s = _spots[m.spotId];
+          return s != null && (s.lat == null || distanceKm(lat, lng, s.lat!, s.lng!) <= 3);
+        }
+        // Gesuch ohne Ort: in der Gegend (10 km) oder in einer meiner Gruppen.
+        if (m.groupId != null && myGroupIds.contains(m.groupId)) return true;
+        return m.areaLat != null && distanceKm(lat, lng, m.areaLat!, m.areaLng!) <= 10;
+      }
+      meetups = [for (final m in all) if (near(m) || m.host.id == userId) m];
+      final withSpot = [for (final m in meetups) if (m.spotId != null && _spots[m.spotId] != null) _spots[m.spotId]!];
+      await ensureInfo(withSpot);
+      unawaited(ensureCovers(withSpot));
     } catch (e) {
       debugPrint('LoclStore: Treffen: $e');
     }
@@ -243,9 +249,19 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> createMeetup(String spotId, DateTime at, String? note) async {
-    await api.createMeetup(spotId, at, note);
+  Future<void> createMeetup({String? spotId, DateTime? at, String? note, String? activity, String? groupId}) async {
+    await api.createMeetup(spotId: spotId, startsAt: at, note: note, activity: activity, groupId: groupId, lat: lat, lng: lng);
     await loadMeetups();
+  }
+
+  /// Gesuche einer Gruppe (z. B. "Tennis München"): direkt der Gruppe
+  /// zugeordnet oder mit passender Aktivität im Gruppennamen.
+  List<LoclMeetup> meetupsForGroup(LoclGroup g) {
+    final name = '${g.name} ${g.about ?? ''}'.toLowerCase();
+    return [
+      for (final m in meetups)
+        if (m.groupId == g.id || (m.activity != null && m.activity != 'Sonstiges' && name.contains(m.activity!.toLowerCase()))) m,
+    ];
   }
 
   Future<void> load() async {

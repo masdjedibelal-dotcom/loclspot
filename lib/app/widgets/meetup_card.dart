@@ -9,6 +9,34 @@ import 'report_sheet.dart';
 
 String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
+const _days = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+/// Wann ein Gesuch ist: "Zeit offen", "Seit 18:00", "Um 18:00", "Morgen 18:00", "Sa 10:00".
+String meetupWhen(LoclMeetup m, DateTime now) {
+  final t = m.startsAt;
+  if (t == null) return 'Zeit offen';
+  if (!t.isAfter(now)) return 'Seit ${_hm(t)}';
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(t.year, t.month, t.day);
+  final d = day.difference(today).inDays;
+  if (d == 0) return 'Um ${_hm(t)}';
+  if (d == 1) return 'Morgen ${_hm(t)}';
+  return '${_days[t.weekday - 1]} ${_hm(t)}';
+}
+
+/// Wo ein Gesuch ist: Spot-Name, Gruppe oder "Ort offen".
+String meetupWhere(BuildContext context, LoclMeetup m) {
+  final store = context.store;
+  final s = m.spotId == null ? null : store.spot(m.spotId!);
+  if (s != null && s.hasName) return s.name;
+  if (m.groupId != null) {
+    for (final g in [...store.myGroups, ...store.publicGroups]) {
+      if (g.id == m.groupId) return g.name;
+    }
+  }
+  return 'Ort offen';
+}
+
 /// Karte für ein "Wer kommt mit?"-Treffen.
 class MeetupCard extends StatelessWidget {
   const MeetupCard({super.key, required this.meetup, this.showSpot = true, this.width = 260});
@@ -20,10 +48,8 @@ class MeetupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final m = meetup;
-    final spot = store.spot(m.spotId);
     final mine = m.host.id == store.userId;
     final joined = m.joiners.any((p) => p.id == store.userId);
-    final started = !m.startsAt.isAfter(store.now);
     final people = [m.host, ...m.joiners];
     return SizedBox(
       width: width,
@@ -35,13 +61,13 @@ class MeetupCard extends StatelessWidget {
             personAvatarOf(m.host, size: 34),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(mine ? 'Dein Treffen' : '${m.host.name} sucht Leute',
+              child: Text(mine ? 'Dein Gesuch' : m.activity == null ? '${m.host.name} sucht Leute' : '${m.host.name} · ${m.activity}',
                   style: LoclType.textStrong.copyWith(fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
             ),
           ]),
           const SizedBox(height: 8),
           Text(
-            '${started ? 'Seit' : 'Um'} ${_hm(m.startsAt)}${showSpot && spot != null ? ' · ${spot.name}' : ''}',
+            '${meetupWhen(m, store.now)}${showSpot ? ' · ${meetupWhere(context, m)}' : ''}',
             style: LoclType.card.copyWith(fontSize: 17), maxLines: 2, overflow: TextOverflow.ellipsis,
           ),
           if (m.note != null) ...[
@@ -78,23 +104,94 @@ class MeetupCard extends StatelessWidget {
   }
 }
 
-/// Treffen ohne vorher gewählten Spot (z. B. das "+" bei "Wer kommt mit?"):
-/// erst einen Ort in der Nähe wählen, dann Zeit und Notiz.
-Future<bool> startMeetupAnywhere(BuildContext context) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um ein Treffen zu starten.')) return false;
+/// "Leute suchen" ohne vorher gewählten Spot (z. B. "+ Leute suchen" im Feed).
+Future<bool> startMeetupAnywhere(BuildContext context, {LoclGroup? group}) => startMeetup(context, null, group: group);
+
+/// Legt ein Gesuch an: Aktivität, Text, optional Ort, Zeit und Gruppe.
+/// true, wenn es angelegt wurde.
+Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group}) async {
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Leute zu suchen.')) return false;
   if (!context.mounted) return false;
-  final store = context.store;
-  final spots = store.namedNearby.where((s) => !s.isVenue).take(8).toList();
-  final spot = await showModalBottomSheet<LoclSpot>(
+  final r = await showModalBottomSheet<_Gesuch>(
     context: context,
     showDragHandle: true,
+    isScrollControlled: true,
     backgroundColor: LoclColors.white,
-    builder: (c) => SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Wo triffst du dich?', style: LoclType.heading),
-          const SizedBox(height: 8),
+    builder: (c) => _GesuchSheet(spot: spot, group: group),
+  );
+  if (r == null || !context.mounted) return false;
+  try {
+    await context.store.createMeetup(spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id);
+    if (context.mounted) showLoclSnack(context, 'Dein Gesuch ist drin. Wir sagen dir, wer mitmacht.');
+    return true;
+  } catch (_) {
+    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    return false;
+  }
+}
+
+class _Gesuch {
+  const _Gesuch({this.activity, this.note, this.spot, this.at, this.group});
+  final String? activity;
+  final String? note;
+  final LoclSpot? spot;
+  final DateTime? at;
+  final LoclGroup? group;
+}
+
+class _GesuchSheet extends StatefulWidget {
+  const _GesuchSheet({this.spot, this.group});
+  final LoclSpot? spot;
+  final LoclGroup? group;
+  @override
+  State<_GesuchSheet> createState() => _GesuchSheetState();
+}
+
+class _GesuchSheetState extends State<_GesuchSheet> {
+  final _note = TextEditingController();
+  String? _activity;
+  LoclSpot? _spot;
+  LoclGroup? _group;
+  String _when = 'Offen';
+
+  static const _whens = ['Offen', 'Jetzt', 'In 1 Std', 'Heute Abend', 'Morgen', 'Wochenende'];
+
+  @override
+  void initState() {
+    super.initState();
+    _spot = widget.spot;
+    _group = widget.group;
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  DateTime? _at() {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return switch (_when) {
+      'Jetzt' => now,
+      'In 1 Std' => now.add(const Duration(hours: 1)),
+      'Heute Abend' => now.hour >= 19 ? now.add(const Duration(minutes: 30)) : today.add(const Duration(hours: 19)),
+      'Morgen' => today.add(const Duration(days: 1, hours: 18)),
+      'Wochenende' => today.add(Duration(days: now.weekday >= DateTime.saturday ? 7 - now.weekday + 6 : DateTime.saturday - now.weekday, hours: 11)),
+      _ => null,
+    };
+  }
+
+  Future<void> _pickSpot() async {
+    final store = context.store;
+    final spots = store.namedNearby.where((s) => !s.isVenue).take(10).toList();
+    final s = await showModalBottomSheet<LoclSpot>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: LoclColors.white,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+          Text('Wo?', style: LoclType.heading),
           if (spots.isEmpty) Text('Wir finden gerade keine Orte in deiner Nähe.', style: LoclType.text),
           for (final s in spots)
             ListTile(
@@ -106,46 +203,64 @@ Future<bool> startMeetupAnywhere(BuildContext context) async {
             ),
         ]),
       ),
-    ),
-  );
-  if (spot == null || !context.mounted) return false;
-  return startMeetup(context, spot);
-}
+    );
+    if (s != null && mounted) setState(() => _spot = s);
+  }
 
-/// Fragt Zeit und Notiz ab und legt ein Treffen an. true, wenn es angelegt wurde.
-Future<bool> startMeetup(BuildContext context, LoclSpot spot) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um ein Treffen zu starten.')) return false;
-  if (!context.mounted) return false;
-  final note = TextEditingController();
-  final pick = await showModalBottomSheet<int>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    builder: (c) => Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(c).bottom + 20),
-      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Wer kommt mit?', style: LoclType.heading),
-        const SizedBox(height: 4),
-        Text('Leute in der Nähe sehen dein Treffen bei ${spot.name} und können zusagen. 3 Stunden nach Start ist es weg.',
-            style: LoclType.meta),
-        const SizedBox(height: 12),
-        TextField(controller: note, maxLength: 140, decoration: loclInput('Was hast du vor?', hint: 'z. B. Ein Bier und quatschen, bin allein hier')),
-        const SizedBox(height: 4),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final mnt in [0, 30, 60, 120])
-            LoclChip(label: mnt == 0 ? 'Jetzt' : mnt < 60 ? 'In $mnt Min' : 'In ${mnt ~/ 60} Std', onTap: () => Navigator.pop(c, mnt)),
+  Widget _label(String t) => Padding(padding: const EdgeInsets.only(top: 14, bottom: 8), child: Text(t, style: LoclType.textStrong));
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = context.store.myGroups;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(context).bottom + 20),
+      child: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Leute suchen', style: LoclType.heading),
+          const SizedBox(height: 4),
+          Text('Z. B. Tennispartner, Laufgruppe oder jemand fürs Konzert. Ort und Zeit kannst du offen lassen.', style: LoclType.meta),
+          _label('Wofür?'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final a in meetupActivities)
+              LoclChip(label: a, height: 34, selected: _activity == a, onTap: () => setState(() => _activity = _activity == a ? null : a)),
+          ]),
+          const SizedBox(height: 12),
+          TextField(controller: _note, maxLength: 140, decoration: loclInput('Was hast du vor?', hint: 'z. B. Suche Tennispartner, mittleres Niveau')),
+          _label('Wo?'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            LoclChip(label: 'Ort offen', height: 34, selected: _spot == null, onTap: () => setState(() => _spot = null)),
+            LoclChip(label: _spot == null ? 'Spot wählen' : _spot!.name, height: 34, selected: _spot != null, onTap: _pickSpot),
+          ]),
+          _label('Wann?'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final w in _whens) LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
+          ]),
+          if (groups.isNotEmpty) ...[
+            _label('In einer Gruppe zeigen? (optional)'),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final g in groups.take(8))
+                LoclChip(label: g.name, height: 34, selected: _group?.id == g.id, onTap: () => setState(() => _group = _group?.id == g.id ? null : g)),
+            ]),
+          ],
+          const SizedBox(height: 6),
+          Text(
+            _spot != null
+                ? 'Erscheint auf der Karte bei ${_spot!.name}.'
+                : 'Ohne Ort erscheint es im Feed in deiner Gegend${_group != null ? ' und in ${_group!.name}' : ' und in passenden Gruppen'}.',
+            style: LoclType.meta,
+          ),
+          const SizedBox(height: 14),
+          LoclButton(
+            label: 'Gesuch posten',
+            expand: true,
+            onPressed: () => Navigator.pop(
+              context,
+              _Gesuch(activity: _activity, note: _note.text, spot: _spot, at: _at(), group: _group),
+            ),
+          ),
         ]),
-      ]),
-    ),
-  );
-  if (pick == null || !context.mounted) return false;
-  try {
-    await context.store.createMeetup(spot.id, DateTime.now().add(Duration(minutes: pick)), note.text);
-    if (context.mounted) showLoclSnack(context, 'Dein Treffen ist drin. Wir sagen dir, wer mitkommt.');
-    return true;
-  } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
-    return false;
+      ),
+    );
   }
 }
 
@@ -159,10 +274,10 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
         listenable: context.store,
         builder: (c, _) {
           final store = context.store;
-          final spot = store.spot(m.spotId);
+          final spot = m.spotId == null ? null : store.spot(m.spotId!);
           final mine = m.host.id == store.userId;
           final joined = m.joiners.any((p) => p.id == store.userId);
-          final started = !m.startsAt.isAfter(store.now);
+          final t = m.startsAt;
           final cover = spot == null ? null : store.coverFor(spot);
           return SafeArea(
             child: Padding(
@@ -173,8 +288,13 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(mine ? 'Dein Treffen' : m.host.name, style: LoclType.heading.copyWith(fontSize: 22)),
-                      Text('${started ? 'Seit' : 'Heute um'} ${_hm(m.startsAt)} · bis ${_hm(m.startsAt.add(const Duration(hours: 3)))}',
+                      Text(mine ? 'Dein Gesuch' : m.host.name, style: LoclType.heading.copyWith(fontSize: 22)),
+                      Text(
+                          [
+                            if (m.activity != null) m.activity!,
+                            t == null ? 'Zeit offen, schreib einfach' : '${meetupWhen(m, store.now)} · bis ${_hm(t.add(const Duration(hours: 3)))}',
+                            if (spot == null) meetupWhere(context, m),
+                          ].join(' · '),
                           style: LoclType.meta.copyWith(fontSize: 14)),
                     ]),
                   ),

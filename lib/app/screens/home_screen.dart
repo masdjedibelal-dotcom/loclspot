@@ -242,9 +242,13 @@ class _HomeScreenState extends State<HomeScreen> {
       final s = store.spot(m.spotId);
       if (s != null && s.hasName) out.add('${m.author.firstName} ist gerade bei ${s.name} · ${m.agoText(now)}');
     }
-    for (final m in store.meetups.take(2)) {
-      final s = store.spot(m.spotId);
-      if (s != null && s.hasName) out.add('${m.host.firstName} sucht Leute · ${s.name} · ${hm(m.startsAt)}');
+    for (final m in store.meetups.take(3)) {
+      final s = m.spotId == null ? null : store.spot(m.spotId!);
+      out.add([
+        '${m.host.firstName} sucht ${m.activity == null ? 'Leute' : 'Leute für ${m.activity}'}',
+        if (s != null && s.hasName) s.name,
+        meetupWhen(m, now),
+      ].join(' · '));
     }
     for (final e in store.events.where((e) => e.isLive(now)).take(1)) {
       final s = store.spot(e.spotId);
@@ -271,10 +275,10 @@ class _HomeScreenState extends State<HomeScreen> {
           1 => DateTime(t.year, t.month, t.day) == today && t.hour >= 17,
           _ => t.weekday >= DateTime.saturday && t.isAfter(now) && t.difference(now).inDays < 7,
         };
-    for (final m in store.meetups.where((m) => inWindow(m.startsAt))) {
-      final s = store.spot(m.spotId);
+    for (final m in store.meetups.where((m) => m.startsAt == null ? _window == 0 : inWindow(m.startsAt!))) {
+      final s = m.spotId == null ? null : store.spot(m.spotId!);
       items.add(_NowItem(
-        kind: 'Wer kommt mit? · ${hm(m.startsAt)}',
+        kind: '${m.activity ?? 'Wer kommt mit?'} · ${meetupWhen(m, now)}',
         title: '${m.host.firstName} sucht Leute',
         sub: [if (s != null && s.hasName) s.name, if (s != null) s.distanceText].where((e) => e.isNotEmpty).join(' · '),
         spot: s,
@@ -356,7 +360,7 @@ class _HomeScreenState extends State<HomeScreen> {
           _PeopleStories(live: live),
           _SectionTitle(
             title: 'Wer kommt mit?',
-            action: '+ Treffen',
+            action: '+ Leute suchen',
             onAction: () => startMeetupAnywhere(context),
           ),
           SizedBox(
@@ -366,8 +370,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: EmptyCard(
                       title: 'Noch niemand sucht Leute',
-                      text: 'Starte ein Treffen an einem Spot, Leute in der Nähe können zusagen.',
-                      action: 'Treffen starten',
+                      text: 'Such Leute für Tennis, Laufen, Tanzen oder ein Bier. Ort und Zeit kannst du offen lassen.',
+                      action: 'Leute suchen',
                       onAction: () => startMeetupAnywhere(context),
                     ),
                   )

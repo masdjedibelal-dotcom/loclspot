@@ -23,16 +23,21 @@ class LiveNow {
       }
     }
     for (final m in store.meetups) {
-      if (m.startsAt.isBefore(now.subtract(const Duration(hours: 3)))) continue;
-      final open = m.startsAt.isAfter(now);
-      final cur = badge[m.spotId];
-      if (cur == null) {
-        badge[m.spotId] = open ? '${hm(m.startsAt)} · sucht Leute' : 'Wer kommt mit?';
-        badgeLive[m.spotId] = true;
+      final sid = m.spotId;
+      if (sid == null) continue; // Gesuche ohne Ort stehen nur im Feed.
+      final t = m.startsAt;
+      if (t != null && t.isBefore(now.subtract(const Duration(hours: 3)))) continue;
+      if (badge[sid] == null) {
+        badge[sid] = t == null
+            ? '${m.activity ?? 'Leute'} gesucht'
+            : t.isAfter(now)
+                ? '${hm(t)} · ${m.activity ?? 'sucht Leute'}'
+                : 'Wer kommt mit?';
+        badgeLive[sid] = true;
       }
       for (final p in [m.host, ...m.joiners]) {
-        if (store.following.contains(p.id) && !(friends[m.spotId] ?? const []).any((x) => x.id == p.id)) {
-          (friends[m.spotId] ??= []).add(p);
+        if (store.following.contains(p.id) && !(friends[sid] ?? const []).any((x) => x.id == p.id)) {
+          (friends[sid] ??= []).add(p);
         }
       }
     }

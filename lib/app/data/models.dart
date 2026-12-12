@@ -476,15 +476,43 @@ class Conversation {
 }
 
 /// "Wer kommt mit?": spontanes Treffen an einem Spot, 3 Std. nach Start weg.
+/// "Wer kommt mit?" bzw. Gesuch (z. B. Tennispartner gesucht): ein kleines
+/// selbst veranstaltetes Event. Ort und Zeit sind optional. Mit Ort hängt es
+/// am Spot (Karte), ohne Ort steht es im Feed und in der passenden Gruppe.
 class LoclMeetup {
-  LoclMeetup({required this.id, required this.host, required this.spotId, required this.startsAt, this.note, this.joiners = const []});
+  LoclMeetup({
+    required this.id,
+    required this.host,
+    this.spotId,
+    this.startsAt,
+    this.note,
+    this.activity,
+    this.groupId,
+    this.areaLat,
+    this.areaLng,
+    this.joiners = const [],
+  });
+  final double? areaLat;
+  final double? areaLng;
   final String id;
   final LoclPerson host;
-  final String spotId;
-  final DateTime startsAt;
+  final String? spotId;
+  final DateTime? startsAt;
   final String? note;
+
+  /// Worum es geht, z. B. "Tennis" oder "Tanzen".
+  final String? activity;
+  final String? groupId;
   List<LoclPerson> joiners;
+
+  bool get isOpen => startsAt == null;
+
+  /// Überschrift, z. B. "Tennis-Partner gesucht".
+  String get headline => activity == null || activity!.isEmpty ? 'Wer kommt mit?' : '$activity: Leute gesucht';
 }
+
+/// Aktivitäten für Gesuche (Auswahl beim Anlegen, Filter in Gruppen).
+const meetupActivities = ['Tennis', 'Padel', 'Laufen', 'Fitness', 'Bouldern', 'Fußball', 'Tanzen', 'Yoga', 'Brettspiele', 'Ausgehen', 'Kaffee', 'Sonstiges'];
 
 /// "Frag vor Ort": Frage an Leute, die gerade am Spot sind.
 class SpotQuestion {

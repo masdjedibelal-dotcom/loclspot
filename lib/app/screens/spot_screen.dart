@@ -329,6 +329,10 @@ class _SpotScreenState extends State<SpotScreen> {
                   Row(children: [
                     const Expanded(child: LoclSectionLabel('Events hier')),
                     TextButton(
+                      onPressed: () => startMeetup(context, s),
+                      child: Text('Leute suchen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                    ),
+                    TextButton(
                       onPressed: () => _startEvent(s),
                       child: Text('Event starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
                     ),
