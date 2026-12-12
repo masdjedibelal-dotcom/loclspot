@@ -350,6 +350,7 @@ class LoclEvent {
     this.groupName,
     this.capacity,
     this.going = 0,
+    this.interested = 0,
   });
 
   final String id;
@@ -364,6 +365,9 @@ class LoclEvent {
   final int? capacity;
   final int going;
 
+  /// Wie viele "Interessiert" getippt haben (zählt nicht als Zusage).
+  final int interested;
+
   static const _days = ['MO', 'DI', 'MI', 'DO', 'FR', 'SA', 'SO'];
   static const _daysLong = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
   String get dayShort => _days[start.weekday - 1];
@@ -377,8 +381,17 @@ class LoclEvent {
   factory LoclEvent.fromJson(Map<String, dynamic> j) {
     final attendees = j['event_attendees'];
     var going = 0;
+    var interested = 0;
     if (attendees is List && attendees.isNotEmpty && attendees.first is Map && (attendees.first as Map).containsKey('count')) {
       going = ((attendees.first as Map)['count'] as num?)?.toInt() ?? 0;
+    } else if (attendees is List) {
+      for (final a in attendees) {
+        if (a is Map && a['status'] == 'interested') {
+          interested++;
+        } else {
+          going++;
+        }
+      }
     }
     final group = j['group'];
     return LoclEvent(
@@ -393,6 +406,7 @@ class LoclEvent {
       groupName: group is Map ? group['name'] as String? : null,
       capacity: (j['capacity'] as num?)?.toInt(),
       going: going,
+      interested: interested,
     );
   }
 }
@@ -620,6 +634,7 @@ class LoclMeetup {
     this.areaLat,
     this.areaLng,
     this.joiners = const [],
+    this.interested = const [],
   });
   final double? areaLat;
   final double? areaLng;
@@ -636,6 +651,9 @@ class LoclMeetup {
   final String? activity;
   final String? groupId;
   List<LoclPerson> joiners;
+
+  /// Leute, die "Interessiert" getippt haben (noch keine Zusage).
+  List<LoclPerson> interested;
 
   bool get isOpen => startsAt == null;
 

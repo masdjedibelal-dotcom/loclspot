@@ -46,6 +46,15 @@ abstract class LoclApi {
   /// Empfohlene Gruppen: (Gruppen-ID, Freunde darin), schon nach Punkten sortiert.
   Future<List<(String, int)>> recommendedGroups(double? lat, double? lng);
   Future<Set<String>> myEventIds();
+
+  /// Events, bei denen ich "Interessiert" getippt habe.
+  Future<Set<String>> myInterestedEventIds();
+
+  /// status: 'going', 'interested' oder null (austragen).
+  Future<void> setEventStatus(String eventId, String? status);
+
+  /// status: 'going', 'interested' oder null (austragen).
+  Future<void> setMeetupStatus(String meetupId, String? status);
   Future<void> setGoing(String eventId, bool going);
   Future<List<LoclPerson>> attendees(String eventId);
 
@@ -191,7 +200,7 @@ class SupabaseLoclApi implements LoclApi {
   static const _spotCols = 'id, google_place_id, category, lat, lng';
   static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo, interests';
   static const _eventCols =
-      'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(count)';
+      'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(status)';
   static const _listCols =
       'id, title, description, is_public, owner_id, cover_url, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position, note, media, media_url, media_type, media_credit), list_follows(count)';
   static const _groupColsBase = 'id, name, about, city, owner_id, cover_url, group_members(count)';
@@ -456,8 +465,25 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<Set<String>> myEventIds() async {
     if (userId == null) return {};
-    final data = await _db.from('event_attendees').select('event_id').eq('user_id', userId!);
+    final data = await _db.from('event_attendees').select('event_id').eq('user_id', userId!).eq('status', 'going');
     return {for (final r in _rows(data)) '${r['event_id']}'};
+  }
+
+  @override
+  Future<Set<String>> myInterestedEventIds() async {
+    if (userId == null) return {};
+    final data = await _db.from('event_attendees').select('event_id').eq('user_id', userId!).eq('status', 'interested');
+    return {for (final r in _rows(data)) '${r['event_id']}'};
+  }
+
+  @override
+  Future<void> setEventStatus(String eventId, String? status) async {
+    final uid = _uid;
+    if (status != null) {
+      await _db.from('event_attendees').upsert({'event_id': eventId, 'user_id': uid, 'status': status});
+    } else {
+      await _db.from('event_attendees').delete().eq('event_id', eventId).eq('user_id', uid);
+    }
   }
 
   @override
@@ -893,7 +919,7 @@ class SupabaseLoclApi implements LoclApi {
     final now = DateTime.now().toUtc().toIso8601String();
     final data = await _db.from('meetups')
         .select('id, spot_id, starts_at, note, activity, group_id, event_id, area_lat, area_lng, host:profiles!meetups_host_id_fkey($_personCols), '
-            'joins:meetup_joins(user:profiles!meetup_joins_user_id_fkey($_personCols))')
+            'joins:meetup_joins(status, user:profiles!meetup_joins_user_id_fkey($_personCols))')
         .gt('expires_at', now).order('starts_at', nullsFirst: false).limit(60);
     return [
       for (final r in _rows(data))
@@ -911,7 +937,11 @@ class SupabaseLoclApi implements LoclApi {
             host: LoclPerson.fromJson(Map<String, dynamic>.from(r['host'] as Map)),
             joiners: [
               for (final j in (r['joins'] as List? ?? const []))
-                if (j is Map && j['user'] is Map) LoclPerson.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
+                if (j is Map && j['user'] is Map && j['status'] != 'interested') LoclPerson.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
+            ],
+            interested: [
+              for (final j in (r['joins'] as List? ?? const []))
+                if (j is Map && j['user'] is Map && j['status'] == 'interested') LoclPerson.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
             ],
           ),
     ];
@@ -931,6 +961,15 @@ class SupabaseLoclApi implements LoclApi {
       if (eventId != null) 'event_id': eventId,
       if (spotId == null && lat != null && lng != null) ...{'area_lat': round(lat), 'area_lng': round(lng)},
     });
+  }
+
+  @override
+  Future<void> setMeetupStatus(String meetupId, String? status) async {
+    if (status != null) {
+      await _db.from('meetup_joins').upsert({'meetup_id': meetupId, 'user_id': _uid, 'status': status});
+    } else {
+      await _db.from('meetup_joins').delete().eq('meetup_id', meetupId).eq('user_id', _uid);
+    }
   }
 
   @override

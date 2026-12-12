@@ -7,6 +7,8 @@ import '../widgets/cards.dart';
 import '../widgets/avatar_stack.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
+import '../widgets/invite.dart';
+import 'package:flutter/services.dart';
 
 /// Ein Event: wann, wo, wer kommt, zusagen.
 class EventScreen extends StatefulWidget {
@@ -42,12 +44,14 @@ class _EventScreenState extends State<EventScreen> {
     });
   }
 
-  Future<void> _toggle() async {
+  Future<void> _toggle({bool interested = false}) async {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um zuzusagen.')) return;
     if (!mounted) return;
     setState(() => _busy = true);
+    HapticFeedback.lightImpact();
     try {
-      await context.store.toggleGoing(_event);
+      final store = context.store;
+      interested ? await store.toggleInterested(_event) : await store.toggleGoing(_event);
       await _load();
     } catch (_) {
       if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
@@ -60,6 +64,7 @@ class _EventScreenState extends State<EventScreen> {
   Widget build(BuildContext context) {
     final store = context.store;
     final going = store.isGoing(_event.id);
+    final interested = store.isInterested(_event.id);
     final spot = _spot;
     final color = spot?.mood.color ?? LoclColors.violet;
     return Scaffold(
@@ -137,7 +142,9 @@ class _EventScreenState extends State<EventScreen> {
                 ]);
               }),
               const SizedBox(height: 18),
-              LoclSectionLabel('${_event.going} sind dabei'),
+              LoclSectionLabel(_event.going == 0 ? 'Noch keine Zusagen' : '${_event.going} gehen hin'),
+              if (_event.interested > 0)
+                Padding(padding: const EdgeInsets.only(top: 2), child: Text('${_event.interested} interessiert', style: LoclType.meta)),
               const SizedBox(height: 8),
               if (_people.isNotEmpty)
                 AvatarStack(
@@ -153,13 +160,42 @@ class _EventScreenState extends State<EventScreen> {
         SafeArea(child: const Padding(padding: EdgeInsets.fromLTRB(14, 8, 14, 0), child: BackButtonRound(glass: true))),
         Positioned(
           left: 16, right: 16, bottom: MediaQuery.paddingOf(context).bottom + 16,
-          child: LoclButton(
-            label: going ? 'Du bist dabei' : 'Ich bin dabei',
-            icon: going ? Icons.check_rounded : Icons.add_rounded,
-            variant: going ? LoclButtonVariant.success : LoclButtonVariant.primary,
-            expand: true,
-            onPressed: _busy ? null : _toggle,
-          ),
+          child: Row(children: [
+            Expanded(
+              child: LoclButton(
+                label: 'Interessiert',
+                icon: interested ? Icons.star_rounded : Icons.star_outline_rounded,
+                variant: LoclButtonVariant.soft,
+                expand: true,
+                onPressed: _busy ? null : () => _toggle(interested: true),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: LoclButton(
+                label: going ? 'Ich gehe hin ✓' : 'Ich gehe hin',
+                variant: going ? LoclButtonVariant.success : LoclButtonVariant.primary,
+                expand: true,
+                onPressed: _busy ? null : _toggle,
+              ),
+            ),
+            if (spot != null) ...[
+              const SizedBox(width: 8),
+              Semantics(
+                button: true,
+                label: 'Freunde einladen',
+                child: Material(
+                  color: LoclColors.lilac,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => inviteFriends(context, spot, what: _event.title, at: _event.start),
+                    child: SizedBox(width: 52, height: 52, child: Icon(Icons.send_rounded, size: 20, color: LoclColors.ink)),
+                  ),
+                ),
+              ),
+            ],
+          ]),
         ),
       ]),
     );

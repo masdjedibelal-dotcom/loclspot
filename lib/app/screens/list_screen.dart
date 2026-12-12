@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
+import '../widgets/story_share.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -257,8 +257,22 @@ class _ListScreenState extends State<ListScreen> {
               ),
               RoundIconButton(
                 icon: Icons.ios_share_rounded, label: 'Teilen',
-                onPressed: () => SharePlus.instance.share(ShareParams(
-                    text: '${_list.title} auf dale:\n${_spots.where((s) => s.hasName).map((s) => '• ${s.name}').join('\n')}')),
+                onPressed: () {
+                  final named = _spots.where((s) => s.hasName).toList();
+                  shareAsStory(
+                    context,
+                    title: 'Liste teilen',
+                    fileName: 'dale-liste',
+                    text: '${_list.title} auf dale:\n${named.map((s) => '• ${s.name}').join('\n')}',
+                    card: StoryCard(
+                      imageUrl: _list.coverUrl ?? (named.isEmpty ? null : context.store.coverFor(named.first)),
+                      kicker: 'Liste von ${_list.owner.firstName}',
+                      title: _list.title,
+                      subtitle: plural(named.length, 'Ort', 'Orte'),
+                      lines: [for (final s in named.take(4)) s.name],
+                    ),
+                  );
+                },
               ),
               if (!mine) ...[
                 const SizedBox(width: 8),

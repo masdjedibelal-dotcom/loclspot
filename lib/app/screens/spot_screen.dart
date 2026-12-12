@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
-import 'package:share_plus/share_plus.dart';
+import '../widgets/story_share.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
 import '../data/here.dart';
@@ -546,9 +546,22 @@ class _SpotScreenState extends State<SpotScreen> {
               const SizedBox(width: 8),
               RoundIconButton(
                 icon: Icons.ios_share_rounded, label: 'Teilen', glass: !_collapsed,
-                onPressed: () => SharePlus.instance.share(ShareParams(
-                  text: '${s.name} auf dale: https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(s.name)}&query_place_id=${s.placeId}',
-                )),
+                onPressed: () {
+                  final live = LiveNow(store).present(s.id);
+                  shareAsStory(
+                    context,
+                    title: 'Spot teilen',
+                    fileName: 'dale-spot',
+                    text: '${s.name} auf dale: https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(s.name)}&query_place_id=${s.placeId}',
+                    card: StoryCard(
+                      imageUrl: store.coverFor(s),
+                      kicker: s.meta,
+                      title: s.name,
+                      subtitle: live > 0 ? '$live gerade da' : null,
+                      cta: 'Komm vorbei · dale',
+                    ),
+                  );
+                },
               ),
             ]),
           ),

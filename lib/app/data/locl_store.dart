@@ -81,6 +81,7 @@ class LoclStore extends ChangeNotifier {
   Set<String> following = {};
   Set<String> saved = {};
   Set<String> myEventIds = {};
+  Set<String> myInterestedEventIds = {};
   Set<String> visited = {};
   List<LoclList> myLists = [];
   List<LoclList> followedLists = [];
@@ -146,6 +147,7 @@ class LoclStore extends ChangeNotifier {
       events.where((e) => e.start.year == day.year && e.start.month == day.month && e.start.day == day.day).toList();
 
   bool isGoing(String eventId) => myEventIds.contains(eventId);
+  bool isInterested(String eventId) => myInterestedEventIds.contains(eventId);
   bool isSaved(String spotId) => saved.contains(spotId);
 
   /// Gesehene Momente (nur auf dem Gerät, wie bei Storys üblich).
@@ -298,10 +300,19 @@ class LoclStore extends ChangeNotifier {
 
   bool joinedMeetup(LoclMeetup m) => m.host.id == userId || m.joiners.any((p) => p.id == userId);
 
-  Future<void> toggleMeetup(LoclMeetup m) async {
-    final join = !m.joiners.any((p) => p.id == userId);
-    await api.setMeetupJoined(m.id, join);
-    m.joiners = join ? [...m.joiners, if (me != null) me!] : m.joiners.where((p) => p.id != userId).toList();
+  bool interestedMeetup(LoclMeetup m) => m.interested.any((p) => p.id == userId);
+
+  Future<void> toggleMeetup(LoclMeetup m) => setMeetupStatus(m, m.joiners.any((p) => p.id == userId) ? null : 'going');
+
+  Future<void> toggleMeetupInterest(LoclMeetup m) => setMeetupStatus(m, interestedMeetup(m) ? null : 'interested');
+
+  /// 'going', 'interested' oder null. Beides schließt sich aus.
+  Future<void> setMeetupStatus(LoclMeetup m, String? status) async {
+    await api.setMeetupStatus(m.id, status);
+    final others = m.joiners.where((p) => p.id != userId).toList();
+    final otherInt = m.interested.where((p) => p.id != userId).toList();
+    m.joiners = [...others, if (status == 'going' && me != null) me!];
+    m.interested = [...otherInt, if (status == 'interested' && me != null) me!];
     notifyListeners();
   }
 
@@ -472,6 +483,7 @@ class LoclStore extends ChangeNotifier {
       following = {};
       saved = {};
       myEventIds = {};
+      myInterestedEventIds = {};
       visited = {};
       myLists = [];
       followedLists = [];
@@ -492,6 +504,9 @@ class LoclStore extends ChangeNotifier {
         following = results[1] as Set<String>;
         saved = results[2] as Set<String>;
         myEventIds = results[3] as Set<String>;
+        try {
+          myInterestedEventIds = await api.myInterestedEventIds();
+        } catch (_) {}
         visited = (results[4] as List<String>).toSet();
         myLists = results[5] as List<LoclList>;
         followedLists = results[6] as List<LoclList>;
@@ -701,11 +716,18 @@ class LoclStore extends ChangeNotifier {
     await api.setFollow(personId, now);
   }
 
-  Future<void> toggleGoing(LoclEvent e) async {
-    final now = !myEventIds.contains(e.id);
-    now ? myEventIds.add(e.id) : myEventIds.remove(e.id);
+  Future<void> toggleGoing(LoclEvent e) => setEventStatus(e, isGoing(e.id) ? null : 'going');
+
+  Future<void> toggleInterested(LoclEvent e) => setEventStatus(e, isInterested(e.id) ? null : 'interested');
+
+  /// 'going', 'interested' oder null. Beides schließt sich aus.
+  Future<void> setEventStatus(LoclEvent e, String? status) async {
+    myEventIds.remove(e.id);
+    myInterestedEventIds.remove(e.id);
+    if (status == 'going') myEventIds.add(e.id);
+    if (status == 'interested') myInterestedEventIds.add(e.id);
     notifyListeners();
-    await api.setGoing(e.id, now);
+    await api.setEventStatus(e.id, status);
     final fresh = await api.event(e.id);
     if (fresh != null) {
       events = [for (final x in events) x.id == e.id ? fresh : x];

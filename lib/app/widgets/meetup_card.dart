@@ -8,6 +8,8 @@ import 'cards.dart';
 import 'common.dart';
 import 'report_sheet.dart';
 import 'spot_map.dart';
+import 'invite.dart';
+import 'package:flutter/services.dart';
 
 String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
@@ -53,6 +55,7 @@ String meetupWhenWhere(BuildContext context, LoclMeetup m, {bool showSpot = true
 Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async {
   if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
   if (!context.mounted) return;
+  HapticFeedback.lightImpact();
   try {
     await context.store.toggleMeetup(m);
     if (context.mounted && !joined) afterJoin(context, m);
@@ -549,6 +552,8 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                 const SizedBox(height: 14),
                 Text(m.joiners.isEmpty ? 'Noch niemand dabei. Mach den Anfang.' : '${m.joiners.length} kommen mit',
                     style: LoclType.textStrong),
+                if (m.interested.isNotEmpty)
+                  Text('${m.interested.length} interessiert', style: LoclType.meta),
                 if (m.joiners.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   AvatarStack(
@@ -587,14 +592,21 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                     ),
                 ]),
                 const SizedBox(height: 8),
-                if (!mine)
+                if (!mine) ...[
                   Row(children: [
                     Expanded(
                       child: LoclButton(
-                        label: 'Nachricht', variant: LoclButtonVariant.soft, expand: true,
+                        label: 'Interessiert', expand: true,
+                        icon: store.interestedMeetup(m) ? Icons.star_rounded : Icons.star_outline_rounded,
+                        variant: LoclButtonVariant.soft,
                         onPressed: () async {
-                          if (!await ensureSignedIn(context, reason: 'Melde dich an, um zu schreiben.')) return;
-                          if (context.mounted) LoclRoutes.dm(context, m.host);
+                          if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
+                          HapticFeedback.lightImpact();
+                          try {
+                            await store.toggleMeetupInterest(m);
+                          } catch (_) {
+                            if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+                          }
                         },
                       ),
                     ),
@@ -605,6 +617,7 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                         variant: joined ? LoclButtonVariant.success : LoclButtonVariant.primary,
                         onPressed: () async {
                           if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
+                          HapticFeedback.lightImpact();
                           try {
                             await store.toggleMeetup(m);
                             if (context.mounted && !joined) afterJoin(context, m);
@@ -615,6 +628,28 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                       ),
                     ),
                   ]),
+                  const SizedBox(height: 4),
+                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    TextButton.icon(
+                      onPressed: () async {
+                        if (!await ensureSignedIn(context, reason: 'Melde dich an, um zu schreiben.')) return;
+                        if (context.mounted) LoclRoutes.dm(context, m.host);
+                      },
+                      icon: Icon(Icons.chat_bubble_outline_rounded, size: 18, color: LoclColors.ink),
+                      label: Text('Nachricht', style: LoclType.textStrong.copyWith(fontSize: 14)),
+                    ),
+                    if (spot != null)
+                      TextButton.icon(
+                        onPressed: () => inviteFriends(context, spot, what: m.activity ?? 'Aktivität', at: m.startsAt),
+                        icon: Icon(Icons.send_rounded, size: 18, color: LoclColors.ink),
+                        label: Text('Freunde einladen', style: LoclType.textStrong.copyWith(fontSize: 14)),
+                      ),
+                  ]),
+                ] else if (spot != null)
+                  LoclButton(
+                    label: 'Freunde einladen', icon: Icons.send_rounded, variant: LoclButtonVariant.soft, expand: true,
+                    onPressed: () => inviteFriends(context, spot, what: m.activity ?? 'Aktivität', at: m.startsAt),
+                  ),
               ]),
             ),
           );

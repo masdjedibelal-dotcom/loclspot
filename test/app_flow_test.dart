@@ -90,10 +90,10 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Feierabend-Drinks').first);
     await settle(tester);
-    await tester.tap(find.text('Ich bin dabei'));
+    await tester.tap(find.text('Ich gehe hin'));
     await settle(tester);
     expect(api.going.contains('e1'), isTrue);
-    expect(find.text('Du bist dabei'), findsOneWidget);
+    expect(find.text('Ich gehe hin ✓'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Zurück').last);
     await settle(tester);
 

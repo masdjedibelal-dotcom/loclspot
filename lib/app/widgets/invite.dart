@@ -138,7 +138,9 @@ class _Quick extends StatelessWidget {
 
 /// "Mit Freunden hingehen": Spot als Einladung (Zeit + kurzer Text) an
 /// eine oder mehrere Personen schicken, denen man folgt.
-Future<void> inviteFriends(BuildContext context, LoclSpot spot) async {
+/// Mit [what] und [at] lädt man zu einem Event oder einer Aktivität ein
+/// (feste Zeit, keine Zeit-Auswahl).
+Future<void> inviteFriends(BuildContext context, LoclSpot spot, {String? what, DateTime? at}) async {
   if (!await ensureSignedIn(context, reason: 'Melde dich an, um Freunde einzuladen.')) return;
   if (!context.mounted) return;
   await showModalBottomSheet(
@@ -146,13 +148,15 @@ Future<void> inviteFriends(BuildContext context, LoclSpot spot) async {
     isScrollControlled: true,
     showDragHandle: true,
     backgroundColor: LoclColors.white,
-    builder: (_) => _InviteSheet(spot: spot),
+    builder: (_) => _InviteSheet(spot: spot, what: what, at: at),
   );
 }
 
 class _InviteSheet extends StatefulWidget {
-  const _InviteSheet({required this.spot});
+  const _InviteSheet({required this.spot, this.what, this.at});
   final LoclSpot spot;
+  final String? what;
+  final DateTime? at;
   @override
   State<_InviteSheet> createState() => _InviteSheetState();
 }
@@ -203,7 +207,7 @@ class _InviteSheetState extends State<_InviteSheet> {
     super.dispose();
   }
 
-  DateTime? _at() => inviteTime(_when);
+  DateTime? _at() => widget.at ?? inviteTime(_when);
 
   int get _count => _picked.length + _pickedGroups.length;
 
@@ -211,7 +215,9 @@ class _InviteSheetState extends State<_InviteSheet> {
     if (_count == 0) return;
     setState(() => _busy = true);
     final at = _at();
-    final body = '${_text.text.trim()}${spotMarker(widget.spot.id, at: at)}';
+    final typed = _text.text.trim();
+    final text = typed.isEmpty && widget.what != null ? 'Kommst du mit zu ${widget.what}?' : typed;
+    final body = '$text${spotMarker(widget.spot.id, at: at)}';
     final api = context.store.api;
     try {
       for (final id in _picked) {
@@ -254,7 +260,7 @@ class _InviteSheetState extends State<_InviteSheet> {
         top: false,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Freunde einladen', style: LoclType.heading),
-          Text('Schick ${widget.spot.name} als Einladung.', style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text('Schick ${widget.what ?? widget.spot.name} als Einladung.', style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
           const SizedBox(height: 14),
           Text('Wen?', style: LoclType.textStrong),
           const SizedBox(height: 8),
@@ -316,6 +322,7 @@ class _InviteSheetState extends State<_InviteSheet> {
               ]),
             ),
           ],
+          if (widget.at == null) ...[
           const SizedBox(height: 12),
           Text('Wann?', style: LoclType.textStrong),
           const SizedBox(height: 8),
@@ -329,6 +336,7 @@ class _InviteSheetState extends State<_InviteSheet> {
                 ),
             ]),
           ),
+          ],
           const SizedBox(height: 12),
           TextField(
             controller: _text, maxLength: 140, minLines: 2, maxLines: 4,
