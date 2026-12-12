@@ -11,31 +11,37 @@ class LoclTabItem {
 }
 
 /// Schwebende Tab-Leiste aus Glas. Der aktive Tab ist eine dunkle Pille
-/// mit Text, die anderen zeigen nur ihr Icon.
+/// mit Text, die anderen zeigen nur ihr Icon. Mit [onCenter] sitzt in der
+/// Mitte ein runder, erhöhter Kamera-Knopf.
 class LoclTabBar extends StatelessWidget {
   const LoclTabBar({
     super.key,
     required this.items,
     required this.currentIndex,
     required this.onTap,
+    this.onCenter,
+    this.centerLabel = 'Kamera',
   });
 
-  /// Standard-Tabs laut Prototyp.
+  /// Standard-Tabs: Home · Karte · (Kamera) · Community · Profil.
   static const defaultItems = [
     LoclTabItem(icon: Icons.home_rounded, label: 'Home'),
-    LoclTabItem(icon: Icons.event_outlined, label: 'Events'),
-    LoclTabItem(icon: Icons.format_list_bulleted_rounded, label: 'Listen'),
-    LoclTabItem(icon: Icons.groups_outlined, label: 'Gruppen'),
+    LoclTabItem(icon: Icons.map_outlined, label: 'Karte'),
+    LoclTabItem(icon: Icons.forum_outlined, label: 'Community'),
     LoclTabItem(icon: Icons.person_outline_rounded, label: 'Profil'),
   ];
 
   final List<LoclTabItem> items;
   final int currentIndex;
   final ValueChanged<int> onTap;
+  final VoidCallback? onCenter;
+  final String centerLabel;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final half = items.length ~/ 2;
+    Widget slot(int i) => onCenter == null && i == currentIndex ? Flexible(child: _tab(i)) : _tab(i);
+    final bar = Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(999),
         boxShadow: const [
@@ -53,19 +59,50 @@ class LoclTabBar extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                for (var i = 0; i < items.length; i++)
-                  i == currentIndex ? Flexible(child: _tab(i)) : _tab(i),
+                for (var i = 0; i < items.length; i++) ...[
+                  if (onCenter != null && i == half) const SizedBox(width: 64),
+                  slot(i),
+                ],
               ],
             ),
           ),
         ),
       ),
     );
+    if (onCenter == null) return bar;
+    return SizedBox(
+      height: 64,
+      child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+        Positioned.fill(child: bar),
+        Positioned(top: -14, child: _center()),
+      ]),
+    );
   }
+
+  Widget _center() => Semantics(
+        button: true,
+        label: centerLabel,
+        excludeSemantics: true,
+        child: Pressable(
+          scale: 0.9,
+          onTap: onCenter!,
+          child: Container(
+            width: 68, height: 68,
+            decoration: BoxDecoration(
+              color: LoclColors.pink,
+              shape: BoxShape.circle,
+              border: Border.all(color: LoclColors.white, width: 4),
+              boxShadow: [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.45), blurRadius: 18, offset: const Offset(0, 8))],
+            ),
+            child: Icon(Icons.photo_camera_rounded, color: LoclColors.white, size: 30),
+          ),
+        ),
+      );
 
   Widget _tab(int i) {
     final item = items[i];
     final active = i == currentIndex;
+    final compact = onCenter != null;
     return Semantics(
       button: true,
       selected: active,
@@ -78,9 +115,9 @@ class LoclTabBar extends StatelessWidget {
           duration: const Duration(milliseconds: 220),
           curve: Curves.easeOutCubic,
           height: 48,
-          width: active ? null : 48,
+          width: active && !compact ? null : 48,
           constraints: const BoxConstraints(minWidth: 48),
-          padding: EdgeInsets.symmetric(horizontal: active ? 16 : 0),
+          padding: EdgeInsets.symmetric(horizontal: active && !compact ? 16 : 0),
           decoration: BoxDecoration(
             color: active ? LoclColors.ink : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
@@ -90,9 +127,9 @@ class LoclTabBar extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(item.icon,
-                  size: active ? 20 : 24,
+                  size: active && !compact ? 20 : 24,
                   color: active ? LoclColors.white : LoclColors.ink),
-              if (active) ...[
+              if (active && !compact) ...[
                 const SizedBox(width: 6),
                 Flexible(
                   child: Text(item.label,

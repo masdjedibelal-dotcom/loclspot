@@ -8,14 +8,15 @@ import 'package:share_plus/share_plus.dart';
 
 /// KI-Tripplan: Wunsch eingeben, Zeitleiste mit Stopps bekommen.
 class TripScreen extends StatefulWidget {
-  const TripScreen({super.key});
+  const TripScreen({super.key, this.prompt});
+  final String? prompt;
 
   @override
   State<TripScreen> createState() => _TripScreenState();
 }
 
 class _TripScreenState extends State<TripScreen> {
-  final _prompt = TextEditingController(text: 'Entspannter Tag mit Kaffee, Natur und abends Drinks. Nicht zu teuer.');
+  late final _prompt = TextEditingController(text: widget.prompt ?? 'Entspannter Tag mit Kaffee, Natur und abends Drinks. Nicht zu teuer.');
   bool _busy = false;
   TripPlan? _plan;
 
@@ -57,7 +58,7 @@ class _TripScreenState extends State<TripScreen> {
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
                     Icon(Icons.auto_awesome_rounded, size: 16, color: LoclColors.white),
                     const SizedBox(width: 6),
-                    Text('KI-Tripplan', style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.white)),
+                    Text('Tag planen', style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.white)),
                   ]),
                 ),
               ]),

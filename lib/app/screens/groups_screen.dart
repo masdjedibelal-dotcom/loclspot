@@ -9,9 +9,12 @@ import 'shell_screen.dart';
 
 /// Gruppen: meine Gruppen und Gruppen zum Entdecken.
 class GroupsScreen extends StatelessWidget {
-  const GroupsScreen({super.key});
+  const GroupsScreen({super.key, this.embedded = false});
 
-  Future<void> _create(BuildContext context) async {
+  /// Im Community-Tab: ohne eigene Kopfzeile.
+  final bool embedded;
+
+  static Future<void> create(BuildContext context) async {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Gruppe zu gründen.')) return;
     if (!context.mounted) return;
     final r = await showTextPrompt(context,
@@ -32,18 +35,14 @@ class GroupsScreen extends StatelessWidget {
     final mineIds = mine.map((g) => g.id).toSet();
     final discover = store.publicGroups.where((g) => !mineIds.contains(g.id)).toList();
     final upcoming = store.events.where((e) => e.groupId != null && mineIds.contains(e.groupId)).take(3).toList();
-    return Scaffold(
-      backgroundColor: LoclColors.white,
-      body: SafeArea(
-        bottom: false,
-        child: RefreshIndicator(
+    final list = RefreshIndicator(
           color: LoclColors.pink,
           onRefresh: store.signedInChanged,
-          child: ListView(padding: EdgeInsets.fromLTRB(0, 0, 0, tabBarSpace(context)), children: [
-            TabHeader(title: 'Gruppen', actions: [
+          child: ListView(padding: EdgeInsets.fromLTRB(0, embedded ? 8 : 0, 0, tabBarSpace(context)), children: [
+            if (!embedded) TabHeader(title: 'Gruppen', actions: [
               RoundIconButton(
                 icon: Icons.add_rounded, label: 'Gruppe gründen', background: LoclColors.pink, foreground: LoclColors.white,
-                onPressed: () => _create(context),
+                onPressed: () => create(context),
               ),
             ]),
             Padding(
@@ -69,7 +68,7 @@ class GroupsScreen extends StatelessWidget {
                     title: 'Noch in keiner Gruppe',
                     text: 'Tritt einer Gruppe bei oder gründe deine eigene, z. B. für Laufen, Brettspiele oder Feierabend.',
                     action: 'Gruppe gründen',
-                    onAction: () => _create(context),
+                    onAction: () => create(context),
                   ),
                 for (final g in mine) Padding(padding: const EdgeInsets.only(bottom: 10), child: GroupRow(group: g)),
                 const SizedBox(height: 14),
@@ -94,8 +93,11 @@ class GroupsScreen extends StatelessWidget {
               ]),
             ),
           ]),
-        ),
-      ),
+        );
+    if (embedded) return list;
+    return Scaffold(
+      backgroundColor: LoclColors.white,
+      body: SafeArea(bottom: false, child: list),
     );
   }
 }

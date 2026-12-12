@@ -2,14 +2,17 @@ import 'package:flutter/material.dart';
 import 'data/models.dart';
 import 'screens/chat_screen.dart';
 import 'screens/event_screen.dart';
+import 'screens/events_screen.dart';
 import 'screens/friends_screen.dart';
 import 'screens/group_screen.dart';
 import 'screens/list_screen.dart';
+import 'screens/lists_screen.dart';
 import 'screens/map_screen.dart';
 import 'screens/moment_viewer.dart';
 import 'screens/person_screen.dart';
 import 'screens/post_moment_screen.dart';
 import 'screens/search_screen.dart';
+import 'screens/shell_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/spot_screen.dart';
 import 'screens/trip_screen.dart';
@@ -29,12 +32,27 @@ class LoclRoutes {
   static Future<void> moments(BuildContext c, List<String> spotIds, {int start = 0}) =>
       _push(c, MomentViewer(spotIds: spotIds, start: start), fullscreen: true);
   static Future<void> postMoment(BuildContext c, {LoclSpot? spot}) => _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
+
+  /// Kamera-Knopf in der Mitte der Tab-Leiste.
+  static Future<void> camera(BuildContext c, {CameraMode mode = CameraMode.moment, LoclSpot? spot}) =>
+      _push(c, PostMomentScreen(preselected: spot, mode: mode), fullscreen: true);
   static Future<void> search(BuildContext c) => _push(c, const SearchScreen());
-  static Future<void> map(BuildContext c) => _push(c, const MapScreen());
-  static Future<void> trip(BuildContext c) => _push(c, const TripScreen());
+
+  /// Karte: im Tab, wenn wir in der Hauptansicht sind, sonst als eigene Seite.
+  static Future<void> map(BuildContext c) async {
+    if (ShellScreen.goTo(c, ShellTab.map)) return;
+    await _push(c, const MapScreen());
+  }
+
+  static Future<void> trip(BuildContext c, {String? prompt}) => _push(c, TripScreen(prompt: prompt));
+  static Future<void> lists(BuildContext c) => _push(c, const ListsScreen(pushed: true));
+  static Future<void> events(BuildContext c) => _push(c, const EventsScreen(pushed: true));
   static Future<void> friends(BuildContext c) => _push(c, const FriendsScreen());
   static Future<void> settings(BuildContext c) => _push(c, const SettingsScreen());
-  static Future<void> inbox(BuildContext c) => _push(c, const InboxScreen());
+  static Future<void> inbox(BuildContext c) async {
+    if (ShellScreen.goTo(c, ShellTab.people)) return;
+    await _push(c, const InboxScreen());
+  }
   static Future<void> dm(BuildContext c, LoclPerson p) => _push(c, ChatScreen.dm(partner: p));
   static Future<void> groupChat(BuildContext c, LoclGroup g) => _push(c, ChatScreen.group(group: g));
 }

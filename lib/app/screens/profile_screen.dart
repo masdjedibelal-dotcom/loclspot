@@ -106,6 +106,34 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     text: me?.username != null ? 'Folg mir auf dale: @${me!.username}' : 'Komm zu dale und zeig mir deine Lieblingsorte!')))),
           ]),
           const SizedBox(height: 16),
+          SoftCard(
+            onTap: () => LoclRoutes.lists(context),
+            padding: const EdgeInsets.all(16),
+            child: Row(children: [
+              Container(
+                width: 44, height: 44,
+                decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(14)),
+                child: const Icon(Icons.bookmark_rounded, color: LoclColors.pink),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Listen', style: LoclType.textStrong),
+                  Text(
+                    store.myLists.isEmpty && store.followedLists.isEmpty
+                        ? 'Sammle Spots, folge Listen oder lass dir einen Tag planen'
+                        : [
+                            if (store.myLists.isNotEmpty) '${store.myLists.length} eigene',
+                            if (store.followedLists.isNotEmpty) '${store.followedLists.length} gefolgt',
+                          ].join(' · '),
+                    style: LoclType.meta.copyWith(fontSize: 13),
+                  ),
+                ]),
+              ),
+              const Icon(Icons.chevron_right_rounded),
+            ]),
+          ),
+          const SizedBox(height: 16),
           _WhereIWas(store: store),
           const SizedBox(height: 16),
           _NeighbourhoodProgress(store: store),

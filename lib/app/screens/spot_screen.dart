@@ -7,11 +7,11 @@ import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/add_to_list_sheet.dart';
 import '../widgets/auth_gate.dart';
+import '../widgets/badges_view.dart';
 import '../widgets/cards.dart';
 import '../widgets/live_window.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/common.dart';
-import '../widgets/badges_view.dart';
 import '../widgets/create_event_sheet.dart';
 import '../widgets/text_prompt.dart';
 
@@ -91,40 +91,6 @@ class _SpotScreenState extends State<SpotScreen> {
       if (!mounted) return;
       setState(() { _checkedIn = true; _live += 1; });
       showLoclSnack(context, 'Eingecheckt. Deine Freunde sehen, dass du hier bist.');
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
-    }
-  }
-
-  Future<void> _comingBy() async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, damit andere sehen, dass du kommst.')) return;
-    if (!mounted) return;
-    final now = DateTime.now();
-    final pick = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text('Wann bist du da?', style: LoclType.heading)),
-          for (final m in [15, 30, 60, 120])
-            ListTile(
-              title: Text(m < 60 ? 'In $m Minuten' : (m == 60 ? 'In einer Stunde' : 'In zwei Stunden'), style: LoclType.textStrong),
-              onTap: () => Navigator.pop(c, m),
-            ),
-          const SizedBox(height: 8),
-        ]),
-      ),
-    );
-    if (pick == null || !mounted) return;
-    final at = now.add(Duration(minutes: pick));
-    try {
-      await context.store.api.planVisit(widget.spot.id, at);
-      if (!mounted) return;
-      final me = context.store.me;
-      setState(() {
-        _plans = [if (me != null) (me, at), ..._plans.where((p) => p.$1.id != me?.id)];
-      });
-      showLoclSnack(context, 'Alles klar. Freunde sehen, dass du um ${_hm(at)} kommst.');
     } catch (_) {
       if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
     }
@@ -290,12 +256,12 @@ class _SpotScreenState extends State<SpotScreen> {
                 // Die zwei Haupt-Aktionen ganz oben.
                 Row(children: [
                   Expanded(child: LoclButton(label: 'Wer kommt mit?', icon: Icons.group_add_rounded, variant: LoclButtonVariant.dark, onPressed: () => startMeetup(context, s))),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: _near
-                        ? LoclButton(label: _checkedIn ? 'Du bist hier' : 'Ich bin hier', icon: _checkedIn ? Icons.check_rounded : Icons.where_to_vote_rounded, onPressed: _checkedIn ? null : _checkIn)
-                        : LoclButton(label: 'Ich komm vorbei', icon: Icons.directions_run_rounded, onPressed: _comingBy),
-                  ),
+                  if (_near) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: LoclButton(label: _checkedIn ? 'Du bist hier' : 'Ich bin hier', icon: _checkedIn ? Icons.check_rounded : Icons.where_to_vote_rounded, onPressed: _checkedIn ? null : _checkIn),
+                    ),
+                  ],
                 ]),
                 const SizedBox(height: 14),
                 Row(children: [

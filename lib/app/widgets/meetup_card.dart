@@ -78,10 +78,10 @@ class MeetupCard extends StatelessWidget {
   }
 }
 
-/// Fragt Zeit und Notiz ab und legt ein Treffen an.
-Future<void> startMeetup(BuildContext context, LoclSpot spot) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um ein Treffen zu starten.')) return;
-  if (!context.mounted) return;
+/// Fragt Zeit und Notiz ab und legt ein Treffen an. true, wenn es angelegt wurde.
+Future<bool> startMeetup(BuildContext context, LoclSpot spot) async {
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um ein Treffen zu starten.')) return false;
+  if (!context.mounted) return false;
   final note = TextEditingController();
   final pick = await showModalBottomSheet<int>(
     context: context,
@@ -104,12 +104,14 @@ Future<void> startMeetup(BuildContext context, LoclSpot spot) async {
       ]),
     ),
   );
-  if (pick == null || !context.mounted) return;
+  if (pick == null || !context.mounted) return false;
   try {
     await context.store.createMeetup(spot.id, DateTime.now().add(Duration(minutes: pick)), note.text);
     if (context.mounted) showLoclSnack(context, 'Dein Treffen ist drin. Wir sagen dir, wer mitkommt.');
+    return true;
   } catch (_) {
     if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    return false;
   }
 }
 

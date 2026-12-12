@@ -43,11 +43,27 @@ void main() {
       ),
     )));
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Events'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Events'));
+    expect(find.text('Karte'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Karte'));
     await tester.pumpAndSettle();
-    expect(find.text('Events'), findsOneWidget);
+    expect(find.text('Karte'), findsOneWidget);
     expect(find.text('Home'), findsNothing);
+  });
+
+  testWidgets('Tab-Leiste mit Kamera-Knopf in der Mitte', (tester) async {
+    var camera = 0;
+    await tester.pumpWidget(_app(Scaffold(
+      body: Center(
+        child: SizedBox(
+          width: 362,
+          child: LoclTabBar(items: LoclTabBar.defaultItems, currentIndex: 0, onTap: (_) {}, onCenter: () => camera++),
+        ),
+      ),
+    )));
+    await tester.tap(find.bySemanticsLabel('Kamera'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(camera, 1);
+    expect(tester.takeException(), isNull);
   });
 
   test('Textfarbe passt zur Fläche', () {

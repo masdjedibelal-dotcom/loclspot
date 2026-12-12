@@ -296,13 +296,18 @@ class ListCard extends StatelessWidget {
 
 /// Kopfzeile eines Tabs mit Titel und Knöpfen rechts.
 class TabHeader extends StatelessWidget {
-  const TabHeader({super.key, required this.title, this.actions = const []});
+  const TabHeader({super.key, required this.title, this.actions = const [], this.leading});
   final String title;
   final List<Widget> actions;
+
+  /// Z. B. ein Zurück-Knopf, wenn die Seite nicht mehr als Tab, sondern
+  /// geöffnet angezeigt wird.
+  final Widget? leading;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 16, 8),
+        padding: EdgeInsets.fromLTRB(leading == null ? 20 : 12, 8, 16, 8),
         child: Row(children: [
+          if (leading != null) Padding(padding: const EdgeInsets.only(right: 10), child: leading),
           Expanded(child: Semantics(header: true, child: Text(title, style: LoclType.title.copyWith(fontSize: 38)))),
           for (final a in actions) Padding(padding: const EdgeInsets.only(left: 8), child: a),
         ]),
