@@ -264,9 +264,18 @@ function doRow(it: DoItem, spotId: string, days: number, now: string) {
   };
 }
 
+// Ausstellungen will Belal nicht (12.12.): Kategorie Ausstellung/Museum oder ein einzelner Termin über
+// mehr als 3 Tage, der kein Markt oder Fest ist.
+function isExhibition(it: DoItem): boolean {
+  if (/ausstellung|museum|exhibition/i.test((it.categories ?? []).join(" "))) return true;
+  const cat = doCategory(it.categories);
+  if (cat === "markt" || cat === "fest") return false;
+  return (it.timeIntervals ?? []).some((t) => !t.freq && t.end && new Date(t.end).getTime() - new Date(t.start).getTime() > 3 * 86400000);
+}
+
 async function syncDestinationOne(gkey: string, lat: number, lng: number, radiusKm: number, days: number, dryRun: boolean) {
   const items = (await fetchDestinationOne(lat, lng, radiusKm))
-    .filter((it) => OPEN.test(attr(it, "license") ?? "") && it.geo?.main?.latitude && !/\bonline\b/i.test(it.title));
+    .filter((it) => OPEN.test(attr(it, "license") ?? "") && it.geo?.main?.latitude && !/\bonline\b/i.test(it.title) && !isExhibition(it));
   const now = new Date().toISOString();
   if (dryRun) {
     const rows = items.map((it) => doRow(it, "-", days, now)).filter(Boolean);
@@ -297,7 +306,10 @@ async function syncDestinationOne(gkey: string, lat: number, lng: number, radius
     if (error) throw new Error(error.message);
     saved += count ?? 0;
   }
-  return { fetched: items.length, upcoming: rows.length + noSpot, saved, noSpot };
+  // Was dieser Lauf nicht mehr geliefert hat (vorbei, abgesagt, jetzt ausgefiltert), fliegt raus.
+  const { count: removed } = await db.from("events").delete({ count: "exact" })
+    .eq("source", "destination_one").lt("synced_at", now);
+  return { fetched: items.length, upcoming: rows.length + noSpot, saved, noSpot, removed };
 }
 
 Deno.serve(async (req) => {
