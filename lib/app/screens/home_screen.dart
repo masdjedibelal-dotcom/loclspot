@@ -28,8 +28,7 @@ class HomeScreen extends StatefulWidget {
 /// Filter auf der Karte. Der zweite Wert ist der interne Schlüssel.
 const homeFilters = <(String, String?)>[
   ('Alles', null),
-  ('Freunde dort', 'friends'),
-  ('Leute finden', 'meetups'),
+  ('Freunde', 'friends'),
   ('Events', 'events'),
   ('Kaffee', 'cafe'),
   ('Essen', 'food'),
@@ -396,8 +395,8 @@ class _HomeScreenState extends State<HomeScreen> {
           if (_hereSpot() case final here?) _HereCard(spot: here, onDone: () => setState(() => _hereAsked.add(here.id))),
           _PeopleStories(live: live),
           _SectionTitle(
-            title: 'Leute finden',
-            action: '+ Neu',
+            title: 'Aktivitäten',
+            action: '+ Starten',
             onAction: () => startMeetupAnywhere(context),
             action2: 'Alle',
             onAction2: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
@@ -408,9 +407,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: EmptyCard(
-                      title: 'Noch niemand sucht Leute',
-                      text: 'Such Leute für Tennis, Laufen, Tanzen oder ein Bier. Ort und Zeit kannst du offen lassen.',
-                      action: 'Leute finden',
+                      title: 'Noch keine Aktivitäten',
+                      text: 'Starte was: Tennis, Laufen, Tanzen oder ein Bier. Ort und Zeit kannst du offen lassen.',
+                      action: 'Aktivität starten',
                       onAction: () => startMeetupAnywhere(context),
                     ),
                   )

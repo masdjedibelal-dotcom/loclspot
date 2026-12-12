@@ -123,7 +123,7 @@ class _EventScreenState extends State<EventScreen> {
                 const Expanded(child: LoclSectionLabel('Wer kommt mit?')),
                 TextButton(
                   onPressed: () => startMeetup(context, store.spot(_event.spotId), event: _event),
-                  child: Text('+ Leute suchen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                  child: Text('+ Aktivität starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
                 ),
               ]),
               Builder(builder: (context) {

@@ -98,6 +98,7 @@ class LiveNow {
             image: photo[s.id] ?? store.coverFor(s),
             moment: photo[s.id] != null,
             friends: friends[s.id] ?? const [],
+            people: people[s.id] ?? const [],
             count: count(s.id),
             badge: badge[s.id],
             badgeLive: badgeLive[s.id] ?? false,

@@ -15,7 +15,7 @@ class MeetupsScreen extends StatelessWidget {
           backgroundColor: LoclColors.cream,
           surfaceTintColor: LoclColors.cream,
           leading: IconButton(tooltip: 'Zurück', icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.of(context).maybePop()),
-          title: Text('Leute finden', style: LoclType.textStrong.copyWith(fontSize: 18)),
+          title: Text('Aktivitäten', style: LoclType.textStrong.copyWith(fontSize: 18)),
           actions: [
             TextButton(
               onPressed: () => startMeetupAnywhere(context),
@@ -88,9 +88,9 @@ class _MeetupsListState extends State<MeetupsList> {
         const SizedBox(height: 8),
         if (all.isEmpty)
           EmptyCard(
-            title: 'Gerade sucht hier niemand',
-            text: _area == 'Nähe' ? 'Schau in der ganzen Stadt oder such selbst Leute.' : 'Such selbst Leute, z. B. für Tennis, Laufen oder ein Konzert.',
-            action: 'Leute finden',
+            title: 'Gerade keine Aktivitäten hier',
+            text: _area == 'Nähe' ? 'Schau in der ganzen Stadt oder starte selbst was.' : 'Starte selbst was, z. B. Tennis, Laufen oder ein Konzert.',
+            action: 'Aktivität starten',
             onAction: () => startMeetupAnywhere(context),
           ),
         for (final m in all) Padding(padding: const EdgeInsets.only(bottom: 10), child: MeetupCard(meetup: m, width: null)),

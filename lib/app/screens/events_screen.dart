@@ -65,7 +65,7 @@ class _EventsScreenState extends State<EventsScreen> {
             TabHeader(title: 'Events', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
               RoundIconButton(
-                icon: Icons.add_rounded, label: 'Leute suchen', background: LoclColors.pink, foreground: LoclColors.white,
+                icon: Icons.add_rounded, label: 'Aktivität starten', background: LoclColors.pink, foreground: LoclColors.white,
                 onPressed: () => startMeetupAnywhere(context),
               ),
             ]),

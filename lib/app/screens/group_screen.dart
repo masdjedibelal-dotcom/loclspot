@@ -139,10 +139,10 @@ class _GroupScreenState extends State<GroupScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
             child: Row(children: [
-              const Expanded(child: LoclSectionLabel('Offene Gesuche')),
+              const Expanded(child: LoclSectionLabel('Aktivitäten')),
               TextButton(
                 onPressed: () => startMeetupAnywhere(context, group: member ? _group : null),
-                child: Text('+ Leute finden', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                child: Text('+ Starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
               ),
             ]),
           ),
@@ -151,16 +151,16 @@ class _GroupScreenState extends State<GroupScreen> {
             if (gesuche.isEmpty) {
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Text('Noch keine Gesuche. Such hier z. B. Partner fürs Training oder fürs nächste Treffen.', style: LoclType.meta),
+                child: Text('Noch keine Aktivitäten. Starte z. B. ein Training oder das nächste Treffen.', style: LoclType.meta),
               );
             }
             return SizedBox(
-              height: 160,
+              height: 188,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
-                  for (final m in gesuche) Padding(padding: const EdgeInsets.only(right: 10), child: MeetupCard(meetup: m, width: 270)),
+                  for (final m in gesuche) Padding(padding: const EdgeInsets.only(right: 10), child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m))),
                 ],
               ),
             );

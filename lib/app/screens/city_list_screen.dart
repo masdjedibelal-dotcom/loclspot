@@ -16,20 +16,24 @@ class CityListScreen extends StatefulWidget {
 }
 
 class _CityListScreenState extends State<CityListScreen> {
+  late double _maxKm = widget.maxKm;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final store = context.store;
-      store.ensureInfo(store.cityList(widget.category, n: 20, maxKm: widget.maxKm));
-      store.ensureCovers(store.cityList(widget.category, n: 20, maxKm: widget.maxKm));
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  void _load() {
+    final store = context.store;
+    store.ensureInfo(store.cityList(widget.category, n: 20, maxKm: _maxKm));
+    store.ensureCovers(store.cityList(widget.category, n: 20, maxKm: _maxKm));
   }
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final spots = store.cityList(widget.category, n: 20, maxKm: widget.maxKm).where((s) => s.hasName).toList();
+    final spots = store.cityList(widget.category, n: 20, maxKm: _maxKm).where((s) => s.hasName).toList();
     return Scaffold(
       backgroundColor: LoclColors.white,
       body: SafeArea(
@@ -42,10 +46,38 @@ class _CityListScreenState extends State<CityListScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('STADT-LISTE', style: LoclType.label.copyWith(color: LoclColors.onColor(widget.color))),
               const SizedBox(height: 6),
-              Text(widget.title, style: LoclType.title.copyWith(fontSize: 30, color: LoclColors.onColor(widget.color))),
+              Text(widget.title.replaceAll(' in der Nähe', ''), style: LoclType.title.copyWith(fontSize: 30, color: LoclColors.onColor(widget.color))),
               const SizedBox(height: 4),
               Text('Automatisch nach dem dale-Ranking: wo am meisten los ist und was Leute mögen.',
                   style: LoclType.meta.copyWith(color: LoclColors.onColor(widget.color), fontSize: 13)),
+            ]),
+          ),
+          const SizedBox(height: 12),
+          // Umschalter direkt an der Liste: Umgebung (4 km) oder ganze Stadt.
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(999)),
+            child: Row(children: [
+              for (final (label, km) in const [('In deiner Umgebung', 4.0), ('Ganze Stadt', 25.0)])
+                Expanded(
+                  child: GestureDetector(
+                    onTap: () {
+                      setState(() => _maxKm = km);
+                      _load();
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      height: 38,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _maxKm == km ? LoclColors.white : Colors.transparent,
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: _maxKm == km ? const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 2))] : null,
+                      ),
+                      child: Text(label, style: LoclType.textStrong.copyWith(fontSize: 14, color: _maxKm == km ? LoclColors.ink : LoclColors.ink.withValues(alpha: 0.55))),
+                    ),
+                  ),
+                ),
             ]),
           ),
           const SizedBox(height: 14),

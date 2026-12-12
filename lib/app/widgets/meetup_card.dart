@@ -137,7 +137,7 @@ class MeetupMini extends StatelessWidget {
             child: Row(children: [
               Expanded(
                 child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('GESUCHT', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite.withValues(alpha: 0.85))),
+                  Text('AKTIVITÄT', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite.withValues(alpha: 0.85))),
                   Text(m.activity ?? 'Wer kommt mit?', maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.pureWhite)),
                 ]),
@@ -367,7 +367,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
         backgroundColor: LoclColors.white,
         surfaceTintColor: LoclColors.white,
         leading: IconButton(tooltip: 'Zurück', icon: const Icon(Icons.arrow_back_rounded), onPressed: () => Navigator.of(context).maybePop()),
-        title: Text(widget.event != null ? 'Wer kommt mit?' : 'Leute suchen', style: LoclType.textStrong.copyWith(fontSize: 18)),
+        title: Text(widget.event != null ? 'Wer kommt mit?' : 'Aktivität starten', style: LoclType.textStrong.copyWith(fontSize: 18)),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
@@ -408,7 +408,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
       bottomNavigationBar: Padding(
         padding: EdgeInsets.fromLTRB(20, 8, 20, bottom + 12),
         child: LoclButton(
-          label: 'Gesuch posten',
+          label: 'Aktivität posten',
           expand: true,
           onPressed: () => Navigator.pop(
             context,

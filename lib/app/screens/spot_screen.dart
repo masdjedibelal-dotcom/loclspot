@@ -229,13 +229,14 @@ class _SpotScreenState extends State<SpotScreen> {
                   ]),
                   const SizedBox(height: 12),
                 ],
+                // Eine Hauptaktion, darunter gleich große Kacheln: nichts wird abgeschnitten.
+                SizedBox(
+                  width: double.infinity,
+                  child: LoclButton(label: 'Aktivität hier starten', icon: Icons.add_rounded, onPressed: () => startMeetup(context, s)),
+                ),
+                const SizedBox(height: 10),
                 Row(children: [
-                  Expanded(child: LoclButton(label: 'Mit Freunden hin', icon: Icons.send_rounded, onPressed: () => inviteFriends(context, s))),
-                  const SizedBox(width: 10),
-                  Expanded(child: LoclButton(label: 'Leute finden', icon: Icons.group_add_rounded, variant: LoclButtonVariant.dark, onPressed: () => startMeetup(context, s))),
-                ]),
-                const SizedBox(height: 14),
-                Row(children: [
+                  _ContactAction(icon: Icons.send_rounded, label: 'Einladen', onTap: () => inviteFriends(context, s)),
                   if (info?.reservable == true || info?.website != null)
                     _ContactAction(
                       icon: info?.reservable == true ? Icons.event_available_rounded : Icons.language_rounded,
@@ -362,7 +363,7 @@ class _SpotScreenState extends State<SpotScreen> {
                     const Expanded(child: LoclSectionLabel('Wer hier Leute sucht')),
                     TextButton(
                       onPressed: () => startMeetup(context, s),
-                      child: Text('+ Leute finden', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                      child: Text('+ Starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
                     ),
                   ]),
                   if (store.meetups.where((m) => m.spotId == s.id).isEmpty)
@@ -470,7 +471,7 @@ class _ContactAction extends StatelessWidget {
                 child: Column(children: [
                   Icon(icon, color: LoclColors.pink),
                   const SizedBox(height: 4),
-                  Text(label, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
+                  Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
                 ]),
               ),
             ),

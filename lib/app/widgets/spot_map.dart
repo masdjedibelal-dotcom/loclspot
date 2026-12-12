@@ -11,7 +11,7 @@ import '../data/models.dart';
 /// Was ein Spot-Pin zeigt: Bild des letzten Moments, Freunde dort,
 /// wie viel los ist (Puls) und ein Uhr-Badge für Events/Treffen.
 class SpotPinData {
-  const SpotPinData({this.image, this.friends = const [], this.count = 0, this.badge, this.badgeLive = false, this.title, this.moment = false});
+  const SpotPinData({this.image, this.friends = const [], this.people = const [], this.count = 0, this.badge, this.badgeLive = false, this.title, this.moment = false});
 
   /// Bild stammt aus einem aktuellen Moment (nicht nur Titelbild).
   final bool moment;
@@ -20,11 +20,14 @@ class SpotPinData {
   final String? title;
   final String? image;
   final List<LoclPerson> friends;
+
+  /// Weitere Leute mit Momenten dort (für Avatare am Pin).
+  final List<LoclPerson> people;
   final int count;
   final String? badge;
   final bool badgeLive;
-  bool get notable => moment || friends.isNotEmpty || count > 0 || badge != null;
-  String get key => '${image ?? ''}|${friends.map((p) => p.id).join(',')}|$count|${badge ?? ''}|$badgeLive|${title ?? ''}';
+  bool get notable => moment || friends.isNotEmpty || people.isNotEmpty || count > 0 || badge != null;
+  String get key => '${image ?? ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|${badge ?? ''}|$badgeLive|${title ?? ''}';
 }
 
 /// Karte mit Spots. Nutzt Google Maps (eigener ruhiger Look), wenn ein Key
@@ -73,25 +76,28 @@ class SpotMap extends StatefulWidget {
 // keine POI-Symbole und keine Nebenstraßen-Namen (damit die Pins wirken).
 // Gleiche Farben wie die gezeichnete dale-Karte (_MapPainter): Flieder-Grund,
 // Mint-Parks, Himmel-Wasser, weiße Straßen, fast keine Beschriftung.
-const _mapStyle = '[{"elementType":"geometry","stylers":[{"color":"#f4f0ff"}]},'
+// So nah am gezeichneten Mock, wie Googles Styling erlaubt: keine
+// Straßennamen, keine Gebäude/POIs/ÖPNV, Nebenstraßen fast unsichtbar,
+// nur Hauptstraßen als weiße Linien, Parks mint, Wasser himmelblau,
+// Viertelnamen dezent. Nicht änderbar: Google-Logo, Straßenbreiten je Zoom.
+const _mapStyle = '[{"elementType":"geometry","stylers":[{"color":"#f1ecff"}]},'
     '{"elementType":"labels","stylers":[{"visibility":"off"}]},'
-    '{"featureType":"administrative.neighborhood","elementType":"labels.text","stylers":[{"visibility":"on"}]},'
-    '{"featureType":"administrative.neighborhood","elementType":"labels.text.fill","stylers":[{"color":"#8a7fb0"}]},'
-    '{"featureType":"administrative.locality","elementType":"labels.text","stylers":[{"visibility":"on"}]},'
-    '{"featureType":"administrative.locality","elementType":"labels.text.fill","stylers":[{"color":"#5b5280"}]},'
-    '{"featureType":"administrative","elementType":"labels.text.stroke","stylers":[{"visibility":"on"},{"color":"#f4f0ff"},{"weight":3}]},'
     '{"featureType":"administrative","elementType":"geometry","stylers":[{"visibility":"off"}]},'
-    '{"featureType":"landscape.man_made","elementType":"geometry","stylers":[{"color":"#efe9fd"}]},'
+    '{"featureType":"administrative.neighborhood","elementType":"labels.text","stylers":[{"visibility":"on"}]},'
+    '{"featureType":"administrative.neighborhood","elementType":"labels.text.fill","stylers":[{"color":"#a99fd0"}]},'
+    '{"featureType":"administrative.neighborhood","elementType":"labels.text.stroke","stylers":[{"visibility":"on"},{"color":"#f1ecff"},{"weight":3}]},'
+    '{"featureType":"landscape","elementType":"geometry","stylers":[{"color":"#f1ecff"}]},'
+    '{"featureType":"landscape.man_made","elementType":"geometry","stylers":[{"color":"#f1ecff"}]},'
+    '{"featureType":"landscape.man_made","elementType":"geometry.stroke","stylers":[{"visibility":"off"}]},'
     '{"featureType":"poi","stylers":[{"visibility":"off"}]},'
-    '{"featureType":"poi.park","elementType":"geometry","stylers":[{"visibility":"on"},{"color":"#cff3e5"}]},'
-    '{"featureType":"road","elementType":"geometry","stylers":[{"color":"#ffffff"}]},'
-    '{"featureType":"road.local","elementType":"geometry","stylers":[{"color":"#faf8ff"}]},'
-    '{"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#ffffff"},{"weight":2}]},'
-    '{"featureType":"road.arterial","elementType":"labels.text","stylers":[{"visibility":"on"}]},'
-    '{"featureType":"road.arterial","elementType":"labels.text.fill","stylers":[{"color":"#a49bc4"}]},'
-    '{"featureType":"road.arterial","elementType":"labels.text.stroke","stylers":[{"color":"#ffffff"}]},'
+    '{"featureType":"poi.park","elementType":"geometry","stylers":[{"visibility":"on"},{"color":"#c9f0df"}]},'
+    '{"featureType":"road","elementType":"geometry.stroke","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"road.local","elementType":"geometry.fill","stylers":[{"color":"#e9e2fb"},{"weight":0.6}]},'
+    '{"featureType":"road.arterial","elementType":"geometry.fill","stylers":[{"color":"#ffffff"},{"weight":1.2}]},'
+    '{"featureType":"road.highway","elementType":"geometry.fill","stylers":[{"color":"#ffffff"},{"weight":1.6}]},'
+    '{"featureType":"road.highway.controlled_access","elementType":"geometry.fill","stylers":[{"color":"#ffffff"},{"weight":1.8}]},'
     '{"featureType":"transit","stylers":[{"visibility":"off"}]},'
-    '{"featureType":"water","elementType":"geometry","stylers":[{"color":"#bde6ff"}]}]';
+    '{"featureType":"water","elementType":"geometry","stylers":[{"color":"#b8e2fb"}]}]';
 
 const _darkStyle = '[{"elementType":"geometry","stylers":[{"color":"#1b1b1d"}]},'
     '{"elementType":"labels.icon","stylers":[{"visibility":"off"}]},'
@@ -108,22 +114,29 @@ class _SpotMapState extends State<SpotMap> {
   gm.GoogleMapController? _ctrl;
 
   List<gm.WeightedLatLng>? _heatCache;
+  final Map<String, (double, double, double)> _heatAcc = {};
   String _heatKey = '';
 
-  /// Punkte für die Heatmap; nur neu berechnet, wenn sich etwas ändert.
+  /// Punkte für die Heatmap. Stabil: Werte werden pro Spot gemerkt und nur
+  /// aktualisiert, nie durch Nachladen anderer Gebiete (Karussell, Wischen)
+  /// verschoben. Jeder aktive Spot bekommt einen kleinen Kranz aus Punkten,
+  /// so entsteht eine weiche Fläche statt einzelner Tupfen.
   List<gm.WeightedLatLng> _heatData(List<LoclSpot> located) {
-    final pts = <gm.WeightedLatLng>[];
-    final b = StringBuffer();
     for (final s in located) {
       final h = (widget.heat[s.id] ?? 0) + (widget.pins[s.id]?.count ?? 0) + (widget.pins[s.id]?.friends.length ?? 0) * 2;
-      // Jeder Spot wärmt ein wenig mit: dichte Viertel werden zur Fläche,
-      // statt einzelner Punkte nur dort, wo gerade jemand gepostet hat.
-      b.write('${s.id}:$h;');
-      pts.add(gm.WeightedLatLng(gm.LatLng(s.lat!, s.lng!), weight: h <= 0 ? 0.5 : (1 + h).clamp(1, 12).toDouble()));
+      if (h > 0) _heatAcc[s.id] = (s.lat!, s.lng!, h.clamp(1, 12).toDouble());
     }
-    final key = b.toString();
+    final key = (_heatAcc.entries.map((e) => '${e.key}:${e.value.$3}').toList()..sort()).join(';');
     if (key != _heatKey || _heatCache == null) {
       _heatKey = key;
+      final pts = <gm.WeightedLatLng>[];
+      const ring = [(0.0011, 0.0), (-0.0011, 0.0), (0.0, 0.0016), (0.0, -0.0016), (0.0008, 0.0011), (-0.0008, -0.0011)];
+      for (final (la, ln, w) in _heatAcc.values) {
+        pts.add(gm.WeightedLatLng(gm.LatLng(la, ln), weight: w));
+        for (final (dy, dx) in ring) {
+          pts.add(gm.WeightedLatLng(gm.LatLng(la + dy, ln + dx), weight: w * 0.35));
+        }
+      }
       _heatCache = pts;
     }
     return _heatCache!;
@@ -229,7 +242,7 @@ class _SpotMapState extends State<SpotMap> {
 
   static const _pr = 3.0; // Pixel pro logischem Punkt
   static const _w = 180.0, _tileW = 50.0, _tileH = 60.0, _top = 14.0;
-  static const _h = _top + _tileH + 8;
+  static const _h = _top + _tileH + 20;
 
   /// Zeichnet einen Spot-Pin: Moment-Bild, Freunde + Anzahl daneben, Uhr-Badge.
   Future<gm.BitmapDescriptor> _spotIcon(LoclSpot s, SpotPinData d) async {
@@ -261,26 +274,30 @@ class _SpotMapState extends State<SpotMap> {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3
       ..color = d.friends.isNotEmpty ? LoclColors.pink : (img == null ? LoclColors.pink.withValues(alpha: 0.35) : Colors.white));
-    // Rechts neben dem Bild: Freunde als Avatare, dahinter "+N" für alle
-    // weiteren Leute vor Ort (statt Schrift, die man eh nicht lesen kann).
-    var x = tile.right - 4;
-    final y = tile.center.dy + 10;
-    final shownFriends = d.friends.take(2).toList();
-    for (final p in shownFriends) {
-      await _avatar(canvas, p, Offset(x + 12, y), 12, ring: LoclColors.pink, ringW: 2);
-      x += 18;
-    }
-    final rest = math.max(d.count, d.friends.length) - shownFriends.length;
-    if (rest > 0) {
-      final more = TextPainter(
-        text: TextSpan(text: shownFriends.isEmpty ? '$rest' : '+$rest', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
+    // Unter dem Bild: kleine Leiste mit Avataren (Freunde zuerst, dann
+    // weitere Leute dort) und der Anzahl. So sieht man auf einen Blick, wo
+    // wer ist, ohne Schrift lesen zu müssen.
+    final faces = [...d.friends, ...d.people.where((p) => !d.friends.any((f) => f.id == p.id))].take(3).toList();
+    final total = math.max(d.count, math.max(d.friends.length, d.people.length));
+    if (faces.isNotEmpty || total > 0) {
+      final num = TextPainter(
+        text: TextSpan(text: '$total', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF111111))),
         textDirection: TextDirection.ltr,
       )..layout();
-      final bx = shownFriends.isEmpty ? tile.right - 6 : x + 8;
-      final r = RRect.fromRectAndRadius(Rect.fromLTWH(bx, y - 10, math.max(20, more.width + 12), 20), const Radius.circular(10));
-      canvas.drawRRect(r.inflate(2), Paint()..color = Colors.white);
-      canvas.drawRRect(r, Paint()..color = shownFriends.isEmpty ? LoclColors.pink : const Color(0xFF111111));
-      more.paint(canvas, Offset(r.left + (r.width - more.width) / 2, r.top + (20 - more.height) / 2));
+      const av = 9.0;
+      final facesW = faces.isEmpty ? 0.0 : av * 2 + (faces.length - 1) * 12.0;
+      final w = 8 + facesW + (faces.isEmpty ? 0 : 4) + num.width + 8;
+      final top = tile.bottom - 6;
+      final r = RRect.fromRectAndRadius(Rect.fromLTWH(_w / 2 - w / 2, top, w, 22), const Radius.circular(11));
+      canvas.drawRRect(r.shift(const Offset(0, 1.5)), Paint()..color = const Color(0x33000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2));
+      canvas.drawRRect(r, Paint()..color = Colors.white);
+      var x = r.left + 8 + av;
+      for (final p in faces) {
+        await _avatar(canvas, p, Offset(x, r.center.dy), av,
+            ring: d.friends.any((f) => f.id == p.id) ? LoclColors.pink : Colors.white, ringW: 1.5);
+        x += 12;
+      }
+      num.paint(canvas, Offset(r.right - 8 - num.width, r.center.dy - num.height / 2));
     }
     // Uhr-Badge oben rechts
     final badge = d.badge;

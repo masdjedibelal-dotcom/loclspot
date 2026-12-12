@@ -41,7 +41,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   List<(String, int)>? _rec;
   String? _tab;
   String _filter = 'Alle';
-  String _section = 'Gesuche';
+  String _section = 'Aktivitäten';
 
   /// Filter nach Gemeinsamkeiten, über Stichwörter in Name und Beschreibung.
   static const _filters = <String, List<String>>{
@@ -188,10 +188,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
         TabHeader(title: 'Community', actions: [
           RoundIconButton(
             icon: Icons.add_rounded,
-            label: _section == 'Gesuche' ? 'Leute finden' : 'Gruppe gründen',
+            label: _section == 'Aktivitäten' ? 'Aktivität starten' : 'Gruppe gründen',
             background: LoclColors.pink,
             foreground: LoclColors.white,
-            onPressed: () => _section == 'Gesuche' ? startMeetupAnywhere(context) : create(context),
+            onPressed: () => _section == 'Aktivitäten' ? startMeetupAnywhere(context) : create(context),
           ),
         ]),
       Padding(
@@ -200,7 +200,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
           padding: const EdgeInsets.all(4),
           decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(999)),
           child: Row(children: [
-            for (final t in const ['Gesuche', 'Gruppen'])
+            for (final t in const ['Aktivitäten', 'Gruppen'])
               Expanded(
                 child: GestureDetector(
                   onTap: () => setState(() => _section = t),
@@ -221,7 +221,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
         ),
       ),
       Expanded(
-        child: _section == 'Gesuche'
+        child: _section == 'Aktivitäten'
             ? MeetupsList(padding: EdgeInsets.fromLTRB(14, 0, 14, tabBarSpace(context)))
             : list,
       ),
