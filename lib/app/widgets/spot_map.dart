@@ -36,12 +36,23 @@ class SpotPinData {
 /// Roter Faden: alles hängt am Spot. Ein Pin zeigt das Bild des letzten
 /// Moments, pulsiert nach Andrang und trägt die Freunde, die dort sind.
 /// Es werden nur die [maxPins] besten Spots im Ausschnitt gezeigt.
+/// Aktivität ohne festen Ort: pulsierende Blase in ihrer Gegend (~1 km ungenau).
+class MapBubble {
+  const MapBubble({required this.id, required this.lat, required this.lng, required this.label, this.onTap});
+  final String id;
+  final double lat;
+  final double lng;
+  final String label;
+  final VoidCallback? onTap;
+}
+
 class SpotMap extends StatefulWidget {
   const SpotMap({
     super.key, required this.spots, required this.onSpotTap, this.center, this.pins = const {}, this.heat = const {},
     this.padding = const EdgeInsets.only(top: 130, bottom: 300), this.rank, this.maxPins = 12, this.onAreaChanged, this.onVisible,
-    this.searchButton = false, this.me, this.myPosition, this.focus, this.highlight,
+    this.searchButton = false, this.me, this.myPosition, this.focus, this.highlight, this.bubbles = const [],
   });
+  final List<MapBubble> bubbles;
   /// Pins nur neu laden, wenn man nach dem Verschieben auf "In diesem Bereich suchen" tippt.
   final bool searchButton;
   final Map<String, SpotPinData> pins;
@@ -168,6 +179,11 @@ class _SpotMapState extends State<SpotMap> {
   Timer? _pulse;
   double _phase = 0;
   double _breath = 0;
+  final Map<String, gm.BitmapDescriptor> _bubbleIcons = {};
+  final Set<String> _bubbleAsked = {};
+  /// Neue Momente ploppen kurz auf: Spot -> bis wann der Pin größer pulsiert.
+  final Map<String, int> _lastCount = {};
+  final Map<String, DateTime> _popUntil = {};
 
   @override
   void initState() {
@@ -397,7 +413,41 @@ class _SpotMapState extends State<SpotMap> {
     return gm.BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), imagePixelRatio: _pr);
   }
 
+  /// Pille "🎾 Tennis" für Aktivitäten ohne Ort.
+  Future<gm.BitmapDescriptor> _bubbleIcon(String label) async {
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec)..scale(_pr);
+    final tp = TextPainter(
+      text: TextSpan(text: label, style: TextStyle(fontFamily: LoclType.body, fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: 140);
+    final w = tp.width + 20, h = 26.0;
+    final r = RRect.fromRectAndRadius(Rect.fromLTWH(2, 2, w, h), const Radius.circular(13));
+    canvas.drawRRect(r.shift(const Offset(0, 1.5)), Paint()..color = Colors.black.withValues(alpha: 0.18)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+    canvas.drawRRect(r, Paint()..color = LoclColors.violet);
+    canvas.drawRRect(r, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 2);
+    tp.paint(canvas, Offset(12, 2 + (h - tp.height) / 2));
+    final img = await rec.endRecording().toImage(((w + 4) * _pr).ceil(), ((h + 6) * _pr).ceil());
+    final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+    return gm.BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), imagePixelRatio: _pr);
+  }
+
   void _ensureIcons(List<LoclSpot> shown) {
+    for (final b in widget.bubbles) {
+      if (_bubbleAsked.add(b.label)) {
+        _bubbleIcon(b.label).then((i) {
+          if (mounted) setState(() => _bubbleIcons[b.label] = i);
+        });
+      }
+    }
+    // Neue Momente erkennen (Zahl gestiegen): Pin pulsiert 2,5 s kräftig.
+    for (final e in widget.pins.entries) {
+      final before = _lastCount[e.key];
+      if (before != null && e.value.count > before) _popUntil[e.key] = DateTime.now().add(const Duration(milliseconds: 2500));
+      _lastCount[e.key] = e.value.count;
+    }
     for (final s in shown) {
       final d = widget.pins[s.id] ?? const SpotPinData();
       final f = s.id == widget._hl;
@@ -563,6 +613,29 @@ class _SpotMapState extends State<SpotMap> {
       },
       onCameraIdle: _idle,
       circles: {
+        // Aktivitäten ohne Ort: weiche, pulsierende Fläche in ihrer Gegend.
+        for (final b in widget.bubbles)
+          gm.Circle(
+            circleId: gm.CircleId('b_${b.id}'),
+            center: gm.LatLng(b.lat, b.lng),
+            radius: 220 + 140 * _phase,
+            fillColor: LoclColors.violet.withValues(alpha: 0.16 * (1 - _phase) + 0.04),
+            strokeColor: LoclColors.violet.withValues(alpha: 0.35 * (1 - _phase)),
+            strokeWidth: 1,
+            zIndex: 0,
+          ),
+        // Neuer Moment: kräftiger Extra-Ring.
+        for (final s in shown)
+          if (_popUntil[s.id]?.isAfter(DateTime.now()) ?? false)
+            gm.Circle(
+              circleId: gm.CircleId('pop_${s.id}'),
+              center: gm.LatLng(s.lat!, s.lng!),
+              radius: 40 + 160 * _phase,
+              fillColor: LoclColors.pink.withValues(alpha: 0.35 * (1 - _phase)),
+              strokeColor: LoclColors.pink.withValues(alpha: 0.9 * (1 - _phase)),
+              strokeWidth: 3,
+              zIndex: 3,
+            ),
         // Puls: je mehr Leute, desto größer der Ring.
         for (final s in shown)
           if ((widget.pins[s.id]?.count ?? 0) > 0)
@@ -611,6 +684,16 @@ class _SpotMapState extends State<SpotMap> {
               anchor: const Offset(0.5, (_top + _tileH) / _h),
               zIndexInt: s.id == widget._hl ? 9 : 2 + ((widget.pins[s.id]?.friends.isNotEmpty ?? false) ? 2 : 0) + ((widget.pins[s.id]?.count ?? 0) > 0 ? 1 : 0),
               onTap: () => widget.onSpotTap(s),
+            ),
+        for (final b in widget.bubbles)
+          if (_bubbleIcons[b.label] case final icon?)
+            gm.Marker(
+              markerId: gm.MarkerId('b_${b.id}'),
+              position: gm.LatLng(b.lat, b.lng),
+              icon: icon,
+              anchor: const Offset(0.5, 0.5),
+              zIndexInt: 1,
+              onTap: b.onTap,
             ),
         if (me != null && _meIcon != null)
           gm.Marker(

@@ -228,6 +228,18 @@ class _HomeScreenState extends State<HomeScreen> {
           spots: spots,
           pins: live.pins,
           heat: store.heat,
+          // Aktivitäten ohne festen Ort als pulsierende Blase in ihrer Gegend.
+          bubbles: [
+            for (final m in store.meetups)
+              if (m.spotId == null && m.areaLat != null && m.areaLng != null && (_filter == null || _filter == 'events'))
+                MapBubble(
+                  id: m.id,
+                  lat: m.areaLat!,
+                  lng: m.areaLng!,
+                  label: '${m.activity ?? 'Aktivität'}${m.startsAt != null ? ' · ${hm(m.startsAt!.toLocal())}' : ''}',
+                  onTap: () => showMeetup(context, m),
+                ),
+          ],
           center: (store.lat, store.lng),
           me: store.me,
           myPosition: store.hasLocation ? (store.lat, store.lng) : null,
