@@ -43,7 +43,6 @@ export const DALE_LISTS: CList[] = [
     P("Joon", "Avocado-Toast und fluffige Pancakes.", "Joon Theresienstraße 114"),
   ]},
   { title: "Maxvorstadt & Schwabing in 7 Orten", emoji: "🎓", description: "Das Viertel zwischen Uni, Museen und Englischem Garten.", places: [
-    P("Café Vorhoelzer Forum", "Auf dem Dach der TU, Kaffee mit Blick.", "Vorhoelzer Forum Café Dachterrasse TU München"),
     P("Lenbachhaus", "Blauer Reiter und ein ruhiger Garten.", "Lenbachhaus Luisenstraße 33"),
     P("Pinakothek der Moderne", "Kunst, Design, Architektur unter einem Dach.", "Pinakothek der Moderne Barer Straße 40"),
     P("Café Jasmin", "Café im 50er-Jahre-Stil, gute Kuchen.", "Café Jasmin Steinheilstraße 20"),
@@ -70,7 +69,7 @@ export const DALE_LISTS: CList[] = [
     P("Café Dankl", "Klein und gemütlich.", "Café Dankl München"),
   ]},
   { title: "Winter in München", emoji: "❄️", expires: "2027-01-07T00:00:00+01:00", description: "Bis zum 6. Januar: Märkte, Eis und Sauna.", places: [
-    P("Tollwood Winterfestival", "Weihnachtsmarkt, Artistik und Silvesterparty auf der Theresienwiese.", "Tollwood Festival München Theresienwiese"),
+    P("Theresienwiese", "Bis 31.12. Tollwood: Weihnachtsmarkt, Artistik und Silvesterparty.", "Theresienwiese München"),
     P("Pink Christmas", "Der queere Weihnachtsmarkt am Stephansplatz.", "Pink Christmas Stephansplatz München"),
     P("Christkindlmarkt am Marienplatz", "Einmal muss man durch.", "Christkindlmarkt Marienplatz München"),
     P("Alte Utting", "Weihnachtsmarkt auf dem Schiff.", "Alte Utting Lagerhausstraße 15"),
@@ -92,7 +91,7 @@ export const DALE_LISTS: CList[] = [
     P("april ceramics", "Töpferkurse in kleinen Gruppen.", "april ceramics Arcisstraße 66"),
     P("Boulderwelt München Ost", "Am Boulder redet man automatisch mit Fremden.", "Boulderwelt München Ost"),
     P("Bahnwärter Thiel", "Konzerte und Partys in alten Waggons.", "Bahnwärter Thiel Tumblingerstraße"),
-    P("Spielwiese Brettspielcafé", "Spiele leihen, an großen Tischen sitzen.", "Spielwiese Brettspielcafé München"),
+    P("Spielwiese Brettspielcafé", "Spiele leihen, an großen Tischen sitzen.", "Spielwiese Brettspielcafé Mariahilfplatz München"),
     P("Kulturdachgarten", "Dachgarten mit Programm.", "Kulturdachgarten München"),
   ]},
   { title: "Zum Teilen mit der ganzen Runde", emoji: "🍽️", description: "Wenn eine Aktivität vorbei ist und alle noch essen wollen.", places: [
@@ -135,7 +134,8 @@ export async function curated(db: any, opts: { write: boolean }) {
       const g = cache.get(p.q) ?? await lookup(p.q);
       cache.set(p.q, g);
       let ok = !!g, why = g ? "" : "nicht gefunden";
-      if (g) {
+      if (g && !/München|8[01]\d{3}/.test(g.formattedAddress ?? "")) { ok = false; why = `nicht in München: ${g.formattedAddress}`; }
+      else if (g) {
         const cat = category(g.primaryType, g.types ?? []);
         const min = l.fresh ? 50 : 150;
         if (g.businessStatus && g.businessStatus !== "OPERATIONAL") { ok = false; why = g.businessStatus; }
