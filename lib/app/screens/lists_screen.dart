@@ -35,22 +35,7 @@ class _ListsScreenState extends State<ListsScreen> {
     ('Museen & Kunst', 'culture', LoclColors.sky, Icons.museum_rounded),
   ];
 
-  Future<void> _newList() async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen anzulegen.')) return;
-    if (!mounted) return;
-    if (context.store.myLists.length >= 50) {
-      showLoclSnack(context, 'Höchstens 50 Listen pro Person.');
-      return;
-    }
-    final r = await showTextPrompt(context, title: 'Neue Liste', label: 'Name', hint: 'z. B. Sonntagsbrunch', action: 'Anlegen');
-    if (r == null || !mounted) return;
-    try {
-      final l = await context.store.createList(r.$1);
-      if (mounted) LoclRoutes.list(context, l);
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Die Liste konnte nicht angelegt werden.');
-    }
-  }
+  Future<void> _newList() => createNewList(context);
 
   bool _coversAsked = false;
 
@@ -197,5 +182,24 @@ class _ListsScreenState extends State<ListsScreen> {
       ));
     }
     return rows;
+  }
+}
+
+
+/// Neue Liste anlegen und öffnen (auch vom Profil aus).
+Future<void> createNewList(BuildContext context) async {
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen anzulegen.')) return;
+  if (!context.mounted) return;
+  if (context.store.myLists.length >= 50) {
+    showLoclSnack(context, 'Höchstens 50 Listen pro Person.');
+    return;
+  }
+  final r = await showTextPrompt(context, title: 'Neue Liste', label: 'Name', hint: 'z. B. Sonntagsbrunch', action: 'Anlegen');
+  if (r == null || !context.mounted) return;
+  try {
+    final l = await context.store.createList(r.$1);
+    if (context.mounted) LoclRoutes.list(context, l);
+  } catch (_) {
+    if (context.mounted) showLoclSnack(context, 'Die Liste konnte nicht angelegt werden.');
   }
 }

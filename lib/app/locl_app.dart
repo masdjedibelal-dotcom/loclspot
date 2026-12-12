@@ -1,3 +1,4 @@
+import 'screens/username_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -112,7 +113,9 @@ class _GateState extends State<_Gate> {
       duration: const Duration(milliseconds: 280),
       child: _step != _Step.loading && store.signedIn && (store.age == AgeStatus.needed || store.age == AgeStatus.minor)
           ? const AgeScreen(key: ValueKey('age'))
-          : switch (_step) {
+          : _step == _Step.app && store.signedIn && store.me != null && store.me!.username == null
+              ? const UsernameScreen(key: ValueKey('username'))
+              : switch (_step) {
         _Step.loading => Scaffold(key: ValueKey('l'), backgroundColor: LoclColors.cream),
         _Step.login => LoginScreen(key: const ValueKey('login'), onDone: () => setState(() => _step = _Step.interests)),
         _Step.interests => InterestsScreen(

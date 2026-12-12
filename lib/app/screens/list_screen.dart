@@ -90,17 +90,8 @@ class _ListScreenState extends State<ListScreen> {
   }
 
   Future<void> _deleteList() async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('Liste löschen?'),
-        content: Text('„${_list.title}“ verschwindet für alle, auch für die, die ihr folgen.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abbrechen')),
-          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Löschen', style: TextStyle(color: Color(0xFFE5484D)))),
-        ],
-      ),
-    );
+    final ok = await showGlassConfirm(context, title: 'Liste löschen?',
+        text: '„${_list.title}“ verschwindet für alle, auch für die, die ihr folgen.', action: 'Löschen');
     if (ok != true || !mounted) return;
     try {
       await context.store.api.deleteList(_list.id);

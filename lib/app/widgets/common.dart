@@ -179,7 +179,7 @@ InputDecoration loclInput(String label, {String? hint}) => InputDecoration(
       // Zeichenzähler sichtbar (z. B. 12/140), klein und grau.
       counterStyle: LoclType.meta.copyWith(fontSize: 11),
       filled: true,
-      fillColor: LoclColors.lilac,
+      fillColor: LoclColors.ink.withValues(alpha: 0.05),
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
     );
@@ -509,3 +509,60 @@ Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder build
 
 /// "1 Mitglied" / "5 Mitglieder".
 String membersText(int n) => n == 1 ? '1 Mitglied' : '$n Mitglieder';
+
+/// Rückfrage in Liquid Glass statt Material-Dialog. Destruktive Aktion in Rot.
+Future<bool> showGlassConfirm(BuildContext context,
+    {required String title, String? text, required String action, bool destructive = true, String cancel = 'Abbrechen'}) async {
+  final r = await showGeneralDialog<bool>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: cancel,
+    barrierColor: Colors.black.withValues(alpha: 0.25),
+    transitionDuration: const Duration(milliseconds: 180),
+    transitionBuilder: (c, a, _, child) => FadeTransition(
+      opacity: a,
+      child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOut)), child: child),
+    ),
+    pageBuilder: (c, _, __) => Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 36),
+        child: LoclGlass(
+          radius: 26,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
+              child: Column(children: [
+                Text(title, textAlign: TextAlign.center, style: LoclType.heading.copyWith(fontSize: 19)),
+                if (text != null) ...[
+                  const SizedBox(height: 8),
+                  Text(text, textAlign: TextAlign.center, style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.ink.withValues(alpha: 0.75))),
+                ],
+              ]),
+            ),
+            Divider(height: 1, color: LoclColors.ink.withValues(alpha: 0.08)),
+            IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(
+                  child: TextButton(
+                    style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16), shape: const RoundedRectangleBorder()),
+                    onPressed: () => Navigator.pop(c, false),
+                    child: Text(cancel, style: LoclType.textStrong.copyWith(color: LoclColors.ink)),
+                  ),
+                ),
+                VerticalDivider(width: 1, color: LoclColors.ink.withValues(alpha: 0.08)),
+                Expanded(
+                  child: TextButton(
+                    style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 16), shape: const RoundedRectangleBorder()),
+                    onPressed: () => Navigator.pop(c, true),
+                    child: Text(action, style: LoclType.textStrong.copyWith(color: destructive ? const Color(0xFFE5484D) : LoclColors.ink)),
+                  ),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    ),
+  );
+  return r ?? false;
+}

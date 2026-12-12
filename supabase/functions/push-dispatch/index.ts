@@ -44,7 +44,29 @@ async function apnsJwt(): Promise<string | null> {
   return token;
 }
 
+const CATEGORY: Record<string, string> = { dm: "messages", dm_request: "messages", meetup_join: "activity", follow: "follows", nearby: "nearby" };
+
+// Eigene Einstellungen: Kategorie aus oder Ruhezeit -> kein Push. Fehlt die Tabelle, wird gesendet.
+async function allowed(userId: string, kind: string) {
+  try {
+    const { data } = await db.from("user_settings").select("push_prefs, quiet_start, quiet_end, tz_offset_min").eq("user_id", userId).maybeSingle();
+    if (!data) return true;
+    const cat = CATEGORY[kind];
+    if (cat && data.push_prefs?.[cat] === false) return false;
+    if (data.quiet_start != null && data.quiet_end != null) {
+      const local = new Date(Date.now() + (data.tz_offset_min ?? 60) * 60000).getUTCHours();
+      const a = data.quiet_start, b = data.quiet_end;
+      const inQuiet = a <= b ? local >= a && local < b : local >= a || local < b;
+      if (inQuiet) return false;
+    }
+    return true;
+  } catch (_) {
+    return true;
+  }
+}
+
 async function sendTo(userId: string, kind: string, msg: Msg, ref?: string) {
+  if (kind !== "selftest" && !(await allowed(userId, kind))) return 0;
   const { data: devices } = await db.from("push_devices").select("token").eq("user_id", userId);
   if (!devices?.length) return 0;
   const jwt = await apnsJwt();

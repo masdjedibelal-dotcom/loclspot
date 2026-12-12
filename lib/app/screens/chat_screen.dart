@@ -276,20 +276,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _delete(ChatMessage m) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('Nachricht löschen?'),
-        content: const Text('Sie wird für alle im Chat gelöscht.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
-          TextButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: const Text('Löschen', style: TextStyle(color: Color(0xFFE5484D))),
-          ),
-        ],
-      ),
-    );
+    final ok = await showGlassConfirm(context, title: 'Nachricht löschen?', text: 'Sie wird für alle im Chat gelöscht.', action: 'Löschen');
     if (ok != true || !mounted) return;
     final before = _messages;
     setState(() => _messages = [for (final x in _messages) if (x.id != m.id) x]);
@@ -1037,17 +1024,8 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   Future<void> _hide(Conversation c) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: Text('Chat mit ${c.partner.firstName} löschen?'),
-        content: const Text('Der Verlauf verschwindet nur bei dir. Schreibt ihr euch wieder, taucht der Chat neu auf.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abbrechen')),
-          TextButton(onPressed: () => Navigator.pop(d, true), child: const Text('Löschen', style: TextStyle(color: Color(0xFFE5484D)))),
-        ],
-      ),
-    );
+    final ok = await showGlassConfirm(context, title: 'Chat mit ${c.partner.firstName} löschen?',
+        text: 'Der Verlauf verschwindet nur bei dir. Schreibt ihr euch wieder, taucht der Chat neu auf.', action: 'Löschen');
     if (ok != true || !mounted) return;
     final p = _pref(c);
     final now = DateTime.now();

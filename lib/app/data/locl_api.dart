@@ -110,6 +110,17 @@ abstract class LoclApi {
   Future<void> removeMember(String groupId, String userId);
   /// Admin machen oder wieder normales Mitglied (braucht Schema-Freigabe).
   Future<void> setMemberRole(String groupId, String userId, bool admin);
+  /// Live-Prüfung eines Nutzernamens: 'ok' oder Grund (invalid, reserved, blocked, taken, held).
+  Future<String> usernameCheck(String name);
+  /// Freunde = gegenseitig folgen.
+  Future<List<LoclPerson>> friendPeople();
+  /// Eigene Besuche mit Datum (neueste zuerst).
+  Future<List<(String, DateTime)>> myVisits();
+  /// Gespeicherte Spots mit Datum (neueste zuerst).
+  Future<List<(String, DateTime)>> mySaves();
+  Future<UserSettings> mySettings();
+  Future<void> saveSettings(UserSettings s);
+  Future<void> sendFeedback(String topic, String body, {String? appVersion, String? device});
   Future<void> savePushDevice(String token, double lat, double lng);
   Future<void> setMeetupJoined(String meetupId, bool joined);
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
@@ -717,6 +728,70 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> setMemberRole(String groupId, String userId, bool admin) async {
     await _db.from('group_members').update({'role': admin ? 'host' : 'member'}).eq('group_id', groupId).eq('user_id', userId);
+  }
+
+  @override
+  Future<String> usernameCheck(String name) async {
+    try {
+      final r = await _db.rpc('username_check', params: {'p_name': name});
+      return '$r';
+    } catch (_) {
+      // Funktion noch nicht eingespielt: alte Prüfung.
+      final n = name.trim().toLowerCase();
+      if (!RegExp(r'^[a-z0-9_.]{3,24}$').hasMatch(n)) return 'invalid';
+      final data = await _db.from('profiles').select('id').eq('username', n).neq('id', _uid).limit(1);
+      return _rows(data).isEmpty ? 'ok' : 'taken';
+    }
+  }
+
+  @override
+  Future<List<LoclPerson>> friendPeople() async {
+    if (userId == null) return [];
+    final following = await followingPeople();
+    if (following.isEmpty) return [];
+    final data = await _db.from('follows').select('follower_id').eq('followee_id', _uid).inFilter('follower_id', [for (final p in following) p.id]);
+    final back = {for (final r in _rows(data)) '${r['follower_id']}'};
+    return [for (final p in following) if (back.contains(p.id)) p];
+  }
+
+  @override
+  Future<List<(String, DateTime)>> myVisits() async {
+    if (userId == null) return [];
+    final data = await _db.from('spot_visits').select('spot_id, last_visit_at').eq('user_id', _uid).order('last_visit_at', ascending: false).limit(500);
+    return [for (final r in _rows(data)) ('${r['spot_id']}', DateTime.tryParse('${r['last_visit_at']}')?.toLocal() ?? DateTime.now())];
+  }
+
+  @override
+  Future<List<(String, DateTime)>> mySaves() async {
+    if (userId == null) return [];
+    try {
+      final data = await _db.from('spot_saves').select('spot_id, created_at').eq('user_id', _uid).order('created_at', ascending: false).limit(500);
+      return [for (final r in _rows(data)) ('${r['spot_id']}', DateTime.tryParse('${r['created_at']}')?.toLocal() ?? DateTime.now())];
+    } catch (_) {
+      final data = await _db.from('spot_saves').select('spot_id').eq('user_id', _uid).limit(500);
+      return [for (final r in _rows(data)) ('${r['spot_id']}', DateTime.now())];
+    }
+  }
+
+  @override
+  Future<UserSettings> mySettings() async {
+    if (userId == null) return const UserSettings();
+    try {
+      final r = await _db.from('user_settings').select('dm_from, push_prefs, quiet_start, quiet_end').eq('user_id', _uid).maybeSingle();
+      return r == null ? const UserSettings() : UserSettings.fromJson(r);
+    } catch (_) {
+      return const UserSettings();
+    }
+  }
+
+  @override
+  Future<void> saveSettings(UserSettings s) async {
+    await _db.from('user_settings').upsert({'user_id': _uid, ...s.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()});
+  }
+
+  @override
+  Future<void> sendFeedback(String topic, String body, {String? appVersion, String? device}) async {
+    await _db.from('feedback').insert({'user_id': _uid, 'topic': topic, 'body': body.trim(), 'app_version': appVersion, 'device': device});
   }
 
   @override

@@ -120,19 +120,8 @@ class _GroupScreenState extends State<GroupScreen> {
     await _load();
   }
 
-  Future<bool> _confirm(String title, String text, String action) async =>
-      await showDialog<bool>(
-        context: context,
-        builder: (d) => AlertDialog(
-          title: Text(title),
-          content: Text(text),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Abbrechen')),
-            TextButton(onPressed: () => Navigator.pop(d, true), child: Text(action, style: const TextStyle(color: Color(0xFFE5484D)))),
-          ],
-        ),
-      ) ??
-      false;
+  Future<bool> _confirm(String title, String text, String action) =>
+      showGlassConfirm(context, title: title, text: text, action: action);
 
   void _share() => SharePlus.instance.share(ShareParams(
       text: 'Komm in die Gruppe „${_group.name}“ auf dale${_group.about != null ? ': ${_group.about}' : ''}'));

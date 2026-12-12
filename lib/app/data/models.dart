@@ -680,3 +680,39 @@ class TripPlan {
   final String prompt;
   final List<TripStop> stops;
 }
+
+
+/// Eigene Einstellungen (Tabelle user_settings, nur selbst lesbar).
+class UserSettings {
+  const UserSettings({this.dmFrom = 'all', this.push = const {}, this.quietStart, this.quietEnd});
+  /// 'all' oder 'friends'
+  final String dmFrom;
+  /// Push-Kategorien: messages, activity, follows, nearby (fehlend = an).
+  final Map<String, bool> push;
+  /// Ruhezeit in Stunden (z. B. 23 bis 8), null = aus.
+  final int? quietStart;
+  final int? quietEnd;
+
+  bool pushOn(String k) => push[k] ?? true;
+  bool get quiet => quietStart != null && quietEnd != null;
+
+  factory UserSettings.fromJson(Map<String, dynamic> j) => UserSettings(
+        dmFrom: '${j['dm_from'] ?? 'all'}',
+        push: {for (final e in ((j['push_prefs'] as Map?) ?? {}).entries) '${e.key}': e.value == true},
+        quietStart: (j['quiet_start'] as num?)?.toInt(),
+        quietEnd: (j['quiet_end'] as num?)?.toInt(),
+      );
+  Map<String, dynamic> toJson() => {
+        'dm_from': dmFrom,
+        'push_prefs': push,
+        'quiet_start': quietStart,
+        'quiet_end': quietEnd,
+        'tz_offset_min': DateTime.now().timeZoneOffset.inMinutes,
+      };
+  UserSettings copyWith({String? dmFrom, Map<String, bool>? push, int? quietStart, int? quietEnd, bool clearQuiet = false}) => UserSettings(
+        dmFrom: dmFrom ?? this.dmFrom,
+        push: push ?? this.push,
+        quietStart: clearQuiet ? null : quietStart ?? this.quietStart,
+        quietEnd: clearQuiet ? null : quietEnd ?? this.quietEnd,
+      );
+}
