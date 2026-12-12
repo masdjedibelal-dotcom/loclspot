@@ -215,7 +215,7 @@ ${todo.map((b, i) => `${i}: ${b.display_name} – ${b.bio ?? ""}`).join("\n")}`;
     const { data: groups } = await db.from("groups").select("name").eq("is_public", true).limit(40);
     const { data: openG } = await db.from("meetups").select("activity, note").gt("expires_at", new Date().toISOString()).limit(15);
     const { data: known } = await db.from("demo_places").select("name").limit(300);
-    const { data: recentM } = await db.from("moments").select("caption, author:profiles!inner(is_demo)").eq("author.is_demo", true)
+    const { data: recentM } = await db.from("moments").select("caption, author:profiles!moments_author_id_fkey!inner(is_demo)").eq("author.is_demo", true)
       .order("created_at", { ascending: false }).limit(40);
     const recentTexts = (recentM ?? []).map((m: any) => m.caption).filter(Boolean).join(" | ");
     const b = berlin(at(day, "12:00"));

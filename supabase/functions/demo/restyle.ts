@@ -34,7 +34,7 @@ export async function restyle(db: any) {
   const when = (iso: string) => new Date(iso).toLocaleString("de-DE", { timeZone: "Europe/Berlin", weekday: "short", hour: "2-digit", minute: "2-digit" });
 
   // Momente der letzten 24 h
-  const { data: ms } = await db.from("moments").select("id, caption, created_at, spot_id, author:profiles!inner(display_name, is_demo)")
+  const { data: ms } = await db.from("moments").select("id, caption, created_at, spot_id, author:profiles!moments_author_id_fkey!inner(display_name, is_demo)")
     .eq("author.is_demo", true).gt("created_at", new Date(Date.now() - 864e5).toISOString());
   const mNew = await rewrite((ms ?? []).map((m: any) => ({ id: m.id, ctx: `${m.author.display_name}, ${nameOf.get(m.spot_id) ?? "Spot"}, ${when(m.created_at)}`, text: m.caption ?? "" })), "Bildunterschriften", 90);
   for (const [id, text] of mNew) await db.from("moments").update({ caption: text }).eq("id", id);
