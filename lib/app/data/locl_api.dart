@@ -89,6 +89,10 @@ abstract class LoclApi {
   /// "Ich komm vorbei": geplante Ankunft an einem Spot.
   Future<void> planVisit(String spotId, DateTime arriveAt);
   Future<List<LoclMeetup>> meetups();
+  /// Spots, an denen Mitglieder einer Community oft sind (ab 2 Mitgliedern).
+  Future<List<(String, int)>> groupSpots(String groupId);
+  /// Communities, deren Mitglieder oft an diesem Spot sind.
+  Future<List<(String, int)>> spotGroups(String spotId);
   Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng});
   Future<List<LoclPerson>> groupMembers(String groupId);
   Future<void> savePushDevice(String token, double lat, double lng);
@@ -679,6 +683,18 @@ class SupabaseLoclApi implements LoclApi {
         if (r['user'] is Map)
           (LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)), DateTime.parse('${r['arrive_at']}').toLocal()),
     ];
+  }
+
+  @override
+  Future<List<(String, int)>> groupSpots(String groupId) async {
+    final data = await _db.rpc('group_spots', params: {'p_group': groupId});
+    return [for (final r in _rows(data)) ('${r['spot_id']}', (r['members'] as num?)?.toInt() ?? 0)];
+  }
+
+  @override
+  Future<List<(String, int)>> spotGroups(String spotId) async {
+    final data = await _db.rpc('spot_groups', params: {'p_spot': spotId});
+    return [for (final r in _rows(data)) ('${r['group_id']}', (r['members'] as num?)?.toInt() ?? 0)];
   }
 
   @override

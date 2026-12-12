@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
+import '../data/interests.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/meetup_card.dart';
@@ -92,10 +93,13 @@ class _GroupsScreenState extends State<GroupsScreen> {
         if (byId[r.$1] != null && !mineIds.contains(r.$1)) byId[r.$1]!
     ];
     final rankedIds = ranked.map((g) => g.id).toSet();
-    final discover = [
-      ...ranked,
-      ...store.publicGroups.where((g) => !mineIds.contains(g.id) && !rankedIds.contains(g.id)),
-    ];
+    // Deine Interessen zuerst (gleiche Gemeinsamkeiten), dann Empfehlung vom Server.
+    final rest = store.publicGroups.where((g) => !mineIds.contains(g.id) && !rankedIds.contains(g.id)).toList();
+    final base = [...ranked, ...rest];
+    final discover = [...base]..sort((a, b) {
+        final d = store.interestScore(groupInterests(b)) - store.interestScore(groupInterests(a));
+        return d != 0 ? d : base.indexOf(a) - base.indexOf(b);
+      });
     final tab = _tab ?? (mine.isEmpty ? 'Für dich' : 'Meine');
     final mineShown = mine.where((g) => _matches(g, friendsIn)).toList();
     final discoverShown = discover.where((g) => _matches(g, friendsIn)).toList();

@@ -98,7 +98,7 @@ class MeetupCard extends StatelessWidget {
                   if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
                   try {
                     await store.toggleMeetup(m);
-                    if (context.mounted && !joined) showLoclSnack(context, '${m.host.name} sieht, dass du kommst.');
+                    if (context.mounted && !joined) afterJoin(context, m);
                   } catch (_) {
                     if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
                   }
@@ -170,7 +170,7 @@ class MeetupMini extends StatelessWidget {
                       if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
                       try {
                         await store.toggleMeetup(m);
-                        if (context.mounted && !joined) showLoclSnack(context, '${m.host.name} sieht, dass du kommst.');
+                        if (context.mounted && !joined) afterJoin(context, m);
                       } catch (_) {
                         if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
                       }
@@ -183,6 +183,23 @@ class MeetupMini extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Nach einer Zusage: passende Community vorschlagen (gleiches Interesse).
+void afterJoin(BuildContext context, LoclMeetup m) {
+  final store = context.store;
+  final g = store.groupForMeetup(m);
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  if (g == null || store.isMember(g.id)) {
+    showLoclSnack(context, '${m.host.name} sieht, dass du kommst.');
+    return;
+  }
+  messenger.showSnackBar(SnackBar(
+    duration: const Duration(seconds: 6),
+    content: Text('${m.host.name} sieht, dass du kommst. Lust auf „${g.name}“?'),
+    action: SnackBarAction(label: 'Ansehen', onPressed: () => LoclRoutes.group(context, g)),
+  ));
 }
 
 /// "Leute suchen" ohne vorher gewählten Spot (z. B. "+ Leute suchen" im Feed).
@@ -564,6 +581,7 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
                           if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
                           try {
                             await store.toggleMeetup(m);
+                            if (context.mounted && !joined) afterJoin(context, m);
                           } catch (_) {
                             if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
                           }

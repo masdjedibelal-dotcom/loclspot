@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
@@ -20,6 +21,7 @@ class _GroupScreenState extends State<GroupScreen> {
   late LoclGroup _group = widget.group;
   List<LoclEvent> _events = [];
   List<ChatMessage> _chat = [];
+  List<(LoclSpot, int)> _places = [];
   bool _loading = true;
 
   @override
@@ -36,11 +38,26 @@ class _GroupScreenState extends State<GroupScreen> {
       final chat = store.isMember(_group.id) ? await store.api.groupMessages(_group.id).catchError((_) => <ChatMessage>[]) : <ChatMessage>[];
       await store.fetchSpots(ev.map((e) => e.spotId).toList());
       await store.ensureInfo([for (final e in ev) if (store.spot(e.spotId) != null) store.spot(e.spotId)!]);
+      // "Ihre Orte": wo Mitglieder oft sind, plus Spots ihrer Gesuche.
+      final gs = await store.api.groupSpots(_group.id).catchError((_) => <(String, int)>[]);
+      final ids = [for (final r in gs) r.$1, for (final m in store.meetupsForGroup(_group)) if (m.spotId != null) m.spotId!];
+      await store.fetchSpots(ids.toSet().toList());
+      final places = <(LoclSpot, int)>[];
+      for (final r in gs) {
+        if (store.spot(r.$1) case final sp?) places.add((sp, r.$2));
+      }
+      for (final m in store.meetupsForGroup(_group)) {
+        final sp = m.spotId == null ? null : store.spot(m.spotId!);
+        if (sp != null && !places.any((p) => p.$1.id == sp.id)) places.add((sp, 0));
+      }
+      await store.ensureInfo(places.map((p) => p.$1).toList());
+      unawaited(store.ensureCovers(places.map((p) => p.$1).toList()));
       if (!mounted) return;
       setState(() {
         if (g != null) _group = g;
         _events = ev;
         _chat = chat;
+        _places = places;
       });
     } catch (_) {
       // Offline: zeigen, was wir haben.
@@ -122,10 +139,10 @@ class _GroupScreenState extends State<GroupScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 8, 4),
             child: Row(children: [
-              const Expanded(child: LoclSectionLabel('Leute gesucht')),
+              const Expanded(child: LoclSectionLabel('Offene Gesuche')),
               TextButton(
                 onPressed: () => startMeetupAnywhere(context, group: member ? _group : null),
-                child: Text('+ Leute suchen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                child: Text('+ Leute finden', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
               ),
             ]),
           ),
@@ -148,6 +165,38 @@ class _GroupScreenState extends State<GroupScreen> {
               ),
             );
           }),
+          if (_places.isNotEmpty) ...[
+            const Padding(padding: EdgeInsets.fromLTRB(16, 18, 16, 8), child: LoclSectionLabel('Ihre Orte')),
+            SizedBox(
+              height: 150,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final (sp, n) in _places.where((p) => p.$1.hasName).take(10))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: Pressable(
+                        onTap: () => LoclRoutes.spot(context, sp),
+                        child: SizedBox(
+                          width: 130,
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Container(
+                              height: 96, width: 130, clipBehavior: Clip.antiAlias,
+                              decoration: BoxDecoration(color: sp.mood.color, borderRadius: BorderRadius.circular(16)),
+                              child: store.coverFor(sp) == null ? null : Image.network(store.coverFor(sp)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(sp.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14)),
+                            Text(n > 0 ? '$n Mitglieder waren hier' : sp.categoryLabel, maxLines: 1, style: LoclType.meta),
+                          ]),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 8),
             child: Row(children: [

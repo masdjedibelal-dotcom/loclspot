@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
+import '../data/interests.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -414,7 +415,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     children: [
-                      for (final m in store.meetups) Padding(padding: const EdgeInsets.only(right: 10), child: MeetupMini(meetup: m)),
+                      for (final m in [...store.meetups]..sort((a, b) => store.interestScore(meetupInterests(b)) - store.interestScore(meetupInterests(a)))) Padding(padding: const EdgeInsets.only(right: 10), child: MeetupMini(meetup: m)),
                       for (final e in todayEvents.take(6)) Padding(padding: const EdgeInsets.only(right: 10), child: _EventMini(event: e)),
                     ],
                   ),

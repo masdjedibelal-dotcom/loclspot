@@ -7,6 +7,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'locl_api.dart';
 import 'badges.dart';
+import 'interests.dart';
 import 'models.dart';
 import 'push.dart';
 import 'trip_planner.dart';
@@ -281,15 +282,27 @@ class LoclStore extends ChangeNotifier {
     await loadMeetups();
   }
 
-  /// Gesuche einer Gruppe (z. B. "Tennis München"): direkt der Gruppe
-  /// zugeordnet oder mit passender Aktivität im Gruppennamen.
-  List<LoclMeetup> meetupsForGroup(LoclGroup g) {
-    final name = '${g.name} ${g.about ?? ''}'.toLowerCase();
-    return [
-      for (final m in meetups)
-        if (m.groupId == g.id || (m.activity != null && m.activity != 'Sonstiges' && name.contains(m.activity!.toLowerCase()))) m,
-    ];
+  /// Gesuche einer Gruppe: direkt der Gruppe zugeordnet oder mit gleichem
+  /// Interesse (z. B. Tennis-Gesuch in der Tennis-Community).
+  List<LoclMeetup> meetupsForGroup(LoclGroup g) => [for (final m in meetups) if (meetupFitsGroup(m, g)) m];
+
+  /// Passende Community zu einem Gesuch (eigene zuerst, dann öffentliche).
+  LoclGroup? groupForMeetup(LoclMeetup m) {
+    if (m.groupId != null) {
+      for (final g in [...myGroups, ...publicGroups]) {
+        if (g.id == m.groupId) return g;
+      }
+    }
+    final mine = myGroups.map((g) => g.id).toSet();
+    final cands = [...publicGroups.where((g) => !mine.contains(g.id)), ...myGroups].where((g) => meetupFitsGroup(m, g)).toList();
+    return cands.isEmpty ? null : cands.first;
   }
+
+  /// Meine Interessen (Profil).
+  Set<String> get myInterests => {...?me?.interests};
+
+  /// Wie gut passt etwas zu meinen Interessen (Anzahl Überschneidungen).
+  int interestScore(Set<String> tags) => tags.intersection(myInterests).length;
 
   Future<void> load() async {
     loading = true;

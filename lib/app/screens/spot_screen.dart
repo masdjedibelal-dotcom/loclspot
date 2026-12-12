@@ -35,6 +35,7 @@ class _SpotScreenState extends State<SpotScreen> {
   String _tab = 'Jetzt';
   bool _checkedIn = false;
   bool _dismissedHere = false;
+  List<(LoclGroup, int)> _groups = [];
   bool _loading = true;
 
   @override
@@ -54,8 +55,15 @@ class _SpotScreenState extends State<SpotScreen> {
       store.api.spotStats(s.id).catchError((_) => (0, 0)),
       store.signedIn ? store.api.plansForSpot(s.id).catchError((_) => <(LoclPerson, DateTime)>[]) : Future.value(<(LoclPerson, DateTime)>[]),
     ]);
+    final gs = await store.api.spotGroups(s.id).catchError((_) => <(String, int)>[]);
+    final groups = <(LoclGroup, int)>[];
+    for (final r in gs) {
+      final g = await store.api.group(r.$1).catchError((_) => null);
+      if (g != null) groups.add((g, r.$2));
+    }
     if (!mounted) return;
     setState(() {
+      _groups = groups;
       _full = results[0] as PlaceInfo?;
       _moments = results[1] as List<LoclMoment>;
       _events = results[2] as List<LoclEvent>;
@@ -266,6 +274,21 @@ class _SpotScreenState extends State<SpotScreen> {
                   ]),
                 ),
                 if (_tab == 'Jetzt') ...[
+                  if (_groups.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    GestureDetector(
+                      onTap: () => setState(() => _tab = 'Leute'),
+                      child: Row(children: [
+                        const Icon(Icons.groups_rounded, color: LoclColors.pink, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text('${_groups.first.$1.name} ${_groups.length > 1 ? 'und ${_groups.length - 1} weitere sind' : 'ist'} oft hier',
+                              style: LoclType.textStrong.copyWith(fontSize: 14)),
+                        ),
+                        const Icon(Icons.chevron_right_rounded),
+                      ]),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   if (_moments.isNotEmpty)
                     LiveWindow(spot: s, moments: _moments, now: store.now, onTap: () => LoclRoutes.moments(context, [s.id]))
@@ -311,6 +334,27 @@ class _SpotScreenState extends State<SpotScreen> {
                         ]),
                       ),
                   ],
+                ],
+                if (_tab == 'Leute' && _groups.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  for (final (g, n) in _groups)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: GroupRow(
+                        group: g,
+                        subtitle: 'Sind oft hier · $n Mitglieder waren hier',
+                        trailing: store.isMember(g.id)
+                            ? null
+                            : LoclButton(
+                                label: 'Beitreten', variant: LoclButtonVariant.soft,
+                                onPressed: () async {
+                                  if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
+                                  if (context.mounted) await context.store.toggleMember(g);
+                                  if (mounted) setState(() {});
+                                },
+                              ),
+                      ),
+                    ),
                 ],
                 if (_tab == 'Leute') ...[
                   const SizedBox(height: 18),
