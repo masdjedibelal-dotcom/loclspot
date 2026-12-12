@@ -617,6 +617,7 @@ class InboxScreen extends StatefulWidget {
 
 class _InboxScreenState extends State<InboxScreen> {
   List<Conversation> _all = [];
+  List<LoclPerson> _friends = [];
   bool _loading = true;
   bool _requests = false;
 
@@ -631,10 +632,13 @@ class _InboxScreenState extends State<InboxScreen> {
 
   Future<void> _load() async {
     try {
-      final list = await context.store.api.inbox();
+      final api = context.store.api;
+      final list = await api.inbox();
+      final friends = await api.followingPeople().catchError((_) => <LoclPerson>[]);
       if (mounted)
         setState(() {
           _all = list;
+          _friends = friends;
           _loading = false;
         });
     } catch (_) {
@@ -688,47 +692,76 @@ class _InboxScreenState extends State<InboxScreen> {
         ],
       ),
       body: Column(children: [
-        if (!_requests && context.store.myGroups.isNotEmpty) _groupChats(),
+        if (!_requests) _friendsRow(),
         Expanded(child: _body()),
       ]),
     );
   }
 
-  /// Gruppen-Chats oben im Briefkasten, darunter die Direktnachrichten.
-  Widget _groupChats() {
-    final groups = context.store.myGroups;
+  /// Freunde oben im Postfach: wer gerade unterwegs ist (Moment in den
+  /// letzten 2 Stunden) zuerst, mit Ort. Gruppen-Chats bleiben in den Gruppen.
+  Widget _friendsRow() {
+    final store = context.store;
+    final now = store.now;
+    final recent = <String, LoclMoment>{};
+    for (final m in store.moments) {
+      if (now.difference(m.createdAt).inMinutes >= 120) continue;
+      final cur = recent[m.author.id];
+      if (cur == null || m.createdAt.isAfter(cur.createdAt)) recent[m.author.id] = m;
+    }
+    final people = [..._friends]..sort((a, b) => (recent.containsKey(b.id) ? 1 : 0) - (recent.containsKey(a.id) ? 1 : 0));
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 4, 0, 12),
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: LoclColors.line))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const LoclSectionLabel('Gruppen-Chats'),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 84,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: groups.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, i) {
-              final g = groups[i];
-              return Pressable(
-                onTap: () => LoclRoutes.groupChat(context, g),
-                child: SizedBox(
-                  width: 68,
-                  child: Column(children: [
-                    Container(
-                      width: 56, height: 56,
-                      decoration: BoxDecoration(color: g.color, borderRadius: BorderRadius.circular(18)),
-                      alignment: Alignment.center,
-                      child: Text(g.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(g.color))),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12)),
-                  ]),
-                ),
-              );
-            },
+        Row(children: [
+          const Expanded(child: LoclSectionLabel('Freunde')),
+          TextButton(
+            onPressed: () => LoclRoutes.friends(context),
+            child: Text(people.isEmpty ? 'Freunde finden' : 'Alle', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
           ),
+          const SizedBox(width: 8),
+        ]),
+        SizedBox(
+          height: 104,
+          child: people.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.only(right: 16, top: 8),
+                  child: Text('Folge Leuten, dann siehst du hier, wer gerade unterwegs ist.', style: LoclType.meta.copyWith(fontSize: 14)),
+                )
+              : ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: people.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) {
+                    final p = people[i];
+                    final m = recent[p.id];
+                    final at = m == null ? null : store.spot(m.spotId);
+                    return Pressable(
+                      onTap: () => LoclRoutes.dm(context, p),
+                      child: SizedBox(
+                        width: 70,
+                        child: Column(children: [
+                          Stack(clipBehavior: Clip.none, children: [
+                            personAvatarOf(p, size: 56, ring: m != null),
+                            if (m != null)
+                              Positioned(
+                                right: 0, bottom: 0,
+                                child: Container(
+                                  width: 16, height: 16,
+                                  decoration: BoxDecoration(color: const Color(0xFF3FB993), shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 2.5)),
+                                ),
+                              ),
+                          ]),
+                          const SizedBox(height: 4),
+                          Text(p.firstName, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
+                          Text(at?.hasName == true ? at!.name : (m != null ? 'unterwegs' : ''), maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.pink, fontWeight: FontWeight.w700)),
+                        ]),
+                      ),
+                    );
+                  },
+                ),
         ),
       ]),
     );

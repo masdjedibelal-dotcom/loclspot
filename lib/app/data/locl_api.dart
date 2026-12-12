@@ -70,6 +70,8 @@ abstract class LoclApi {
   Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio});
   Future<List<LoclPerson>> searchPeople(String q);
   Future<Set<String>> followingIds();
+  /// Profile der Leute, denen ich folge (für "Freunde" im Postfach).
+  Future<List<LoclPerson>> followingPeople();
   Future<void> setFollow(String personId, bool follow);
   Future<int> followerCount(String personId);
   Future<List<String>> visitedSpotIds(String userId);
@@ -543,6 +545,15 @@ class SupabaseLoclApi implements LoclApi {
     };
     if (patch.isEmpty) return;
     await _db.from('profiles').update(patch).eq('id', _uid);
+  }
+
+  @override
+  Future<List<LoclPerson>> followingPeople() async {
+    if (userId == null) return [];
+    final ids = await followingIds();
+    if (ids.isEmpty) return [];
+    final data = await _db.from('profiles').select(_personCols).inFilter('id', ids.toList()).limit(200);
+    return [for (final r in _rows(data)) LoclPerson.fromJson(r)];
   }
 
   @override

@@ -285,6 +285,7 @@ class ListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoclListCover(
+        imageUrl: listCoverOf(context, list.spotIds),
         title: list.title,
         subtitle: '${list.spotIds.length} Spots · ${mine ? 'von dir' : list.owner.displayName}',
         color: list.color,
@@ -292,6 +293,17 @@ class ListCard extends StatelessWidget {
         height: height,
         onTap: () => LoclRoutes.list(context, list),
       );
+}
+
+/// Titelbild einer Liste: das erste Spot-Foto, das schon geladen ist.
+String? listCoverOf(BuildContext context, List<String> spotIds) {
+  final store = context.store;
+  for (final id in spotIds.take(4)) {
+    final s = store.spot(id);
+    final c = s == null ? null : store.coverFor(s);
+    if (c != null) return c;
+  }
+  return null;
 }
 
 /// Kopfzeile eines Tabs mit Titel und Knöpfen rechts.

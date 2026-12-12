@@ -148,7 +148,9 @@ class SoftCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(radius),
-            boxShadow: color == LoclColors.white
+            // Im Dunkelmodus trägt ein feiner Rand statt eines unsichtbaren Schattens.
+            border: LoclColors.dark && color == LoclColors.white ? Border.all(color: LoclColors.line) : null,
+            boxShadow: color == LoclColors.white && !LoclColors.dark
                 ? const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))]
                 : null,
           ),

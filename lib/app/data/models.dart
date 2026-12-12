@@ -59,6 +59,7 @@ class LoclPerson {
 class PlaceInfo {
   const PlaceInfo({
     required this.name,
+    this.type,
     this.typeLabel,
     this.shortAddress,
     this.address,
@@ -78,6 +79,8 @@ class PlaceInfo {
   });
 
   final String name;
+  /// Googles Haupttyp (z. B. "night_club", "sports_club").
+  final String? type;
   final String? typeLabel;
   final String? shortAddress;
   final String? address;
@@ -105,6 +108,7 @@ class PlaceInfo {
 
   factory PlaceInfo.fromJson(Map<String, dynamic> j) => PlaceInfo(
         name: '${j['name'] ?? 'Unbekannter Ort'}',
+        type: j['type'] as String?,
         typeLabel: j['typeLabel'] as String?,
         shortAddress: j['shortAddress'] as String?,
         address: j['address'] as String?,
@@ -137,20 +141,50 @@ class PlacePhoto {
 
 /// Ein echter Ort. Wir speichern nur die Google-ID und Koordinaten,
 /// Name und Details kommen live als [info].
+/// Googles Haupttyp → dale-Kategorie. null: passt in keine Kategorie
+/// (z. B. Sportverein, Supermarkt), dann erscheint der Ort in keinem Filter.
+String? categoryForType(String t) {
+  const map = {
+    'cafe': 'cafe', 'coffee_shop': 'cafe', 'bakery': 'cafe', 'brunch_restaurant': 'cafe', 'breakfast_restaurant': 'cafe',
+    'tea_house': 'cafe', 'cafeteria': 'cafe', 'dessert_shop': 'cafe', 'ice_cream_shop': 'cafe', 'confectionery': 'cafe',
+    'bar': 'bar', 'wine_bar': 'bar', 'pub': 'bar', 'cocktail_bar': 'bar', 'lounge_bar': 'bar', 'irish_pub': 'bar',
+    'sports_bar': 'bar', 'hookah_bar': 'bar', 'brewpub': 'bar', 'bar_and_grill': 'bar',
+    'beer_garden': 'outdoor', 'park': 'outdoor', 'beach': 'outdoor', 'hiking_area': 'outdoor', 'garden': 'outdoor',
+    'botanical_garden': 'outdoor', 'national_park': 'outdoor', 'state_park': 'outdoor', 'lake': 'outdoor',
+    'dog_park': 'outdoor', 'picnic_ground': 'outdoor', 'plaza': 'outdoor', 'observation_deck': 'outdoor',
+    'museum': 'culture', 'art_gallery': 'culture', 'art_museum': 'culture', 'history_museum': 'culture',
+    'movie_theater': 'culture', 'performing_arts_theater': 'culture', 'opera_house': 'culture', 'cultural_center': 'culture',
+    'night_club': 'nightlife', 'live_music_venue': 'nightlife', 'concert_hall': 'nightlife', 'dance_hall': 'nightlife',
+    'karaoke': 'nightlife', 'comedy_club': 'nightlife', 'jazz_club': 'nightlife',
+  };
+  final c = map[t];
+  if (c != null) return c;
+  if (t.contains('restaurant') || t == 'food_court' || t == 'diner' || t == 'meal_takeaway' || t == 'pizza_delivery') return 'food';
+  return null;
+}
+
 class LoclSpot {
   LoclSpot({
     required this.id,
     required this.placeId,
-    required this.category,
+    required String category,
     this.lat,
     this.lng,
     this.info,
     this.distanceKm,
-  });
+  }) : storedCategory = category;
 
   final String id;
   final String placeId;
-  final String category;
+  /// Kategorie aus der Datenbank. Beim Import kam sie teils aus dem
+  /// Suchbegriff ("Club München" fand auch Sportvereine), daher gilt
+  /// Googles Haupttyp, sobald er bekannt ist.
+  final String storedCategory;
+  String get category {
+    final t = info?.type;
+    if (t == null || t.isEmpty) return storedCategory;
+    return categoryForType(t) ?? 'other';
+  }
   final double? lat;
   final double? lng;
   PlaceInfo? info;

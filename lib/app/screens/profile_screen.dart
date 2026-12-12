@@ -305,7 +305,6 @@ class _WhereIWasState extends State<_WhereIWas> {
                   ignoring: false,
                   child: SpotMap(
                     spots: _spots,
-                    live: const {},
                     maxPins: 60,
                     padding: const EdgeInsets.all(20),
                     onSpotTap: (s) => LoclRoutes.spot(context, s),

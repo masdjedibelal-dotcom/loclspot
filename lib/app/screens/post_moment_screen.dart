@@ -1,13 +1,30 @@
+import 'dart:async';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as imglib;
 import 'package:image_picker/image_picker.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/common.dart';
 
-/// Kamera im Stil von Instagram: geht sofort auf, unten wechselt man
-/// zwischen Foto und Video. Danach Vorschau mit Text und "Ort hinzufügen".
+/// Zwei schlichte Filter, die ein Foto schöner machen (plus Original).
+const momentFilters = <(String, List<double>?)>[
+  ('Original', null),
+  ('Golden', [1.08, 0.04, 0, 0, 8, 0.02, 1.02, 0, 0, 4, 0, 0, 0.88, 0, -4, 0, 0, 0, 1, 0]),
+  ('Klar', [1.16, -0.04, -0.04, 0, -4, -0.04, 1.16, -0.04, 0, -4, -0.04, -0.04, 1.16, 0, -2, 0, 0, 0, 1, 0]),
+];
+
+Uint8List _encodeJpg((Uint8List, int, int) a) => Uint8List.fromList(imglib.encodeJpg(
+      imglib.Image.fromBytes(width: a.$2, height: a.$3, bytes: a.$1.buffer, numChannels: 4, order: imglib.ChannelOrder.rgba),
+      quality: 86,
+    ));
+
+/// Kamera: geht sofort mit Live-Bild auf, unten Foto/Video, bei Fotos zwei
+/// Filter und der Ort als Sticker im Bild. Danach Text und Teilen.
 /// Momente gehen nur vor Ort (höchstens 200 m) und sind 24 Stunden sichtbar.
 class PostMomentScreen extends StatefulWidget {
   const PostMomentScreen({super.key, this.preselected, this.autoOpen = true});
@@ -30,6 +47,14 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
   bool _video = false;
   bool _busy = false;
   String? _problem;
+  CameraController? _cam;
+  List<CameraDescription> _cams = const [];
+  int _camIndex = 0;
+  bool _camFailed = false;
+  bool _recording = false;
+  Timer? _recTimer;
+  int _filter = 0;
+  bool _sticker = true;
 
   @override
   void initState() {
@@ -40,7 +65,111 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
   @override
   void dispose() {
     _caption.dispose();
+    _recTimer?.cancel();
+    _cam?.dispose();
     super.dispose();
+  }
+
+  Future<void> _initCamera({int? index}) async {
+    try {
+      if (_cams.isEmpty) _cams = await availableCameras();
+      if (_cams.isEmpty) throw StateError('keine Kamera');
+      _camIndex = index ?? _cams.indexWhere((c) => c.lensDirection == CameraLensDirection.back).clamp(0, _cams.length - 1);
+      final old = _cam;
+      final c = CameraController(_cams[_camIndex], ResolutionPreset.high, enableAudio: true);
+      await c.initialize();
+      await old?.dispose();
+      if (!mounted) {
+        await c.dispose();
+        return;
+      }
+      setState(() => _cam = c);
+    } catch (_) {
+      // Kein Live-Bild (z. B. Simulator): System-Kamera als Rückfall.
+      if (!mounted) return;
+      setState(() => _camFailed = true);
+      _capture();
+    }
+  }
+
+  Future<void> _shoot() async {
+    final c = _cam;
+    if (c == null || !c.value.isInitialized) return _capture();
+    try {
+      if (_video) {
+        if (_recording) {
+          await _stopVideo();
+          return;
+        }
+        await c.startVideoRecording();
+        setState(() => _recording = true);
+        _recTimer = Timer(const Duration(seconds: 15), _stopVideo);
+        return;
+      }
+      final file = await c.takePicture();
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        _bytes = bytes;
+        _ext = 'jpg';
+      });
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Die Aufnahme hat nicht geklappt.');
+    }
+  }
+
+  Future<void> _stopVideo() async {
+    _recTimer?.cancel();
+    final c = _cam;
+    if (c == null || !_recording) return;
+    try {
+      final file = await c.stopVideoRecording();
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      final name = file.name.toLowerCase();
+      setState(() {
+        _recording = false;
+        _bytes = bytes;
+        _ext = name.contains('.') ? name.split('.').last : 'mp4';
+      });
+    } catch (_) {
+      if (mounted) setState(() => _recording = false);
+    }
+  }
+
+  /// Filter und Orts-Sticker fest ins Foto rechnen, als JPEG.
+  Future<Uint8List> _bake(Uint8List src) async {
+    final matrix = momentFilters[_filter].$2;
+    final spot = _spot;
+    if (matrix == null && (!_sticker || spot == null)) return src;
+    final codec = await ui.instantiateImageCodec(src);
+    final image = (await codec.getNextFrame()).image;
+    final w = image.width.toDouble(), h = image.height.toDouble();
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec);
+    final paint = Paint()..filterQuality = FilterQuality.high;
+    if (matrix != null) paint.colorFilter = ColorFilter.matrix(matrix);
+    canvas.drawImage(image, Offset.zero, paint);
+    if (_sticker && spot != null) {
+      final k = w / 390;
+      final tp = TextPainter(
+        text: TextSpan(text: spot.name, style: TextStyle(fontSize: 15 * k, fontWeight: FontWeight.w800, color: const Color(0xFF111111))),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: w * 0.7);
+      final ph = 34 * k;
+      final r = RRect.fromRectAndRadius(Rect.fromLTWH(18 * k, h * 0.6, tp.width + 46 * k, ph), Radius.circular(ph / 2));
+      canvas.drawRRect(r.shift(Offset(0, 2 * k)), Paint()..color = const Color(0x40000000)..maskFilter = MaskFilter.blur(BlurStyle.normal, 4 * k));
+      canvas.drawRRect(r, Paint()..color = const Color(0xFFFFFFFF));
+      final pin = Offset(r.left + 17 * k, r.center.dy);
+      canvas.drawCircle(pin, 7 * k, Paint()..color = LoclColors.pink);
+      canvas.drawCircle(pin, 2.6 * k, Paint()..color = const Color(0xFFFFFFFF));
+      tp.paint(canvas, Offset(r.left + 32 * k, r.center.dy - tp.height / 2));
+    }
+    final out = await rec.endRecording().toImage(image.width, image.height);
+    final raw = await out.toByteData(format: ui.ImageByteFormat.rawRgba);
+    return compute(_encodeJpg, (raw!.buffer.asUint8List(), image.width, image.height));
   }
 
   Future<void> _start() async {
@@ -50,7 +179,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
     }
     if (!mounted) return;
     _findSpots();
-    if (widget.autoOpen) _capture();
+    if (widget.autoOpen) _initCamera();
   }
 
   Future<void> _findSpots() async {
@@ -150,11 +279,14 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
 
   Future<void> _post() async {
     final spot = _spot;
-    final bytes = _bytes;
-    if (bytes == null) return;
+    final raw = _bytes;
+    if (raw == null) return;
     if (spot == null) return _pickPlace();
     setState(() => _busy = true);
     try {
+      final bytes = _video ? raw : await _bake(raw);
+      if (!mounted) return;
+      if (!_video) _ext = 'jpg';
       await context.store.postMoment(
         spot: spot, eventId: _event?.id, bytes: bytes, isVideo: _video, extension: _ext, caption: _caption.text,
       );
@@ -180,9 +312,9 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
       backgroundColor: const Color(0xFF111111),
       resizeToAvoidBottomInset: true,
       body: Stack(fit: StackFit.expand, children: [
-        // Vorschau oder leere Kamera-Fläche
+        // Live-Kamera, Vorschau oder leere Fläche
         if (hasShot && !_video)
-          Image.memory(_bytes!, fit: BoxFit.cover)
+          _filtered(Image.memory(_bytes!, fit: BoxFit.cover))
         else if (hasShot && _video)
           Center(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -191,12 +323,25 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
               Text('Video bereit', style: LoclType.heading.copyWith(color: LoclColors.pureWhite)),
             ]),
           )
+        else if (_cam != null && _cam!.value.isInitialized)
+          ClipRect(
+            child: _filtered(FittedBox(
+              fit: BoxFit.cover,
+              child: SizedBox(
+                width: _cam!.value.previewSize?.height ?? 720,
+                height: _cam!.value.previewSize?.width ?? 1280,
+                child: CameraPreview(_cam!),
+              ),
+            )),
+          )
         else
           Center(
             child: Padding(
               padding: const EdgeInsets.all(40),
               child: Text(
-                _video ? 'Tipp unten, um ein Video bis 15 Sekunden aufzunehmen.' : 'Tipp unten, um ein Foto zu machen.',
+                !_camFailed && widget.autoOpen
+                    ? 'Kamera startet …'
+                    : _video ? 'Tipp unten, um ein Video bis 15 Sekunden aufzunehmen.' : 'Tipp unten, um ein Foto zu machen.',
                 textAlign: TextAlign.center,
                 style: LoclType.text.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.8)),
               ),
@@ -212,18 +357,54 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
               ),
             ),
           ),
+        // Ort als Sticker im Bild (nur Fotos), antippen blendet ihn aus
+        if (!_video && _spot != null)
+          Positioned(
+            left: 18, top: MediaQuery.sizeOf(context).height * 0.6,
+            child: Semantics(
+              button: true, label: _sticker ? 'Ort im Bild ausblenden' : 'Ort im Bild zeigen', excludeSemantics: true,
+              child: GestureDetector(
+                onTap: () => setState(() => _sticker = !_sticker),
+                child: AnimatedOpacity(
+                  duration: const Duration(milliseconds: 180),
+                  opacity: _sticker ? 1 : 0.45,
+                  child: Container(
+                    height: 34,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(
+                      color: _sticker ? LoclColors.pureWhite : LoclColors.pureWhite.withValues(alpha: 0.25),
+                      borderRadius: BorderRadius.circular(17),
+                      boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2))],
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(_sticker ? Icons.place_rounded : Icons.add_location_alt_outlined, size: 18,
+                          color: _sticker ? LoclColors.pink : LoclColors.pureWhite),
+                      const SizedBox(width: 5),
+                      Text(_sticker ? _spot!.name : 'Ort im Bild',
+                          style: LoclType.textStrong.copyWith(fontSize: 15, color: _sticker ? const Color(0xFF111111) : LoclColors.pureWhite)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
         // Oben: schließen bzw. neu aufnehmen
         Positioned(
           top: MediaQuery.paddingOf(context).top + 8, left: 12, right: 12,
           child: Row(children: [
             RoundIconButton(icon: Icons.close_rounded, label: 'Schließen', glass: true, onPressed: () => Navigator.of(context).maybePop()),
             const Spacer(),
+            if (!hasShot && _cams.length > 1 && !_recording)
+              RoundIconButton(
+                icon: Icons.cameraswitch_outlined, label: 'Kamera wechseln', glass: true,
+                onPressed: () => _initCamera(index: (_camIndex + 1) % _cams.length),
+              ),
             if (hasShot)
               RoundIconButton(
                 icon: Icons.refresh_rounded, label: 'Neu aufnehmen', glass: true,
                 onPressed: () {
                   setState(() => _bytes = null);
-                  _capture();
+                  if (_cam == null) _capture();
                 },
               ),
           ]),
@@ -237,16 +418,54 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
     );
   }
 
+  Widget _filtered(Widget child) {
+    final m = momentFilters[_filter].$2;
+    return m == null || _video ? child : ColorFiltered(colorFilter: ColorFilter.matrix(m), child: child);
+  }
+
+  Widget _filterChips() => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        for (var i = 0; i < momentFilters.length; i++)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Semantics(
+              button: true, selected: _filter == i, label: 'Filter ${momentFilters[i].$1}', excludeSemantics: true,
+              child: GestureDetector(
+                onTap: () => setState(() => _filter = i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  height: 32,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: _filter == i ? LoclColors.pureWhite : LoclColors.pureWhite.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Text(momentFilters[i].$1,
+                      style: LoclType.textStrong.copyWith(fontSize: 13, color: _filter == i ? const Color(0xFF111111) : LoclColors.pureWhite)),
+                ),
+              ),
+            ),
+          ),
+      ]);
+
   Widget _shutterBar() => Column(mainAxisSize: MainAxisSize.min, children: [
+        if (!_video) ...[_filterChips(), const SizedBox(height: 16)],
         Semantics(
-          button: true, label: _video ? 'Video aufnehmen' : 'Foto machen', excludeSemantics: true,
+          button: true, label: _video ? (_recording ? 'Aufnahme stoppen' : 'Video aufnehmen') : 'Foto machen', excludeSemantics: true,
           child: Pressable(
-            onTap: _capture,
+            onTap: _shoot,
             child: Container(
               width: 78, height: 78,
               decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: LoclColors.pureWhite, width: 5)),
-              padding: const EdgeInsets.all(5),
-              child: Container(decoration: BoxDecoration(shape: BoxShape.circle, color: _video ? LoclColors.pink : LoclColors.pureWhite)),
+              padding: EdgeInsets.all(_recording ? 20 : 5),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                decoration: BoxDecoration(
+                  shape: _recording ? BoxShape.rectangle : BoxShape.circle,
+                  borderRadius: _recording ? BorderRadius.circular(6) : null,
+                  color: _video ? const Color(0xFFE5484D) : LoclColors.pureWhite,
+                ),
+              ),
             ),
           ),
         ),
@@ -256,7 +475,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
             Semantics(
               button: true, selected: _video == v, label: v ? 'Video' : 'Foto', excludeSemantics: true,
               child: GestureDetector(
-                onTap: () => setState(() => _video = v),
+                onTap: _recording ? null : () => setState(() => _video = v),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                   child: Text(v ? 'VIDEO' : 'FOTO',
@@ -271,6 +490,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
   Widget _composer() {
     final spot = _spot;
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (!_video) ...[_filterChips(), const SizedBox(height: 10)],
       TextField(
         controller: _caption,
         maxLength: 200,

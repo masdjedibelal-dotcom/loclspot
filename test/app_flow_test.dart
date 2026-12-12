@@ -83,10 +83,10 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
 
-    // Events von heute zeigt Home über den Filter "Events" in der Liste unter der Karte.
-    await tester.tap(find.text('Events').first);
+    // Events zeigt der Feed (Umschalter oben) im Karussell "Wer kommt mit?".
+    await tester.tap(find.text('Feed').first);
     await settle(tester);
-    await tester.drag(find.text('Feierabend-Drinks').first, const Offset(0, -200));
+    await tester.ensureVisible(find.text('Feierabend-Drinks').first);
     await settle(tester);
     await tester.tap(find.text('Feierabend-Drinks').first);
     await settle(tester);
