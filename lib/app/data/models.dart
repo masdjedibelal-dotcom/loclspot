@@ -382,6 +382,8 @@ class LoclList {
     this.spotIds = const [],
     this.isPublic = true,
     this.followers = 0,
+    this.coverUrl,
+    this.entries = const {},
   });
 
   final String id;
@@ -391,6 +393,12 @@ class LoclList {
   final List<String> spotIds;
   final bool isPublic;
   final int followers;
+
+  /// Eigenes Titelbild der Liste (sonst das erste Spot-Foto).
+  final String? coverUrl;
+
+  /// Text, Foto oder Video pro Eintrag, nach Spot-ID.
+  final Map<String, ListEntry> entries;
 
   Color get color => coverColorFor(id);
 
@@ -409,11 +417,37 @@ class LoclList {
           ? LoclPerson.fromJson(Map<String, dynamic>.from(j['owner'] as Map))
           : LoclPerson(id: '${j['owner_id']}', name: ''),
       spotIds: [for (final s in spots) '${s['spot_id']}'],
+      coverUrl: (j['cover_url'] as String?)?.trim().isEmpty == true ? null : j['cover_url'] as String?,
+      entries: {
+        for (final s in spots)
+          if (ListEntry.fromJson(Map<String, dynamic>.from(s)).hasContent) '${s['spot_id']}': ListEntry.fromJson(Map<String, dynamic>.from(s)),
+      },
       followers: follows is List && follows.isNotEmpty && follows.first is Map
           ? (((follows.first as Map)['count'] as num?)?.toInt() ?? 0)
           : 0,
     );
   }
+}
+
+/// Was der Ersteller zu einem Spot in seiner Liste geschrieben oder gezeigt hat.
+class ListEntry {
+  const ListEntry({this.note, this.mediaUrl, this.mediaType, this.mediaCredit});
+  final String? note;
+  final String? mediaUrl;
+  final String? mediaType;
+  final String? mediaCredit;
+
+  bool get isVideo => mediaType == 'video';
+  bool get hasMedia => mediaUrl != null && mediaUrl!.isNotEmpty;
+  bool get hasNote => note != null && note!.trim().isNotEmpty;
+  bool get hasContent => hasMedia || hasNote;
+
+  factory ListEntry.fromJson(Map<String, dynamic> j) => ListEntry(
+        note: j['note'] as String?,
+        mediaUrl: j['media_url'] as String?,
+        mediaType: j['media_type'] as String?,
+        mediaCredit: j['media_credit'] as String?,
+      );
 }
 
 /// Eine Gruppe, die sich an Spots trifft.

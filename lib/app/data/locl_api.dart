@@ -55,6 +55,9 @@ abstract class LoclApi {
   Future<LoclList?> list(String id);
   Future<LoclList> createList(String title, {String? description});
   Future<void> addToList(String listId, String spotId);
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false});
+  Future<void> updateListEntry(String listId, String spotId, {String? note, String? mediaUrl, String? mediaType, bool clearMedia = false});
+  Future<String> uploadListMedia(List<int> bytes, String mime);
   Future<void> removeFromList(String listId, String spotId);
   Future<void> setListFollow(String listId, bool follow);
 
@@ -145,7 +148,7 @@ class SupabaseLoclApi implements LoclApi {
   static const _eventCols =
       'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(count)';
   static const _listCols =
-      'id, title, description, is_public, owner_id, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position), list_follows(count)';
+      'id, title, description, is_public, owner_id, cover_url, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position, note, media_url, media_type, media_credit), list_follows(count)';
   static const _groupCols = 'id, name, about, city, owner_id, group_members(count)';
 
   @override
@@ -457,6 +460,35 @@ class SupabaseLoclApi implements LoclApi {
       'description': description,
     }).select(_listCols).single();
     return LoclList.fromJson(Map<String, dynamic>.from(data));
+  }
+
+  @override
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false}) async {
+    await _db.from('lists').update({
+      if (title != null) 'title': title.trim(),
+      if (description != null) 'description': description.trim().isEmpty ? null : description.trim(),
+      if (coverUrl != null || clearCover) 'cover_url': clearCover ? null : coverUrl,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }).eq('id', listId);
+  }
+
+  @override
+  Future<void> updateListEntry(String listId, String spotId, {String? note, String? mediaUrl, String? mediaType, bool clearMedia = false}) async {
+    await _db.from('list_spots').update({
+      if (note != null) 'note': note.trim().isEmpty ? null : note.trim(),
+      if (mediaUrl != null || clearMedia) 'media_url': clearMedia ? null : mediaUrl,
+      if (mediaUrl != null || clearMedia) 'media_type': clearMedia ? null : mediaType,
+      if (mediaUrl != null || clearMedia) 'media_credit': null,
+    }).eq('list_id', listId).eq('spot_id', spotId);
+  }
+
+  /// Lädt ein Foto oder Video für eine Liste in den öffentlichen Bucket.
+  @override
+  Future<String> uploadListMedia(List<int> bytes, String mime) async {
+    final ext = mime.startsWith('video') ? 'mp4' : (mime.contains('png') ? 'png' : 'jpg');
+    final path = '$_uid/lists/${DateTime.now().millisecondsSinceEpoch}-${bytes.length}.$ext';
+    await _db.storage.from('avatars').uploadBinary(path, Uint8List.fromList(bytes), fileOptions: FileOptions(contentType: mime));
+    return _db.storage.from('avatars').getPublicUrl(path);
   }
 
   @override

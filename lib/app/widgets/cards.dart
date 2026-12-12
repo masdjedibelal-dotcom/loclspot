@@ -285,7 +285,7 @@ class ListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoclListCover(
-        imageUrl: listCoverOf(context, list.spotIds),
+        imageUrl: list.coverUrl ?? listCoverOf(context, list.spotIds),
         title: list.title,
         subtitle: '${list.spotIds.length} Spots · ${mine ? 'von dir' : list.owner.displayName}',
         color: list.color,

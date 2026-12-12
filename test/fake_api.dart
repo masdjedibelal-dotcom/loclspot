@@ -241,4 +241,11 @@ class FakeLoclApi implements LoclApi {
   Future<void> sendDm(String partnerId, String body) async {}
   @override
   Future<void> markRead(String partnerId) async {}
+
+  @override
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false}) async {}
+  @override
+  Future<void> updateListEntry(String listId, String spotId, {String? note, String? mediaUrl, String? mediaType, bool clearMedia = false}) async {}
+  @override
+  Future<String> uploadListMedia(List<int> bytes, String mime) async => 'https://example.com/x.jpg';
 }

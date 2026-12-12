@@ -11,7 +11,10 @@ import '../data/models.dart';
 /// Was ein Spot-Pin zeigt: Bild des letzten Moments, Freunde dort,
 /// wie viel los ist (Puls) und ein Uhr-Badge für Events/Treffen.
 class SpotPinData {
-  const SpotPinData({this.image, this.friends = const [], this.count = 0, this.badge, this.badgeLive = false, this.title});
+  const SpotPinData({this.image, this.friends = const [], this.count = 0, this.badge, this.badgeLive = false, this.title, this.moment = false});
+
+  /// Bild stammt aus einem aktuellen Moment (nicht nur Titelbild).
+  final bool moment;
 
   /// Ersetzt den Spot-Namen, z. B. durch den Titel eines laufenden Events.
   final String? title;
@@ -20,7 +23,7 @@ class SpotPinData {
   final int count;
   final String? badge;
   final bool badgeLive;
-  bool get notable => image != null || friends.isNotEmpty || count > 0 || badge != null;
+  bool get notable => moment || friends.isNotEmpty || count > 0 || badge != null;
   String get key => '${image ?? ''}|${friends.map((p) => p.id).join(',')}|$count|${badge ?? ''}|$badgeLive|${title ?? ''}';
 }
 
@@ -66,20 +69,22 @@ class SpotMap extends StatefulWidget {
   State<SpotMap> createState() => _SpotMapState();
 }
 
-const _mapStyle = '[{"elementType":"geometry","stylers":[{"color":"#f2f1ef"}]},'
+// dale-Look: hell, ruhig, Hauptstraßen in Beere-hell, Viertel-Namen in Beere,
+// keine POI-Symbole und keine Nebenstraßen-Namen (damit die Pins wirken).
+const _mapStyle = '[{"elementType":"geometry","stylers":[{"color":"#f5f3f4"}]},'
     '{"elementType":"labels.icon","stylers":[{"visibility":"off"}]},'
-    '{"elementType":"labels.text.fill","stylers":[{"color":"#8a8784"}]},'
+    '{"elementType":"labels.text.fill","stylers":[{"color":"#7a7577"}]},'
     '{"elementType":"labels.text.stroke","stylers":[{"color":"#ffffff"}]},'
     '{"featureType":"poi","stylers":[{"visibility":"off"}]},'
-    '{"featureType":"poi.park","elementType":"geometry","stylers":[{"visibility":"on"},{"color":"#d9e8d5"}]},'
-    '{"featureType":"landscape.man_made","elementType":"geometry","stylers":[{"color":"#e9e7e3"}]},'
+    '{"featureType":"poi.park","elementType":"geometry","stylers":[{"visibility":"on"},{"color":"#dcebd9"}]},'
     '{"featureType":"road","elementType":"geometry","stylers":[{"color":"#ffffff"}]},'
-    '{"featureType":"road.arterial","elementType":"geometry.stroke","stylers":[{"color":"#e2dfda"}]},'
-    '{"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#ffffff"}]},'
-    '{"featureType":"road.highway","elementType":"geometry.stroke","stylers":[{"color":"#dcd8d2"}]},'
+    '{"featureType":"road.arterial","elementType":"geometry","stylers":[{"color":"#fbeef2"}]},'
+    '{"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#f7e3ea"}]},'
+    '{"featureType":"road.highway","elementType":"labels","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"road.local","elementType":"labels","stylers":[{"visibility":"off"}]},'
     '{"featureType":"transit","stylers":[{"visibility":"off"}]},'
-    '{"featureType":"water","elementType":"geometry","stylers":[{"color":"#c3d9e8"}]},'
-    '{"featureType":"administrative.neighborhood","elementType":"labels.text.fill","stylers":[{"color":"#a3a09c"}]}]';
+    '{"featureType":"water","elementType":"geometry","stylers":[{"color":"#d6e4ee"}]},'
+    '{"featureType":"administrative.neighborhood","elementType":"labels.text.fill","stylers":[{"color":"#c8466e"}]}]';
 
 const _darkStyle = '[{"elementType":"geometry","stylers":[{"color":"#1b1b1d"}]},'
     '{"elementType":"labels.icon","stylers":[{"visibility":"off"}]},'
@@ -288,8 +293,8 @@ class _SpotMapState extends State<SpotMap> {
 
   void _ensureIcons(List<LoclSpot> shown) {
     for (final s in shown) {
-      final d = widget.pins[s.id];
-      if (d == null || !d.notable || !s.hasName) continue;
+      final d = widget.pins[s.id] ?? const SpotPinData();
+      if (!s.hasName) continue;
       final k = '${s.id}|${s.name}|${d.key}';
       if (_pinAsked.add(k)) {
         _spotIcon(s, d).then((i) {
@@ -379,9 +384,16 @@ class _SpotMapState extends State<SpotMap> {
     if (rank != null) inView.sort((x, y) => rank(y).compareTo(rank(x)));
     // Nie zwei Pins übereinander: liegt ein Spot fast auf einem besser
     // platzierten (z. B. Halle im Park), zeigt die Karte nur den wichtigeren.
+    // Lieber weniger, aber gezielt: nur Spots mit Leben (Freunde, Andrang,
+    // Moment, Event/Gesuch). Ist im Ausschnitt kaum was los, ergänzen die
+    // besten ruhigen Spots bis 4 Pins, damit die Karte nie leer ist.
+    bool live(LoclSpot s) => widget.pins[s.id]?.notable ?? false;
+    final ordered = [...inView.where(live), ...inView.where((s) => !live(s) && s.hasName)];
+    final liveCount = inView.where(live).length;
+    final limit = liveCount >= 4 ? widget.maxPins : 4;
     final out = <LoclSpot>[];
-    for (final s in inView) {
-      if (out.length >= widget.maxPins) break;
+    for (final s in ordered) {
+      if (out.length >= limit) break;
       final clash = out.any((o) => (o.lat! - s.lat!).abs() < 0.0003 && (o.lng! - s.lng!).abs() < 0.0004);
       if (!clash) out.add(s);
     }
@@ -443,22 +455,13 @@ class _SpotMapState extends State<SpotMap> {
       },
       markers: {
         for (final s in shown)
-          if (_pinIcons['${s.id}|${s.name}|${widget.pins[s.id]?.key}'] case final icon?)
+          if (_pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}'] case final icon?)
             gm.Marker(
               markerId: gm.MarkerId(s.id),
               position: gm.LatLng(s.lat!, s.lng!),
               icon: icon,
               anchor: const Offset(0.5, (_top + _tileH) / _h),
-              zIndexInt: 2 + (widget.pins[s.id]!.friends.isNotEmpty ? 2 : 0) + (widget.pins[s.id]!.count > 0 ? 1 : 0),
-              onTap: () => widget.onSpotTap(s),
-            )
-          else
-            gm.Marker(
-              markerId: gm.MarkerId(s.id),
-              position: gm.LatLng(s.lat!, s.lng!),
-              icon: _dots[s.mood.name] ?? gm.BitmapDescriptor.defaultMarkerWithHue(gm.BitmapDescriptor.hueRose),
-              anchor: const Offset(0.5, 0.5),
-              zIndexInt: 1,
+              zIndexInt: 2 + ((widget.pins[s.id]?.friends.isNotEmpty ?? false) ? 2 : 0) + ((widget.pins[s.id]?.count ?? 0) > 0 ? 1 : 0),
               onTap: () => widget.onSpotTap(s),
             ),
         if (me != null && _meIcon != null)

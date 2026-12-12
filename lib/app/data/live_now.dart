@@ -83,7 +83,8 @@ class LiveNow {
         for (final s in store.located)
           s.id: SpotPinData(
             // Ruhige Spots bleiben kleine Punkte, damit die Karte nicht zu voll wird.
-            image: photo[s.id] ?? (count(s.id) > 0 || friends.containsKey(s.id) || badge.containsKey(s.id) ? store.coverFor(s) : null),
+            image: photo[s.id] ?? store.coverFor(s),
+            moment: photo[s.id] != null,
             friends: friends[s.id] ?? const [],
             count: count(s.id),
             badge: badge[s.id],
