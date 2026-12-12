@@ -49,6 +49,33 @@ class PushService {
     }
   }
 
+  /// Erlaubnis jetzt erfragen (Onboarding). true = erlaubt.
+  static Future<bool> requestNow() async {
+    if (kIsWeb || !Platform.isIOS) return false;
+    _ch.setMethodCallHandler(_onCall);
+    try {
+      return await _ch.invokeMethod<bool>('register') ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// "notDetermined", "denied" oder "authorized" (null außerhalb von iOS).
+  static Future<String?> status() async {
+    if (kIsWeb || !Platform.isIOS) return null;
+    try {
+      return await _ch.invokeMethod<String>('status');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> openSettings() async {
+    try {
+      await _ch.invokeMethod('openSettings');
+    } catch (_) {}
+  }
+
   /// Token + grobe Lage speichern (bei jedem Laden der Umgebung).
   static Future<void> touch() async {
     final s = _store, t = token;

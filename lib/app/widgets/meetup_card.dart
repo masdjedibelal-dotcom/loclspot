@@ -6,6 +6,7 @@ import 'auth_gate.dart';
 import 'avatar_stack.dart';
 import 'cards.dart';
 import 'common.dart';
+import 'trust_gate.dart';
 import 'report_sheet.dart';
 import 'spot_map.dart';
 import 'invite.dart';
@@ -57,6 +58,8 @@ String meetupWhenWhere(BuildContext context, LoclMeetup m, {bool showSpot = true
 
 Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async {
   if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
+  if (!context.mounted) return;
+  if (!joined && !await ensureTrustProfile(context)) return;
   if (!context.mounted) return;
   HapticFeedback.lightImpact();
   try {
@@ -229,6 +232,7 @@ Future<bool> startMeetupAnywhere(BuildContext context, {LoclGroup? group}) => st
 /// true, wenn es angelegt wurde.
 Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group, LoclEvent? event}) async {
   if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Aktivität zu starten.')) return false;
+  if (!context.mounted || !await ensureTrustProfile(context)) return false;
   if (!context.mounted) return false;
   final r = await Navigator.of(context).push<_Gesuch>(MaterialPageRoute(
     fullscreenDialog: true,
@@ -661,6 +665,7 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                         variant: joined ? LoclButtonVariant.success : LoclButtonVariant.primary,
                         onPressed: () async {
                           if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
+                          if (!joined && context.mounted && !await ensureTrustProfile(context)) return;
                           HapticFeedback.lightImpact();
                           try {
                             await store.toggleMeetup(m);

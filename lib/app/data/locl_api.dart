@@ -114,7 +114,7 @@ abstract class LoclApi {
   /// Ids der Admins (Rolle host) einer Gruppe.
   Future<Set<String>> groupHosts(String groupId);
   /// Nur Admins: Name, Beschreibung, Titelbild, Kategorie.
-  Future<void> updateGroup(String groupId, {String? name, String? about, String? coverUrl, String? category});
+  Future<void> updateGroup(String groupId, {String? name, String? about, String? coverUrl, String? category, bool? womenOnly});
   Future<void> deleteGroup(String groupId);
   Future<void> removeMember(String groupId, String userId);
   /// Admin machen oder wieder normales Mitglied (braucht Schema-Freigabe).
@@ -229,7 +229,7 @@ class SupabaseLoclApi implements LoclApi {
         _groupCat = false;
       }
     }
-    return _groupCat! ? '$_groupColsBase, category' : _groupColsBase;
+    return _groupCat! ? '$_groupColsBase, category, women_only' : _groupColsBase;
   }
 
   @override
@@ -747,8 +747,9 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<void> updateGroup(String groupId, {String? name, String? about, String? coverUrl, String? category}) async {
+  Future<void> updateGroup(String groupId, {String? name, String? about, String? coverUrl, String? category, bool? womenOnly}) async {
     await _db.from('groups').update({
+      if (womenOnly != null) 'women_only': womenOnly,
       if (name != null) 'name': name.trim(),
       if (about != null) 'about': about.trim().isEmpty ? null : about.trim(),
       if (coverUrl != null) 'cover_url': coverUrl,

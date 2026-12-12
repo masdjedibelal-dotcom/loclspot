@@ -133,6 +133,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _send() async {
     final body = _text.text.trim();
     if (body.isEmpty || _sending) return;
+    HapticFeedback.lightImpact();
     setState(() => _sending = true);
     final api = context.store.api;
     final editing = _editing, replying = _replying;

@@ -22,7 +22,6 @@ class _PersonScreenState extends State<PersonScreen> {
   late LoclPerson _p = widget.person;
   List<LoclList> _lists = [];
   List<LoclSpot> _visited = [];
-  int _followers = 0;
   String _tab = 'Listen';
   int _visitedShown = 12;
 
@@ -39,7 +38,6 @@ class _PersonScreenState extends State<PersonScreen> {
         store.api.profile(_p.id),
         store.api.listsOf(_p.id),
         store.api.visitedSpotIds(_p.id),
-        store.api.followerCount(_p.id),
       ]);
       final visitedIds = (results[2] as List<String>).take(120).toList();
       final spots = await store.fetchSpots(visitedIds);
@@ -49,7 +47,6 @@ class _PersonScreenState extends State<PersonScreen> {
         _p = (results[0] as LoclPerson?) ?? _p;
         _lists = (results[1] as List<LoclList>).where((l) => l.isPublic).toList();
         _visited = spots;
-        _followers = results[3] as int;
       });
     } catch (_) {}
   }
@@ -132,7 +129,8 @@ class _PersonScreenState extends State<PersonScreen> {
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
                 _Stat(value: _visited.length, label: 'Spots'),
                 _Stat(value: _lists.length, label: 'Listen'),
-                _Stat(value: _followers, label: 'Follower'),
+                // Keine öffentlichen Follower-Zahlen: stattdessen Gemeinsamkeiten.
+                _Stat(value: context.store.myInterests.intersection({..._p.interests}).length, label: 'Gemeinsam'),
               ]),
             ),
           ]),

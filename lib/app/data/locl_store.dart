@@ -346,6 +346,24 @@ class LoclStore extends ChangeNotifier {
   /// Wie gut passt etwas zu meinen Interessen (Anzahl Überschneidungen).
   int interestScore(Set<String> tags) => tags.intersection(myInterests).length;
 
+  /// Im Onboarding erst nach der Erklärung nach dem Standort fragen.
+  bool deferLocation = false;
+
+  /// Standort (erneut) holen und die Umgebung neu laden.
+  Future<bool> relocate() async {
+    deferLocation = false;
+    final loc = await _locator();
+    if (loc == null) return false;
+    lat = loc.$1;
+    lng = loc.$2;
+    hasLocation = true;
+    try {
+      await refreshNearby();
+    } catch (_) {}
+    notifyListeners();
+    return true;
+  }
+
   Future<void> load() async {
     loading = true;
     error = null;
@@ -353,7 +371,7 @@ class LoclStore extends ChangeNotifier {
     await _restorePrefs();
     await loadSeen();
     _authSub ??= api.authChanges.listen((_) => _loadUser());
-    final loc = await _locator();
+    final loc = deferLocation ? null : await _locator();
     if (loc != null) {
       lat = loc.$1;
       lng = loc.$2;

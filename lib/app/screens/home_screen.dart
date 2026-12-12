@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../data/push.dart';
+import '../data/start_areas.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
@@ -46,13 +49,25 @@ class _HomeScreenState extends State<HomeScreen> {
   List<String>? _shown;
   final _scroll = ScrollController();
   int _feedCount = 10;
+  /// Umkreis des Jetzt-Feeds (km), änderbar im Abschnittskopf.
+  double _radius = feedRadiusKm;
+  bool _pushDenied = false;
+  bool _explain = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       final store = context.store;
       store.ensureInfo(store.nearby.take(30).toList());
+      final prefs = await SharedPreferences.getInstance();
+      final denied = await PushService.status() == 'denied' && !(prefs.getBool('push_banner_hidden') ?? false);
+      if (!mounted) return;
+      setState(() {
+        _radius = prefs.getDouble('feed_radius_km') ?? feedRadiusKm;
+        _explain = !(prefs.getBool('explain_seen') ?? false);
+        _pushDenied = denied;
+      });
     });
     _scroll.addListener(_maybeMore);
   }
@@ -166,6 +181,20 @@ class _HomeScreenState extends State<HomeScreen> {
     return context.store.located.any((s) => (s.distanceKm ?? 99) <= 5 && ok(s));
   }
 
+  static String _km(double km) => '${km == km.roundToDouble() ? km.toInt() : km.toStringAsFixed(1).replaceAll('.', ',')} km';
+
+  Future<void> _pickRadius(BuildContext b) async {
+    final v = await showGlassMenu<double>(b, [
+      for (final km in const [1.0, 1.5, 3.0, 5.0]) GlassMenuItem(km, Icons.radar_rounded, 'Umkreis ${_km(km)}', selected: _radius == km),
+    ]);
+    if (v == null || !mounted) return;
+    setState(() {
+      _radius = v;
+      _feedCount = 10;
+    });
+    (await SharedPreferences.getInstance()).setDouble('feed_radius_km', v);
+  }
+
   List<LoclSpot> _feedSpots(LiveNow live) {
     final store = context.store;
     List<LoclSpot> list;
@@ -181,7 +210,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // Fester Umkreis (ca. 20 Min. zu Fuß). Ohne Filter nur Spots mit echtem
       // Grund; ruhige Spots stehen in Ideen.
       list = store.located
-          .where((s) => (s.distanceKm ?? 99) <= feedRadiusKm || (live.friends[s.id]?.isNotEmpty ?? false))
+          .where((s) => (s.distanceKm ?? 99) <= _radius || (live.friends[s.id]?.isNotEmpty ?? false))
           .where((s) => _filter != null ? ok(s) : live.hasReason(s) && (!s.isVenue || live.badge.containsKey(s.id)))
           .toList();
     }
@@ -432,6 +461,14 @@ class _HomeScreenState extends State<HomeScreen> {
           if (store.loading && store.located.isEmpty) ...[
             const _FeedSkeleton(),
           ] else ...[
+          if (_explain) _ExplainCard(onDone: () async {
+            setState(() => _explain = false);
+            (await SharedPreferences.getInstance()).setBool('explain_seen', true);
+          }),
+          if (_pushDenied) _PushBanner(onClose: () async {
+            setState(() => _pushDenied = false);
+            (await SharedPreferences.getInstance()).setBool('push_banner_hidden', true);
+          }),
           if (_hereSpot() case final here?) _HereCard(spot: here, onDone: () => setState(() => _hereAsked.add(here.id))),
           _PeopleStories(live: live),
           _SectionTitle(
@@ -460,7 +497,32 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
           ),
-          _SectionTitle(title: 'Jetzt in deiner Nähe'),
+          if (live.weekend() case final we when we.isNotEmpty) ...[
+            _SectionTitle(title: 'Dein Wochenende'),
+            SizedBox(
+              height: 188,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  for (final x in we)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 10),
+                      child: x is LoclMeetup
+                          ? Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: x))
+                          : _EventMini(event: x as LoclEvent),
+                    ),
+                ],
+              ),
+            ),
+          ],
+          Builder(
+            builder: (b) => _SectionTitle(
+              title: 'Jetzt in ${startAreaAt(store.lat, store.lng)?.name ?? 'deiner Nähe'}',
+              action: '${_km(_radius)} ▾',
+              onAction: () => _pickRadius(b),
+            ),
+          ),
           Padding(padding: const EdgeInsets.only(bottom: 10), child: _filterChips(live, floating: false)),
           if (shown.isEmpty)
             Padding(
@@ -468,7 +530,7 @@ class _HomeScreenState extends State<HomeScreen> {
               child: _filter == null
                   ? EmptyCard(
                       title: 'Gerade ist hier nichts los',
-                      text: 'Im Umkreis von ${feedRadiusKm.toStringAsFixed(1).replaceAll('.', ',')} km. Ideen für später findest du unter Ideen.',
+                      text: 'Im Umkreis von ${_km(_radius)}. Vergrößer den Umkreis oder schau unter Ideen.',
                       action: 'Ideen ansehen',
                       onAction: () => ShellScreen.goTo(context, ShellTab.discover),
                     )
@@ -487,7 +549,9 @@ class _HomeScreenState extends State<HomeScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 4, 18, 8),
                 child: Row(children: [
-                  Expanded(child: Text('Mehr ist gerade nicht los.', style: LoclType.meta.copyWith(fontSize: 14))),
+                  Icon(Icons.check_circle_rounded, size: 18, color: LoclColors.mint),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text('Du bist auf dem neuesten Stand.', style: LoclType.meta.copyWith(fontSize: 14))),
                   TextButton(
                     onPressed: () => ShellScreen.goTo(context, ShellTab.discover),
                     child: Text('Ideen für später', style: LoclType.textStrong.copyWith(fontSize: 14)),
@@ -1187,5 +1251,57 @@ class _FriendsToggle extends StatelessWidget {
             ]),
           ),
         ),
+      );
+}
+
+
+/// Einmalige Erklärung oben im Feed: dale in drei Zeilen.
+class _ExplainCard extends StatelessWidget {
+  const _ExplainCard({required this.onDone});
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
+        decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(20)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('So funktioniert dale', style: LoclType.textStrong.copyWith(fontSize: 17)),
+          const SizedBox(height: 8),
+          for (final (i, t) in const [
+            (Icons.bolt_rounded, 'Sieh, was gerade um dich los ist: Freunde, Momente, Andrang.'),
+            (Icons.directions_walk_rounded, 'Mach bei Aktivitäten mit oder starte selbst eine.'),
+            (Icons.photo_camera_outlined, 'Poste Momente direkt vor Ort, 24 Stunden sichtbar.'),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(children: [
+                Icon(i, size: 18, color: LoclColors.pink),
+                const SizedBox(width: 8),
+                Expanded(child: Text(t, style: LoclType.text)),
+              ]),
+            ),
+          Align(alignment: Alignment.centerRight, child: TextButton(onPressed: onDone, child: const Text('Verstanden'))),
+        ]),
+      );
+}
+
+/// Hinweis, wenn Mitteilungen abgelehnt wurden: ohne sie verpasst man Zusagen.
+class _PushBanner extends StatelessWidget {
+  const _PushBanner({required this.onClose});
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+        padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
+        decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(18)),
+        child: Row(children: [
+          Icon(Icons.notifications_off_outlined, color: LoclColors.ink),
+          const SizedBox(width: 10),
+          Expanded(child: Text('Mitteilungen sind aus. So verpasst du, wenn jemand mitkommt.', style: LoclType.text)),
+          TextButton(onPressed: PushService.openSettings, child: const Text('Aktivieren')),
+          IconButton(onPressed: onClose, icon: const Icon(Icons.close_rounded, size: 18), tooltip: 'Ausblenden'),
+        ]),
       );
 }

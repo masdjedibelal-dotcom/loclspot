@@ -133,6 +133,8 @@ const _darkStyle = '[{"elementType":"geometry","stylers":[{"color":"#1b1b1d"}]},
 class _SpotMapState extends State<SpotMap> {
   gm.GoogleMapController? _ctrl;
 
+  /// Mindestens so viele belebte Spots, bevor die Heatmap erscheint.
+  static const minHeatSpots = 4;
   List<gm.WeightedLatLng>? _heatCache;
   final Map<String, (double, double, double)> _heatAcc = {};
   String _heatKey = '';
@@ -157,7 +159,9 @@ class _SpotMapState extends State<SpotMap> {
           pts.add(gm.WeightedLatLng(gm.LatLng(la + dy, ln + dx), weight: w * 0.35));
         }
       }
-      _heatCache = pts;
+      // Erst ab genug Andrang zeigen: eine Heatmap mit zwei Tupfen wirkt
+      // leer. Dann tragen Pins (Aktivitäten, Gruppen-/Listen-Spots) die Karte.
+      _heatCache = _heatAcc.length >= minHeatSpots ? pts : const [];
     }
     return _heatCache!;
   }

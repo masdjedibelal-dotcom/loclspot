@@ -520,11 +520,14 @@ class LoclGroup {
     this.memberCount = 0,
     this.coverUrl,
     this.category,
+    this.womenOnly = false,
   });
 
   final String id;
   final String name;
   final String ownerId;
+  /// Nur Frauen können beitreten (DB prüft user_private.gender).
+  final bool womenOnly;
   /// Thema (Sport, Ausgehen …), gesetzt von Admins.
   final String? category;
   final String? coverUrl;
@@ -544,6 +547,7 @@ class LoclGroup {
       city: '${j['city'] ?? ''}',
       coverUrl: (j['cover_url'] as String?)?.trim().isEmpty == true ? null : j['cover_url'] as String?,
       category: j['category'] as String?,
+      womenOnly: j['women_only'] == true,
       memberCount: m is List && m.isNotEmpty && m.first is Map
           ? (((m.first as Map)['count'] as num?)?.toInt() ?? 0)
           : 0,

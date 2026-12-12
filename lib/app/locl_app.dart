@@ -7,6 +7,7 @@ import 'data/locl_store.dart';
 import 'screens/age_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/onboarding_start.dart';
 import 'screens/shell_screen.dart';
 import 'widgets/common.dart';
 
@@ -63,7 +64,7 @@ void _rebuildAll(BuildContext context) {
   if (context is Element && context.mounted) context.visitChildren(mark);
 }
 
-enum _Step { loading, login, interests, app }
+enum _Step { loading, login, interests, permissions, starter, app }
 
 class _Gate extends StatefulWidget {
   const _Gate({required this.skipIntro});
@@ -96,6 +97,8 @@ class _GateState extends State<_Gate> {
     if (!mounted) return;
     // Angemeldet, aber Einstieg nicht fertig: direkt zu den Interessen.
     setState(() => _step = done ? _Step.app : (context.store.signedIn ? _Step.interests : _Step.login));
+    // Erst im Erlaubnis-Schritt (mit Erklärung) nach dem Standort fragen.
+    if (!done) context.store.deferLocation = true;
     context.store.load();
   }
 
@@ -114,7 +117,8 @@ class _GateState extends State<_Gate> {
       duration: const Duration(milliseconds: 280),
       child: _step != _Step.loading && store.signedIn && (store.age == AgeStatus.needed || store.age == AgeStatus.minor)
           ? const AgeScreen(key: ValueKey('age'))
-          : _step == _Step.app && store.signedIn && store.me != null && store.me!.username == null
+          // Reihenfolge: Login → Nutzername → Interessen → Erlaubnisse → Start.
+          : _step != _Step.loading && _step != _Step.login && store.signedIn && store.me != null && store.me!.username == null
               ? const UsernameScreen(key: ValueKey('username'))
               // Anmeldung ist Pflicht (Belal 12.12.): ohne Konto immer Login.
               : _step == _Step.app && !store.signedIn && !widget.skipIntro
@@ -125,6 +129,16 @@ class _GateState extends State<_Gate> {
         _Step.interests => InterestsScreen(
             key: const ValueKey('int'),
             onBack: () => setState(() => _step = _Step.login),
+            onDone: () => setState(() => _step = _Step.permissions),
+          ),
+        _Step.permissions => PermissionsScreen(
+            key: const ValueKey('perm'),
+            onBack: () => setState(() => _step = _Step.interests),
+            onDone: () => setState(() => _step = _Step.starter),
+          ),
+        _Step.starter => StarterScreen(
+            key: const ValueKey('start'),
+            onBack: () => setState(() => _step = _Step.permissions),
             onDone: _finishIntro,
           ),
         _Step.app => const ShellScreen(key: ValueKey('app')),

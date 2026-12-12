@@ -108,7 +108,11 @@ class _GroupScreenState extends State<GroupScreen> {
     try {
       await context.store.toggleMember(_group);
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Beitreten hat nicht geklappt.');
+      if (mounted) {
+        showLoclSnack(context, _group.womenOnly
+            ? 'Diese Gruppe ist nur für Frauen. Du kannst dein Geschlecht privat unter Einstellungen › Privatsphäre angeben.'
+            : 'Beitreten hat nicht geklappt.');
+      }
     }
     await _load();
   }
@@ -172,6 +176,7 @@ class _GroupScreenState extends State<GroupScreen> {
     final name = TextEditingController(text: _group.name);
     final about = TextEditingController(text: _group.about ?? '');
     String? category = _group.category;
+    var womenOnly = _group.womenOnly;
     String? cover;
     final ok = await showGlassSheet<bool>(
       context,
@@ -199,6 +204,13 @@ class _GroupScreenState extends State<GroupScreen> {
               for (final t in groupCategories)
                 LoclChip(label: t, height: 34, selected: category == t, onTap: () => set(() => category = category == t ? null : t)),
             ]),
+            SwitchListTile.adaptive(
+              contentPadding: EdgeInsets.zero,
+              value: womenOnly,
+              onChanged: (v) => set(() => womenOnly = v),
+              title: Text('Nur für Frauen', style: LoclType.menu),
+              subtitle: Text('Beitreten können nur Mitglieder, die in ihren Einstellungen „Frau“ angegeben haben.', style: LoclType.meta),
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.add_photo_alternate_outlined),
@@ -220,6 +232,9 @@ class _GroupScreenState extends State<GroupScreen> {
         await api.updateGroup(_group.id, name: name.text.trim(), about: about.text, coverUrl: cover);
         if (category != _group.category && category != null) {
           await api.updateGroup(_group.id, category: category).catchError((_) {});
+        }
+        if (womenOnly != _group.womenOnly) {
+          await api.updateGroup(_group.id, womenOnly: womenOnly);
         }
         await _load();
         if (mounted) unawaited(context.store.refreshGroups());
@@ -343,10 +358,10 @@ class _GroupScreenState extends State<GroupScreen> {
         Positioned(
           left: 20, right: 20, bottom: 18,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (_group.category != null)
+            if (_group.category != null || _group.womenOnly)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: Text(_group.category!.toUpperCase(), style: LoclType.label.copyWith(color: Colors.white.withValues(alpha: 0.85), letterSpacing: 1.4)),
+                child: Text([if (_group.category != null) _group.category!, if (_group.womenOnly) 'Nur für Frauen'].join(' · ').toUpperCase(), style: LoclType.label.copyWith(color: Colors.white.withValues(alpha: 0.85), letterSpacing: 1.4)),
               ),
             Text(_group.name, maxLines: 2, overflow: TextOverflow.ellipsis,
                 style: LoclType.title.copyWith(fontSize: 30, color: Colors.white, height: 1.05)),

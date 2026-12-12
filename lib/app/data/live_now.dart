@@ -2,6 +2,7 @@ import '../widgets/spot_map.dart';
 import 'locl_store.dart';
 import 'interests.dart';
 import 'models.dart';
+import 'start_areas.dart';
 
 /// "6 Min. zu Fuß" (bis 2 km), sonst "3,4 km".
 String walkText(double? km) {
@@ -186,6 +187,34 @@ class LiveNow {
       freshMinutes: soonMin,
       personal: store.interestScore(meetupInterests(m)) + (store.myGroups.any((g) => g.id == m.groupId) ? 1 : 0),
     );
+  }
+
+  /// "Dein Wochenende": Donnerstag bis Sonntag bis zu 5 Aktivitäten und
+  /// Events von Freitag bis Sonntag, nach Interessen, Gruppen, Freunden und
+  /// Start-Vierteln sortiert. Außerhalb dieser Tage leer.
+  List<Object> weekend() {
+    final now = store.now;
+    if (now.weekday < DateTime.thursday) return const [];
+    final today = DateTime(now.year, now.month, now.day);
+    final fri = now.weekday <= DateTime.friday ? today.add(Duration(days: DateTime.friday - now.weekday)) : today;
+    final end = today.add(Duration(days: 8 - now.weekday)); // Montag 0 Uhr
+    bool inWindow(DateTime t) => !t.isBefore(fri) && t.isBefore(end) && t.isAfter(now);
+    double area(double? la, double? ln) => startAreaAt(la, ln) != null ? 1 : 0;
+    final scored = <(Object, double)>[];
+    for (final m in store.meetups) {
+      final t = m.startsAt;
+      if (t == null || !inWindow(t) || m.host.id == store.userId) continue;
+      final s = m.spotId == null ? null : store.spot(m.spotId!);
+      scored.add((m, rankMeetup(m) + area(s?.lat ?? m.areaLat, s?.lng ?? m.areaLng)));
+    }
+    for (final e in store.events) {
+      if (!inWindow(e.start)) continue;
+      final s = store.spot(e.spotId);
+      final friends = e.groupId != null && store.isMember(e.groupId!) ? 1.0 : 0.0;
+      scored.add((e, friends + (s == null ? 0 : store.interestScore(spotInterests(s)).toDouble()) + area(s?.lat, s?.lng) + e.going / 10));
+    }
+    scored.sort((a, b) => b.$2.compareTo(a.$2));
+    return [for (final x in scored.take(5)) x.$1];
   }
 
   Map<String, SpotPinData> get pins => {

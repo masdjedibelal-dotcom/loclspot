@@ -71,7 +71,7 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<Set<String>> groupHosts(String groupId) async => {};
   @override
-  Future<void> updateGroup(String groupId, {String? name, String? about, String? coverUrl, String? category}) async {}
+  Future<void> updateGroup(String groupId, {String? name, String? about, String? coverUrl, String? category, bool? womenOnly}) async {}
   @override
   Future<void> deleteGroup(String groupId) async {}
   @override

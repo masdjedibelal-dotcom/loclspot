@@ -41,6 +41,19 @@ import GoogleMaps
             result(granted)
           }
         }
+      case "status":
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+          let s: String
+          switch settings.authorizationStatus {
+          case .notDetermined: s = "notDetermined"
+          case .denied: s = "denied"
+          default: s = "authorized"
+          }
+          DispatchQueue.main.async { result(s) }
+        }
+      case "openSettings":
+        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+        result(nil)
       case "pendingOpen":
         result(self?.pendingOpen.map { Self.payload($0) })
         self?.pendingOpen = nil

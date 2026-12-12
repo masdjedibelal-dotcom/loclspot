@@ -32,7 +32,7 @@ void main() {
     }
   }
 
-  testWidgets('Einstieg: Login → Interessen → Home', (tester) async {
+  testWidgets('Einstieg: Login → Interessen → Erlaubnisse → Start → Home', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
@@ -51,6 +51,16 @@ void main() {
     expect(find.text('4 ausgewählt'), findsOneWidget);
 
     await tester.tap(find.text('Weiter'));
+    await settle(tester);
+    // Erlaubnisse mit Erklärung, dann gleich etwas zum Mitmachen.
+    expect(find.text('Standort'), findsOneWidget);
+    await tester.tap(find.text('Später'));
+    await settle(tester);
+    expect(find.text('Mach gleich mit'), findsOneWidget);
+    await tester.tap(find.text('Los geht\'s'));
+    await settle(tester);
+    expect(find.text('So funktioniert dale'), findsOneWidget);
+    await tester.tap(find.text('Verstanden'));
     await settle(tester);
     expect(find.byType(DaleWordmark), findsWidgets);
     expect(find.text('Café Frischhut'), findsWidgets);

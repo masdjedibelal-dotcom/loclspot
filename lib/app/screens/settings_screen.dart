@@ -470,6 +470,7 @@ class _PrefTilesState extends State<_PrefTiles> {
                 },
         ),
       ),
+      const _GenderTile(),
       Builder(
       builder: (b) => ListTile(
         leading: const Icon(Icons.mark_chat_unread_outlined),
@@ -573,5 +574,56 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
           const SizedBox(height: 16),
           LoclButton(label: _sending ? 'Sendet …' : 'Senden', expand: true, onPressed: _sending ? null : _send),
         ]),
+      );
+}
+
+
+/// Geschlecht (privat, nur für "Nur für Frauen"-Gruppen). Nie öffentlich.
+class _GenderTile extends StatefulWidget {
+  const _GenderTile();
+  @override
+  State<_GenderTile> createState() => _GenderTileState();
+}
+
+class _GenderTileState extends State<_GenderTile> {
+  String? _g;
+  bool _loaded = false;
+  static const _labels = {'female': 'Frau', 'male': 'Mann', 'diverse': 'Divers'};
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final g = await context.store.api.myGender();
+        if (mounted) setState(() => (_g = g, _loaded = true));
+      } catch (_) {
+        if (mounted) setState(() => _loaded = true);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Builder(
+        builder: (b) => ListTile(
+          leading: const Icon(Icons.badge_outlined),
+          title: Text('Geschlecht (privat)', style: LoclType.textStrong),
+          subtitle: Text('${_labels[_g] ?? 'Keine Angabe'} · nur für Gruppen „Nur für Frauen“, nie sichtbar', style: LoclType.meta),
+          trailing: const Icon(Icons.unfold_more_rounded),
+          onTap: !_loaded
+              ? null
+              : () async {
+                  final v = await showGlassMenu<String>(b, [
+                    for (final e in _labels.entries) GlassMenuItem(e.key, Icons.person_outline_rounded, e.value, selected: _g == e.key),
+                  ]);
+                  if (v == null || v == _g || !mounted) return;
+                  try {
+                    await context.store.api.setGender(v);
+                    if (mounted) setState(() => _g = v);
+                  } catch (e) {
+                    if (mounted) showLoclSnack(context, errorText(e));
+                  }
+                },
+        ),
       );
 }
