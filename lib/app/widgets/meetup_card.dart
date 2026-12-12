@@ -6,6 +6,7 @@ import 'auth_gate.dart';
 import 'cards.dart';
 import 'common.dart';
 import 'report_sheet.dart';
+import 'spot_map.dart';
 
 String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
@@ -447,8 +448,37 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
                     child: Text('„${m.note!}“', style: LoclType.text.copyWith(fontSize: 17, fontWeight: FontWeight.w600, color: LoclColors.ink)),
                   ),
                 ],
-                if (spot != null) ...[
+                if (spot != null && spot.lat != null && spot.lng != null) ...[
                   const SizedBox(height: 14),
+                  // Das Gesuch auf der Karte markiert, nicht nur als Link.
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: SizedBox(
+                      height: 170,
+                      child: SpotMap(
+                        spots: [spot],
+                        center: (spot.lat!, spot.lng!),
+                        focus: spot.id,
+                        padding: const EdgeInsets.only(top: 40),
+                        maxPins: 1,
+                        me: store.me,
+                        myPosition: store.hasLocation ? (store.lat, store.lng) : null,
+                        pins: {
+                          spot.id: SpotPinData(
+                            image: cover,
+                            friends: [m.host, ...m.joiners].where((p) => p.id != store.userId).take(2).toList(),
+                            count: 1 + m.joiners.length,
+                            badge: m.activity != null ? '${m.activity} gesucht' : 'GESUCHT',
+                            badgeLive: true,
+                          ),
+                        },
+                        onSpotTap: (s) => LoclRoutes.spot(context, s),
+                      ),
+                    ),
+                  ),
+                ],
+                if (spot != null) ...[
+                  const SizedBox(height: 10),
                   SoftCard(
                     padding: const EdgeInsets.all(10),
                     onTap: () => LoclRoutes.spot(context, spot),
