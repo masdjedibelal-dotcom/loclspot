@@ -367,7 +367,7 @@ class _EntrySheetState extends State<_EntrySheet> {
           const SizedBox(height: 6),
           TextField(
             controller: _note,
-            maxLines: 4, minLines: 2, maxLength: kMaxNoteChars,
+            maxLines: 6, minLines: 3, maxLength: kMaxNoteChars, keyboardType: TextInputType.multiline,
             decoration: const InputDecoration(hintText: 'z. B. Bester Platz ist hinten im Hof, Zimtschnecke probieren', border: OutlineInputBorder()),
           ),
           const SizedBox(height: 8),

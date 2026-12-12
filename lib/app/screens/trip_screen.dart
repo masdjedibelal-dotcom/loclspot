@@ -81,8 +81,8 @@ class _TripScreenState extends State<TripScreen> {
                     Expanded(
                       child: TextField(
                         controller: _prompt,
-                        inputFormatters: [LengthLimitingTextInputFormatter(300)],
-                        maxLines: 3, minLines: 1,
+                        maxLength: 300,
+                        maxLines: 4, minLines: 1,
                         style: LoclType.textStrong.copyWith(color: LoclColors.white, fontWeight: FontWeight.w600, fontSize: 14),
                         decoration: const InputDecoration.collapsed(hintText: 'Worauf hast du Lust?'),
                         onSubmitted: (_) => _run(),

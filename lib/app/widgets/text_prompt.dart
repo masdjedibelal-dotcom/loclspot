@@ -29,7 +29,7 @@ Future<(String, String)?> showTextPrompt(
         TextField(controller: a, autofocus: true, maxLength: maxLength, decoration: loclInput(label, hint: hint)),
         if (secondLabel != null) ...[
           const SizedBox(height: 10),
-          TextField(controller: b, maxLength: 200, maxLines: 3, minLines: 1, decoration: loclInput(secondLabel)),
+          TextField(controller: b, maxLength: 200, maxLines: 6, minLines: 3, keyboardType: TextInputType.multiline, decoration: loclInput(secondLabel)),
         ],
         const SizedBox(height: 16),
         LoclButton(

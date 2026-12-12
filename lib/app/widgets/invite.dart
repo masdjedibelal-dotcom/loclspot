@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -141,8 +142,10 @@ class _InviteSheet extends StatefulWidget {
 
 class _InviteSheetState extends State<_InviteSheet> {
   final _text = TextEditingController();
+  final _search = TextEditingController();
   List<LoclPerson>? _people;
   final _picked = <String>{};
+  final _pickedGroups = <String>{};
   String _when = 'Jetzt';
   bool _busy = false;
 
@@ -151,16 +154,35 @@ class _InviteSheetState extends State<_InviteSheet> {
   @override
   void initState() {
     super.initState();
-    context.store.api.followingPeople().then((p) {
-      if (mounted) setState(() => _people = p);
-    }).catchError((_) {
+    _search.addListener(() => setState(() {}));
+    _load();
+  }
+
+  /// Freunde laden; wem ich zuletzt geschrieben habe, steht vorne.
+  Future<void> _load() async {
+    final api = context.store.api;
+    try {
+      final res = await Future.wait([api.followingPeople(), api.inbox().catchError((_) => <Conversation>[])]);
+      final people = res[0] as List<LoclPerson>;
+      final recent = [for (final c in res[1] as List<Conversation>) c.partner.id];
+      int rank(LoclPerson p) {
+        final i = recent.indexOf(p.id);
+        return i < 0 ? 1 << 20 : i;
+      }
+      people.sort((a, b) {
+        final r = rank(a).compareTo(rank(b));
+        return r != 0 ? r : a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+      if (mounted) setState(() => _people = people);
+    } catch (_) {
       if (mounted) setState(() => _people = []);
-    });
+    }
   }
 
   @override
   void dispose() {
     _text.dispose();
+    _search.dispose();
     super.dispose();
   }
 
@@ -176,8 +198,10 @@ class _InviteSheetState extends State<_InviteSheet> {
     };
   }
 
+  int get _count => _picked.length + _pickedGroups.length;
+
   Future<void> _send() async {
-    if (_picked.isEmpty) return;
+    if (_count == 0) return;
     setState(() => _busy = true);
     final at = _at();
     final body = '${_text.text.trim()}\n⟦spot:${widget.spot.id}|${at?.toUtc().toIso8601String() ?? ''}⟧';
@@ -186,9 +210,13 @@ class _InviteSheetState extends State<_InviteSheet> {
       for (final id in _picked) {
         await api.sendDm(id, body);
       }
+      // Eine Gruppe bekommt die Einladung einmal in ihren Chat.
+      for (final id in _pickedGroups) {
+        await api.sendGroupMessage(id, body);
+      }
       if (!mounted) return;
       Navigator.pop(context);
-      showLoclSnack(context, _picked.length == 1 ? 'Einladung geschickt.' : '${_picked.length} Einladungen geschickt.');
+      showLoclSnack(context, _count == 1 ? 'Einladung geschickt.' : '$_count Einladungen geschickt.');
     } catch (_) {
       if (mounted) {
         setState(() => _busy = false);
@@ -197,60 +225,170 @@ class _InviteSheetState extends State<_InviteSheet> {
     }
   }
 
+  void _toggle(String id) => setState(() => _picked.contains(id) ? _picked.remove(id) : _picked.add(id));
+  void _toggleGroup(String id) => setState(() => _pickedGroups.contains(id) ? _pickedGroups.remove(id) : _pickedGroups.add(id));
+
   @override
   Widget build(BuildContext context) {
+    final store = context.store;
     final people = _people;
+    final q = _search.text.trim().toLowerCase();
+    final groups = store.myGroups.where((g) => q.isEmpty || g.name.toLowerCase().contains(q)).toList();
+    final shown = (people ?? const <LoclPerson>[])
+        .where((p) => q.isEmpty || p.name.toLowerCase().contains(q) || (p.username?.toLowerCase().contains(q) ?? false))
+        .toList();
+    final pickedPeople = (people ?? const <LoclPerson>[]).where((p) => _picked.contains(p.id)).toList();
+    final pickedGroups = store.myGroups.where((g) => _pickedGroups.contains(g.id)).toList();
+    final maxList = MediaQuery.sizeOf(context).height * 0.34;
+
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(context).bottom + 20),
       child: SafeArea(
         top: false,
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Freunde einladen', style: LoclType.heading),
-          Text('Schick ${widget.spot.name} als Einladung.', style: LoclType.meta),
+          Text('Schick ${widget.spot.name} als Einladung.', style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
           const SizedBox(height: 14),
           Text('Wen?', style: LoclType.textStrong),
           const SizedBox(height: 8),
-          SizedBox(
-            height: 86,
-            child: people == null
-                ? const Center(child: CircularProgressIndicator(color: LoclColors.pink))
-                : people.isEmpty
-                    ? Text('Du folgst noch niemandem. Finde Freunde über dein Profil.', style: LoclType.meta)
-                    : ListView(scrollDirection: Axis.horizontal, children: [
-                        for (final p in people)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 10),
-                            child: GestureDetector(
-                              onTap: () => setState(() => _picked.contains(p.id) ? _picked.remove(p.id) : _picked.add(p.id)),
-                              child: Column(children: [
-                                Stack(children: [
-                                  personAvatarOf(p, size: 52, ring: _picked.contains(p.id)),
-                                  if (_picked.contains(p.id))
-                                    const Positioned(right: 0, bottom: 0, child: CircleAvatar(radius: 9, backgroundColor: LoclColors.pink, child: Icon(Icons.check, size: 12, color: Colors.white))),
-                                ]),
-                                const SizedBox(height: 4),
-                                Text(p.firstName, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
-                              ]),
-                            ),
-                          ),
-                      ]),
-          ),
-          const SizedBox(height: 10),
+          if (people == null)
+            const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(color: LoclColors.pink)))
+          else if (people.isEmpty && store.myGroups.isEmpty)
+            Text('Du folgst noch niemandem. Finde Freunde über dein Profil.', style: LoclType.meta)
+          else ...[
+            TextField(
+              controller: _search,
+              inputFormatters: [LengthLimitingTextInputFormatter(40)],
+              textInputAction: TextInputAction.search,
+              decoration: loclInput('Suchen', hint: 'Name oder Gruppe').copyWith(
+                counterText: '',
+                prefixIcon: const Icon(Icons.search_rounded),
+                isDense: true,
+              ),
+            ),
+            if (pickedPeople.isNotEmpty || pickedGroups.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 34,
+                child: ListView(scrollDirection: Axis.horizontal, children: [
+                  for (final g in pickedGroups) _Picked(label: g.name, icon: Icons.groups_rounded, onRemove: () => _toggleGroup(g.id)),
+                  for (final p in pickedPeople) _Picked(label: p.firstName, person: p, onRemove: () => _toggle(p.id)),
+                ]),
+              ),
+            ],
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxList),
+              child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
+                if (groups.isNotEmpty) ...[
+                  Padding(padding: const EdgeInsets.only(top: 4, bottom: 4), child: Text('Gruppen', style: LoclType.meta)),
+                  for (final g in groups)
+                    _PickRow(
+                      leading: CircleAvatar(radius: 18, backgroundColor: LoclColors.lilac, child: Icon(Icons.groups_rounded, size: 18, color: LoclColors.ink)),
+                      title: g.name,
+                      subtitle: 'Ganze Gruppe',
+                      selected: _pickedGroups.contains(g.id),
+                      onTap: () => _toggleGroup(g.id),
+                    ),
+                ],
+                if (shown.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 4),
+                    child: Text(q.isEmpty ? 'Freunde · zuletzt geschrieben zuerst' : 'Freunde', style: LoclType.meta),
+                  ),
+                for (final p in shown)
+                  _PickRow(
+                    leading: personAvatarOf(p, size: 36),
+                    title: p.name,
+                    subtitle: p.username == null ? null : p.handle,
+                    selected: _picked.contains(p.id),
+                    onTap: () => _toggle(p.id),
+                  ),
+                if (shown.isEmpty && groups.isEmpty)
+                  Padding(padding: const EdgeInsets.all(12), child: Text('Niemand gefunden.', style: LoclType.meta)),
+              ]),
+            ),
+          ],
+          const SizedBox(height: 12),
           Text('Wann?', style: LoclType.textStrong),
           const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final w in _whens) LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
-          ]),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final w in _whens)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
+                ),
+            ]),
+          ),
           const SizedBox(height: 12),
-          TextField(controller: _text, maxLength: 140, decoration: loclInput('Nachricht', hint: 'z. B. Lust auf ein Bier? Ich bin um 7 da.')),
+          TextField(
+            controller: _text, maxLength: 140, minLines: 2, maxLines: 4,
+            keyboardType: TextInputType.multiline, textCapitalization: TextCapitalization.sentences,
+            decoration: loclInput('Nachricht (optional)', hint: 'z. B. Lust auf ein Bier? Ich bin um 7 da.'),
+          ),
           const SizedBox(height: 6),
           LoclButton(
-            label: _picked.isEmpty ? 'Wähl jemanden aus' : 'Einladung schicken',
+            label: _count == 0 ? 'Wähl jemanden aus' : (_count == 1 ? 'Einladung schicken' : '$_count Einladungen schicken'),
             expand: true,
-            onPressed: _busy || _picked.isEmpty ? null : _send,
+            onPressed: _busy || _count == 0 ? null : _send,
           ),
         ]),
       ),
     );
   }
+}
+
+class _PickRow extends StatelessWidget {
+  const _PickRow({required this.leading, required this.title, this.subtitle, required this.selected, required this.onTap});
+  final Widget leading;
+  final String title;
+  final String? subtitle;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            leading,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15)),
+                if (subtitle != null) Text(subtitle!, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12)),
+              ]),
+            ),
+            Icon(selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                color: selected ? LoclColors.pink : LoclColors.line),
+          ]),
+        ),
+      );
+}
+
+class _Picked extends StatelessWidget {
+  const _Picked({required this.label, this.person, this.icon, required this.onRemove});
+  final String label;
+  final LoclPerson? person;
+  final IconData? icon;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: 6),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(4, 3, 4, 3),
+          decoration: BoxDecoration(color: LoclColors.blush, borderRadius: BorderRadius.circular(999)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (person != null) personAvatarOf(person!, size: 24) else Icon(icon, size: 18, color: LoclColors.pink),
+            const SizedBox(width: 6),
+            Text(label, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
+            GestureDetector(onTap: onRemove, child: const Padding(padding: EdgeInsets.all(4), child: Icon(Icons.close_rounded, size: 14))),
+          ]),
+        ),
+      );
 }

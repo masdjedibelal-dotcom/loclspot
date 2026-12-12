@@ -653,12 +653,16 @@ class _ChatScreenState extends State<ChatScreen> {
                     controller: _text,
                     inputFormatters: [LengthLimitingTextInputFormatter(1000)],
                     minLines: 1,
-                    maxLines: 4,
+                    maxLines: 6,
                     maxLength: 1000,
+                    keyboardType: TextInputType.multiline,
+                    textInputAction: TextInputAction.newline,
                     textCapitalization: TextCapitalization.sentences,
-                    decoration:
-                        loclInput('Nachricht …').copyWith(counterText: ''),
-                    onSubmitted: (_) => _send(),
+                    decoration: loclInput('Nachricht …'),
+                    // Zähler erst ab 800 Zeichen, damit die Leiste ruhig bleibt.
+                    buildCounter: (context, {required currentLength, required isFocused, maxLength}) => currentLength < 800
+                        ? null
+                        : Text('$currentLength/$maxLength', style: LoclType.meta.copyWith(fontSize: 11)),
                   ),
                 ),
                 const SizedBox(width: 8),

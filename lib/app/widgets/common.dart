@@ -175,7 +175,8 @@ void showLoclSnack(BuildContext context, String text) {
 InputDecoration loclInput(String label, {String? hint}) => InputDecoration(
       labelText: label,
       hintText: hint,
-      counterText: '',
+      // Zeichenzähler sichtbar (z. B. 12/140), klein und grau.
+      counterStyle: LoclType.meta.copyWith(fontSize: 11),
       filled: true,
       fillColor: LoclColors.lilac,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
@@ -214,7 +215,7 @@ class GoogleAttribution extends StatelessWidget {
   const GoogleAttribution({super.key});
   @override
   Widget build(BuildContext context) =>
-      Text('Ortsdaten: Google', style: LoclType.meta.copyWith(fontSize: 11));
+      Text('Google', style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
 }
 
 /// Kleines Abzeichen für Test-Profile (Demo-Bots).

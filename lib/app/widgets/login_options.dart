@@ -184,7 +184,7 @@ class _EmailCodeSheetState extends State<_EmailCodeSheet> {
                 onChanged: (v) {
                   if (v.trim().length == 6) _verify();
                 },
-                decoration: loclInput('Code'),
+                decoration: loclInput('Code').copyWith(counterText: ''),
               ),
             if (_error != null) ...[
               const SizedBox(height: 6),

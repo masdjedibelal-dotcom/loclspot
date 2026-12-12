@@ -521,12 +521,13 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
       TextField(
         controller: _caption,
         maxLength: 200,
-        maxLines: 3, minLines: 1,
+        maxLines: 4, minLines: 1,
+        keyboardType: TextInputType.multiline,
         style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 17),
         decoration: InputDecoration(
           hintText: 'Schreib was dazu …',
           hintStyle: LoclType.textStrong.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.7), fontSize: 17),
-          counterText: '',
+          counterStyle: LoclType.meta.copyWith(fontSize: 11, color: LoclColors.pureWhite.withValues(alpha: 0.7)),
           border: InputBorder.none,
         ),
       ),

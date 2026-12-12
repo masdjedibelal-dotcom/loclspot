@@ -408,7 +408,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
             ],
           ),
           _label('2. Was hast du vor?'),
-          TextField(controller: _note, maxLength: 140, maxLines: 3, minLines: 2, decoration: loclInput('Beschreibung', hint: 'z. B. Suche Tennispartner, mittleres Niveau')),
+          TextField(controller: _note, maxLength: 140, maxLines: 5, minLines: 3, keyboardType: TextInputType.multiline, decoration: loclInput('Beschreibung', hint: 'z. B. Suche Tennispartner, mittleres Niveau')),
           _label('3. Wo?', 'Optional'),
           _row(Icons.place_outlined, 'Ort', _spot?.name ?? 'Offen', _pickSpot, onClear: _spot == null ? null : () => setState(() => _spot = null)),
           _label('4. Wann?', 'Optional'),

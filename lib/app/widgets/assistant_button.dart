@@ -53,7 +53,7 @@ class AssistantButton extends StatelessWidget {
             const SizedBox(height: 14),
             TextField(
               controller: text,
-              inputFormatters: [LengthLimitingTextInputFormatter(300)],
+              maxLength: 300, minLines: 1, maxLines: 4,
               textInputAction: TextInputAction.go,
               onSubmitted: (v) {
                 if (v.trim().isNotEmpty) go(v.trim());
