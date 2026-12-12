@@ -410,12 +410,14 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
     return n;
   }
 
-  /** Freunde reagieren auf frische Momente (Bots und echte Nutzer), verteilt über die Zeit. */
+  /** Bots reagieren auf frische Momente anderer Bots, verteilt über die Zeit. */
   async function react(people: any[], where: Map<string, string | null>) {
     const { data: ms } = await db.from("moments").select("id, author_id, spot_id, reactions:moment_reactions(user_id)")
       .gt("created_at", new Date(Date.now() - 4 * 3600e3).toISOString()).limit(60);
     let n = 0;
+    const mine = new Set(people.map((p) => p.user_id));
     for (const m of ms ?? []) {
+      if (!mine.has(m.author_id)) continue; // keine Reaktionen auf echte Nutzer (keine Push-Auslöser)
       const have = (m.reactions ?? []).length;
       if (have >= 6 || Math.random() > 0.3) continue;
       const done = new Set((m.reactions ?? []).map((r: any) => r.user_id));
