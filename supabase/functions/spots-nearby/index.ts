@@ -6,6 +6,7 @@
 // Koordinaten). So zahlt jede Gegend höchstens einmal im Monat.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { guard } from "../_shared/guard.ts";
 
 const TYPE_TO_CATEGORY: Record<string, string> = {
   cafe: "cafe", coffee_shop: "cafe", bakery: "cafe", brunch_restaurant: "cafe",
@@ -57,6 +58,9 @@ Deno.serve(async (req) => {
 
   let fromGoogle = 0;
   if (!known) {
+    // Nur neue Gegenden kosten Geld bei Google: dafür gilt ein Tageslimit.
+    const blocked = await guard(req, db, cors, { fn: "spots-nearby-google", userMax: 60, anonMax: 30 });
+    if (blocked) return blocked;
     const key = Deno.env.get("GOOGLE_PLACES_KEY");
     if (!key) return json({ error: "GOOGLE_PLACES_KEY fehlt" }, 500);
     const res = await fetch("https://places.googleapis.com/v1/places:searchNearby", {

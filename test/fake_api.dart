@@ -83,6 +83,8 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<Map<String, int>> liveCounts(List<String> spotIds) async => {for (final id in spotIds.take(1)) id: 3};
   @override
+  Future<(int, int)> spotStats(String spotId) async => (3, 1);
+  @override
   Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots}) async => null;
 
   @override
@@ -203,6 +205,11 @@ class FakeLoclApi implements LoclApi {
   }
   @override
   Future<void> deleteAccount() async => signOut();
+  DateTime? storedBirthdate = DateTime(1995, 5, 1);
+  @override
+  Future<DateTime?> birthdate() async => storedBirthdate;
+  @override
+  Future<void> setBirthdate(DateTime date) async => storedBirthdate = date;
   @override
   Future<void> signInWithGoogleIdToken(String idToken, String? accessToken, {String? fullName}) async {}
   @override

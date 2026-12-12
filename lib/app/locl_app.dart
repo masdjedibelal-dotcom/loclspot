@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../design/locl_design.dart';
 import 'data/locl_store.dart';
+import 'screens/age_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/shell_screen.dart';
@@ -87,9 +88,14 @@ class _GateState extends State<_Gate> {
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedSwitcher(
+    final store = context.store;
+    return ListenableBuilder(
+      listenable: store,
+      builder: (context, _) => AnimatedSwitcher(
       duration: const Duration(milliseconds: 280),
-      child: switch (_step) {
+      child: _step != _Step.loading && store.signedIn && (store.age == AgeStatus.needed || store.age == AgeStatus.minor)
+          ? const AgeScreen(key: ValueKey('age'))
+          : switch (_step) {
         _Step.loading => Scaffold(key: ValueKey('l'), backgroundColor: LoclColors.cream),
         _Step.login => LoginScreen(key: const ValueKey('login'), onDone: () => setState(() => _step = _Step.interests)),
         _Step.interests => InterestsScreen(
@@ -99,6 +105,7 @@ class _GateState extends State<_Gate> {
           ),
         _Step.app => const ShellScreen(key: ValueKey('app')),
       },
+      ),
     );
   }
 }

@@ -5,6 +5,7 @@ import '../routes.dart';
 import 'auth_gate.dart';
 import 'cards.dart';
 import 'common.dart';
+import 'report_sheet.dart';
 
 String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
@@ -189,7 +190,24 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
                       ),
                   ]),
                 ],
-                const SizedBox(height: 18),
+                const SizedBox(height: 14),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(14)),
+                  child: Text('Sicher treffen: nur an öffentlichen Orten, sag jemandem Bescheid, wo du bist, und geh, wenn sich etwas falsch anfühlt.',
+                      style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
+                ),
+                if (!mine)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      onPressed: () => reportContent(context, type: 'meetup', id: m.id, what: 'Treffen'),
+                      icon: const Icon(Icons.flag_outlined, size: 18),
+                      label: const Text('Treffen melden'),
+                    ),
+                  ),
+                const SizedBox(height: 8),
                 if (!mine)
                   Row(children: [
                     Expanded(

@@ -427,10 +427,13 @@ class ChatMessage {
 
 /// Eine DM-Unterhaltung in der Übersicht: letzte Nachricht, ungelesen.
 class Conversation {
-  const Conversation({required this.partner, required this.last, this.unread = 0});
+  const Conversation({required this.partner, required this.last, this.unread = 0, this.iSent = true});
   final LoclPerson partner;
   final ChatMessage last;
   final int unread;
+  /// Ob ich in diesem Chat schon geschrieben habe. Wenn nicht und ich der Person nicht folge,
+  /// ist es eine Nachrichtenanfrage.
+  final bool iSent;
 }
 
 /// "Wer kommt mit?": spontanes Treffen an einem Spot, 3 Std. nach Start weg.
