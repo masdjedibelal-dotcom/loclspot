@@ -7,12 +7,10 @@ import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import 'shell_screen.dart';
 
-/// Home, klar getrennt:
-/// 1. Storys oben: nur Spots, an denen gerade jemand gepostet hat.
-/// 2. Spots um dich herum: vorgefiltert nach Kategorie.
-/// 3. Gerade gepostet: die Momente als großer Feed.
-/// 4. Alle Spots in der Nähe als Liste (gleicher Filter).
-/// Events von heute stehen im Abschnitt "Heute los", alle unter "Alle".
+/// Home: Menschen und Momente zuerst, Orte danach.
+/// 1. Storys oben: wer gerade wo gepostet hat (Person vorne, Ort darunter).
+/// 2. Wer kommt mit? und Heute los (Momente gibt es nur in den Storys, nicht doppelt).
+/// 3. Danach Highlight, Spots um dich herum und Beliebt in deiner Stadt.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
   @override
@@ -141,6 +139,31 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
           ),
         ),
+      if (store.meetups.isNotEmpty)
+        section([
+          title('Wer kommt mit?', sub: 'Leute in der Nähe suchen Begleitung'),
+          SwipeCards(
+            count: store.meetups.length,
+            height: 190,
+            itemBuilder: (_, i) => MeetupCard(meetup: store.meetups[i], width: double.infinity),
+          ),
+        ], color: LoclColors.lilac),
+      if (todayEvents.isNotEmpty)
+        section([
+          title('Heute los', sub: 'Events in deiner Nähe',
+              trailing: TextButton(
+                onPressed: () => LoclRoutes.events(context),
+                child: Text('Alle', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+              )),
+          for (final e in todayEvents.take(3))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+              child: EventCard(
+                event: e, spot: store.spot(e.spotId), live: e.isLive(store.now),
+                liveMoments: bySpot[e.spotId]?.length ?? 0, going: store.isGoing(e.id),
+              ),
+            ),
+        ], color: LoclColors.white),
       if (highlight != null)
         _Bento(
           highlight: highlight,
@@ -189,31 +212,6 @@ class _HomeScreenState extends State<HomeScreen> {
           const Padding(padding: EdgeInsets.fromLTRB(18, 8, 18, 0), child: GoogleAttribution()),
         ],
       ]),
-      if (todayEvents.isNotEmpty)
-        section([
-          title('Heute los', sub: 'Events in deiner Nähe',
-              trailing: TextButton(
-                onPressed: () => LoclRoutes.events(context),
-                child: Text('Alle', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
-              )),
-          for (final e in todayEvents.take(3))
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-              child: EventCard(
-                event: e, spot: store.spot(e.spotId), live: e.isLive(store.now),
-                liveMoments: bySpot[e.spotId]?.length ?? 0, going: store.isGoing(e.id),
-              ),
-            ),
-        ], color: LoclColors.white),
-      if (store.meetups.isNotEmpty)
-        section([
-          title('Wer kommt mit?', sub: 'Leute in der Nähe suchen Begleitung'),
-          SwipeCards(
-            count: store.meetups.length,
-            height: 190,
-            itemBuilder: (_, i) => MeetupCard(meetup: store.meetups[i], width: double.infinity),
-          ),
-        ], color: LoclColors.lilac),
       if (popular.isNotEmpty)
         section([
           title('Beliebt in deiner Stadt',
@@ -280,7 +278,7 @@ class _MomentsBar extends StatelessWidget {
           _BarItem(
             label: 'Du bist hier',
             sub: 'Posten',
-            onTap: () => LoclRoutes.postMoment(context),
+            onTap: () => LoclRoutes.camera(context),
             child: Container(
               width: 62, height: 62,
               decoration: BoxDecoration(
@@ -292,10 +290,8 @@ class _MomentsBar extends StatelessWidget {
           ),
           for (final s in spots)
             _BarItem(
-              label: s.name,
-              sub: bySpot.containsKey(s.id)
-                  ? bySpot[s.id]!.reduce((a, b) => a.createdAt.isAfter(b.createdAt) ? a : b).agoText(context.store.now)
-                  : s.distanceText,
+              label: bySpot[s.id]?.reduce((a, b) => a.createdAt.isAfter(b.createdAt) ? a : b).author.firstName ?? s.name,
+              sub: bySpot.containsKey(s.id) ? s.name : s.distanceText,
               onTap: bySpot.containsKey(s.id)
                   ? () => LoclRoutes.moments(context, momentSpotIds, start: momentSpotIds.indexOf(s.id))
                   : () => LoclRoutes.spot(context, s),
@@ -307,7 +303,8 @@ class _MomentsBar extends StatelessWidget {
                 ),
                 child: Builder(builder: (_) {
                   final url = bySpot[s.id]?.where((m) => !m.isVideo && m.mediaUrl != null).map((m) => m.mediaUrl!).firstOrNull;
-                  return Container(
+                  final author = bySpot[s.id]?.reduce((a, b) => a.createdAt.isAfter(b.createdAt) ? a : b).author;
+                  final tile = Container(
                     width: 52, height: 52,
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(color: s.mood.color, borderRadius: BorderRadius.circular(18)),
@@ -319,6 +316,19 @@ class _MomentsBar extends StatelessWidget {
                         : Text(s.moodWord, maxLines: 1, overflow: TextOverflow.clip,
                             style: LoclType.card.copyWith(fontSize: 12, color: s.mood.onColor)),
                   );
+                  if (author == null) return tile;
+                  // Die Person steht vorne: ihr Bild unten rechts auf dem Moment.
+                  return Stack(clipBehavior: Clip.none, children: [
+                    tile,
+                    Positioned(
+                      right: -6, bottom: -6,
+                      child: Container(
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(color: LoclColors.white, shape: BoxShape.circle),
+                        child: personAvatarOf(author, size: 24),
+                      ),
+                    ),
+                  ]);
                 }),
               ),
             ),
