@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
+import 'home_widget_sync.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'locl_api.dart';
@@ -242,6 +243,7 @@ class LoclStore extends ChangeNotifier {
     await Future.wait([_loadMoments(), _loadEvents(), _loadLive(), loadMeetups()]);
     unawaited(loadCityTop());
     notifyListeners();
+    unawaited(HomeWidgetSync.push(this));
   }
 
   /// "Gerade hier": Check-ins der letzten 2 Stunden pro Spot.
