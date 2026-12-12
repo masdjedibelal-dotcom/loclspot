@@ -135,6 +135,7 @@ function km(aLat: number, aLng: number, bLat: number, bLng: number) {
 async function handle(type: string, r: any) {
   switch (type) {
     case "meetup_joins": {
+      if (r.status === "interested") return;
       const { data: m } = await db.from("meetups").select("id, host_id, activity, note").eq("id", r.meetup_id).maybeSingle();
       if (!m || m.host_id === r.user_id) return;
       if (await blocked(m.host_id, r.user_id)) return;
