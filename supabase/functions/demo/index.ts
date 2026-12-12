@@ -8,6 +8,7 @@ import { BOTS, LISTS, PLACES, QUOTES, CAPTIONS } from "./data.ts";
 import { extraBots, GROUPS, groupChatter, dmReply, OPENERS } from "./social.ts";
 import { makeLife } from "./life.ts";
 import { listMedia } from "./media.ts";
+import { faces } from "./faces.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -508,6 +509,7 @@ Deno.serve(async (req) => {
           if ((r.log ?? []).some((x: string) => x.startsWith("Liste:") || x.startsWith("Community:"))) r.media = await listMedia(db, { videos: 0 });
           return r;
         })()
+      : body.action === "faces" ? await faces(db, Math.min(Number(body.max) || 8, 15))
       : body.action === "listmedia" ? await listMedia(db, { videos: Number(body.videos ?? 0), force: !!body.force })
       : body.action === "clear" ? await clear()
       : body.action === "social" ? await social(typeof body.friend === "string" ? body.friend : undefined)
