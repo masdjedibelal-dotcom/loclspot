@@ -57,6 +57,8 @@
 		<string>dale nimmt beim Video-Moment den Ton mit auf.</string>
 		<key>NSPhotoLibraryAddUsageDescription</key>
 		<string>dale speichert auf Wunsch Bilder in deiner Fotomediathek.</string>
+		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+		<string>Wenn du es erlaubst, fragt dich dale, ob du gerade da bist, sobald du an einem deiner gespeicherten Spots oder bei Freunden ankommst. Dafür überwacht iOS nur wenige Orte; dale verfolgt deinen Weg nicht, und dein Standort verlässt dabei nicht dein Gerät.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
 		<string>dale nutzt deinen Standort nur, während du die App verwendest: für Spots in deiner Nähe und um zu prüfen, ob du beim Posten eines Moments wirklich vor Ort bist. Andere sehen nie, wo du bist.</string>
 		<key>UIApplicationSceneManifest</key>

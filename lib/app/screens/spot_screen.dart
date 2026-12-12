@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
+import '../data/here.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -219,6 +220,7 @@ class _SpotScreenState extends State<SpotScreen> {
       if (!mounted) return;
       setState(() { _checkedIn = true; _live += 1; });
       showLoclSnack(context, 'Eingecheckt. Deine Freunde sehen, dass du hier bist.');
+      unawaited(HereService.offerAfterCheckIn(context, context.store));
     } catch (_) {
       if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
     }

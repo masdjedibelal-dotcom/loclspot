@@ -10,6 +10,7 @@ import 'badges.dart';
 import 'interests.dart';
 import 'models.dart';
 import 'push.dart';
+import 'here.dart';
 import 'trip_planner.dart';
 
 typedef Locator = Future<(double, double)?> Function();
@@ -346,6 +347,7 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
     unawaited(HomeWidgetSync.push(this));
     unawaited(PushService.touch());
+    unawaited(HereService.sync(this));
   }
 
   /// "Gerade hier": Check-ins der letzten 2 Stunden pro Spot.
