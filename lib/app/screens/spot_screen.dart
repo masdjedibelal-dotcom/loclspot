@@ -12,7 +12,6 @@ import '../widgets/cards.dart';
 import '../widgets/live_window.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/common.dart';
-import '../widgets/create_event_sheet.dart';
 import '../widgets/text_prompt.dart';
 
 /// Spot-Seite: Google-Details live, Momente der letzten 24 Stunden,
@@ -81,11 +80,6 @@ class _SpotScreenState extends State<SpotScreen> {
 
   /// Nur wer wirklich in der Nähe ist (200 m), kann einchecken.
   bool get _near => (widget.spot.distanceKm ?? 99) <= 0.2;
-
-  Future<void> _startEvent(LoclSpot s) async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um ein Event zu starten.')) return;
-    if (mounted) await showCreateEventSheet(context, s);
-  }
 
   Future<void> _checkIn() async {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um einzuchecken.')) return;
@@ -260,7 +254,7 @@ class _SpotScreenState extends State<SpotScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Die zwei Haupt-Aktionen ganz oben.
                 Row(children: [
-                  Expanded(child: LoclButton(label: 'Event starten', icon: Icons.group_add_rounded, variant: LoclButtonVariant.dark, onPressed: () => _startEvent(s))),
+                  Expanded(child: LoclButton(label: 'Leute suchen', icon: Icons.group_add_rounded, variant: LoclButtonVariant.dark, onPressed: () => startMeetup(context, s))),
                   if (_near) ...[
                     const SizedBox(width: 10),
                     Expanded(
@@ -286,7 +280,7 @@ class _SpotScreenState extends State<SpotScreen> {
                     icon: store.hasVisited(s.id) ? Icons.check_circle_rounded : Icons.check_circle_outline_rounded,
                     label: store.hasVisited(s.id) ? 'Warst hier' : 'War hier', onTap: _visited,
                   ),
-                  _ContactAction(icon: Icons.add_rounded, label: 'Event', onTap: () => showCreateEventSheet(context, s)),
+                  _ContactAction(icon: Icons.add_rounded, label: 'Leute suchen', onTap: () => startMeetup(context, s)),
                 ]),
                 const SizedBox(height: 18),
                 Container(
@@ -332,13 +326,9 @@ class _SpotScreenState extends State<SpotScreen> {
                       onPressed: () => startMeetup(context, s),
                       child: Text('Leute suchen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
                     ),
-                    TextButton(
-                      onPressed: () => _startEvent(s),
-                      child: Text('Event starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
-                    ),
                   ]),
                   if (store.meetups.where((m) => m.spotId == s.id).isEmpty && store.events.where((e) => e.spotId == s.id).isEmpty)
-                    Text('Wer kommt mit? Starte ein Event, nur für Freunde oder offen für alle. Andere können zusagen.', style: LoclType.meta.copyWith(fontSize: 14))
+                    Text('Noch nichts geplant. Such Leute, die mitkommen, z. B. für Tennis, ein Bier oder einen Spaziergang.', style: LoclType.meta.copyWith(fontSize: 14))
                   else ...[
                     for (final e in store.events.where((e) => e.spotId == s.id).take(3))
                       Padding(padding: const EdgeInsets.only(bottom: 8), child: EventCard(event: e, spot: s, going: store.isGoing(e.id), live: e.isLive(store.now))),

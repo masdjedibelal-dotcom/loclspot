@@ -42,11 +42,12 @@ class LiveNow {
       }
     }
     for (final e in store.events) {
+      // Events (offiziell) schwarz mit Stern, Gesuche von Leuten pink.
       if (e.isLive(now)) {
-        badge[e.spotId] = 'LIVE';
-        badgeLive[e.spotId] = true;
+        badge[e.spotId] = '★ LIVE';
+        badgeLive[e.spotId] = false;
       } else if (e.start.isAfter(now) && e.start.difference(now).inHours < 12 && !badge.containsKey(e.spotId)) {
-        badge[e.spotId] = hm(e.start);
+        badge[e.spotId] = '★ ${hm(e.start)}';
       }
     }
   }

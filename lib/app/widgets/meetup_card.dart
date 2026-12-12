@@ -60,6 +60,12 @@ class MeetupCard extends StatelessWidget {
           Row(children: [
             personAvatarOf(m.host, size: 34),
             const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(999)),
+              child: Text('GESUCHT', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite)),
+            ),
+            const SizedBox(width: 6),
             Expanded(
               child: Text(mine ? 'Dein Gesuch' : m.activity == null ? '${m.host.name} sucht Leute' : '${m.host.name} · ${m.activity}',
                   style: LoclType.textStrong.copyWith(fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
