@@ -294,7 +294,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final seen = <String>{};
     final ms = [...store.moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     for (final m in ms) {
-      if (now.difference(m.createdAt).inMinutes > 120 || !seen.add(m.author.id)) continue;
+      // Momente bis 6 Std. (vorher 2 Std.: dann stand oft nur ein Eintrag da).
+      if (now.difference(m.createdAt).inMinutes > 360 || !seen.add(m.author.id)) continue;
       final s = store.spot(m.spotId);
       if (s == null || !s.hasName) continue;
       // Belal 13.12.: Profilbild + "chillt gerade bei …" statt "Neuer Moment".
@@ -313,10 +314,13 @@ class _HomeScreenState extends State<HomeScreen> {
       final t = m.startsAt;
       if (t == null || m.isFull) continue;
       final mins = t.difference(now).inMinutes;
-      if (mins < 0 || mins > 90) continue;
+      if (mins < 0 || mins > 180) continue;
+      // "Sonstiges" ist keine Aktivität: dann der Text der Aktivität.
+      final what = m.activity == null || m.activity == 'Sonstiges' ? (m.note?.trim().isNotEmpty == true ? '\u201e${m.note!.trim().length > 28 ? '${m.note!.trim().substring(0, 26)}\u2026' : m.note!.trim()}\u201c' : 'was') : m.activity!;
+      final at = mins < 60 ? 'in $mins Min.' : 'um ${hm(t.toLocal())}';
       out.add((
-        now.subtract(Duration(minutes: 90 - mins)),
-        TickerItem('startet ${m.activity == null || m.activity == 'Sonstiges' ? 'was' : m.activity} in $mins Min.${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
+        now.subtract(Duration(minutes: (180 - mins) ~/ 2)),
+        TickerItem('startet $what $at${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
             name: m.host.firstName, person: m.host, onTap: () => showMeetup(context, m))
       ));
     }
