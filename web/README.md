@@ -26,5 +26,5 @@ cd web && node build.mjs && npx serve dist
 (Die Teilen-Seiten brauchen `netlify dev`.)
 
 ## Nach dem Domainkauf
-- In der App `LEGAL_BASE_URL=https://<domain>` und `APP_LINK_DOMAIN=<domain>` setzen.
+- In GitHub unter *Settings → Secrets and variables → Actions → Variables* `APP_LINK_DOMAIN=<domain>` anlegen (ohne https). Der nächste Build schaltet damit Universal Links ein und setzt `LEGAL_BASE_URL`.
 - `supabase/share_meetup.sql` einspielen (nur mit Freigabe), sonst zeigen Teilen-Seiten nur „vorbei“.
