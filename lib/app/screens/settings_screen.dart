@@ -126,7 +126,7 @@ Future<void> editProfile(BuildContext context) async {
             maxLines: 5,
             keyboardType: TextInputType.multiline,
             textCapitalization: TextCapitalization.sentences,
-            decoration: loclInput('Über dich', hint: 'z. B. Kaffee-Fan aus dem Glockenbach'),
+            decoration: loclInput('Über dich', hint: 'z. B. Kaffee-Fan, neu in der Stadt'),
           ),
           const SizedBox(height: 6),
           Text('Interessen', style: LoclType.meta),

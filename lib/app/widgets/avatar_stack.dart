@@ -100,7 +100,7 @@ class _PeopleSheetState extends State<_PeopleSheet> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(context).bottom),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('${widget.title} · ${widget.people.length}', style: LoclType.pageTitle),
+          Text(widget.title, style: LoclType.pageTitle),
           const SizedBox(height: 10),
           if (widget.people.length > 8)
             TextField(

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../data/interests.dart';
+import '../data/push.dart';
 import '../data/live_now.dart' show walkText;
 import '../routes.dart';
 import 'auth_gate.dart';
@@ -296,6 +297,8 @@ void afterJoin(BuildContext context, LoclMeetup m) {
   messenger.hideCurrentSnackBar();
   // K23: Bestätigung durch den umspringenden Knopf + Vibration, keine Meldung.
   HapticFeedback.mediumImpact();
+  // K17: Mitteilungen erst jetzt erfragen, wenn klar ist, wofür.
+  PushService.askAfterJoin();
   if (g == null || store.isMember(g.id)) return;
   messenger.showSnackBar(SnackBar(
     duration: const Duration(seconds: 6),
@@ -322,6 +325,7 @@ Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group
     await context.store.createMeetup(
         spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id, spotsNeeded: r.spotsNeeded, image: r.image);
     HapticFeedback.mediumImpact();
+    PushService.askAfterJoin(); // damit wir sagen können, wer mitkommt
     return true;
   } catch (e) {
     if (context.mounted) showLoclSnack(context, errorText(e));
@@ -360,9 +364,11 @@ class _GesuchSheetState extends State<_GesuchSheet> {
   String? _activity;
   LoclSpot? _spot;
   LoclGroup? _group;
-  String _when = 'Offen';
+  // K6: Standard "Heute Abend", damit nach zwei Tipps alles steht.
+  String _when = 'Heute Abend';
   int? _need;
   Uint8List? _image;
+  bool _more = false;
 
   static const _needs = <(String, int?)>[('Egal', null), ('1', 1), ('2', 2), ('3', 3), ('4', 4), ('5+', 6), ('10+', 10)];
 
@@ -382,6 +388,9 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     _spot = widget.spot;
     _group = widget.group;
     _activity = widget.activity;
+    // Schon vorbelegt (Spot/Gruppe): "Mehr" gleich offen zeigen.
+    _more = widget.spot != null || widget.group != null;
+    _note.addListener(() => setState(() {}));
     final e = widget.event;
     if (e != null) {
       _spot = context.store.spot(e.spotId) ?? _spot;
@@ -435,13 +444,45 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     if (s != null && mounted) setState(() => _spot = s);
   }
 
-  Widget _label(String t, [String? hint]) => Padding(
-        padding: const EdgeInsets.only(top: 22, bottom: 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t, style: LoclType.textStrong.copyWith(fontSize: 16)),
-          if (hint != null) Text(hint, style: LoclType.meta),
-        ]),
+  Widget _label(String t) => Padding(
+        padding: const EdgeInsets.only(top: 20, bottom: 8),
+        child: Text(t, style: LoclType.textStrong.copyWith(fontSize: 16)),
       );
+
+  /// K7: Live-Vorschau der Karte statt Hinweistexte unter den Feldern.
+  Widget _preview() {
+    final a = _activity;
+    final color = activityColor(a);
+    final at = _at();
+    final note = _note.text.trim();
+    final facts = [
+      at == null ? 'Zeit offen' : whenText(at, DateTime.now().subtract(const Duration(seconds: 1))),
+      if (_spot != null) _spot!.name else if (_group != null) _group!.name,
+      if (_need != null) '$_need frei',
+    ].join(' · ');
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 180),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: Color.lerp(color, Colors.white, 0.35), borderRadius: BorderRadius.circular(18)),
+      child: Row(children: [
+        Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(14)),
+          child: Icon(activityIcon(a ?? ''), size: 24, color: const Color(0xFF111111)),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(note.isNotEmpty ? note : (a ?? 'Was hast du vor?'),
+                maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 16, color: const Color(0xFF111111))),
+            const SizedBox(height: 2),
+            Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12.5, color: const Color(0xFF333333))),
+          ]),
+        ),
+      ]),
+    );
+  }
 
   Widget _row(IconData icon, String title, String value, VoidCallback onTap, {VoidCallback? onClear}) => Material(
         color: LoclColors.cream,
@@ -493,16 +534,12 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     return Scaffold(
       backgroundColor: LoclColors.white,
       appBar: loclAppBar(widget.event != null ? 'Aktivität starten' : 'Aktivität starten'),
+      // K6: zwei Schritte (Was, Wann), alles andere unter "Mehr".
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
         children: [
-          Text(
-            widget.event != null
-                ? 'Finde Leute für ${widget.event!.title}.'
-                : 'Was wolltest du schon länger mal machen? Ort und Zeit kannst du offen lassen.',
-            style: LoclType.meta.copyWith(fontSize: 14),
-          ),
-          _label('1. Wofür?'),
+          _preview(),
+          _label('Was?'),
           // Kompaktes Raster mit Symbolen statt langer Liste untereinander.
           GridView.count(
             crossAxisCount: 4,
@@ -534,52 +571,53 @@ class _GesuchSheetState extends State<_GesuchSheet> {
                 ),
             ],
           ),
-          _label('2. Was hast du vor?'),
+          const SizedBox(height: 10),
           TextField(
               controller: _note,
               maxLength: 140,
-              maxLines: 5,
-              minLines: 3,
+              maxLines: 4,
+              minLines: 1,
               keyboardType: TextInputType.multiline,
-              decoration: loclInput('Beschreibung', hint: 'z. B. Endlich mal wieder Tennis, mittleres Niveau')),
-          _label('3. Wie viele können mit?', 'Wenn alle Plätze weg sind, ist die Aktivität voll'),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final n in _needs) LoclChip(label: n.$1, height: 34, selected: _need == n.$2, onTap: () => setState(() => _need = n.$2)),
-          ]),
-          _label('4. Foto', 'Optional'),
-          if (_image == null)
-            _row(Icons.add_photo_alternate_outlined, 'Foto', 'Hinzufügen', _pickImage)
-          else
-            Stack(children: [
-              ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(_image!, height: 160, width: double.infinity, fit: BoxFit.cover)),
-              Positioned(
-                top: 8,
-                right: 8,
-                child: GestureDetector(
-                  onTap: () => setState(() => _image = null),
-                  child: const CircleAvatar(radius: 15, backgroundColor: Colors.black54, child: Icon(Icons.close_rounded, size: 18, color: Colors.white)),
-                ),
-              ),
-            ]),
-          _label('5. Wo?', 'Optional'),
-          _row(DaleIcons.place, 'Spot', _spot?.name ?? 'Offen', _pickSpot, onClear: _spot == null ? null : () => setState(() => _spot = null)),
-          _label('6. Wann?', 'Optional'),
+              decoration: loclInput('Was genau?', hint: 'z. B. Endlich mal wieder Tennis, mittleres Niveau')),
+          _label('Wann?'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final w in [if (widget.event != null) 'Zum Event', ..._whens])
               LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
           ]),
-          if (groups.isNotEmpty) ...[
-            _label('7. In einer Gruppe zeigen?', 'Optional'),
-            _row(DaleIcons.groups, 'Gruppe', _group?.name ?? 'Keine', () => _pickGroup(groups.take(20).toList()),
-                onClear: _group == null ? null : () => setState(() => _group = null)),
-          ],
-          const SizedBox(height: 16),
-          Text(
-            _spot != null
-                ? 'Erscheint auf der Karte bei ${_spot!.name}.'
-                : 'Ohne Spot erscheint es im Feed in deiner Gegend${_group != null ? ' und in ${_group!.name}' : ' und in passenden Gruppen'}.',
-            style: LoclType.meta,
+          const SizedBox(height: 14),
+          TextButton.icon(
+            onPressed: () => setState(() => _more = !_more),
+            style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
+            icon: Icon(_more ? Icons.expand_less_rounded : Icons.expand_more_rounded, color: LoclColors.ink),
+            label: Text('Mehr', style: LoclType.textStrong.copyWith(fontSize: 15)),
           ),
+          if (_more) ...[
+            _row(DaleIcons.place, 'Spot', _spot?.name ?? 'Offen', _pickSpot, onClear: _spot == null ? null : () => setState(() => _spot = null)),
+            _label('Wie viele können mit?'),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final n in _needs) LoclChip(label: n.$1, height: 34, selected: _need == n.$2, onTap: () => setState(() => _need = n.$2)),
+            ]),
+            const SizedBox(height: 12),
+            if (_image == null)
+              _row(Icons.add_photo_alternate_outlined, 'Foto', 'Hinzufügen', _pickImage)
+            else
+              Stack(children: [
+                ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(_image!, height: 160, width: double.infinity, fit: BoxFit.cover)),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: GestureDetector(
+                    onTap: () => setState(() => _image = null),
+                    child: const CircleAvatar(radius: 15, backgroundColor: Colors.black54, child: Icon(Icons.close_rounded, size: 18, color: Colors.white)),
+                  ),
+                ),
+              ]),
+            if (groups.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              _row(DaleIcons.groups, 'Gruppe', _group?.name ?? 'Keine', () => _pickGroup(groups.take(20).toList()),
+                  onClear: _group == null ? null : () => setState(() => _group = null)),
+            ],
+          ],
         ],
       ),
       bottomNavigationBar: Padding(
@@ -587,7 +625,10 @@ class _GesuchSheetState extends State<_GesuchSheet> {
         child: LoclButton(
           label: 'Aktivität starten',
           expand: true,
-          onPressed: () => Navigator.pop(
+          // Aktiv, sobald klar ist, was ihr macht (Symbol oder Text).
+          onPressed: _activity == null && _note.text.trim().isEmpty
+              ? null
+              : () => Navigator.pop(
             context,
             _Gesuch(activity: _activity, note: _note.text, spot: _spot, at: _at(), group: _group, spotsNeeded: _need, image: _image),
           ),

@@ -24,7 +24,7 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Row(children: [DaleGlyph(size: 34), SizedBox(width: 6), DaleWordmark(size: 26)]),
               const SizedBox(height: 10),
-              Text('Los, erleb was.', style: LoclType.hero),
+              Text('Einfach wieder was erleben.', style: LoclType.hero),
               const SizedBox(height: 12),
               Text('Sieh, was um dich los ist, und geh hin. Mit Freunden oder neuen Leuten.',
                   style: LoclType.text.copyWith(color: LoclColors.grey)),

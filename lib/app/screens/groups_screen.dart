@@ -24,7 +24,7 @@ class GroupsScreen extends StatefulWidget {
     if (!await ensureSignedIn(context)) return;
     if (!context.mounted) return;
     final r = await showTextPrompt(context,
-        title: 'Neue Gruppe', label: 'Name', hint: 'z. B. Laufen am Isarufer', secondLabel: 'Worum geht es?', action: 'Gruppe gründen');
+        title: 'Neue Gruppe', label: 'Name', hint: 'z. B. Laufen am Fluss', secondLabel: 'Worum geht es?', action: 'Gruppe gründen');
     if (r == null || !context.mounted) return;
     try {
       final g = await context.store.createGroup(r.$1, about: r.$2.isEmpty ? null : r.$2);

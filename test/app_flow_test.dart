@@ -32,12 +32,12 @@ void main() {
     }
   }
 
-  testWidgets('Einstieg: Login → Interessen → Erlaubnisse → Start → Home', (tester) async {
+  testWidgets('Einstieg: Login → Interessen → Start → Home', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
     // Ohne Konto: nur Login, kein Umschauen als Gast.
-    expect(find.text('Los, erleb was.'), findsOneWidget);
+    expect(find.text('Einfach wieder was erleben.'), findsOneWidget);
     expect(find.text('Erst mal umschauen'), findsNothing);
 
     // Angemeldet: weiter zu den Interessen.
@@ -52,20 +52,14 @@ void main() {
 
     await tester.tap(find.text('Weiter'));
     await settle(tester);
-    // Erlaubnisse mit Erklärung, dann gleich etwas zum Mitmachen.
-    expect(find.text('Standort'), findsOneWidget);
-    await tester.tap(find.text('Später'));
-    await settle(tester);
+    // K17: keine Erlaubnis-Seite, gleich etwas zum Mitmachen.
+    expect(find.text('Standort'), findsNothing);
     expect(find.text('Mach gleich mit'), findsOneWidget);
     await tester.tap(find.text('Los geht\'s'));
     await settle(tester);
-    // Einführung in 3 großen Schritten statt Erklärkarte.
-    expect(find.text('Sieh, was um dich los ist'), findsOneWidget);
-    await tester.tap(find.text('Weiter'));
-    await settle(tester);
-    expect(find.text('Mach mit oder starte was'), findsOneWidget);
-    await tester.tap(find.text('Überspringen'));
-    await settle(tester);
+    // K18: keine Tour, sondern ein einmaliger Hinweis am Plus.
+    expect(find.text('Überspringen'), findsNothing);
+    expect(find.text('Hier startest du was.'), findsOneWidget);
     expect(find.byType(DaleWordmark), findsWidgets);
     expect(find.text('Café Frischhut'), findsWidgets);
     expect(store.interests.contains('Drinks'), isTrue);

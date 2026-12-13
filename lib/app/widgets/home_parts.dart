@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
@@ -468,7 +469,7 @@ class PlaceCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: LoclType.meta
-                              .copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: crowd != null ? const Color(0xFFB4501E) : fg)),
+                              .copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: crowd != null ? const Color(0xFFB4501E) : fg)),
                     ),
                   ]),
                 const SizedBox(height: 2),
@@ -891,6 +892,54 @@ class StartPlusButton extends StatelessWidget {
             child: Icon(Icons.add_rounded, color: soft ? LoclColors.pink : Colors.white, size: size * 0.55),
           ),
         ),
+      );
+}
+
+/// K18: statt Tour ein einmaliger Hinweis am Plus ("Hier startest du was.").
+/// Verschwindet beim ersten Tipp und kommt nie wieder.
+class CoachPlus extends StatefulWidget {
+  const CoachPlus({super.key, required this.child});
+  final Widget child;
+  static const prefKey = 'coach_plus_done';
+  @override
+  State<CoachPlus> createState() => _CoachPlusState();
+}
+
+class _CoachPlusState extends State<CoachPlus> {
+  bool _show = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SharedPreferences.getInstance().then((p) {
+      if (mounted && !(p.getBool(CoachPlus.prefKey) ?? false)) setState(() => _show = true);
+    });
+  }
+
+  Future<void> _done() async {
+    if (!_show) return;
+    setState(() => _show = false);
+    (await SharedPreferences.getInstance()).setBool(CoachPlus.prefKey, true);
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+        onPointerDown: (_) => _done(),
+        child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+          widget.child,
+          if (_show)
+            Positioned(
+              right: 48,
+              child: IgnorePointer(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(12)),
+                  child: Text('Hier startest du was.',
+                      maxLines: 1, softWrap: false, style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
+                ),
+              ),
+            ),
+        ]),
       );
 }
 

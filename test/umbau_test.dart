@@ -194,7 +194,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Aktivitäts-Seite: Wann/Wo/Plätze, freie Plätze, Chat-Hinweis', (tester) async {
+  testWidgets('Aktivitäts-Seite: Symbolzeile, freie Plätze, Chat mit Schloss', (tester) async {
     await phone(tester);
     await store.signedInChanged();
     final m = LoclMeetup(id: 'm2', host: const LoclPerson(id: 'x', name: 'Max'), activity: 'Tennis', note: 'Wer spielt Tennis?', spotsNeeded: 3, startsAt: store.now.add(const Duration(hours: 2)));
@@ -203,11 +203,11 @@ void main() {
     showMeetup(tester.element(find.text('Momente')), m);
     await settle(tester);
     expect(find.text('Wer spielt Tennis?'), findsOneWidget);
-    expect(find.text('Wann'), findsOneWidget);
-    expect(find.text('Plätze'), findsOneWidget);
-    expect(find.text('Noch 3'), findsOneWidget);
+    // K10: Symbolzeile statt Wann/Wo/Plätze-Kästen, K9: Chat mit Schloss.
+    expect(find.text('3 frei'), findsOneWidget);
     expect(find.text('frei'), findsNWidgets(3));
-    expect(find.textContaining('Postfach'), findsOneWidget);
+    expect(find.text('Gruppenchat'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
     expect(find.text('Bin dabei'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

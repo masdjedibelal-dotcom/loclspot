@@ -751,7 +751,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Text('Alle', style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14)),
                 ),
                 const SizedBox(width: 4),
-                const StartPlusButton(),
+                const CoachPlus(child: StartPlusButton()),
               ]),
             ),
             if (acts.isEmpty)

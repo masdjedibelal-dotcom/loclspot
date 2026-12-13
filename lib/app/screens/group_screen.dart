@@ -515,7 +515,7 @@ class _GroupScreenState extends State<GroupScreen> {
         builder: (c) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Aktivitäten · ${list.length}', style: LoclType.pageTitle),
+            Text('Aktivitäten', style: LoclType.pageTitle),
             const SizedBox(height: 10),
             for (final m in list) Padding(padding: const EdgeInsets.only(bottom: 10), child: MeetupCard(meetup: m, width: null)),
           ]),
@@ -527,7 +527,7 @@ class _GroupScreenState extends State<GroupScreen> {
         builder: (c) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Spots der Gruppe · ${_places.length}', style: LoclType.pageTitle),
+            Text('Spots der Gruppe', style: LoclType.pageTitle),
             const SizedBox(height: 6),
             for (final (sp, n) in _places)
               ListTile(

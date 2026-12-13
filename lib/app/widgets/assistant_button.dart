@@ -58,7 +58,7 @@ class AssistantButton extends StatelessWidget {
               onSubmitted: (v) {
                 if (v.trim().isNotEmpty) go(v.trim());
               },
-              decoration: loclInput('Oder schreib selbst', hint: 'z. B. Brunch und danach an die Isar'),
+              decoration: loclInput('Oder schreib selbst', hint: 'z. B. Brunch und danach an den See'),
             ),
           ]),
         );

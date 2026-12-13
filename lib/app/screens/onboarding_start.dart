@@ -4,7 +4,6 @@ import '../../design/locl_design.dart';
 import '../data/interests.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
-import '../data/push.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/invite.dart' show inviteToDale;
@@ -22,161 +21,7 @@ Widget _progress(BuildContext context, double value, String label, VoidCallback?
       Text(label, style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
     ]);
 
-/// Schritt 2: Standort und Mitteilungen, jeweils mit kurzem "Warum".
-class PermissionsScreen extends StatefulWidget {
-  const PermissionsScreen({super.key, required this.onDone, this.onBack});
-  final VoidCallback onDone;
-  final VoidCallback? onBack;
-
-  @override
-  State<PermissionsScreen> createState() => _PermissionsScreenState();
-}
-
-class _PermissionsScreenState extends State<PermissionsScreen> {
-  bool? _loc, _push;
-  /// Gerade wird gefragt bzw. die Umgebung geladen (Belal 13.12.: kurzer Lade-Zustand).
-  bool _locBusy = false, _pushBusy = false;
-
-  Future<void> _askLocation() async {
-    setState(() => _locBusy = true);
-    final ok = await context.store.relocate();
-    if (mounted) setState(() {
-      _loc = ok;
-      _locBusy = false;
-    });
-  }
-
-  Future<void> _askPush() async {
-    setState(() => _pushBusy = true);
-    final ok = await PushService.requestNow();
-    // Kurz stehen lassen, damit man sieht, dass etwas passiert ist.
-    await Future<void>.delayed(const Duration(milliseconds: 500));
-    if (mounted) setState(() {
-      _push = ok;
-      _pushBusy = false;
-    });
-  }
-
-  Widget _card({required IconData icon, required Color tint, required Color iconColor, required String title, required String why,
-          required bool? state, required bool busy, required String busyText, required VoidCallback onTap}) =>
-      AnimatedContainer(
-        duration: const Duration(milliseconds: 250),
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: LoclColors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(color: state == true ? LoclColors.mint : Colors.transparent, width: 2),
-        ),
-        child: Row(children: [
-          Container(
-            width: 52,
-            height: 52,
-            decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(16)),
-            child: DaleIcon(icon, color: iconColor, size: 26),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(title, style: LoclType.textStrong.copyWith(fontSize: 17)),
-              const SizedBox(height: 3),
-              Text(
-                busy
-                    ? busyText
-                    : state == false
-                        ? 'Geht später in den iOS-Einstellungen.'
-                        : why,
-                style: LoclType.meta.copyWith(fontSize: 13.5, height: 1.3),
-              ),
-            ]),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: 92,
-            height: 40,
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              child: busy
-                  ? const Center(key: ValueKey('busy'), child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.6, color: LoclColors.pink)))
-                  : state == true
-                      ? const Center(key: ValueKey('ok'), child: Icon(Icons.check_circle_rounded, color: LoclColors.mint, size: 30))
-                      : state == false
-                          ? Center(key: const ValueKey('no'), child: Icon(Icons.remove_circle_outline_rounded, color: LoclColors.grey, size: 28))
-                          : Material(
-                              key: const ValueKey('ask'),
-                              color: LoclColors.pink,
-                              shape: const StadiumBorder(),
-                              child: InkWell(
-                                customBorder: const StadiumBorder(),
-                                onTap: onTap,
-                                child: Center(child: Text('Erlauben', style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white))),
-                              ),
-                            ),
-            ),
-          ),
-        ]),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final busy = _locBusy || _pushBusy;
-    return Scaffold(
-      backgroundColor: LoclColors.cream,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _progress(context, 0.66, '2 von 3', widget.onBack),
-            const SizedBox(height: 18),
-            Text('Damit du siehst, was um dich los ist', style: LoclType.title),
-            const SizedBox(height: 8),
-            Text('Zwei Freigaben, dann geht’s los.', style: LoclType.text.copyWith(color: LoclColors.grey)),
-            const SizedBox(height: 22),
-            Expanded(
-              child: ListView(children: [
-                _card(
-                  icon: DaleIcons.near,
-                  tint: LoclColors.ice,
-                  iconColor: const Color(0xFF1F5E96),
-                  title: 'Standort',
-                  why: 'Was gerade in deiner Nähe los ist. Dein genauer Ort bleibt privat.',
-                  state: _loc,
-                  busy: _locBusy,
-                  busyText: 'Suche, was um dich los ist …',
-                  onTap: _askLocation,
-                ),
-                _card(
-                  icon: DaleIcons.bell,
-                  tint: LoclColors.blush,
-                  iconColor: LoclColors.pink,
-                  title: 'Mitteilungen',
-                  why: 'Wenn jemand mitmacht, dir schreibt oder Freunde in der Nähe sind.',
-                  state: _push,
-                  busy: _pushBusy,
-                  busyText: 'Einen Moment …',
-                  onTap: _askPush,
-                ),
-              ]),
-            ),
-            LoclButton(
-              label: _loc == null && _push == null ? 'Später' : 'Weiter',
-              expand: true,
-              variant: _loc == null && _push == null ? LoclButtonVariant.soft : LoclButtonVariant.primary,
-              onPressed: busy
-                  ? null
-                  : () {
-                      if (_loc == null) context.store.deferLocation = false;
-                      widget.onDone();
-                    },
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// Schritt 3: sofort etwas zum Mitmachen. 3 passende Aktivitäten dieser
+/// Schritt 2: sofort etwas zum Mitmachen. 3 passende Aktivitäten dieser
 /// Woche und 2 Gruppen, damit niemand in einer leeren App landet.
 class StarterScreen extends StatefulWidget {
   const StarterScreen({super.key, required this.onDone, this.onBack});
@@ -288,7 +133,7 @@ class _StarterScreenState extends State<StarterScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _progress(context, 1, '3 von 3', widget.onBack),
+            _progress(context, 1, '2 von 2', widget.onBack),
             const SizedBox(height: 18),
             Text('Mach gleich mit', style: LoclType.title),
             const SizedBox(height: 8),

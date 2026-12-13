@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'screens/username_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -9,7 +10,6 @@ import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/onboarding_start.dart';
 import 'screens/shell_screen.dart';
-import 'screens/tour_screen.dart';
 import 'widgets/common.dart';
 
 /// Die neue locl-App: Login → Interessen → Tabs.
@@ -65,7 +65,7 @@ void _rebuildAll(BuildContext context) {
   if (context is Element && context.mounted) context.visitChildren(mark);
 }
 
-enum _Step { loading, login, interests, permissions, starter, tour, app }
+enum _Step { loading, login, interests, starter, app }
 
 class _Gate extends StatefulWidget {
   const _Gate({required this.skipIntro});
@@ -98,7 +98,7 @@ class _GateState extends State<_Gate> {
     if (!mounted) return;
     // Angemeldet, aber Einstieg nicht fertig: direkt zu den Interessen.
     setState(() => _step = done ? _Step.app : (context.store.signedIn ? _Step.interests : _Step.login));
-    // Erst im Erlaubnis-Schritt (mit Erklärung) nach dem Standort fragen.
+    // Standort erst nach den Interessen fragen (dann laden die Vorschläge).
     if (!done) context.store.deferLocation = true;
     context.store.load();
   }
@@ -118,7 +118,7 @@ class _GateState extends State<_Gate> {
       duration: const Duration(milliseconds: 280),
       child: _step != _Step.loading && store.signedIn && (store.age == AgeStatus.needed || store.age == AgeStatus.minor)
           ? const AgeScreen(key: ValueKey('age'))
-          // Reihenfolge: Login → Nutzername → Interessen → Erlaubnisse → Start.
+          // Reihenfolge: Login → Nutzername → Interessen → Start (K17/K18).
           : _step != _Step.loading && _step != _Step.login && store.signedIn && store.me != null && store.me!.username == null
               ? const UsernameScreen(key: ValueKey('username'))
               // Anmeldung ist Pflicht (Belal 12.12.): ohne Konto immer Login.
@@ -127,23 +127,22 @@ class _GateState extends State<_Gate> {
               : switch (_step) {
         _Step.loading => Scaffold(key: ValueKey('l'), backgroundColor: LoclColors.cream),
         _Step.login => LoginScreen(key: const ValueKey('login'), onDone: () => setState(() => _step = _Step.interests)),
+        // K17: keine Erlaubnis-Seite mehr. Standort fragt iOS jetzt beim ersten
+        // Laden der Vorschläge, Mitteilungen nach dem ersten "Bin dabei".
         _Step.interests => InterestsScreen(
             key: const ValueKey('int'),
             onBack: () => setState(() => _step = _Step.login),
-            onDone: () => setState(() => _step = _Step.permissions),
+            onDone: () {
+              unawaited(store.relocate());
+              setState(() => _step = _Step.starter);
+            },
           ),
-        _Step.permissions => PermissionsScreen(
-            key: const ValueKey('perm'),
-            onBack: () => setState(() => _step = _Step.interests),
-            onDone: () => setState(() => _step = _Step.starter),
-          ),
+        // K18: keine Tour mehr, stattdessen ein Hinweis am Plus (CoachPlus).
         _Step.starter => StarterScreen(
             key: const ValueKey('start'),
-            onBack: () => setState(() => _step = _Step.permissions),
-            onDone: () => setState(() => _step = _Step.tour),
+            onBack: () => setState(() => _step = _Step.interests),
+            onDone: _finishIntro,
           ),
-        // Einführung in 3 großen Schritten (Belal 13.12.), dann die App.
-        _Step.tour => TourScreen(key: const ValueKey('tour'), onDone: _finishIntro),
         _Step.app => const ShellScreen(key: ValueKey('app')),
       },
       ),

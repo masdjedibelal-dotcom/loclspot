@@ -29,7 +29,10 @@ class PushService {
     _context = context;
     _ch.setMethodCallHandler(_onCall);
     try {
-      await _ch.invokeMethod('register');
+      // K17: nicht beim Start fragen. Noch nie gefragt? Dann erst nach dem
+      // ersten "Bin dabei" (askAfterJoin), mit Grund ("Wir sagen dir, wer kommt").
+      final st = await _ch.invokeMethod<String>('status');
+      if (st != 'notDetermined') await _ch.invokeMethod('register');
       final pending = await _ch.invokeMethod<Map>('pendingOpen');
       if (pending != null) _open(Map<String, String>.from(pending.map((k, v) => MapEntry('$k', '$v'))));
       await _ch.invokeMethod('clearBadge');
@@ -58,6 +61,11 @@ class PushService {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Nach der ersten Zusage einmal nach Mitteilungen fragen (K17).
+  static Future<void> askAfterJoin() async {
+    if (await status() == 'notDetermined') await requestNow();
   }
 
   /// "notDetermined", "denied" oder "authorized" (null außerhalb von iOS).
