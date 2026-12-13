@@ -82,7 +82,10 @@ class LiveNow {
     for (final e in store.events) {
       if (e.isLive(now)) {
         (plans[e.spotId] ??= []).add((3, e.start, '★ LIVE', false, e.title));
-      } else if (e.start.isAfter(now) && e.start.difference(now).inHours < 12) {
+      } else if (e.isMultiDay && e.runsOn(now)) {
+        // Markt/Fest läuft über mehrere Tage: jeden Tag auf der Karte.
+        (plans[e.spotId] ??= []).add((2, now, '★ ${e.title}', false, e.title));
+      } else if (!e.timeUnknown && e.start.isAfter(now) && e.start.difference(now).inHours < 12) {
         (plans[e.spotId] ??= []).add((2, e.start, '★ ${hm(e.start)}', false, e.title));
       }
     }
@@ -144,7 +147,8 @@ class LiveNow {
     final now = store.now;
     for (final e in store.events.where((e) => e.spotId == s.id)) {
       if (e.isLive(now)) return 'Event läuft gerade';
-      if (e.start.isAfter(now) && e.start.difference(now).inHours < 12) return 'Event um ${hm(e.start)}';
+      if (e.isMultiDay && e.runsOn(now)) return '${e.title} · ${e.untilText}';
+      if (!e.timeUnknown && e.start.isAfter(now) && e.start.difference(now).inHours < 12) return 'Event um ${hm(e.start)}';
     }
     final ms = [for (final m in store.meetups) if (m.spotId == s.id) m];
     if (ms.isNotEmpty) {

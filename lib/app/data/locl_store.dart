@@ -176,8 +176,8 @@ class LoclStore extends ChangeNotifier {
     return out;
   }
 
-  List<LoclEvent> eventsOn(DateTime day) =>
-      events.where((e) => e.start.year == day.year && e.start.month == day.month && e.start.day == day.day).toList();
+  /// Events an einem Tag; mehrtägige (Märkte, Wiesn) an jedem Tag, an dem sie offen sind.
+  List<LoclEvent> eventsOn(DateTime day) => events.where((e) => e.runsOn(day)).toList();
 
   /// Für kleine UI-Zustände außerhalb des Stores (z. B. "Ich bin da").
   void touch() => notifyListeners();

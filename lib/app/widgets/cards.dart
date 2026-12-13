@@ -181,6 +181,10 @@ class _Pill extends StatelessWidget {
       );
 }
 
+/// Mehrtägige Events (Markt, Wiesn) zeigen den heutigen Tag, solange sie laufen.
+bool _runsToday(LoclEvent e) => e.isMultiDay && e.runsOn(DateTime.now());
+DateTime _badgeDay(LoclEvent e) => _runsToday(e) ? DateTime.now() : e.start;
+
 /// Datumskachel für Events.
 class DateTile extends StatelessWidget {
   const DateTile({super.key, required this.event, this.color = LoclColors.violet, this.size = 56});
@@ -192,8 +196,8 @@ class DateTile extends StatelessWidget {
         width: size, height: size * 1.1,
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(18)),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text(event.dayShort, style: LoclType.meta.copyWith(color: LoclColors.onColor(color), fontWeight: FontWeight.w800)),
-          Text('${event.start.day}', style: LoclType.heading.copyWith(color: LoclColors.onColor(color), height: 1)),
+          Text(_runsToday(event) ? 'HEUTE' : event.dayShort, style: LoclType.meta.copyWith(color: LoclColors.onColor(color), fontWeight: FontWeight.w800)),
+          Text('${_badgeDay(event).day}', style: LoclType.heading.copyWith(color: LoclColors.onColor(color), height: 1)),
         ]),
       );
 }
@@ -210,21 +214,29 @@ class EventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = spot?.mood.color ?? LoclColors.violet;
+    final store = context.store;
+    // Ohne eigenes Eventbild: kleines Google-Foto vom Ort (Belal 13.12.).
+    final cover = spot != null && event.isOfficial ? store.coverFor(spot!) : null;
+    if (event.imageUrl == null && event.isOfficial && spot != null && cover == null) {
+      Future.microtask(() => store.ensureCovers([spot!]));
+    }
+    final img = event.imageUrl ?? cover;
+    final day = _badgeDay(event);
     return SoftCard(
       padding: const EdgeInsets.all(12),
       onTap: () => LoclRoutes.event(context, event),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (event.imageUrl != null)
+        if (img != null)
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
             child: Stack(children: [
-              NetImage(event.imageUrl!, width: 64, height: 72, fit: BoxFit.cover),
+              NetImage(img, width: 64, height: 72, fit: BoxFit.cover),
               Positioned(
                 left: 4, bottom: 4,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(8)),
-                  child: Text('${event.dayShort} ${event.start.day}.', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800, fontSize: 11)),
+                  child: Text(_runsToday(event) ? 'Heute' : '${event.dayShort} ${day.day}.', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800, fontSize: 11)),
                 ),
               ),
             ]),
@@ -236,7 +248,7 @@ class EventCard extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(event.title, style: LoclType.card.copyWith(fontSize: 17)),
             const SizedBox(height: 4),
-            Text([event.timeText, if (spot != null) spot!.name, if (spot?.distanceText.isNotEmpty == true) spot!.distanceText, if (event.groupName != null) event.groupName!].join(' · '),
+            Text([event.timeTextOn(store.now), if (spot != null) spot!.name, if (spot?.distanceText.isNotEmpty == true) spot!.distanceText, if (event.groupName != null) event.groupName!].join(' · '),
                 style: LoclType.meta, maxLines: 2, overflow: TextOverflow.ellipsis),
             if (event.isOfficial) ...[
               const SizedBox(height: 4),
