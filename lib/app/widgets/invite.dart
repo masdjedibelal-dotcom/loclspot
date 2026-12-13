@@ -600,7 +600,7 @@ Future<void> shareDaleLink(BuildContext context) {
   final me = context.store.me;
   final handle = (me?.username?.isNotEmpty ?? false) ? ' Such mich dort: @${me!.username}' : '';
   return SharePlus.instance.share(ShareParams(
-    text: 'Lass uns einfach wieder was erleben. Auf dale sehen wir, was um uns los ist. Komm dazu!$handle\nhttps://apps.apple.com/app/id6845815702',
+    text: 'Komm zu dale! Da sehen wir, wo was los ist und wo wir gerade so sind, und machen spontan was zusammen aus.$handle\nhttps://apps.apple.com/app/id6845815702',
     subject: 'Komm zu dale',
   ));
 }
