@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/push.dart';
@@ -101,6 +102,31 @@ class _HomeScreenState extends State<HomeScreen> {
   final Set<String> _hereAsked = {};
 
   /// Der Spot, an dem ich gerade bin (unter 80 m), falls noch nicht gefragt.
+  /// "Bist du gerade bei …?" als kleines Blatt von unten (Belal 13.12.),
+  /// nicht mehr als Banner. Höchstens einmal pro Ort und Sitzung.
+  void _maybeAskHere(LiveNow live) {
+    if (_hereOpen || context.store.loading) return;
+    final here = _hereSpot();
+    if (here == null) return;
+    _hereOpen = true;
+    _hereAsked.add(here.id);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+        _hereOpen = false;
+        return;
+      }
+      HapticFeedback.mediumImpact();
+      await showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        builder: (_) => _HereSheet(spot: here, live: live),
+      );
+      _hereOpen = false;
+    });
+  }
+
+  bool _hereOpen = false;
+
   LoclSpot? _hereSpot() {
     final store = context.store;
     if (!store.hasLocation || !store.signedIn) return null;
@@ -647,6 +673,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if ((s.distanceKm ?? 99) < 2 && s.info != null) s.info!.area
     ]);
     final friendsLine = _friendsLine(live);
+    _maybeAskHere(live);
     return RefreshIndicator(
       color: LoclColors.pink,
       onRefresh: () => store.refreshNearby(),
@@ -665,7 +692,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 setState(() => _pushDenied = false);
                 (await SharedPreferences.getInstance()).setBool('push_banner_hidden', true);
               }),
-            if (_hereSpot() case final here?) _HereCard(spot: here, onDone: () => setState(() => _hereAsked.add(here.id))),
             const _SectionTitle(title: 'Deine Leute'),
             _PeopleStories(live: live),
             if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 0), child: LiveTicker(items: ticker)),
@@ -1163,43 +1189,98 @@ class _PlaceCardSkeleton extends StatelessWidget {
 }
 
 /// "Bist du gerade hier?": automatisch, wenn man an einem Spot steht.
-class _HereCard extends StatelessWidget {
-  const _HereCard({required this.spot, required this.onDone});
+class _HereSheet extends StatelessWidget {
+  const _HereSheet({required this.spot, required this.live});
   final LoclSpot spot;
-  final VoidCallback onDone;
+  final LiveNow live;
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-      child: SoftCard(
-        color: LoclColors.cream,
-        padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-        child: Row(children: [
-          Icon(Icons.where_to_vote_rounded, color: LoclColors.ink),
-          const SizedBox(width: 10),
-          Expanded(child: Text('Bist du bei ${spot.name}?', maxLines: 2, style: LoclType.textStrong)),
-          TextButton(
-              onPressed: () {
-                store.declineHere(spot.id);
-                onDone();
-              },
-              child: Text('Nein', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
-          LoclButton(
-            label: 'Ja',
-            height: 36,
-            variant: LoclButtonVariant.dark,
-            onPressed: () async {
-              onDone();
-              try {
-                await store.checkInHere(spot);
-                if (context.mounted) showLoclSnack(context, 'Eingecheckt. Deine Freunde sehen 2 Stunden, dass du hier bist.');
-              } catch (e) {
-                if (context.mounted) showLoclSnack(context, errorText(e));
-              }
-            },
-          ),
+    final (bg, fg) = placeColors(spot.category);
+    final photo = live.pins[spot.id]?.image ?? store.coverFor(spot);
+    final friends = live.friends[spot.id] ?? const <LoclPerson>[];
+    final people = placePeopleText(live, spot.id);
+    final faces = placeFaces(live, spot.id);
+    return SafeArea(
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+        padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
+        decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(28)),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: LoclColors.line, borderRadius: BorderRadius.circular(2)))),
+          const SizedBox(height: 14),
+          Row(children: [
+            Container(
+              width: 64,
+              height: 64,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18)),
+              child: photo == null
+                  ? DaleIcon(categoryIcon(spot.category), color: fg, size: 28)
+                  : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(categoryIcon(spot.category), color: fg, size: 28)),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('BIST DU GERADE HIER?', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: fg, letterSpacing: 0.3)),
+                const SizedBox(height: 2),
+                Text(spot.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 20)),
+              ]),
+            ),
+          ]),
+          if (faces.isNotEmpty && people != null) ...[
+            const SizedBox(height: 12),
+            Row(children: [
+              LoclAvatarStack(avatars: [for (final p in faces.take(4)) personAvatarOf(p, size: 24)], size: 24),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(friends.isNotEmpty ? '${friends.first.firstName}${friends.length > 1 ? ' und ${friends.length - 1} weitere' : ''} ${friends.length > 1 ? 'sind' : 'ist'} auch da' : people,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+              ),
+            ]),
+          ],
+          const SizedBox(height: 8),
+          Text('Deine Freunde sehen 2 Stunden, dass du hier bist.', style: LoclType.meta.copyWith(fontSize: 12)),
+          const SizedBox(height: 16),
+          Row(children: [
+            Expanded(
+              child: SizedBox(
+                height: 48,
+                child: OutlinedButton(
+                  onPressed: () {
+                    store.declineHere(spot.id);
+                    Navigator.of(context).pop();
+                  },
+                  style: OutlinedButton.styleFrom(
+                      foregroundColor: LoclColors.ink, side: BorderSide(color: LoclColors.line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                  child: Text('Nein', style: LoclType.textStrong.copyWith(fontSize: 15)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              flex: 2,
+              child: SizedBox(
+                height: 48,
+                child: FilledButton(
+                  onPressed: () async {
+                    HapticFeedback.lightImpact();
+                    final messenger = ScaffoldMessenger.maybeOf(context);
+                    Navigator.of(context).pop();
+                    try {
+                      await store.checkInHere(spot);
+                      messenger?.showSnackBar(const SnackBar(content: Text('Eingecheckt. Deine Freunde sehen 2 Stunden, dass du hier bist.')));
+                    } catch (e) {
+                      messenger?.showSnackBar(SnackBar(content: Text(errorText(e))));
+                    }
+                  },
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF111111), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                  child: Text('Ja, ich bin da', style: LoclType.textStrong.copyWith(fontSize: 15, color: Colors.white)),
+                ),
+              ),
+            ),
+          ]),
         ]),
       ),
     );
