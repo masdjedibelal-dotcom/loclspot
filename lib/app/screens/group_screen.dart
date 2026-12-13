@@ -563,7 +563,9 @@ class _GroupScreenState extends State<GroupScreen> {
       body: Stack(children: [
         ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
           _cover(context),
-          // Aktivitäten zuerst (wie im Entwurf), mit dem einen Plus.
+          // K16: Mitglieder sehen zuerst den Chat, dort passiert die Gruppe.
+          if (member) ...[_heading('Chat'), _chatWindow(context)],
+          // Aktivitäten (für Nicht-Mitglieder zuerst), mit dem einen Plus.
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
             child: Row(children: [
@@ -619,9 +621,8 @@ class _GroupScreenState extends State<GroupScreen> {
                 ),
               ),
           ],
-          // Chat: hier redet die Gruppe.
-          _heading('Chat'),
-          _chatWindow(context),
+          // Chat: für Nicht-Mitglieder angedeutet, nach den Aktivitäten.
+          if (!member) ...[_heading('Chat'), _chatWindow(context)],
           if (_events.isNotEmpty) ...[
             _heading('Events'),
             SwipeCards(

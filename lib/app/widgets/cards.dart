@@ -324,7 +324,9 @@ class GroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = group;
-    final kicker = ['GRUPPE', if (g.category != null) g.category!.toUpperCase(), if (g.womenOnly) 'NUR FÜR FRAUEN'].join(' · ');
+    final kicker = ['Gruppe', if (g.category != null) g.category!, if (g.womenOnly) 'Nur für Frauen'].join(' · ');
+    // K15: statt Beschreibung nur ein Signal: offene Aktivitäten.
+    final open = context.store.meetupsForGroup(g).where((m) => !m.isFull).length;
     return SoftCard(
       padding: EdgeInsets.zero,
       onTap: () => LoclRoutes.group(context, g),
@@ -350,7 +352,7 @@ class GroupCard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
                 Text(kicker, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite.withValues(alpha: 0.85))),
+                    style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: LoclColors.pureWhite.withValues(alpha: 0.85))),
                 Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.pureWhite)),
               ]),
@@ -360,12 +362,14 @@ class GroupCard extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (g.about != null && g.about!.trim().isNotEmpty) ...[
-              Text(g.about!, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 14, height: 1.3)),
-              const SizedBox(height: 8),
-            ],
             Row(children: [
               Expanded(child: Text(subtitle ?? membersText(g.memberCount), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta)),
+              if (open > 0) ...[
+                Container(width: 7, height: 7, decoration: const BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle)),
+                const SizedBox(width: 4),
+                Text('$open offen', style: LoclType.meta.copyWith(fontWeight: FontWeight.w700, color: LoclColors.ink)),
+                const SizedBox(width: 8),
+              ],
               if (action != null) action!,
             ]),
           ]),

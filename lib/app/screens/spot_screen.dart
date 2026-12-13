@@ -503,36 +503,32 @@ class _SpotScreenState extends State<SpotScreen> {
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: EventCard(event: e, spot: s, going: store.isGoing(e.id), live: e.isLive(store.now))),
             ],
             if (_groups.isNotEmpty) ...[
+              // K14: Gruppen als kleine Chips mit Bild; Tipp öffnet die Gruppe.
               heading('Gruppen, die oft hier sind', icon: DaleIcons.groups),
-              for (final (g, n) in _groups)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: GroupRow(
-                    group: g,
-                    subtitle: '${n == 1 ? '1 Mitglied war' : '$n Mitglieder waren'} schon hier',
-                    trailing: store.isMember(g.id)
-                        ? null
-                        : Semantics(
-                            button: true,
-                            label: 'Beitreten',
-                            excludeSemantics: true,
-                            child: Pressable(
-                              onTap: () async {
-                                if (!await ensureSignedIn(context)) return;
-                                if (context.mounted) await context.store.toggleMember(g);
-                                if (mounted) setState(() {});
-                              },
-                              child: Container(
-                                height: 32,
-                                padding: const EdgeInsets.symmetric(horizontal: 12),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(16)),
-                                child: const Icon(Icons.person_add_alt_1_rounded, size: 17, color: Colors.white),
-                              ),
-                            ),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final (g, _) in _groups)
+                  Pressable(
+                    onTap: () => LoclRoutes.group(context, g),
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+                      decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(999)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        ClipOval(
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            color: g.color,
+                            child: g.coverUrl != null
+                                ? NetImage(g.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
+                                : Center(child: Text(g.name.characters.first, style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white))),
                           ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(g.name, style: LoclType.textStrong.copyWith(fontSize: 13)),
+                      ]),
+                    ),
                   ),
-                ),
+              ]),
             ],
             if (info?.address != null || info?.shortAddress != null) ...[
               const SizedBox(height: 18),
