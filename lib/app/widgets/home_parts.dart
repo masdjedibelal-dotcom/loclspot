@@ -360,17 +360,18 @@ class PlaceCard extends StatelessWidget {
             // Kein dicker schwarzer Rand mehr (Belal 13.12.): ausgewählt = zarter Pink-Rand.
             border: null, // Auswahl nur am Pin zeigen (Belal 13.12.)
           ),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
             Stack(clipBehavior: Clip.none, children: [
               // Echtes Ortsfoto (Moment oder Google-Titelbild, live geladen), sonst Farbkachel.
+              // Größer und mittig (Belal 13.12.: ruhiger, kein leerer Rand unten).
               Container(
-                width: 52,
-                height: 52,
+                width: 76,
+                height: 76,
                 clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
                 child: photo == null
-                    ? Icon(categoryIcon(spot.category), color: fg, size: 26)
-                    : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(categoryIcon(spot.category), color: fg, size: 26)),
+                    ? Icon(categoryIcon(spot.category), color: fg, size: 30)
+                    : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(categoryIcon(spot.category), color: fg, size: 30)),
               ),
               if (acts > 0)
                 Positioned(
@@ -692,9 +693,11 @@ String? crowdWord(int present) => present >= 12
 
 /// Das eine pinke Plus für "Aktivität starten" (überall gleich).
 class StartPlusButton extends StatelessWidget {
-  const StartPlusButton({super.key, this.spot, this.size = 40});
+  const StartPlusButton({super.key, this.spot, this.size = 40, this.soft = false});
   final LoclSpot? spot;
   final double size;
+  /// Leise Variante für Listen mit vielen Zeilen (Belal 13.12.: ruhiger).
+  final bool soft;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -707,11 +710,11 @@ class StartPlusButton extends StatelessWidget {
             width: size,
             height: size,
             decoration: BoxDecoration(
-              color: LoclColors.pink,
+              color: soft ? LoclColors.blush : LoclColors.pink,
               shape: BoxShape.circle,
-              boxShadow: [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))],
+              boxShadow: soft ? null : [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))],
             ),
-            child: Icon(Icons.add_rounded, color: Colors.white, size: size * 0.55),
+            child: Icon(Icons.add_rounded, color: soft ? LoclColors.pink : Colors.white, size: size * 0.55),
           ),
         ),
       );

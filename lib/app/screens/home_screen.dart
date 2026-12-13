@@ -552,7 +552,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
           ),
           SizedBox(
-            height: textScaled(context, 124),
+            height: textScaled(context, 112),
             child: cards.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -721,7 +721,7 @@ class _HomeScreenState extends State<HomeScreen> {
               )
             else
               SizedBox(
-                height: textScaled(context, 136),
+                height: textScaled(context, 126),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),

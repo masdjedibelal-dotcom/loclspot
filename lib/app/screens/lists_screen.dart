@@ -224,7 +224,7 @@ class _ListsScreenState extends State<ListsScreen> {
                             reason: [if (s.distanceText.isNotEmpty) s.distanceText, if (s.info?.openNow == true) 'jetzt offen'].join(' · '),
                             onTap: () => LoclRoutes.spot(context, s))),
                     const SizedBox(width: 8),
-                    StartPlusButton(spot: s, size: 38),
+                    StartPlusButton(spot: s, size: 36, soft: true),
                   ]),
                 ),
               Padding(

@@ -76,7 +76,7 @@ class _TourScreenState extends State<TourScreen> {
                     Padding(
                       padding: const EdgeInsets.fromLTRB(28, 12, 28, 0),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Expanded(child: Center(child: s.visual)),
+                        Expanded(child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: SizedBox(width: 340, child: s.visual)))),
                         const SizedBox(height: 18),
                         Text(s.title, style: LoclType.hero.copyWith(color: const Color(0xFF111111))),
                         const SizedBox(height: 10),
@@ -235,11 +235,11 @@ class _ActsVisual extends StatelessWidget {
           ),
         );
     return SizedBox(
-      height: 360,
-      child: Stack(alignment: Alignment.center, children: [
+      height: 440,
+      child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
         Positioned(top: 0, child: card(LoclColors.ice, Icons.sports_tennis_rounded, 'Tennis, wer spielt mit?', 'Heute 18:00', -0.08, [(LoclColors.butter, 'J')])),
-        Positioned(top: 110, child: card(LoclColors.lavender, Icons.local_cafe_rounded, 'Kaffee & Quatschen', 'Jetzt', 0.05, [(LoclColors.blush, 'A'), (LoclColors.mintLight, 'T')])),
-        Positioned(top: 222, child: card(LoclColors.mintLight, Icons.storefront_rounded, 'Flohmarkt am Sonntag', 'So 10:00', -0.04, [(LoclColors.ice, 'M')])),
+        Positioned(top: 135, child: card(LoclColors.lavender, Icons.local_cafe_rounded, 'Kaffee & Quatschen', 'Jetzt', 0.05, [(LoclColors.blush, 'A'), (LoclColors.mintLight, 'T')])),
+        Positioned(top: 270, child: card(LoclColors.mintLight, Icons.storefront_rounded, 'Flohmarkt am Sonntag', 'So 10:00', -0.04, [(LoclColors.ice, 'M')])),
       ]),
     );
   }
@@ -290,7 +290,7 @@ class _MomentVisual extends StatelessWidget {
               child: const Icon(Icons.photo_camera_rounded, color: Colors.white, size: 32),
             ),
           ),
-          Positioned(left: 4, top: 30, child: _pill('24 Std.', icon: Icons.timer_outlined, iconBg: LoclColors.blush, fg: LoclColors.pink)),
+          Positioned(right: 0, top: 8, child: _pill('24 Std.', icon: Icons.timer_outlined, iconBg: LoclColors.blush, fg: LoclColors.pink)),
         ]),
       );
 }
