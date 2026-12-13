@@ -9,6 +9,7 @@ import 'cards.dart';
 import 'common.dart';
 import 'meetup_card.dart';
 import 'spot_map.dart';
+import '../routes.dart';
 
 /// Farbe je Art (Belal 13.12., "Ort überall gleich"): Draußen Blau, Sport
 /// Mint, Trinken/Essen Gelb, Kultur Flieder, Plätze Rosa. Gleich auf Pin,
@@ -271,8 +272,15 @@ class PlaceCard extends StatelessWidget {
     final acts = live.openActs(spot.id);
     final faces = placeFaces(live, spot.id);
     final crowd = crowdWord(live.count(spot.id));
-    final tag = [if (crowd != null) crowd, spot.categoryLabel].join(' · ').toUpperCase();
+    // Weniger Text (Belal 13.12.): Kategorie zeigt das Foto/Symbol, oben nur noch der Andrang.
+    final tag = crowd?.toUpperCase() ?? '';
     final people = placePeopleText(live, spot.id);
+    final store = context.store;
+    final photo = live.pins[spot.id]?.image ?? store.coverFor(spot);
+    if (photo == null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([spot]));
+    // Keine doppelte Zeile: geht der Grund nur um Leute vor Ort, reicht die Gesichter-Zeile.
+    final why = reason ?? live.reason(spot);
+    final showWhy = !(people != null && faces.isNotEmpty && RegExp(r'(Person|Leute|Freund).*(da|hier)').hasMatch(why));
     return SizedBox(
       width: width,
       child: SoftCard(
@@ -287,11 +295,15 @@ class PlaceCard extends StatelessWidget {
           ),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Stack(clipBehavior: Clip.none, children: [
+              // Echtes Ortsfoto (Moment oder Google-Titelbild, live geladen), sonst Farbkachel.
               Container(
                 width: 52,
                 height: 52,
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
-                child: Icon(categoryIcon(spot.category), color: fg, size: 26),
+                child: photo == null
+                    ? Icon(categoryIcon(spot.category), color: fg, size: 26)
+                    : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(categoryIcon(spot.category), color: fg, size: 26)),
               ),
               if (acts > 0)
                 Positioned(
@@ -311,7 +323,7 @@ class PlaceCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Row(children: [
+                if (index != null || tag.isNotEmpty) Row(children: [
                   if (index != null) ...[
                     Container(
                       width: 16,
@@ -332,8 +344,8 @@ class PlaceCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(spot.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 16)),
                 const SizedBox(height: 2),
-                Text(reason ?? live.reason(spot),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                if (showWhy)
+                  Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
                 if (faces.isNotEmpty && people != null) ...[
                   const SizedBox(height: 4),
                   Row(children: [
@@ -393,6 +405,10 @@ class PlaceSheet extends StatelessWidget {
     final faces = placeFaces(live, spot.id);
     final people = placePeopleText(live, spot.id);
     final friends = live.friends[spot.id] ?? const <LoclPerson>[];
+    final moments = [
+      for (final m in store.moments)
+        if (m.spotId == spot.id && now.difference(m.createdAt).inHours < 24) m
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final events = [
       for (final e in store.events)
         if (e.spotId == spot.id && (e.isLive(now) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12))) e
@@ -408,7 +424,8 @@ class PlaceSheet extends StatelessWidget {
     final rows = <(Color, String, String)>[
       if (friends.isNotEmpty)
         (const Color(0xFF3B82C4), 'Freunde', friends.length == 1 ? '${friends[0].firstName} ist hier' : '${friends.take(2).map((p) => p.firstName).join(' und ')}${friends.length > 2 ? ' und ${friends.length - 2} weitere' : ''} sind hier'),
-      if (present > 0) (const Color(0xFFF0783C), 'Andrang', crowd ?? (present == 1 ? '1 Person gerade da' : '$present Leute gerade da')),
+      // Andrang nur, wenn es wirklich voll wird (Personen stehen schon in der Gesichter-Zeile).
+      if (crowd != null) (const Color(0xFFF0783C), 'Andrang', crowd),
       for (final e in events.take(1)) (const Color(0xFF111111), 'Event', '★ ${e.title} · ${e.isLive(now) ? 'läuft gerade' : hm(e.start)}'),
     ];
     return SafeArea(
@@ -424,7 +441,7 @@ class PlaceSheet extends StatelessWidget {
                 Text(spot.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 20)),
               ]),
             ),
-            if (present > 0) ...[
+            if (present >= 3) ...[
               const SizedBox(width: 10),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 Text(crowd ?? 'Normal', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600)),
@@ -451,6 +468,47 @@ class PlaceSheet extends StatelessWidget {
               const SizedBox(width: 8),
               Text(people, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink)),
             ]),
+          ],
+          // Live-Momente als Bildreihe (Entwurf): Tipp öffnet die Story.
+          if (moments.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 112,
+              child: ListView(scrollDirection: Axis.horizontal, children: [
+                for (final (i, m) in moments.take(8).indexed)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Pressable(
+                      onTap: () => LoclRoutes.moments(context, [spot.id], start: i),
+                      child: Container(
+                        width: 80,
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          gradient: const LinearGradient(colors: [Color(0xFFF5A524), Color(0xFFE8175D), Color(0xFF7B5CFF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: Stack(fit: StackFit.expand, children: [
+                            Container(color: placeColors(spot.category).$1),
+                            if (m.mediaUrl != null && !m.isVideo) NetImage(m.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                            Positioned(left: 5, top: 5, child: personAvatarOf(m.author, size: 22, ring: true)),
+                            Positioned(
+                              left: 5,
+                              bottom: 5,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(6)),
+                                child: Text(m.agoText(now), style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w700, color: const Color(0xFF111111))),
+                              ),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
+            ),
           ],
           if (rows.isNotEmpty) ...[
             const SizedBox(height: 10),

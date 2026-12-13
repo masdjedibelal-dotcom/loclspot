@@ -640,8 +640,12 @@ class _SpotMapState extends State<SpotMap> {
       final latSpan = (b.northeast.latitude - b.southwest.latitude).abs();
       final north = b.northeast.latitude - latSpan * ((pad.top + 90) / size.height);
       final south = b.southwest.latitude + latSpan * (pad.bottom / size.height);
+      // Links/rechts Rand frei lassen, damit Text-Pins nicht abgeschnitten werden.
+      final lngSpan = (b.northeast.longitude - b.southwest.longitude).abs();
+      final west = b.southwest.longitude + lngSpan * (70 / size.width);
+      final east = b.northeast.longitude - lngSpan * (70 / size.width);
       inView = located
-          .where((s) => b.contains(gm.LatLng(s.lat!, s.lng!)) && s.lat! <= north && s.lat! >= south)
+          .where((s) => b.contains(gm.LatLng(s.lat!, s.lng!)) && s.lat! <= north && s.lat! >= south && s.lng! >= west && s.lng! <= east)
           .toList();
     }
     final rank = widget.rank;
@@ -652,14 +656,18 @@ class _SpotMapState extends State<SpotMap> {
     // Moment, Event/Gesuch). Ist im Ausschnitt kaum was los, ergänzen die
     // besten ruhigen Spots bis 4 Pins, damit die Karte nie leer ist.
     bool live(LoclSpot s) => widget.pins[s.id]?.notable ?? false;
-    final ordered = [...inView.where(live), ...inView.where((s) => !live(s))];
+    // Entwurf: nur Pins mit Grund (Moment, Aktivität, Freunde, Andrang, Event).
+    // Reine Namens-Pins nur, wenn im Ausschnitt gar nichts los ist (max. 3).
+    final lively = inView.where(live).toList();
+    final ordered = lively.isNotEmpty ? lively : inView.take(3).toList();
     // Immer bis maxPins: die Karte zeigt dieselben Spots wie der Feed.
     final limit = widget.maxPins;
     final out = <LoclSpot>[];
     final me = widget.myPosition;
     // Ein Pin braucht ~120 x 70 pt (Text-Pille bzw. Bild-Kachel): so weit auseinander.
     final dLat = b == null ? 0.0006 : (b.northeast.latitude - b.southwest.latitude).abs() * (70 / size.height);
-    final dLng = b == null ? 0.0012 : (b.northeast.longitude - b.southwest.longitude).abs() * (120 / size.width);
+    // Text-Pillen sind bis ~200 pt breit: seitlich mehr Abstand, sonst stapeln sie sich.
+    final dLng = b == null ? 0.0018 : (b.northeast.longitude - b.southwest.longitude).abs() * (170 / size.width);
     for (final s in ordered) {
       if (out.length >= limit) break;
       // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich

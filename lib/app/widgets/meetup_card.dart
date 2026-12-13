@@ -98,7 +98,8 @@ Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async 
 String? meetupWhy(BuildContext context, LoclMeetup m) {
   final store = context.store;
   if (m.host.id == store.userId) return null;
-  final fr = [m.host, ...m.joiners].where((p) => store.following.contains(p.id)).toList();
+  // Nur Mitmachende: der Ersteller steht schon oben auf der Karte ("Noah ist dabei" bei Noahs eigener Aktivität ist doppelt).
+  final fr = m.joiners.where((p) => p.id != m.host.id && store.following.contains(p.id)).toList();
   if (fr.length == 1) return '${fr[0].firstName} ist dabei';
   if (fr.length > 1) return '${fr[0].firstName} und ${fr.length - 1} ${fr.length == 2 ? 'Freund' : 'Freunde'} dabei';
   if (m.groupId != null) {
@@ -148,7 +149,6 @@ class _ActCard extends StatelessWidget {
     final joined = m.joiners.any((p) => p.id == store.userId);
     final people = [m.host, ...m.joiners];
     final text = meetupText(context, m);
-    final when = meetupWhenWhere(context, m, showSpot: showSpot);
     final fs = wide ? 20.0 : 17.0;
     const ink = Color(0xFF111111);
     return Material(
@@ -166,10 +166,10 @@ class _ActCard extends StatelessWidget {
               const SizedBox(width: 6),
               Text(mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 13, color: ink)),
               const SizedBox(width: 6),
-              Expanded(
-                child: Text('${m.activity ?? 'Aktivität'} · $when', maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: ink.withValues(alpha: 0.6))),
-              ),
+              // Belal 13.12.: Symbole statt Text – Art als Icon, Uhr + Zeit, Pin + Ort.
+              Icon(activityIcon(m.activity ?? ''), size: 15, color: ink.withValues(alpha: 0.6)),
+              const SizedBox(width: 8),
+              Expanded(child: _metaIcons(context, m, showSpot, ink.withValues(alpha: 0.6))),
             ]),
             const SizedBox(height: 10),
             SizedBox(
@@ -875,4 +875,24 @@ Future<void> shareMeetup(BuildContext context, LoclMeetup m) {
   final what = m.activity ?? 'eine Aktivität';
   final when = meetupWhenWhere(context, m);
   return SharePlus.instance.share(ShareParams(text: 'Kommst du mit? $what · $when\nAuf dale: ${meetupLink(m)}'));
+}
+
+
+/// Zeit und Ort als kleine Symbol-Zeile: (Uhr) Sa 10:00  (Pin) Vits Kaffee.
+Widget _metaIcons(BuildContext context, LoclMeetup m, bool showSpot, Color c) {
+  final store = context.store;
+  final where = meetupWhere(context, m);
+  final style = LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: c);
+  final hasPlace = showSpot && where != 'Ort offen';
+  return Row(children: [
+    Icon(Icons.schedule_rounded, size: 13, color: c),
+    const SizedBox(width: 3),
+    Text(m.startsAt == null ? 'offen' : meetupWhen(m, store.now).replaceFirst('Um ', ''), style: style),
+    if (hasPlace) ...[
+      const SizedBox(width: 8),
+      Icon(Icons.place_rounded, size: 13, color: c),
+      const SizedBox(width: 2),
+      Flexible(child: Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+    ],
+  ]);
 }

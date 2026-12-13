@@ -7,6 +7,7 @@ import '../data/here.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/spot_map.dart' show categoryIcon;
 import '../widgets/invite.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
@@ -259,7 +260,19 @@ class _SpotScreenState extends State<SpotScreen> {
             ]),
             const SizedBox(height: 14),
             Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              Text(facts.join(' · '), style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
+              // Symbole statt Text (Belal 13.12.): Art, Weg zu Fuß bzw. Entfernung.
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(categoryIcon(s.category), size: 14, color: fg),
+                const SizedBox(width: 4),
+                Text(s.categoryLabel, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
+                if (facts.length > 1) ...[
+                  const SizedBox(width: 10),
+                  Icon((s.distanceKm ?? 99) < 3 ? Icons.directions_walk_rounded : Icons.near_me_rounded, size: 14, color: fg),
+                  const SizedBox(width: 3),
+                  Text((s.distanceKm ?? 99) < 3 ? walkText(s.distanceKm).replaceAll(' zu Fuß', '') : s.distanceText,
+                      style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w600, color: fg)),
+                ],
+              ]),
               if (crowd != null)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),

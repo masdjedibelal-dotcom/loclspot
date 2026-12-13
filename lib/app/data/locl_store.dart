@@ -311,7 +311,7 @@ class LoclStore extends ChangeNotifier {
   List<LoclSpot> cityList(String category, {int n = 10, double maxKm = 25}) {
     final pool = _spots.values
         .where((s) => s.category == category &&
-            (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm && !s.isVenue && !s.isJunk)
+            (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm && !s.isVenue && !s.isJunk && s.hasName)
         .toList()
       // Umgebung: Nähe zählt stark (jeder km kostet deutlich), Stadt: gar nicht.
       ..sort((a, b) {

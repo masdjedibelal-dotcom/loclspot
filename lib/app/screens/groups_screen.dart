@@ -326,11 +326,28 @@ class _MyGroupCard extends StatelessWidget {
                   : InkWell(
                       onTap: () => showMeetup(context, next),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('NÄCHSTE AKTIVITÄT', style: LoclType.meta.copyWith(fontSize: 10.5, fontWeight: FontWeight.w800, color: fg)),
-                        Text('${meetupWhen(next, store.now)} · ${meetupWhere(context, next)}',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13)),
-                        Text(meetupText(context, next), maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                        // Ohne Label-Text: Symbol der Aktivität + Text, darunter Uhr/Ort als Symbole.
+                        Row(children: [
+                          Icon(activityIcon(next.activity ?? ''), size: 15, color: fg),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(meetupText(context, next).isEmpty ? (next.activity ?? 'Aktivität') : meetupText(context, next),
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13)),
+                          ),
+                        ]),
+                        const SizedBox(height: 3),
+                        Row(children: [
+                          const Icon(Icons.schedule_rounded, size: 13, color: Color(0xFF666666)),
+                          const SizedBox(width: 3),
+                          Text(meetupWhen(next, store.now).replaceFirst('Um ', ''), style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                          const SizedBox(width: 8),
+                          const Icon(Icons.place_rounded, size: 13, color: Color(0xFF666666)),
+                          const SizedBox(width: 2),
+                          Flexible(
+                            child: Text(meetupWhere(context, next),
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                          ),
+                        ]),
                       ]),
                     ),
             ),
