@@ -420,7 +420,7 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: padding,
       maxPins: mini ? 6 : 12,
       searchButton: !mini,
-      onSpotTap: (s) => mini ? _setFeed(false) : LoclRoutes.spot(context, s),
+      onSpotTap: (s) => mini ? _setFeed(false) : _pickSpot(s),
       rank: live.rank,
       onAreaChanged: mini ? null : (la, ln) => store.exploreArea(la, ln),
       onVisible: mini
@@ -447,6 +447,18 @@ class _HomeScreenState extends State<HomeScreen> {
               });
             },
     );
+  }
+
+  /// Tipp auf Pin oder Karte (Entwurf): Pin hervorheben, Karussell
+  /// nachziehen, halbes Blatt mit Andrang, Leuten und Aktivitäten.
+  void _pickSpot(LoclSpot s) {
+    setState(() => _focus = s.id);
+    final i = (_shown ?? const <String>[]).indexOf(s.id);
+    if (i >= 0 && _pages.hasClients && (_pages.page?.round() ?? 0) != i) {
+      _syncingPages = true;
+      _pages.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut).whenComplete(() => _syncingPages = false);
+    }
+    showPlaceSheet(context, s, onOpen: () => LoclRoutes.spot(context, s));
   }
 
   Widget _buildMap(LiveNow live) {
@@ -498,7 +510,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
           ),
           SizedBox(
-            height: textScaled(context, 104),
+            height: textScaled(context, 124),
             child: cards.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -514,7 +526,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     },
                     itemBuilder: (_, i) => Padding(
                       padding: EdgeInsets.only(left: i == 0 ? 14 : 5, right: 5),
-                      child: PlaceCard(spot: cards[i], live: live, width: double.infinity, onTap: () => LoclRoutes.spot(context, cards[i])),
+                      child: PlaceCard(
+                        spot: cards[i],
+                        live: live,
+                        width: double.infinity,
+                        index: i + 1,
+                        selected: cards[i].id == (_focus ?? cards.first.id),
+                        onTap: () => _pickSpot(cards[i]),
+                      ),
                     ),
                   ),
           ),
@@ -663,7 +682,7 @@ class _HomeScreenState extends State<HomeScreen> {
               )
             else
               SizedBox(
-                height: textScaled(context, 112),
+                height: textScaled(context, 136),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
@@ -675,7 +694,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           spot: s,
                           live: live,
                           reason: best.contains(s.id) ? 'Beliebt · Starte hier was' : null,
-                          onTap: () => LoclRoutes.spot(context, s),
+                          onTap: () => showPlaceSheet(context, s, onOpen: () => LoclRoutes.spot(context, s)),
                         ),
                       ),
                   ],

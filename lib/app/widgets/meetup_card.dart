@@ -76,6 +76,9 @@ String meetupText(BuildContext context, LoclMeetup m) {
   return t;
 }
 
+/// Mitmachen / Absagen (mit Anmelde- und Profil-Prüfung).
+Future<void> toggleJoinMeetup(BuildContext context, LoclMeetup m, bool joined) => _toggleJoin(context, m, joined);
+
 Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async {
   if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
   if (!context.mounted) return;

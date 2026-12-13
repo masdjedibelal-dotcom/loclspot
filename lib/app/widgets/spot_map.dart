@@ -327,98 +327,122 @@ class _SpotMapState extends State<SpotMap> {
   }
 
   static const _pr = 3.0; // Pixel pro logischem Punkt
-  static const _w = 180.0, _tileW = 50.0, _tileH = 60.0, _top = 14.0;
-  static const _h = _top + _tileH + 20;
+  static const _w = 200.0, _tileW = 52.0, _tileH = 66.0, _stem = 7.0, _pillH = 34.0;
+  static const _h = 10 + _tileH + 12 + _stem;
 
-  /// Zeichnet einen Spot-Pin (Umbau 13.12., gemischt): mit aktuellem Moment
-  /// das Bild mit Story-Rand, sonst ein Farbkreis je Art mit Symbol. Darunter
-  /// eine kurze Zeile (Freunde-Gesichter, "Bouldern in 40 Min.", "Wird voll"),
-  /// oben rechts die schwarze Zahl offener Aktivitäten.
+  /// Bild-Pin, wenn ein aktueller Moment ein Foto hat.
+  static bool _isPhoto(SpotPinData d) => d.moment && d.image != null;
+
+  /// Wie hoch die Mitte des Pins über der Spitze liegt (für den Puls).
+  static double _centerUp(SpotPinData d) => _isPhoto(d) ? _stem + 12 + _tileH / 2 : _stem + _pillH / 2;
+
+  /// Text am Pin (wie im Entwurf): Freunde, Aktivität bald, Event, Andrang,
+  /// sonst Zahl der Aktivitäten / Leute, sonst der Name des Orts.
+  static String _pinText(LoclSpot s, SpotPinData d) {
+    if (d.line != null) return d.line!;
+    if (d.acts > 0) return d.acts == 1 ? '1 Aktivität' : '${d.acts} Aktivitäten';
+    final total = math.max(d.count, math.max(d.friends.length, d.people.length));
+    if (total > 0) return '$total da';
+    final n = s.hasName ? s.name : s.categoryLabel;
+    return n.length > 22 ? '${n.substring(0, 21)}…' : n;
+  }
+
+  /// Farbe der Text-Zeile: Event schwarz, Andrang orange, sonst weiß.
+  static (Color, Color) _pinColors(String text) {
+    if (text.startsWith('★')) return (const Color(0xFF111111), Colors.white);
+    if (text == 'Wird voll' || text == 'Richtig voll') return (const Color(0xFFF0783C), Colors.white);
+    return (Colors.white, const Color(0xFF111111));
+  }
+
+  /// Zeichnet einen Spot-Pin wie im Entwurf (Umbau 13.12.):
+  /// - mit aktuellem Foto: Bild-Kachel mit Story-Verlauf, darunter die Zeile,
+  /// - sonst eine Text-Pille mit farbigem Symbol ("Bouldern in 40 Min.",
+  ///   "Wird voll", "★ Kino 19:30", "3 Aktivitäten" oder der Name).
+  /// Unten ein kurzer Stiel, dessen Spitze auf dem Ort liegt.
   Future<gm.BitmapDescriptor> _spotIcon(LoclSpot s, SpotPinData d, {bool focused = false}) async {
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec)..scale(_pr);
-    final tile = RRect.fromRectAndRadius(Rect.fromLTWH((_w - _tileW) / 2, _top, _tileW, _tileH), const Radius.circular(14));
-    final img = d.moment && d.image != null ? await _load(d.image!) : null;
+    final img = _isPhoto(d) ? await _load(d.image!) : null;
     final (bg, fg) = placeColors(s.category);
-    Rect shape;
+    final text = _pinText(s, d);
+    final (lbg, lfg) = _pinColors(text);
+    const shadow = Color(0x38000000);
+    // Stiel
+    canvas.drawRect(Rect.fromLTWH(_w / 2 - 1, _h - _stem, 2, _stem), Paint()..color = const Color(0xFF111111));
     if (img != null) {
-      shape = tile.outerRect;
-      canvas.drawRRect(tile.shift(const Offset(0, 3)), Paint()..color = const Color(0x40000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-      canvas.drawRRect(tile, Paint()..color = bg);
+      final tile = RRect.fromRectAndRadius(Rect.fromLTWH((_w - _tileW) / 2, 10, _tileW, _tileH), const Radius.circular(16));
+      canvas.drawRRect(tile.shift(const Offset(0, 4)), Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+      // Story-Verlauf (orange -> pink -> violett), innen weißer Rand
+      canvas.drawRRect(tile, Paint()
+        ..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFF2A93B), Color(0xFFC8466E), Color(0xFF7A5BD0)], stops: [0, 0.6, 1])
+            .createShader(tile.outerRect));
+      final inner = RRect.fromRectAndRadius(tile.outerRect.deflate(3), const Radius.circular(13));
+      canvas.drawRRect(inner, Paint()..color = Colors.white);
+      final pic = RRect.fromRectAndRadius(tile.outerRect.deflate(5), const Radius.circular(11));
       canvas.save();
-      canvas.clipRRect(tile);
-      _drawCover(canvas, img, tile.outerRect);
+      canvas.clipRRect(pic);
+      canvas.drawRect(pic.outerRect, Paint()..color = bg);
+      _drawCover(canvas, img, pic.outerRect);
       canvas.restore();
-      // Story-Rand: pink bei Freunden, sonst schwarz.
-      canvas.drawRRect(tile.inflate(1.5), Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..color = d.friends.isNotEmpty ? LoclColors.pink : const Color(0xFF111111));
-      canvas.drawRRect(tile.deflate(1), Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.5
-        ..color = Colors.white);
-    } else {
-      // Farbkreis je Art mit Symbol (gleich wie Ort-Karten und Kacheln).
-      final c = tile.center;
-      const r = 21.0;
-      shape = Rect.fromCircle(center: c, radius: r);
-      canvas.drawCircle(c.translate(0, 2.5), r, Paint()..color = const Color(0x40000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-      canvas.drawCircle(c, r + 3, Paint()..color = d.friends.isNotEmpty ? LoclColors.pink : Colors.white);
-      canvas.drawCircle(c, r, Paint()..color = bg);
-      final icon = categoryIcon(s.category);
+      if (focused) {
+        canvas.drawRRect(tile.inflate(3), Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = const Color(0xFF111111));
+      }
+      // Zeile unter dem Bild (überlappt die Kachel leicht)
       final tp = TextPainter(
-        text: TextSpan(
-          text: String.fromCharCode(icon.codePoint),
-          style: TextStyle(fontSize: 22, fontFamily: icon.fontFamily, package: icon.fontPackage, color: fg),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
-    }
-    if (focused) {
-      final f = RRect.fromRectAndRadius(shape.inflate(5), Radius.circular(img != null ? 18 : 99));
-      canvas.drawRRect(f, Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3.5
-        ..color = const Color(0xFF111111));
-    }
-    // Zeile unter dem Pin: Gesichter (Freunde zuerst) + kurzer Text.
-    final faces = [...d.friends, ...d.people.where((p) => !d.friends.any((f) => f.id == p.id))].take(3).toList();
-    final total = math.max(d.count, math.max(d.friends.length, d.people.length));
-    final text = d.line ?? (total > 0 ? '$total da' : null);
-    if (faces.isNotEmpty || text != null) {
-      final tp = TextPainter(
-        text: TextSpan(text: text ?? '', style: TextStyle(fontFamily: LoclType.body, fontSize: 10.5, fontWeight: FontWeight.w800, color: const Color(0xFF111111))),
+        text: TextSpan(text: text, style: TextStyle(fontFamily: LoclType.body, fontSize: 11, fontWeight: FontWeight.w800, color: lfg)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
         ellipsis: '…',
-      )..layout(maxWidth: _w - 30 - faces.length * 12);
-      const av = 8.0;
-      final facesW = faces.isEmpty ? 0.0 : av * 2 + (faces.length - 1) * 11.0;
-      final w = 7 + facesW + (faces.isNotEmpty && text != null ? 4 : 0) + (text == null ? 0 : tp.width) + 7;
-      final top = shape.bottom - 4;
-      final r = RRect.fromRectAndRadius(Rect.fromLTWH(_w / 2 - w / 2, top, w, 20), const Radius.circular(10));
-      canvas.drawRRect(r.shift(const Offset(0, 1.5)), Paint()..color = const Color(0x33000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2));
-      canvas.drawRRect(r, Paint()..color = Colors.white);
-      var x = r.left + 7 + av;
-      for (final p in faces) {
-        await _avatar(canvas, p, Offset(x, r.center.dy), av, ring: d.friends.any((f) => f.id == p.id) ? LoclColors.pink : Colors.white, ringW: 1.5);
-        x += 11;
-      }
-      if (text != null) tp.paint(canvas, Offset(r.right - 7 - tp.width, r.center.dy - tp.height / 2));
-    }
-    // Schwarze Zahl: offene Aktivitäten (nie Null).
-    if (d.acts > 0) {
+      )..layout(maxWidth: _w - 24);
+      final lw = tp.width + 16;
+      final lr = RRect.fromRectAndRadius(Rect.fromLTWH(_w / 2 - lw / 2, tile.bottom - 10, lw, 22), const Radius.circular(11));
+      canvas.drawRRect(lr.shift(const Offset(0, 2)), Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+      canvas.drawRRect(lr, Paint()..color = lbg);
+      tp.paint(canvas, Offset(lr.left + 8, lr.center.dy - tp.height / 2));
+    } else {
+      // Text-Pille: kleiner Farbkreis mit Symbol + Text
       final tp = TextPainter(
-        text: TextSpan(text: '${d.acts}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
+        text: TextSpan(text: text, style: TextStyle(fontFamily: LoclType.body, fontSize: 12, fontWeight: FontWeight.w800, color: lfg)),
         textDirection: TextDirection.ltr,
-      )..layout();
-      final c = Offset(shape.right - 2, shape.top + 2);
-      final rr = math.max(9.0, tp.width / 2 + 5);
-      canvas.drawCircle(c, rr + 2, Paint()..color = Colors.white);
-      canvas.drawCircle(c, rr, Paint()..color = const Color(0xFF111111));
-      tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+        maxLines: 1,
+        ellipsis: '…',
+      )..layout(maxWidth: _w - 50);
+      final pw = 5 + 24 + 6 + tp.width + 11;
+      final pill = RRect.fromRectAndRadius(Rect.fromLTWH(_w / 2 - pw / 2, _h - _stem - _pillH, pw, _pillH), const Radius.circular(_pillH / 2));
+      canvas.drawRRect(pill.shift(const Offset(0, 4)), Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+      canvas.drawRRect(pill, Paint()..color = lbg);
+      if (d.friends.isNotEmpty) {
+        canvas.drawRRect(pill.inflate(1), Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2
+          ..color = LoclColors.pink);
+      }
+      if (focused) {
+        canvas.drawRRect(pill.inflate(3), Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = const Color(0xFF111111));
+      }
+      final c = Offset(pill.left + 5 + 12, pill.center.dy);
+      final friend = d.friends.firstOrNull;
+      if (friend != null) {
+        await _avatar(canvas, friend, c, 12, ring: Colors.white, ringW: 0);
+      } else {
+        canvas.drawCircle(c, 12, Paint()..color = bg);
+        final icon = categoryIcon(s.category);
+        final ip = TextPainter(
+          text: TextSpan(
+            text: String.fromCharCode(icon.codePoint),
+            style: TextStyle(fontSize: 14, fontFamily: icon.fontFamily, package: icon.fontPackage, color: fg),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        ip.paint(canvas, c - Offset(ip.width / 2, ip.height / 2));
+      }
+      tp.paint(canvas, Offset(c.dx + 12 + 6, pill.center.dy - tp.height / 2));
     }
     final out = await rec.endRecording().toImage((_w * _pr).toInt(), (_h * _pr).toInt());
     final bytes = await out.toByteData(format: ui.ImageByteFormat.png);
@@ -579,24 +603,26 @@ class _SpotMapState extends State<SpotMap> {
     if (DateTime.now().isBefore(_frozenUntil)) return;
     final b = await ctrl.getVisibleRegion();
     if (!mounted) return;
-    // Pins und Karussell folgen sofort dem Ausschnitt, aus den schon
-    // geladenen Spots (kein Nachladen, also kein Springen und keine Lücken).
-    setState(() => _bounds = b);
     final c = ((b.northeast.latitude + b.southwest.latitude) / 2, (b.northeast.longitude + b.southwest.longitude) / 2);
     final last = _lastCenter;
+    // Mit Knopf (große Karte, wie im Entwurf): Verschieben oder Zoomen ändert
+    // nichts an Pins und Karussell. Erst "Hier schauen" lädt die neue Gegend.
+    if (widget.searchButton && _bounds != null && last != null) {
+      final cur = _bounds!;
+      final span = (cur.northeast.latitude - cur.southwest.latitude).abs();
+      final newSpan = (b.northeast.latitude - b.southwest.latitude).abs();
+      final moved = (last.$1 - c.$1).abs() > span * 0.12 || (last.$2 - c.$2).abs() > span * 0.12 || (newSpan / span - 1).abs() > 0.3;
+      if (moved != (_pending != null)) setState(() => _pending = moved ? b : null);
+      if (moved) _pending = b;
+      return;
+    }
+    setState(() => _bounds = b);
     if (last == null) {
       _lastCenter = c;
       widget.onAreaChanged?.call(c.$1, c.$2);
     } else if ((last.$1 - c.$1).abs() + (last.$2 - c.$2).abs() > 0.006) {
-      // Neue Gegend: erst auf Wunsch laden ("In diesem Bereich suchen").
-      if (widget.searchButton) {
-        setState(() => _pending = b);
-      } else {
-        _lastCenter = c;
-        widget.onAreaChanged?.call(c.$1, c.$2);
-      }
-    } else if (_pending != null) {
-      setState(() => _pending = null);
+      _lastCenter = c;
+      widget.onAreaChanged?.call(c.$1, c.$2);
     }
   }
 
@@ -631,9 +657,9 @@ class _SpotMapState extends State<SpotMap> {
     final limit = widget.maxPins;
     final out = <LoclSpot>[];
     final me = widget.myPosition;
-    // Ein Pin braucht ~95 x 95 pt (Kachel + Avatar-Leiste): so weit auseinander.
-    final dLat = b == null ? 0.0006 : (b.northeast.latitude - b.southwest.latitude).abs() * (95 / size.height);
-    final dLng = b == null ? 0.0008 : (b.northeast.longitude - b.southwest.longitude).abs() * (95 / size.width);
+    // Ein Pin braucht ~120 x 70 pt (Text-Pille bzw. Bild-Kachel): so weit auseinander.
+    final dLat = b == null ? 0.0006 : (b.northeast.latitude - b.southwest.latitude).abs() * (70 / size.height);
+    final dLng = b == null ? 0.0012 : (b.northeast.longitude - b.southwest.longitude).abs() * (120 / size.width);
     for (final s in ordered) {
       if (out.length >= limit) break;
       // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich
@@ -739,8 +765,8 @@ class _SpotMapState extends State<SpotMap> {
           if ((widget.pins[s.id]?.pulse ?? 0) > 0)
             gm.Circle(
               circleId: gm.CircleId('p_${s.id}'),
-              center: gm.LatLng(s.lat! + _mPerPx(s.lat!) * (_tileH / 2) / 111320, s.lng!),
-              radius: _mPerPx(s.lat!) * (_tileH / 2 + 4 + (10.0 + 2.0 * widget.pins[s.id]!.pulse) * _phase * 2),
+              center: gm.LatLng(s.lat! + _mPerPx(s.lat!) * _centerUp(widget.pins[s.id]!) / 111320, s.lng!),
+              radius: _mPerPx(s.lat!) * ((_isPhoto(widget.pins[s.id]!) ? _tileH / 2 : _pillH / 2) + 4 + (10.0 + 2.0 * widget.pins[s.id]!.pulse) * _phase * 2),
               fillColor: LoclColors.pink.withValues(alpha: 0.22 * (1 - _phase)),
               strokeColor: LoclColors.pink.withValues(alpha: 0.6 * (1 - _phase)),
               strokeWidth: 2,
@@ -779,7 +805,7 @@ class _SpotMapState extends State<SpotMap> {
               markerId: gm.MarkerId(s.id),
               position: gm.LatLng(s.lat!, s.lng!),
               icon: icon,
-              anchor: const Offset(0.5, (_top + _tileH) / _h),
+              anchor: const Offset(0.5, 1),
               zIndexInt: s.id == widget._hl ? 9 : 2 + ((widget.pins[s.id]?.friends.isNotEmpty ?? false) ? 2 : 0) + ((widget.pins[s.id]?.count ?? 0) > 0 ? 1 : 0),
               onTap: () => widget.onSpotTap(s),
             ),
@@ -821,7 +847,7 @@ class _SpotMapState extends State<SpotMap> {
     return Stack(children: [
       Positioned.fill(child: map),
       Positioned(
-        top: widget.padding.top - 58, left: 0, right: 0,
+        top: widget.padding.top + 6, left: 0, right: 0,
         child: Center(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),

@@ -12,6 +12,7 @@ import '../data/live_now.dart';
 import '../widgets/home_parts.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/spot_map.dart';
+import 'all_lists_screen.dart';
 
 /// Entdecken (Umbau 13.12.): ohne Zeitdruck, ganze Stadt, planen. Home ist
 /// "jetzt und nah". Aufbau: Suche, Stimmungen (in Pin-Farben), Plan mir den
@@ -34,26 +35,6 @@ class _ListsScreenState extends State<ListsScreen> {
   bool _nearOnly = false;
   double get _maxKm => _nearOnly ? 4 : 25;
 
-  /// Stimmungen = Kategorien, in denselben Farben wie die Pins.
-  static const _moods = <(String, String)>[
-    ('Kaffee', 'cafe'),
-    ('Draußen', 'outdoor'),
-    ('Sport', 'sport'),
-    ('Drinks', 'bar'),
-    ('Essen', 'food'),
-    ('Kultur', 'culture'),
-    ('Nachts', 'nightlife'),
-  ];
-
-  static final _cityLists = <(String, String, Color, IconData)>[
-    ('Top Kaffee', 'cafe', LoclColors.sun, Icons.local_cafe_rounded),
-    ('Bestes Essen', 'food', LoclColors.hotPink, Icons.restaurant_rounded),
-    ('Beste Bars', 'bar', LoclColors.violet, Icons.local_bar_rounded),
-    ('Clubs', 'nightlife', LoclColors.ink, Icons.nightlife_rounded),
-    ('Parks & Seen', 'outdoor', LoclColors.mint, Icons.park_rounded),
-    ('Museen & Kunst', 'culture', LoclColors.sky, Icons.museum_rounded),
-  ];
-
   Future<void> _newList() => createNewList(context);
 
   String _coversKey = '';
@@ -71,7 +52,7 @@ class _ListsScreenState extends State<ListsScreen> {
     if (!mounted) return;
     final all = <LoclSpot>[
       ...spots,
-      for (final c in _cityLists) ...store.cityList(c.$2, maxKm: _maxKm).take(1),
+      for (final c in systemLists) ...store.cityList(c.$3, maxKm: _maxKm).take(5),
     ];
     for (var i = 0; i < all.length && i < 48; i += 12) {
       store.ensureCovers(all.sublist(i, i + 12 > all.length ? all.length : i + 12));
@@ -113,9 +94,7 @@ class _ListsScreenState extends State<ListsScreen> {
     final followed = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
     final live = LiveNow(store);
     final week = _weekEvents();
-    final best = store.cityList(_mood, n: 8, maxKm: _maxKm);
-    final fromDale = store.forYouLists.where((l) => l.owner.username == 'dale').toList();
-    final fromPeople = store.forYouLists.where((l) => l.owner.username != 'dale').toList();
+    final best = store.cityList(_mood, n: 5, maxKm: _maxKm);
     const pad = EdgeInsets.symmetric(horizontal: 16);
     Widget title(String t, {Widget? trailing}) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 24, 12, 10),
@@ -153,24 +132,9 @@ class _ListsScreenState extends State<ListsScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            // Stimmungen
-            SizedBox(
-              height: 38,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: pad,
-                children: [
-                  for (final (label, cat) in _moods)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: _MoodChip(label: label, category: cat, selected: _mood == cat, onTap: () => setState(() => _mood = cat)),
-                    ),
-                ],
-              ),
-            ),
             // Plan mir den Tag
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
               child: SoftCard(
                 color: LoclColors.lilac,
                 padding: const EdgeInsets.all(14),
@@ -212,58 +176,36 @@ class _ListsScreenState extends State<ListsScreen> {
                   ],
                 ),
               ),
-            // Top-Listen (eigene Bewertung, ohne Ketten)
+            // Top-Listen (Belal 13.12.): eine System-Liste wählen, darunter
+            // ihre 5 besten Orte; Umgebung / Ganze Stadt; "Alle" = alle Listen.
             title('Top-Listen',
-                trailing: SmallChip(label: _nearOnly ? 'Umgebung' : 'Ganze Stadt', selected: false, onTap: () => setState(() => _nearOnly = !_nearOnly))),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  SmallChip(label: _nearOnly ? 'Umgebung' : 'Ganze Stadt', selected: false, onTap: () => setState(() => _nearOnly = !_nearOnly)),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TopListsScreen(maxKm: _maxKm))),
+                    style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
+                    child: Text('Alle', style: LoclType.textStrong.copyWith(fontSize: 14)),
+                  ),
+                ])),
             SizedBox(
-              height: 132,
-              child: ListView.separated(
+              height: 38,
+              child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: pad,
-                clipBehavior: Clip.none,
-                itemCount: _cityLists.length + fromDale.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 10),
-                itemBuilder: (_, i) {
-                  if (i < fromDale.length) return SizedBox(width: 150, child: ListCard(list: fromDale[i]));
-                  final (title, cat, color, icon) = _cityLists[i - fromDale.length];
-                  final top = store.cityList(cat, maxKm: _maxKm);
-                  final n = top.length;
-                  final img = top.isEmpty ? null : store.coverFor(top.first);
-                  final fg = img != null ? LoclColors.white : LoclColors.onColor(color);
-                  return Pressable(
-                    onTap: () => LoclRoutes.cityList(context, title: _nearOnly ? '$title in der Nähe' : title, category: cat, color: color, maxKm: _maxKm),
-                    child: Container(
-                      width: 150,
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(22),
-                        image: img == null
-                            ? null
-                            : DecorationImage(
-                                image: NetworkImage(img),
-                                fit: BoxFit.cover,
-                                onError: (_, __) {},
-                                colorFilter: const ColorFilter.mode(Color(0x66000000), BlendMode.darken)),
-                      ),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Icon(icon, color: fg),
-                        const Spacer(),
-                        Flexible(child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 16, color: fg))),
-                        Text(n == 0 ? 'Wird gerade gesammelt' : 'Top $n',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: fg, fontSize: 12)),
-                      ]),
+                children: [
+                  for (final (label, _, cat, _, _) in systemLists)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: _MoodChip(label: label, category: cat, selected: _mood == cat, onTap: () => setState(() => _mood = cat)),
                     ),
-                  );
-                },
+                ],
               ),
             ),
-            // Beste Orte für die gewählte Stimmung
-            title('Beste Orte: ${_moods.firstWhere((m) => m.$2 == _mood).$1}'),
+            const SizedBox(height: 12),
             if (best.isEmpty)
               const Padding(padding: pad, child: EmptyLine('Wird gerade gesammelt', icon: Icons.place_outlined))
-            else
-              for (final s in best)
+            else ...[
+              for (final (i, s) in best.take(5).indexed)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
                   child: Row(children: [
@@ -271,6 +213,7 @@ class _ListsScreenState extends State<ListsScreen> {
                         child: PlaceCard(
                             spot: s,
                             live: live,
+                            index: i + 1,
                             width: double.infinity,
                             reason: s.distanceText.isEmpty ? null : '${s.categoryLabel} · ${s.distanceText}',
                             onTap: () => LoclRoutes.spot(context, s))),
@@ -278,8 +221,31 @@ class _ListsScreenState extends State<ListsScreen> {
                     StartPlusButton(spot: s, size: 38),
                   ]),
                 ),
-            // Listen von Leuten
-            title('Listen von Leuten', trailing: RoundIconButton(icon: Icons.add_rounded, label: 'Neue Liste', onPressed: _newList)),
+              Padding(
+                padding: pad,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () {
+                      final l = systemLists.firstWhere((x) => x.$3 == _mood);
+                      LoclRoutes.cityList(context, title: _nearOnly ? '${l.$2} in der Nähe' : l.$2, category: l.$3, color: l.$4, maxKm: _maxKm);
+                    },
+                    style: TextButton.styleFrom(foregroundColor: LoclColors.ink, padding: EdgeInsets.zero),
+                    child: Text('Ganze Liste ansehen', style: LoclType.textStrong.copyWith(fontSize: 14, decoration: TextDecoration.underline)),
+                  ),
+                ),
+              ),
+            ],
+            // Listen von Leuten (dale + Creator), die neuesten 4, "Alle" = alle.
+            title('Listen von Leuten',
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  RoundIconButton(icon: Icons.add_rounded, label: 'Neue Liste', onPressed: _newList),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PeopleListsScreen(mine: _tab != 'Neu'))),
+                    style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
+                    child: Text('Alle', style: LoclType.textStrong.copyWith(fontSize: 14)),
+                  ),
+                ])),
             Padding(
               padding: pad,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -292,27 +258,11 @@ class _ListsScreenState extends State<ListsScreen> {
                 ]),
                 const SizedBox(height: 14),
                 if (_tab == 'Neu')
-                  ..._grid(fromPeople, empty: 'Noch keine Listen von anderen')
-                else ...[
-                  if (store.myLists.isEmpty && followed.isEmpty)
-                    EmptyCard(
-                      icon: Icons.bookmark_border_rounded,
-                      title: 'Noch keine Listen',
-                      action: 'Liste anlegen',
-                      onAction: _newList,
-                    ),
-                  if (store.myLists.isNotEmpty) ...[
-                    const LoclSectionLabel('Deine Listen'),
-                    const SizedBox(height: 8),
-                    ..._grid(store.myLists, mine: true),
-                    const SizedBox(height: 8),
-                  ],
-                  if (followed.isNotEmpty) ...[
-                    const LoclSectionLabel('Gefolgt'),
-                    const SizedBox(height: 8),
-                    ..._grid(followed),
-                  ],
-                ],
+                  ...listGrid(peopleLists(store.forYouLists).take(4).toList(), empty: 'Noch keine Listen von anderen')
+                else if (store.myLists.isEmpty && followed.isEmpty)
+                  EmptyCard(icon: Icons.bookmark_border_rounded, title: 'Noch keine Listen', action: 'Liste anlegen', onAction: _newList)
+                else
+                  ...listGrid([...store.myLists, ...followed].take(4).toList()),
               ]),
             ),
           ]),
@@ -321,21 +271,6 @@ class _ListsScreenState extends State<ListsScreen> {
     );
   }
 
-  List<Widget> _grid(List<LoclList> lists, {bool mine = false, String? empty}) {
-    if (lists.isEmpty && empty != null) return [EmptyLine(empty)];
-    final rows = <Widget>[];
-    for (var i = 0; i < lists.length; i += 2) {
-      rows.add(Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Row(children: [
-          Expanded(child: ListCard(list: lists[i], mine: mine)),
-          const SizedBox(width: 12),
-          Expanded(child: i + 1 < lists.length ? ListCard(list: lists[i + 1], mine: mine) : const SizedBox()),
-        ]),
-      ));
-    }
-    return rows;
-  }
 }
 
 class _MoodChip extends StatelessWidget {

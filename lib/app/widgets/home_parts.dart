@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
@@ -251,70 +252,307 @@ class _LiveTickerState extends State<LiveTicker> {
 /// Ort-Karte (überall gleich): Farbkachel mit Symbol und schwarzer Zahl
 /// (offene Aktivitäten), Art, Name, ein Grund, Gesichter + Zahl.
 class PlaceCard extends StatelessWidget {
-  const PlaceCard({super.key, required this.spot, required this.live, required this.onTap, this.reason, this.width = 270});
+  const PlaceCard({super.key, required this.spot, required this.live, required this.onTap, this.reason, this.width = 270, this.index, this.selected = false});
   final LoclSpot spot;
   final LiveNow live;
   final VoidCallback onTap;
   final String? reason;
   final double width;
 
+  /// Nummer des Pins (Karussell der Karte), sonst null.
+  final int? index;
+
+  /// Gerade auf der Karte ausgewählt: schwarzer Rand.
+  final bool selected;
+
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = placeColors(spot.category);
     final acts = live.openActs(spot.id);
-    final faces = [...?live.friends[spot.id], ...?live.people[spot.id]?.where((p) => !(live.friends[spot.id]?.any((f) => f.id == p.id) ?? false))];
-    final count = live.count(spot.id);
-    final crowd = crowdWord(count);
+    final faces = placeFaces(live, spot.id);
+    final crowd = crowdWord(live.count(spot.id));
+    final tag = [if (crowd != null) crowd, spot.categoryLabel].join(' · ').toUpperCase();
+    final people = placePeopleText(live, spot.id);
     return SizedBox(
       width: width,
       child: SoftCard(
-        padding: const EdgeInsets.all(10),
-        radius: 22,
+        padding: const EdgeInsets.all(12),
+        radius: 18,
         onTap: onTap,
-        child: Row(children: [
-          Stack(clipBehavior: Clip.none, children: [
-            Container(
-              width: 64,
-              height: 64,
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18)),
-              child: Icon(categoryIcon(spot.category), color: fg, size: 28),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(18),
+            border: selected ? Border.all(color: const Color(0xFF111111), width: 2) : null,
+          ),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Stack(clipBehavior: Clip.none, children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+                child: Icon(categoryIcon(spot.category), color: fg, size: 26),
+              ),
+              if (acts > 0)
+                Positioned(
+                  right: -8,
+                  top: -7,
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 22),
+                    height: 22,
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    alignment: Alignment.center,
+                    decoration:
+                        BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(11), border: Border.all(color: Colors.white, width: 2)),
+                    child: Text('$acts', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
+                  ),
+                ),
+            ]),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  if (index != null) ...[
+                    Container(
+                      width: 16,
+                      height: 16,
+                      alignment: Alignment.center,
+                      decoration: const BoxDecoration(color: Color(0xFF111111), shape: BoxShape.circle),
+                      child: Text('$index', style: LoclType.meta.copyWith(fontSize: 9, fontWeight: FontWeight.w800, color: Colors.white)),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(
+                    child: Text(tag,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: crowd != null ? const Color(0xFFB4501E) : fg)),
+                  ),
+                ]),
+                const SizedBox(height: 2),
+                Text(spot.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 16)),
+                const SizedBox(height: 2),
+                Text(reason ?? live.reason(spot),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                if (faces.isNotEmpty && people != null) ...[
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    LoclAvatarStack(avatars: [for (final p in faces.take(3)) personAvatarOf(p, size: 22)], size: 22),
+                    const SizedBox(width: 6),
+                    Flexible(child: Text(people, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink))),
+                  ]),
+                ],
+              ]),
             ),
-            if (acts > 0)
-              Positioned(
-                right: -5,
-                top: -5,
-                child: Container(
-                  constraints: const BoxConstraints(minWidth: 22),
-                  height: 22,
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  alignment: Alignment.center,
-                  decoration:
-                      BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(11), border: Border.all(color: Colors.white, width: 2)),
-                  child: Text('$acts', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Gesichter an einem Ort: Freunde zuerst, dann andere, die gerade da sind.
+List<LoclPerson> placeFaces(LiveNow live, String spotId) => [
+      ...?live.friends[spotId],
+      ...?live.people[spotId]?.where((p) => !(live.friends[spotId]?.any((f) => f.id == p.id) ?? false)),
+    ];
+
+/// "16 Leute da · 2 Freunde" (Belal 13.12.), null wenn niemand da ist.
+String? placePeopleText(LiveNow live, String spotId) {
+  final fr = live.friends[spotId]?.length ?? 0;
+  final n = math.max(live.count(spotId), placeFaces(live, spotId).length);
+  if (n == 0) return null;
+  final who = n == 1 ? '1 Person da' : '$n Leute da';
+  return fr == 0 ? who : '$who · $fr ${fr == 1 ? 'Freund' : 'Freunde'}';
+}
+
+/// Halbes Blatt beim Tipp auf einen Pin oder eine Karte der Karte (Entwurf):
+/// Andrang, wer da ist, die besten Aktivitäten mit "Bin dabei", dann
+/// "Ganze Seite" oder selbst etwas starten.
+Future<void> showPlaceSheet(BuildContext context, LoclSpot spot, {required VoidCallback onOpen}) => showGlassSheet<void>(
+      context,
+      builder: (c) => PlaceSheet(spot: spot, onOpen: () {
+        Navigator.of(c).pop();
+        onOpen();
+      }),
+    );
+
+class PlaceSheet extends StatelessWidget {
+  const PlaceSheet({super.key, required this.spot, required this.onOpen});
+  final LoclSpot spot;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final live = LiveNow(store);
+    final now = store.now;
+    final (_, fg) = placeColors(spot.category);
+    final present = live.count(spot.id);
+    final crowd = crowdWord(present);
+    final faces = placeFaces(live, spot.id);
+    final people = placePeopleText(live, spot.id);
+    final friends = live.friends[spot.id] ?? const <LoclPerson>[];
+    final events = [
+      for (final e in store.events)
+        if (e.spotId == spot.id && (e.isLive(now) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12))) e
+    ];
+    final acts = [
+      for (final m in store.meetups)
+        if (m.spotId == spot.id && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))) m
+    ]..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
+    final tag = [
+      if (crowd != null) crowd else if (events.isNotEmpty) 'Event · ${events.first.isLive(now) ? 'läuft' : 'heute ${hm(events.first.start)}'}',
+      spot.categoryLabel,
+    ].join(' · ').toUpperCase();
+    final rows = <(Color, String, String)>[
+      if (friends.isNotEmpty)
+        (const Color(0xFF3B82C4), 'Freunde', friends.length == 1 ? '${friends[0].firstName} ist hier' : '${friends.take(2).map((p) => p.firstName).join(' und ')}${friends.length > 2 ? ' und ${friends.length - 2} weitere' : ''} sind hier'),
+      if (present > 0) (const Color(0xFFF0783C), 'Andrang', crowd ?? (present == 1 ? '1 Person gerade da' : '$present Leute gerade da')),
+      for (final e in events.take(1)) (const Color(0xFF111111), 'Event', '★ ${e.title} · ${e.isLive(now) ? 'läuft gerade' : hm(e.start)}'),
+    ];
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(tag, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: crowd != null ? const Color(0xFFB4501E) : fg)),
+                Text(spot.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 20)),
+              ]),
+            ),
+            if (present > 0) ...[
+              const SizedBox(width: 10),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Text(crowd ?? 'Normal', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 4),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: SizedBox(
+                    width: 90,
+                    height: 6,
+                    child: LinearProgressIndicator(
+                      value: (present / 14).clamp(0.1, 1.0),
+                      backgroundColor: const Color(0xFFF0F0F0),
+                      color: const Color(0xFFF0783C),
+                    ),
+                  ),
+                ),
+              ]),
+            ],
+          ]),
+          if (faces.isNotEmpty && people != null) ...[
+            const SizedBox(height: 8),
+            Row(children: [
+              LoclAvatarStack(avatars: [for (final p in faces.take(5)) personAvatarOf(p, size: 24)], size: 24),
+              const SizedBox(width: 8),
+              Text(people, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+            ]),
+          ],
+          if (rows.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            for (final (dot, k, v) in rows)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(children: [
+                  Container(width: 8, height: 8, decoration: BoxDecoration(color: dot, shape: BoxShape.circle)),
+                  const SizedBox(width: 10),
+                  Text(k, style: LoclType.textStrong.copyWith(fontSize: 13)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 13, color: const Color(0xFF444444)))),
+                ]),
+              ),
+          ],
+          const SizedBox(height: 8),
+          if (acts.isEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(color: const Color(0xFFFFD6E4), borderRadius: BorderRadius.circular(12)),
+              child: Text('Noch keine Aktivität hier. Sei die erste Person.', style: LoclType.textStrong.copyWith(fontSize: 13, fontWeight: FontWeight.w600)),
+            )
+          else ...[
+            for (final m in acts.take(3)) _ActRow(m: m),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: onOpen,
+                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 2), minimumSize: const Size(0, 32), foregroundColor: LoclColors.ink),
+                child: Text(acts.length == 1 ? 'Zum Ort' : 'Alle ${acts.length} Aktivitäten',
+                    style: LoclType.textStrong.copyWith(fontSize: 13, decoration: TextDecoration.underline)),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(children: [
+            Expanded(
+              child: SizedBox(
+                height: 44,
+                child: FilledButton(
+                  onPressed: onOpen,
+                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF111111), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  child: Text('Ganze Seite', style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white)),
                 ),
               ),
+            ),
+            const SizedBox(width: 8),
+            StartPlusButton(spot: spot, size: 44),
           ]),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text((crowd ?? spot.categoryLabel).toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: LoclType.meta.copyWith(fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w800, color: fg)),
-              Text(spot.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 16)),
-              Text(reason ?? live.reason(spot),
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12.5, color: LoclColors.ink)),
-              if (faces.isNotEmpty) ...[
-                const SizedBox(height: 4),
-                Row(children: [
-                  LoclAvatarStack(avatars: [for (final p in faces.take(3)) personAvatarOf(p, size: 20)], size: 20),
-                  const SizedBox(width: 6),
-                  Text(count > faces.length ? '$count da' : '${faces.length} da', style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Eine Aktivität im Orts-Blatt: Titel, Zeit/Plätze, "Bin dabei".
+class _ActRow extends StatelessWidget {
+  const _ActRow({required this.m});
+  final LoclMeetup m;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final mine = m.host.id == store.userId;
+    final joined = store.joinedMeetup(m);
+    final left = m.spotsLeft;
+    final meta = [
+      meetupWhen(m, store.now),
+      if (m.joiners.isNotEmpty) '${m.joiners.length} dabei',
+      if (left != null) left == 1 ? 'noch 1 Platz' : 'noch $left Plätze',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: const Color(0xFFF7F7F7),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => showMeetup(context, m),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(meetupText(context, m), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13)),
+                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 11, color: const Color(0xFF444444))),
                 ]),
-              ],
+              ),
+              const SizedBox(width: 8),
+              if (!mine)
+                Pressable(
+                  onTap: () => toggleJoinMeetup(context, m, joined),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(color: joined ? const Color(0xFF111111) : Colors.white, borderRadius: BorderRadius.circular(13)),
+                    child: Text(joined ? 'Dabei' : 'Bin dabei',
+                        style: LoclType.textStrong.copyWith(fontSize: 12, color: joined ? Colors.white : const Color(0xFF111111))),
+                  ),
+                ),
             ]),
           ),
-        ]),
+        ),
       ),
     );
   }
