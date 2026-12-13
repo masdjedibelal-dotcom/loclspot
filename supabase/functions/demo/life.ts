@@ -467,10 +467,14 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
     let n = 0;
     for (const [lat, lng] of [...areas.values()].slice(0, 2)) {
       const b = { la: 1 / 111, lo: 1 / 74 };
+      // Alle Spots im Umkreis (nicht nur die Bot-Lieblingsorte), Namen wo bekannt
       const load = async () => {
-        const { data } = await db.from("demo_places").select("name, spot:spots(id, lat, lng, category, hidden)");
-        return (data ?? []).filter((x: any) => x.spot && !x.spot.hidden && cats.includes(x.spot.category) &&
-          Math.abs(x.spot.lat - lat) < b.la && Math.abs(x.spot.lng - lng) < b.lo);
+        const { data } = await db.from("spots").select("id, lat, lng, category, hidden").in("category", cats)
+          .gte("lat", lat - b.la).lte("lat", lat + b.la).gte("lng", lng - b.lo).lte("lng", lng + b.lo).limit(300);
+        const list = (data ?? []).filter((x: any) => !x.hidden);
+        const { data: names } = await db.from("demo_places").select("name, spot_id").in("spot_id", list.map((x: any) => x.id));
+        const nm = new Map((names ?? []).map((x: any) => [x.spot_id, x.name]));
+        return list.map((x: any) => ({ name: nm.get(x.id) ?? x.id.slice(0, 6), spot: x }));
       };
       let places = await load();
       if (places.length < 8) { await discover(lat, lng, cats, log); places = await load(); }
