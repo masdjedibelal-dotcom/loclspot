@@ -215,11 +215,14 @@ async function geoPhoto(lat: number, lng: number): Promise<{ url: string; credit
   return { url: i.thumburl, credit: credit.slice(0, 200) };
 }
 
+const USE_COMMONS = false;
+
 /** Postet einen Moment mit echtem Foto vom Ort für einen Bot. Gibt die Moment-ID zurück. */
 async function postMoment(uid: string, p: { name: string; spot: { id: string; lat: number; lng: number; category: string } }, caption: string) {
   let path: string | null = null;
   let credit = "";
-  const photo = await geoPhoto(p.spot.lat, p.spot.lng).catch(() => null);
+  // Belal 13.12. 16:30: nur Google-Fotos vom jeweiligen Ort (Commons-Geofotos aus).
+  const photo = USE_COMMONS ? await geoPhoto(p.spot.lat, p.spot.lng).catch(() => null) : null;
   if (photo) {
     const img = await fetch(photo.url, { headers: UA });
     if (img.ok) {
