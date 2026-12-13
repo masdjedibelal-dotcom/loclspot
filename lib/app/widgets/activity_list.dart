@@ -81,7 +81,7 @@ class _ActivityListState extends State<ActivityList> {
     final items = store.activity;
     if (items.isEmpty) {
       return ListView(children: [
-        const EmptyCenter('Noch keine Mitteilungen', icon: Icons.notifications_none_rounded),
+        const EmptyCenter('Noch keine Mitteilungen', icon: DaleIcons.bell),
       ]);
     }
     return RefreshIndicator(

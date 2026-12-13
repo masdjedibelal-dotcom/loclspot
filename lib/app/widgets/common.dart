@@ -733,11 +733,11 @@ class WhenPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SelectPill(
-        icon: Icons.schedule_rounded,
+        icon: DaleIcons.clock,
         label: value,
         onTap: (b) async {
           final w = await showGlassMenu<String>(b, [
-            for (final w in whenFilters) GlassMenuItem(w, w == 'Jederzeit' ? Icons.all_inclusive_rounded : Icons.event_outlined, w, selected: w == value),
+            for (final w in whenFilters) GlassMenuItem(w, w == 'Jederzeit' ? Icons.all_inclusive_rounded : DaleIcons.today, w, selected: w == value),
           ]);
           if (w != null) onChanged(w);
         },

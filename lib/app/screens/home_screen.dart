@@ -180,7 +180,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _pickRadius(BuildContext b) async {
     final v = await showGlassMenu<double>(b, [
       for (final r in reachOptions)
-        GlassMenuItem(r.$1, r.$3 == 'walk' ? Icons.directions_walk_rounded : Icons.directions_car_rounded, r.$2, selected: reachLabel(_radius) == r.$2),
+        GlassMenuItem(r.$1, r.$3 == 'walk' ? DaleIcons.walk : DaleIcons.car, r.$2, selected: reachLabel(_radius) == r.$2),
     ]);
     if (v == null || !mounted) return;
     setState(() {
@@ -322,7 +322,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     for (final e in store.events) {
       if (!e.isLive(now)) continue;
-      out.add((e.start, TickerItem('Läuft gerade: ${e.title}', icon: Icons.star_rounded, onTap: () => LoclRoutes.event(context, e))));
+      out.add((e.start, TickerItem('Läuft gerade: ${e.title}', icon: DaleIcons.event, onTap: () => LoclRoutes.event(context, e))));
     }
     for (final s in store.located) {
       final w = crowdWord(live.present(s.id));
@@ -381,7 +381,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(width: 4),
         const Expanded(child: DaleWordmark(size: 26)),
         _iconBadge(
-          icon: Icons.notifications_none_rounded,
+          icon: DaleIcons.bell,
           label: 'Deine Pläne und Mitteilungen',
           count: store.newActivity + todayPlans,
           onTap: () async {
@@ -391,7 +391,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(width: 6),
         _iconBadge(
-          icon: Icons.mail_outline_rounded,
+          icon: DaleIcons.chat,
           label: 'Postfach',
           count: 0,
           onTap: () async {
@@ -484,7 +484,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(children: [
-        if (friends > 0) chip(const Icon(Icons.person_rounded, size: 14, color: Color(0xFF111111)), friends == 1 ? '1 Freund' : '$friends Freunde'),
+        if (friends > 0) chip(const Icon(DaleIcons.friends, size: 15, color: Color(0xFF111111)), friends == 1 ? '1 Freund' : '$friends Freunde'),
         if (full > 0) chip(dot(const Color(0xFFF0783C)), '$full sehr voll'),
         if (acts > 0) chip(dot(const Color(0xFF2E9E6A)), acts == 1 ? '1 Aktivität' : '$acts Aktivitäten'),
       ]),
@@ -548,7 +548,7 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
             child: Row(children: [
               const Spacer(),
-              RoundIconButton(icon: Icons.near_me_rounded, label: 'Zu mir', glass: true, onPressed: () => setState(() => _focus = null)),
+              RoundIconButton(icon: DaleIcons.near, label: 'Zu mir', glass: true, onPressed: () => setState(() => _focus = null)),
             ]),
           ),
           SizedBox(
@@ -814,7 +814,7 @@ class _ReachPill extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(color: const Color(0xFFF0F0F0), borderRadius: BorderRadius.circular(999)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(car ? Icons.directions_car_rounded : Icons.directions_walk_rounded, size: 16, color: LoclColors.ink),
+            Icon(car ? DaleIcons.car : DaleIcons.walk, size: 16, color: LoclColors.ink),
             const SizedBox(width: 4),
             Text(short, style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.ink)),
             Icon(Icons.expand_more_rounded, size: 18, color: LoclColors.ink),
@@ -961,7 +961,7 @@ class _PeopleStories extends StatelessWidget {
         child: Row(children: [
           me,
           const SizedBox(width: 12),
-          const Expanded(child: EmptyLine('Gerade keine Momente in deiner Nähe', icon: Icons.photo_camera_outlined)),
+          const Expanded(child: EmptyLine('Gerade keine Momente in deiner Nähe', icon: DaleIcons.camera)),
         ]),
       );
     }

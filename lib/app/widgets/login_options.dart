@@ -65,7 +65,7 @@ class _LoginOptionsState extends State<LoginOptions> {
             const SizedBox(height: 10),
             LoclButton(
               label: 'Mit E-Mail-Code',
-              icon: Icons.mail_outline_rounded,
+              icon: DaleIcons.chat,
               expand: true,
               variant: LoclButtonVariant.soft,
               onPressed: _busy

@@ -189,7 +189,7 @@ class _MapVisual extends StatelessWidget {
                     decoration: const BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [Color(0x66E07A9A), Color(0x00E07A9A)])),
                   ),
                 ),
-              Positioned(left: w * 0.42, top: h * 0.12, child: _pill('Wird voll', icon: Icons.local_cafe_rounded, iconBg: cafeBg, fg: cafeFg)),
+              Positioned(left: w * 0.42, top: h * 0.12, child: _pill('Wird voll', icon: DaleIcons.cafe, iconBg: cafeBg, fg: cafeFg)),
               Positioned(left: w * 0.08, top: h * 0.3, child: _pill('Paul ist da', bg: Colors.white)),
               Positioned(left: w * 0.06, top: h * 0.3 - 46, child: _face(LoclColors.ice, 'P', size: 44)),
               Positioned(left: w * 0.5, top: h * 0.56, child: _pill('Laufen · 18:30', icon: Icons.directions_run_rounded, iconBg: outBg, fg: outFg)),
@@ -237,8 +237,8 @@ class _ActsVisual extends StatelessWidget {
     return SizedBox(
       height: 440,
       child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-        Positioned(top: 0, child: card(LoclColors.ice, Icons.sports_tennis_rounded, 'Tennis, wer spielt mit?', 'Heute 18:00', -0.08, [(LoclColors.butter, 'J')])),
-        Positioned(top: 135, child: card(LoclColors.lavender, Icons.local_cafe_rounded, 'Kaffee & Quatschen', 'Jetzt', 0.05, [(LoclColors.blush, 'A'), (LoclColors.mintLight, 'T')])),
+        Positioned(top: 0, child: card(LoclColors.ice, DaleIcons.sport, 'Tennis, wer spielt mit?', 'Heute 18:00', -0.08, [(LoclColors.butter, 'J')])),
+        Positioned(top: 135, child: card(LoclColors.lavender, DaleIcons.cafe, 'Kaffee & Quatschen', 'Jetzt', 0.05, [(LoclColors.blush, 'A'), (LoclColors.mintLight, 'T')])),
         Positioned(top: 270, child: card(LoclColors.mintLight, Icons.storefront_rounded, 'Flohmarkt am Sonntag', 'So 10:00', -0.04, [(LoclColors.ice, 'M')])),
       ]),
     );
@@ -287,7 +287,7 @@ class _MomentVisual extends StatelessWidget {
               width: 76,
               height: 76,
               decoration: BoxDecoration(color: const Color(0xFF111111), shape: BoxShape.circle, boxShadow: _shadow, border: Border.all(color: Colors.white, width: 4)),
-              child: const Icon(Icons.photo_camera_rounded, color: Colors.white, size: 32),
+              child: const Icon(DaleIcons.camera, color: Colors.white, size: 32),
             ),
           ),
           Positioned(right: 0, top: 8, child: _pill('24 Std.', icon: Icons.timer_outlined, iconBg: LoclColors.blush, fg: LoclColors.pink)),

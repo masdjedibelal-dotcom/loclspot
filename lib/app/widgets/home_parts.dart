@@ -24,11 +24,11 @@ import '../routes.dart';
 
 /// Die eine Filterzeile für Home und Karte.
 enum HomeFilter {
-  forYou('Für dich', Icons.auto_awesome_rounded),
-  myGroups('Gruppen', Icons.groups_rounded),
-  withFriends('Freunde', Icons.people_alt_rounded),
-  today('Heute', Icons.today_rounded),
-  alone('Allein hin', Icons.directions_walk_rounded);
+  forYou('Für dich', DaleIcons.foryou),
+  myGroups('Gruppen', DaleIcons.groups),
+  withFriends('Freunde', DaleIcons.friends),
+  today('Heute', DaleIcons.today),
+  alone('Allein hin', DaleIcons.walk);
 
   const HomeFilter(this.label, this.icon);
   final String label;
@@ -68,8 +68,8 @@ class ViewSwitch extends StatelessWidget {
         boxShadow: const [BoxShadow(color: Color(0x1F111111), blurRadius: 12, offset: Offset(0, 3))],
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        half('Feed', Icons.view_agenda_outlined, feed, true),
-        half('Karte', Icons.map_outlined, !feed, false),
+        half('Feed', DaleIcons.feed, feed, true),
+        half('Karte', DaleIcons.map, !feed, false),
       ]),
     );
   }
@@ -190,7 +190,7 @@ class _TickerFace extends StatelessWidget {
           ? null
           : p != null
               ? Text(p.name.isEmpty ? '?' : p.name.characters.first.toUpperCase(), style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111)))
-              : Icon(it.icon ?? Icons.bolt_rounded, size: 16, color: LoclColors.pink),
+              : Icon(it.icon ?? DaleIcons.live, size: 16, color: LoclColors.pink),
     );
     return SizedBox(
       width: 36,

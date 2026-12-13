@@ -83,7 +83,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (_kind == _Kind.spots)
         for (final s in _spots)
           _Result(
-            icon: Icons.place_outlined, color: s.mood.color,
+            icon: DaleIcons.place, color: s.mood.color,
             title: s.name, sub: s.meta,
             onTap: () => LoclRoutes.spot(context, s),
           ),
@@ -100,7 +100,7 @@ class _SearchScreenState extends State<SearchScreen> {
               sub: 'Liste von ${l.owner.displayName} · ${plural(l.spotIds.length, 'Spot', 'Spots')}', onTap: () => LoclRoutes.list(context, l)),
       if (_kind == _Kind.groups)
         for (final g in groups)
-          _Result(icon: Icons.groups_outlined, color: g.color, title: g.name,
+          _Result(icon: DaleIcons.groups, color: g.color, title: g.name,
               sub: membersText(g.memberCount), onTap: () => LoclRoutes.group(context, g)),
     ];
 

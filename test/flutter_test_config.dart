@@ -16,6 +16,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     }
     await loader.load();
   }
+  await load('DaleIcons', ['DaleIcons.ttf']);
   await load('BricolageGrotesque', ['BricolageGrotesque-Bold.ttf', 'BricolageGrotesque-ExtraBold.ttf']);
   await load('PlusJakartaSans', [
     'PlusJakartaSans-Regular.ttf', 'PlusJakartaSans-SemiBold.ttf',

@@ -164,7 +164,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             ),
             label('Deine Gruppen'),
             if (mine.isEmpty)
-              EmptyCard(icon: Icons.groups_outlined, title: 'Noch in keiner Gruppe', action: 'Gruppe gründen', onAction: () => create(context))
+              EmptyCard(icon: DaleIcons.groups, title: 'Noch in keiner Gruppe', action: 'Gruppe gründen', onAction: () => create(context))
             else if (mineShown.isEmpty)
               EmptyLine('Keine deiner Gruppen passt zu „$_filter“'),
             for (final g in mineShown)
@@ -258,7 +258,7 @@ class _GroupTile extends StatelessWidget {
         height: size,
         color: bg,
         child: Stack(fit: StackFit.expand, children: [
-          Icon(theme == 'other' ? Icons.groups_rounded : categoryIcon(theme), color: fg, size: 24),
+          Icon(theme == 'other' ? DaleIcons.groups : categoryIcon(theme), color: fg, size: 24),
           if (group.coverUrl != null) NetImage(group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
         ]),
       ),
@@ -290,7 +290,7 @@ class _MyGroupCard extends StatelessWidget {
         child: SizedBox(
           height: textScaled(context, 150),
           child: Stack(fit: StackFit.expand, children: [
-            Container(color: bg, alignment: const Alignment(0.8, -0.2), child: Icon(theme == 'other' ? Icons.groups_rounded : categoryIcon(theme), color: fg.withValues(alpha: 0.35), size: 90)),
+            Container(color: bg, alignment: const Alignment(0.8, -0.2), child: Icon(theme == 'other' ? DaleIcons.groups : categoryIcon(theme), color: fg.withValues(alpha: 0.35), size: 90)),
             if (group.coverUrl != null) NetImage(group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
             const DecoratedBox(
               decoration: BoxDecoration(
@@ -309,7 +309,7 @@ class _MyGroupCard extends StatelessWidget {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle),
-                    child: const Icon(Icons.chat_bubble_outline_rounded, size: 18, color: Color(0xFF111111)),
+                    child: const Icon(DaleIcons.chat, size: 18, color: Color(0xFF111111)),
                   ),
                 ),
               ),
@@ -322,7 +322,7 @@ class _MyGroupCard extends StatelessWidget {
                 Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 20, color: white)),
                 const SizedBox(height: 4),
                 Row(children: [
-                  const Icon(Icons.people_alt_rounded, size: 14, color: white),
+                  const Icon(DaleIcons.friends, size: 14, color: white),
                   const SizedBox(width: 4),
                   Text('${group.memberCount}', style: meta),
                   if (open.isNotEmpty) ...[
@@ -390,7 +390,7 @@ class _FitGroupCard extends StatelessWidget {
               height: 96,
               color: bg,
               child: Stack(fit: StackFit.expand, children: [
-                Icon(theme == 'other' ? Icons.groups_rounded : categoryIcon(theme), color: fg, size: 38),
+                Icon(theme == 'other' ? DaleIcons.groups : categoryIcon(theme), color: fg, size: 38),
                 if (group.coverUrl != null) NetImage(group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
               ]),
             ),

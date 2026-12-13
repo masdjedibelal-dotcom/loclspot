@@ -109,7 +109,7 @@ class StoryCard extends StatelessWidget {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Row(children: [
-                      const Icon(Icons.place_rounded, size: 14, color: berry),
+                      const Icon(DaleIcons.place, size: 14, color: berry),
                       const SizedBox(width: 5),
                       Expanded(child: Text(l, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: Colors.white, fontSize: 13))),
                     ]),

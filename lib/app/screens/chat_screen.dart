@@ -317,9 +317,9 @@ class _ChatScreenState extends State<ChatScreen> {
           child: LoclGlass(
             radius: 22,
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _plusItem(c, Icons.photo_camera_outlined, 'Kamera', 'camera'),
+              _plusItem(c, DaleIcons.camera, 'Kamera', 'camera'),
               _plusItem(c, Icons.photo_library_outlined, 'Mediathek', 'gallery'),
-              _plusItem(c, Icons.place_outlined, 'Spot teilen', 'spot'),
+              _plusItem(c, DaleIcons.place, 'Spot teilen', 'spot'),
               _plusItem(c, Icons.event_available_outlined, 'Aktivität vorschlagen', 'invite'),
             ]),
           ),
@@ -475,7 +475,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ? null
                         : IconButton(
                             tooltip: 'Nachricht',
-                            icon: const Icon(Icons.chat_bubble_outline_rounded),
+                            icon: const Icon(DaleIcons.chat),
                             onPressed: () {
                               Navigator.pop(c);
                               LoclRoutes.dm(context, p);
@@ -515,7 +515,7 @@ class _ChatScreenState extends State<ChatScreen> {
           if (isGroup)
             IconButton(
               tooltip: 'Mitglieder',
-              icon: const Icon(Icons.people_alt_outlined),
+              icon: const Icon(DaleIcons.friends),
               onPressed: () => _showMembers(widget.group!),
             ),
           Builder(
@@ -569,7 +569,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(32),
-                        child: EmptyLine('Noch keine Nachrichten', icon: Icons.chat_bubble_outline_rounded, center: true),
+                        child: EmptyLine('Noch keine Nachrichten', icon: DaleIcons.chat, center: true),
                       ),
                     )
                   : ListView.builder(
@@ -840,7 +840,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             IconButton(
                               tooltip: 'Foto aufnehmen',
                               onPressed: _sending ? null : () => _sendPhoto(ImageSource.camera),
-                              icon: Icon(Icons.photo_camera_outlined, color: LoclColors.grey),
+                              icon: Icon(DaleIcons.camera, color: LoclColors.grey),
                             )
                           else
                             const SizedBox(width: 14),
@@ -1193,7 +1193,7 @@ class _InboxScreenState extends State<InboxScreen> {
                   ? ListView(padding: EdgeInsets.only(bottom: bottom), children: [
                       Padding(
                         padding: const EdgeInsets.all(32),
-                        child: EmptyLine(_requests ? 'Keine offenen Anfragen' : 'Noch keine Nachrichten', icon: Icons.chat_bubble_outline_rounded, center: true),
+                        child: EmptyLine(_requests ? 'Keine offenen Anfragen' : 'Noch keine Nachrichten', icon: DaleIcons.chat, center: true),
                       ),
                     ])
                   : ListView.separated(

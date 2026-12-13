@@ -21,7 +21,7 @@ Future<void> changeAvatar(BuildContext context) async {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: Text('Foto aufnehmen', style: LoclType.textStrong), onTap: () => Navigator.pop(c, ImageSource.camera)),
+          ListTile(leading: const Icon(DaleIcons.camera), title: Text('Foto aufnehmen', style: LoclType.textStrong), onTap: () => Navigator.pop(c, ImageSource.camera)),
           ListTile(leading: const Icon(Icons.photo_library_outlined), title: Text('Aus Mediathek wählen', style: LoclType.textStrong), onTap: () => Navigator.pop(c, ImageSource.gallery)),
         ]),
       ),
@@ -405,8 +405,8 @@ class _PrefTilesState extends State<_PrefTiles> {
   UserSettings? _s;
 
   static const _pushKinds = [
-    ('messages', Icons.chat_bubble_outline_rounded, 'Nachrichten', 'Direktnachrichten und Anfragen'),
-    ('activity', Icons.directions_walk_rounded, 'Aktivitäten', 'Wenn jemand bei deiner Aktivität dabei ist'),
+    ('messages', DaleIcons.chat, 'Nachrichten', 'Direktnachrichten und Anfragen'),
+    ('activity', DaleIcons.walk, 'Aktivitäten', 'Wenn jemand bei deiner Aktivität dabei ist'),
     ('follows', Icons.person_add_alt_outlined, 'Neue Follower', null),
     ('nearby', Icons.near_me_outlined, 'Freunde in der Nähe', 'Höchstens einmal pro Stunde'),
   ];
@@ -485,7 +485,7 @@ class _PrefTilesState extends State<_PrefTiles> {
     return Column(children: [
       Builder(
         builder: (b) => ListTile(
-          leading: const Icon(Icons.photo_camera_outlined),
+          leading: const Icon(DaleIcons.camera),
           title: Text('Wer sieht deine Momente?', style: LoclType.textStrong),
           subtitle: Text(s?.momentsFrom == 'friends' ? 'Nur Freunde' : 'Alle in der Nähe', style: LoclType.meta),
           trailing: const Icon(Icons.unfold_more_rounded),
@@ -494,7 +494,7 @@ class _PrefTilesState extends State<_PrefTiles> {
               : () async {
                   final v = await showGlassMenu<String>(b, [
                     GlassMenuItem('all', Icons.public_rounded, 'Alle in der Nähe', selected: s.momentsFrom == 'all'),
-                    GlassMenuItem('friends', Icons.people_alt_outlined, 'Nur Freunde', selected: s.momentsFrom == 'friends'),
+                    GlassMenuItem('friends', DaleIcons.friends, 'Nur Freunde', selected: s.momentsFrom == 'friends'),
                   ]);
                   if (v != null && v != s.momentsFrom) await _save(s.copyWith(momentsFrom: v));
                 },
@@ -512,7 +512,7 @@ class _PrefTilesState extends State<_PrefTiles> {
             : () async {
                 final v = await showGlassMenu<String>(b, [
                   GlassMenuItem('all', Icons.public_rounded, 'Alle', selected: s.dmFrom == 'all'),
-                  GlassMenuItem('friends', Icons.people_alt_outlined, 'Nur Freunde', selected: s.dmFrom == 'friends'),
+                  GlassMenuItem('friends', DaleIcons.friends, 'Nur Freunde', selected: s.dmFrom == 'friends'),
                 ]);
                 if (v != null && v != s.dmFrom) await _save(s.copyWith(dmFrom: v));
               },
@@ -532,13 +532,13 @@ class _PrivacyExplained extends StatelessWidget {
         body: ListView(padding: const EdgeInsets.fromLTRB(8, 4, 8, 40), children: const [
           _Explain(Icons.public_rounded, 'Dein Profil',
               'Name, Nutzername, Profilbild und Kurzbeschreibung sieht jeder bei dale. Deine Listen sind öffentlich, wenn du sie teilst.'),
-          _Explain(Icons.photo_camera_outlined, 'Deine Momente',
+          _Explain(DaleIcons.camera, 'Deine Momente',
               'Foto oder Video sehen alle Leute in der Nähe, oder nur deine Freunde, wenn du das unter Privatsphäre einstellst. Momente verschwinden nach 24 Stunden von selbst, du kannst sie vorher löschen.'),
           _Explain(Icons.location_on_outlined, 'Dein Standort',
               'Wir nutzen ihn, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Deine genaue Position sieht niemand. Teilst du deinen Standort mit Freunden, sehen nur sie ungefähr, in welcher Gegend du bist.'),
           _Explain(Icons.groups_2_outlined, 'Wer wo ist',
               'Andere sehen an einem Spot nur, wie viele Leute gerade da sind. Namen und Check-ins sehen nur Freunde, also Leute, mit denen ihr euch gegenseitig folgt.'),
-          _Explain(Icons.chat_bubble_outline_rounded, 'Nachrichten',
+          _Explain(DaleIcons.chat, 'Nachrichten',
               'Direktnachrichten sehen nur du und die andere Person. Wer dir nicht folgt, kann dir nur eine Anfrage schicken. Gruppen-Chats sehen nur Mitglieder.'),
         ]),
       );
@@ -644,7 +644,7 @@ class _GenderTileState extends State<_GenderTile> {
               ? null
               : () async {
                   final v = await showGlassMenu<String>(b, [
-                    for (final e in _labels.entries) GlassMenuItem(e.key, Icons.person_outline_rounded, e.value, selected: _g == e.key),
+                    for (final e in _labels.entries) GlassMenuItem(e.key, DaleIcons.profile, e.value, selected: _g == e.key),
                   ]);
                   if (v == null || v == _g || !mounted) return;
                   try {

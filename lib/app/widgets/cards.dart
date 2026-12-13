@@ -245,7 +245,7 @@ class EventCard extends StatelessWidget {
             ],
             const SizedBox(height: 6),
             Row(children: [
-              Icon(going ? Icons.check_circle_rounded : Icons.people_alt_outlined, size: 16, color: going ? LoclColors.mint : LoclColors.ink),
+              Icon(going ? Icons.check_circle_rounded : DaleIcons.friends, size: 16, color: going ? LoclColors.mint : LoclColors.ink),
               const SizedBox(width: 6),
               Text(going ? 'Du bist dabei · ${event.going} gesamt' : '${event.going} dabei',
                   style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),

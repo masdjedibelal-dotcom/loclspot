@@ -83,7 +83,7 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: Row(children: [
-            Icon(Icons.schedule_rounded, size: 16, color: LoclColors.grey),
+            Icon(DaleIcons.clock, size: 16, color: LoclColors.grey),
             const SizedBox(width: 6),
             Expanded(child: Text(meetupWhenWhere(context, m), style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis)),
             Text(plural(people.length, 'Person', 'Leute'), style: LoclType.meta),
@@ -189,7 +189,7 @@ Future<void> showMeetupAfter(BuildContext context, LoclMeetup m) => showGlassShe
                 const SizedBox(height: 14),
                 LoclButton(
                   label: 'Foto als Moment posten',
-                  icon: Icons.photo_camera_outlined,
+                  icon: DaleIcons.camera,
                   expand: true,
                   onPressed: () {
                     Navigator.pop(c);

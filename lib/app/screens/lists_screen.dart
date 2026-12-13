@@ -144,7 +144,7 @@ class _ListsScreenState extends State<ListsScreen> {
                     width: 40,
                     height: 40,
                     decoration: const BoxDecoration(color: Color(0xFF111111), shape: BoxShape.circle),
-                    child: const Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 20),
+                    child: const Icon(DaleIcons.foryou, color: Colors.white, size: 20),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -164,7 +164,7 @@ class _ListsScreenState extends State<ListsScreen> {
                 ])),
             if (week.isEmpty)
               Padding(
-                  padding: pad, child: EmptyLine(_week == 'Heute' ? 'Heute keine Events in deiner Stadt' : 'Gerade keine Events', icon: Icons.event_outlined))
+                  padding: pad, child: EmptyLine(_week == 'Heute' ? 'Heute keine Events in deiner Stadt' : 'Gerade keine Events', icon: DaleIcons.today))
             else
               SizedBox(
                 height: textScaled(context, 236),
@@ -209,7 +209,7 @@ class _ListsScreenState extends State<ListsScreen> {
             ),
             const SizedBox(height: 12),
             if (best.isEmpty)
-              const Padding(padding: pad, child: EmptyLine('Wird gerade gesammelt', icon: Icons.place_outlined))
+              const Padding(padding: pad, child: EmptyLine('Wird gerade gesammelt', icon: DaleIcons.place))
             else ...[
               for (final (i, s) in best.take(5).indexed)
                 Padding(
@@ -347,7 +347,7 @@ class _WeekCard extends StatelessWidget {
               height: 110,
               width: double.infinity,
               child: Stack(fit: StackFit.expand, children: [
-                if (img != null) NetImage(img, fit: BoxFit.cover) else Container(color: bg, child: Icon(Icons.event_outlined, size: 36, color: fg)),
+                if (img != null) NetImage(img, fit: BoxFit.cover) else Container(color: bg, child: Icon(DaleIcons.today, size: 36, color: fg)),
                 Positioned(
                   left: 8,
                   top: 8,

@@ -112,7 +112,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 ]),
               ),
               if (friend)
-                RoundIconButton(icon: Icons.chat_bubble_outline_rounded, label: 'Nachricht', onPressed: () => LoclRoutes.dm(context, p))
+                RoundIconButton(icon: DaleIcons.chat, label: 'Nachricht', onPressed: () => LoclRoutes.dm(context, p))
               else
                 LoclButton(
                   label: store.isFollowing(p.id) ? 'Folgst du' : 'Folgen',

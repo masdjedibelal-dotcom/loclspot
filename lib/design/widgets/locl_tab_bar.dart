@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import '../../design/dale_icons.dart';
 import 'pressable.dart';
 import '../locl_colors.dart';
 import '../locl_type.dart';
@@ -29,10 +30,10 @@ class LoclTabBar extends StatelessWidget {
 
   /// Standard-Tabs: Home · Entdecken · (Kamera) · Community · Profil.
   static const defaultItems = [
-    LoclTabItem(icon: Icons.home_rounded, label: 'Home'),
-    LoclTabItem(icon: Icons.explore_outlined, label: 'Entdecken'),
-    LoclTabItem(icon: Icons.groups_outlined, label: 'Community'),
-    LoclTabItem(icon: Icons.person_outline_rounded, label: 'Profil'),
+    LoclTabItem(icon: DaleIcons.home, label: 'Home'),
+    LoclTabItem(icon: DaleIcons.discover, label: 'Entdecken'),
+    LoclTabItem(icon: DaleIcons.groups, label: 'Community'),
+    LoclTabItem(icon: DaleIcons.profile, label: 'Profil'),
   ];
 
   final List<LoclTabItem> items;
@@ -100,7 +101,7 @@ class LoclTabBar extends StatelessWidget {
                 color: LoclColors.ink.withValues(alpha: 0.06),
                 border: Border.all(color: LoclColors.ink, width: 1.8),
               ),
-              child: Icon(Icons.photo_camera_outlined, color: LoclColors.ink, size: small ? 20 : 22),
+              child: Icon(DaleIcons.camera, color: LoclColors.ink, size: small ? 20 : 22),
             ),
           ),
         ),

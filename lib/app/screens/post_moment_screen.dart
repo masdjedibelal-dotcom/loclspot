@@ -272,7 +272,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
             for (final s in here.take(5))
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.place_rounded, color: _spot?.id == s.id ? LoclColors.pink : LoclColors.ink),
+                leading: Icon(DaleIcons.place, color: _spot?.id == s.id ? LoclColors.pink : LoclColors.ink),
                 title: Text(s.name, style: LoclType.textStrong),
                 subtitle: Text('${s.categoryLabel} · ${s.distanceText}', style: LoclType.meta),
                 trailing: _spot?.id == s.id && _sticker ? Icon(Icons.check_rounded, color: LoclColors.pink) : null,
@@ -424,7 +424,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
                       boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2))],
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(_sticker ? Icons.place_rounded : Icons.add_location_alt_outlined, size: 18,
+                      Icon(_sticker ? DaleIcons.place : Icons.add_location_alt_outlined, size: 18,
                           color: _sticker ? LoclColors.pink : LoclColors.pureWhite),
                       const SizedBox(width: 5),
                       Text(_sticker ? _spot!.name : 'Ort im Bild',
@@ -538,7 +538,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(color: LoclColors.pureWhite.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(999)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.place_rounded, size: 18, color: LoclColors.pureWhite),
+                  Icon(DaleIcons.place, size: 18, color: LoclColors.pureWhite),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(

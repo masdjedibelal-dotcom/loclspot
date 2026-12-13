@@ -57,7 +57,7 @@ class _TripScreenState extends State<TripScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(color: LoclColors.violet, borderRadius: BorderRadius.circular(999)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.auto_awesome_rounded, size: 16, color: LoclColors.white),
+                    Icon(DaleIcons.foryou, size: 16, color: LoclColors.white),
                     const SizedBox(width: 6),
                     Text('Tag planen', style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.white)),
                   ]),

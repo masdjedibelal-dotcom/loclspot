@@ -70,7 +70,7 @@ class _MeetupsListState extends State<MeetupsList> {
           height: 36,
           child: ListView(scrollDirection: Axis.horizontal, children: [
             SelectPill(
-              icon: Icons.near_me_rounded,
+              icon: DaleIcons.near,
               label: _area == 'Nähe' ? 'In der Nähe' : _area == 'Stadt' ? 'Stadt' : 'Überall',
               onTap: (b) async {
                 final a = await showGlassMenu<String>(b, [

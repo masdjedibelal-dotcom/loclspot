@@ -284,7 +284,7 @@ class _InviteSheetState extends State<_InviteSheet> {
               SizedBox(
                 height: 34,
                 child: ListView(scrollDirection: Axis.horizontal, children: [
-                  for (final g in pickedGroups) _Picked(label: g.name, icon: Icons.groups_rounded, onRemove: () => _toggleGroup(g.id)),
+                  for (final g in pickedGroups) _Picked(label: g.name, icon: DaleIcons.groups, onRemove: () => _toggleGroup(g.id)),
                   for (final p in pickedPeople) _Picked(label: p.firstName, person: p, onRemove: () => _toggle(p.id)),
                 ]),
               ),
@@ -297,7 +297,7 @@ class _InviteSheetState extends State<_InviteSheet> {
                   Padding(padding: const EdgeInsets.only(top: 4, bottom: 4), child: Text('Gruppen', style: LoclType.meta)),
                   for (final g in groups)
                     _PickRow(
-                      leading: CircleAvatar(radius: 18, backgroundColor: LoclColors.lilac, child: Icon(Icons.groups_rounded, size: 18, color: LoclColors.ink)),
+                      leading: CircleAvatar(radius: 18, backgroundColor: LoclColors.lilac, child: Icon(DaleIcons.groups, size: 18, color: LoclColors.ink)),
                       title: g.name,
                       subtitle: 'Ganze Gruppe',
                       selected: _pickedGroups.contains(g.id),

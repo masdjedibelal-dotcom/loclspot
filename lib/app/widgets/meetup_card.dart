@@ -402,7 +402,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           for (final s in spots)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.place_outlined),
+              leading: const Icon(DaleIcons.place),
               title: Text(s.name, style: LoclType.textStrong),
               subtitle: Text('${s.categoryLabel} · ${s.distanceText}', style: LoclType.meta),
               onTap: () => Navigator.pop(c, s),
@@ -453,7 +453,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
           Text('In welcher Gruppe?', style: LoclType.heading),
           for (final g in groups)
-            ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.groups_outlined), title: Text(g.name, style: LoclType.textStrong), onTap: () => Navigator.pop(c, g)),
+            ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(DaleIcons.groups), title: Text(g.name, style: LoclType.textStrong), onTap: () => Navigator.pop(c, g)),
         ]),
       ),
     );
@@ -526,14 +526,14 @@ class _GesuchSheetState extends State<_GesuchSheet> {
               ),
             ]),
           _label('5. Wo?', 'Optional'),
-          _row(Icons.place_outlined, 'Ort', _spot?.name ?? 'Offen', _pickSpot, onClear: _spot == null ? null : () => setState(() => _spot = null)),
+          _row(DaleIcons.place, 'Ort', _spot?.name ?? 'Offen', _pickSpot, onClear: _spot == null ? null : () => setState(() => _spot = null)),
           _label('6. Wann?', 'Optional'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final w in [if (widget.event != null) 'Zum Event', ..._whens]) LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
           ]),
           if (groups.isNotEmpty) ...[
             _label('7. In einer Gruppe zeigen?', 'Optional'),
-            _row(Icons.groups_outlined, 'Gruppe', _group?.name ?? 'Keine', () => _pickGroup(groups.take(20).toList()),
+            _row(DaleIcons.groups, 'Gruppe', _group?.name ?? 'Keine', () => _pickGroup(groups.take(20).toList()),
                 onClear: _group == null ? null : () => setState(() => _group = null)),
           ],
           const SizedBox(height: 16),
@@ -707,7 +707,7 @@ class MeetupPage extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       child: Row(children: [
-                        Icon(Icons.chat_bubble_outline_rounded, size: 20, color: LoclColors.ink),
+                        Icon(DaleIcons.chat, size: 20, color: LoclColors.ink),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -769,7 +769,7 @@ class MeetupPage extends StatelessWidget {
                         if (!await ensureSignedIn(context, reason: 'Melde dich an, um zu schreiben.')) return;
                         if (context.mounted) LoclRoutes.dm(context, m.host);
                       },
-                      icon: Icon(Icons.mail_outline_rounded, size: 18, color: LoclColors.grey),
+                      icon: Icon(DaleIcons.chat, size: 18, color: LoclColors.grey),
                       label: Text('Nachricht', style: LoclType.meta.copyWith(fontSize: 13)),
                     ),
                   if (!mine)
@@ -851,17 +851,17 @@ class _DashedCircle extends CustomPainter {
 
 /// Symbol je Aktivität (Raster beim Starten).
 IconData activityIcon(String a) => switch (a) {
-      'Tennis' || 'Padel' => Icons.sports_tennis_rounded,
+      'Tennis' || 'Padel' => DaleIcons.sport,
       'Laufen' => Icons.directions_run_rounded,
       'Fitness' => Icons.fitness_center_rounded,
       'Bouldern' => Icons.terrain_rounded,
       'Fußball' => Icons.sports_soccer_rounded,
-      'Tanzen' => Icons.nightlife_rounded,
+      'Tanzen' => DaleIcons.nightlife,
       'Yoga' => Icons.self_improvement_rounded,
       'Brettspiele' => Icons.casino_rounded,
-      'Ausgehen' => Icons.local_bar_rounded,
-      'Kaffee' => Icons.local_cafe_rounded,
-      _ => Icons.auto_awesome_rounded,
+      'Ausgehen' => DaleIcons.bar,
+      'Kaffee' => DaleIcons.cafe,
+      _ => DaleIcons.foryou,
     };
 
 
@@ -894,12 +894,12 @@ Widget _metaIcons(BuildContext context, LoclMeetup m, bool showSpot, Color c) {
   final style = LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: c);
   final hasPlace = showSpot && where != 'Ort offen';
   return Row(children: [
-    Icon(Icons.schedule_rounded, size: 13, color: c),
+    Icon(DaleIcons.clock, size: 13, color: c),
     const SizedBox(width: 3),
     Text(m.startsAt == null ? 'offen' : meetupWhen(m, store.now).replaceFirst('Um ', ''), style: style),
     if (hasPlace) ...[
       const SizedBox(width: 8),
-      Icon(Icons.place_rounded, size: 13, color: c),
+      Icon(DaleIcons.place, size: 13, color: c),
       const SizedBox(width: 2),
       Flexible(child: Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
     ],

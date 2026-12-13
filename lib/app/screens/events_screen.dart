@@ -78,7 +78,7 @@ class _EventsScreenState extends State<EventsScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (empty)
                   EmptyCard(
-                    icon: Icons.event_outlined,
+                    icon: DaleIcons.today,
                     title: _when == 'Jederzeit' && !_mine ? 'Gerade keine Events in deiner Nähe' : 'Nichts gefunden',
                   ),
                 if (live.isNotEmpty) ...[

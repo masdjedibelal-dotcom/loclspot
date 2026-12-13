@@ -377,7 +377,7 @@ class _MomentViewerState extends State<MomentViewer> {
                 padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
                 decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(999)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.place_rounded, size: 18, color: LoclColors.pink),
+                  Icon(DaleIcons.place, size: 18, color: LoclColors.pink),
                   const SizedBox(width: 6),
                   Flexible(child: Text('Zum Spot · ${spot.name}', maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: LoclType.textStrong.copyWith(color: const Color(0xFF111111), fontSize: 14))),

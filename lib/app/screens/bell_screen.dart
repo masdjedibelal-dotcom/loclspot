@@ -147,7 +147,7 @@ class _PlanRow extends StatelessWidget {
           width: 44,
           height: 44,
           decoration: BoxDecoration(color: x is LoclMeetup ? activityColor(x.activity) : LoclColors.lilac, borderRadius: BorderRadius.circular(14)),
-          child: Icon(x is LoclMeetup && x.activity != null ? activityIcon(x.activity!) : Icons.event_outlined, color: const Color(0xFF111111)),
+          child: Icon(x is LoclMeetup && x.activity != null ? activityIcon(x.activity!) : DaleIcons.today, color: const Color(0xFF111111)),
         ),
         const SizedBox(width: 12),
         Expanded(

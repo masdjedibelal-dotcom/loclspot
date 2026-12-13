@@ -566,7 +566,7 @@ class _ListStoryState extends State<_ListStory> {
               ],
               const SizedBox(height: 14),
               LoclButton(
-                label: 'Zum Spot', icon: Icons.place_outlined, expand: true, variant: LoclButtonVariant.dark,
+                label: 'Zum Spot', icon: DaleIcons.place, expand: true, variant: LoclButtonVariant.dark,
                 onPressed: () => LoclRoutes.spot(context, s),
               ),
             ]),

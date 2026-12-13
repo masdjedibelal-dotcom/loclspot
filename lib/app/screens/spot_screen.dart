@@ -293,9 +293,9 @@ class _SpotScreenState extends State<SpotScreen> {
               child: Row(children: [
                 const BackButtonRound(glass: true),
                 const Spacer(),
-                textButton(Icons.directions_rounded, 'Route', _route),
+                textButton(DaleIcons.route, 'Route', _route),
                 const SizedBox(width: 8),
-                textButton(Icons.send_rounded, 'Einladen', () => inviteFriends(context, s)),
+                textButton(DaleIcons.invite, 'Einladen', () => inviteFriends(context, s)),
               ]),
             ),
             Positioned(
@@ -313,11 +313,11 @@ class _SpotScreenState extends State<SpotScreen> {
           child: Wrap(spacing: 8, runSpacing: 8, children: [
             chip(categoryIcon(s.category), s.categoryLabel, color: fg),
             if (facts.length > 1)
-              chip((s.distanceKm ?? 99) < 3 ? Icons.directions_walk_rounded : Icons.near_me_rounded,
+              chip((s.distanceKm ?? 99) < 3 ? DaleIcons.walk : DaleIcons.near,
                   (s.distanceKm ?? 99) < 3 ? walkText(s.distanceKm).replaceAll(' zu Fuß', '') : s.distanceText),
             if (status != null)
-              chip(Icons.schedule_rounded, status.$2.replaceFirst('Jetzt offen', 'Offen'), color: status.$1 ? const Color(0xFF2F6B4F) : const Color(0xFFA0365A)),
-            if (crowd != null) chip(Icons.local_fire_department_rounded, crowd, color: const Color(0xFFB4501E)),
+              chip(DaleIcons.clock, status.$2.replaceFirst('Jetzt offen', 'Offen'), color: status.$1 ? const Color(0xFF2F6B4F) : const Color(0xFFA0365A)),
+            if (crowd != null) chip(DaleIcons.crowd, crowd, color: const Color(0xFFB4501E)),
           ]),
         ),
         if (hereLine != null)
@@ -352,7 +352,7 @@ class _SpotScreenState extends State<SpotScreen> {
                     width: 36,
                     height: 36,
                     decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LoclColors.gradient),
-                    child: const Icon(Icons.people_alt_rounded, size: 18, color: Colors.white),
+                    child: const Icon(DaleIcons.friends, size: 18, color: Colors.white),
                   ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -390,7 +390,7 @@ class _SpotScreenState extends State<SpotScreen> {
               ),
             ],
             // Live von hier: große Moment-Kacheln.
-            heading('Live von hier', icon: Icons.bolt_rounded, note: moments.isEmpty ? null : '${moments.length == 1 ? '1 Moment' : '${moments.length} Momente'} · letzte 24 Std.'),
+            heading('Live von hier', icon: DaleIcons.live, note: moments.isEmpty ? null : '${moments.length == 1 ? '1 Moment' : '${moments.length} Momente'} · letzte 24 Std.'),
             SizedBox(
               height: 210,
               child: ListView(
@@ -410,7 +410,7 @@ class _SpotScreenState extends State<SpotScreen> {
                         decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(18)),
                         padding: const EdgeInsets.all(12),
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Icon(Icons.photo_camera_outlined, color: LoclColors.grey, size: 28),
+                          Icon(DaleIcons.camera, color: LoclColors.grey, size: 28),
                           const SizedBox(height: 8),
                           Text(moments.isEmpty ? 'Heute noch kein Moment. Bist du da?' : 'Du bist hier? Zeig es.',
                               textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
@@ -422,7 +422,7 @@ class _SpotScreenState extends State<SpotScreen> {
             ),
             // Aktivitäten hier, mit dem einen Plus.
             heading(acts.isEmpty ? 'Aktivitäten hier' : '${acts.length} ${acts.length == 1 ? 'Aktivität' : 'Aktivitäten'} hier',
-                icon: Icons.local_activity_rounded, trailing: StartPlusButton(spot: s)),
+                icon: DaleIcons.activity, trailing: StartPlusButton(spot: s)),
             if (acts.isEmpty)
               // Ruhig statt pinker Kasten: eine Zeile mit Plus.
               Pressable(
@@ -455,7 +455,7 @@ class _SpotScreenState extends State<SpotScreen> {
             ],
             // Wer gleich kommt (Namen nur bei Freunden).
             if (_plans.isNotEmpty || _coming > 0) ...[
-              heading('Kommen gleich', icon: Icons.schedule_rounded),
+              heading('Kommen gleich', icon: DaleIcons.clock),
               if (_coming > _plans.length)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -481,7 +481,7 @@ class _SpotScreenState extends State<SpotScreen> {
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: EventCard(event: e, spot: s, going: store.isGoing(e.id), live: e.isLive(store.now))),
             ],
             if (_groups.isNotEmpty) ...[
-              heading('Gruppen, die oft hier sind', icon: Icons.groups_rounded),
+              heading('Gruppen, die oft hier sind', icon: DaleIcons.groups),
               for (final (g, n) in _groups)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
@@ -520,7 +520,7 @@ class _SpotScreenState extends State<SpotScreen> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(children: [
-                    Icon(Icons.place_outlined, size: 18, color: LoclColors.grey),
+                    Icon(DaleIcons.place, size: 18, color: LoclColors.grey),
                     const SizedBox(width: 10),
                     Expanded(child: Text(info!.address ?? info.shortAddress!, style: LoclType.meta.copyWith(fontSize: 13))),
                   ]),

@@ -29,7 +29,7 @@ class ReachSelect extends StatelessWidget {
           onTap: () async {
             final v = await showGlassMenu<double>(b, [
               for (final r in reachOptions)
-                GlassMenuItem(r.$1, r.$3 == 'walk' ? Icons.directions_walk_rounded : Icons.directions_car_rounded, r.$2, selected: label == r.$2),
+                GlassMenuItem(r.$1, r.$3 == 'walk' ? DaleIcons.walk : DaleIcons.car, r.$2, selected: label == r.$2),
             ]);
             if (v != null) onChanged(v);
           },
@@ -38,7 +38,7 @@ class ReachSelect extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(999)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(car ? Icons.directions_car_rounded : Icons.directions_walk_rounded, size: 16, color: Colors.white),
+              Icon(car ? DaleIcons.car : DaleIcons.walk, size: 16, color: Colors.white),
               const SizedBox(width: 4),
               Text(short, style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
               const Icon(Icons.expand_more_rounded, size: 18, color: Colors.white),
@@ -51,13 +51,13 @@ class ReachSelect extends StatelessWidget {
 }
 
 final systemLists = <(String, String, String, Color, IconData)>[
-  ('Kaffee', 'Top Kaffee', 'cafe', LoclColors.sun, Icons.local_cafe_rounded),
-  ('Draußen', 'Parks & Seen', 'outdoor', LoclColors.mint, Icons.park_rounded),
+  ('Kaffee', 'Top Kaffee', 'cafe', LoclColors.sun, DaleIcons.cafe),
+  ('Draußen', 'Parks & Seen', 'outdoor', LoclColors.mint, DaleIcons.outdoor),
   ('Sport', 'Sport & Bewegung', 'sport', LoclColors.mint, Icons.fitness_center_rounded),
-  ('Drinks', 'Beste Bars', 'bar', LoclColors.violet, Icons.local_bar_rounded),
-  ('Essen', 'Bestes Essen', 'food', LoclColors.hotPink, Icons.restaurant_rounded),
-  ('Kultur', 'Museen & Kunst', 'culture', LoclColors.sky, Icons.museum_rounded),
-  ('Nachts', 'Clubs', 'nightlife', LoclColors.ink, Icons.nightlife_rounded),
+  ('Drinks', 'Beste Bars', 'bar', LoclColors.violet, DaleIcons.bar),
+  ('Essen', 'Bestes Essen', 'food', LoclColors.hotPink, DaleIcons.food),
+  ('Kultur', 'Museen & Kunst', 'culture', LoclColors.sky, DaleIcons.culture),
+  ('Nachts', 'Clubs', 'nightlife', LoclColors.ink, DaleIcons.nightlife),
 ];
 
 /// "Alle" bei den Top-Listen: alle System-Listen als Kacheln.

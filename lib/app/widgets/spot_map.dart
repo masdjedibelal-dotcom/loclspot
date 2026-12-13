@@ -1006,7 +1006,7 @@ class _Pin extends StatelessWidget {
                     border: Border.all(color: LoclColors.white, width: 3),
                     boxShadow: const [BoxShadow(color: Color(0x40111111), blurRadius: 12, offset: Offset(0, 4))],
                   ),
-                  child: highlight ? Icon(Icons.place_rounded, size: 20, color: spot.mood.onColor) : null,
+                  child: highlight ? Icon(DaleIcons.place, size: 20, color: spot.mood.onColor) : null,
                 ),
           if (highlight) ...[
             const SizedBox(height: 4),
@@ -1055,13 +1055,13 @@ class _MapPainter extends CustomPainter {
 
 /// Symbol pro Kategorie (für Pins ohne Bild).
 IconData categoryIcon(String category) => switch (category) {
-      'cafe' => Icons.local_cafe_rounded,
-      'food' => Icons.restaurant_rounded,
-      'bar' => Icons.local_bar_rounded,
-      'nightlife' => Icons.nightlife_rounded,
-      'outdoor' => Icons.park_rounded,
-      'culture' => Icons.museum_rounded,
-      'sport' => Icons.sports_tennis_rounded,
-      'shopping' => Icons.shopping_bag_rounded,
-      _ => Icons.place_rounded,
+      'cafe' => DaleIcons.cafe,
+      'food' => DaleIcons.food,
+      'bar' => DaleIcons.bar,
+      'nightlife' => DaleIcons.nightlife,
+      'outdoor' => DaleIcons.outdoor,
+      'culture' => DaleIcons.culture,
+      'sport' => DaleIcons.sport,
+      'shopping' => DaleIcons.shopping,
+      _ => DaleIcons.place,
     };

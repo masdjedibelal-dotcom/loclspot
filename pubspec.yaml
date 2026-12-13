@@ -95,6 +95,10 @@ flutter:
 
   # locl-Designsystem (SIL Open Font License, Lizenzen in assets/fonts/OFL-*.txt)
   fonts:
+    # Eigenes Icon-Set "dale Icons" (Quelle: tool/dale_icons)
+    - family: DaleIcons
+      fonts:
+        - asset: assets/fonts/DaleIcons.ttf
     - family: BricolageGrotesque
       fonts:
         - asset: assets/fonts/BricolageGrotesque-Bold.ttf

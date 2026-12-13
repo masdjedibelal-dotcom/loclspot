@@ -108,7 +108,7 @@ class _CreateEventState extends State<_CreateEvent> {
             const SizedBox(width: 10),
             Expanded(
               child: LoclButton(
-                label: '${_time.hour}:${_time.minute.toString().padLeft(2, '0')} Uhr', icon: Icons.schedule_rounded,
+                label: '${_time.hour}:${_time.minute.toString().padLeft(2, '0')} Uhr', icon: DaleIcons.clock,
                 variant: LoclButtonVariant.soft, height: 48,
                 onPressed: () async {
                   final t = await showTimePicker(context: context, initialTime: _time);

@@ -134,7 +134,7 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
             Expanded(
               child: ListView(children: [
                 _card(
-                  icon: Icons.near_me_rounded,
+                  icon: DaleIcons.near,
                   tint: LoclColors.ice,
                   iconColor: const Color(0xFF1F5E96),
                   title: 'Standort',
@@ -145,7 +145,7 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
                   onTap: _askLocation,
                 ),
                 _card(
-                  icon: Icons.notifications_active_rounded,
+                  icon: DaleIcons.bell,
                   tint: LoclColors.blush,
                   iconColor: LoclColors.pink,
                   title: 'Mitteilungen',
@@ -229,7 +229,7 @@ class _StarterScreenState extends State<StarterScreen> {
           if (g.coverUrl != null)
             Image.network(g.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())
           else
-            Align(alignment: const Alignment(0.85, -0.6), child: Icon(Icons.groups_rounded, size: 64, color: Colors.white.withValues(alpha: 0.5))),
+            Align(alignment: const Alignment(0.85, -0.6), child: Icon(DaleIcons.groups, size: 64, color: Colors.white.withValues(alpha: 0.5))),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xB3000000)]),
@@ -297,7 +297,7 @@ class _StarterScreenState extends State<StarterScreen> {
             Expanded(
               child: ListView(children: [
                 Row(children: [
-                  const Icon(Icons.local_fire_department_rounded, size: 18, color: LoclColors.pink),
+                  const Icon(DaleIcons.crowd, size: 18, color: LoclColors.pink),
                   const SizedBox(width: 6),
                   Text('Diese Woche', style: LoclType.textStrong.copyWith(fontSize: 16)),
                 ]),
@@ -311,7 +311,7 @@ class _StarterScreenState extends State<StarterScreen> {
                 const SizedBox(height: 12),
                 if (_groups.isNotEmpty) ...[
                   Row(children: [
-                    const Icon(Icons.groups_rounded, size: 18, color: LoclColors.pink),
+                    const Icon(DaleIcons.groups, size: 18, color: LoclColors.pink),
                     const SizedBox(width: 6),
                     Text('Gruppen für dich', style: LoclType.textStrong.copyWith(fontSize: 16)),
                   ]),

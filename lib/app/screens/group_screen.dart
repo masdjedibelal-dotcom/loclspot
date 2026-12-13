@@ -354,7 +354,7 @@ class _GroupScreenState extends State<GroupScreen> {
         Container(
           color: placeColors(groupTheme(_group)).$1,
           alignment: const Alignment(0.7, -0.3),
-          child: Icon(groupTheme(_group) == 'other' ? Icons.groups_rounded : categoryIcon(groupTheme(_group)),
+          child: Icon(groupTheme(_group) == 'other' ? DaleIcons.groups : categoryIcon(groupTheme(_group)),
               size: 120, color: placeColors(groupTheme(_group)).$2.withValues(alpha: 0.35)),
         ),
         if (_group.coverUrl != null) NetImage(_group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
