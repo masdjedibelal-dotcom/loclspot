@@ -130,10 +130,17 @@ jobs:
           flutter test
 
       - name: Flutter-Projekt für iOS vorbereiten
+        # Build 61 scheiterte an einem kurzen Ausfall des CocoaPods-CDN
+        # (pod install). Darum bis zu 3 Versuche mit Pause.
         run: |
-          flutter build ios --release --no-codesign --config-only \
-            --dart-define-from-file=dart_defines.json \
-            --build-number=${{ github.run_number }}
+          for i in 1 2 3; do
+            flutter build ios --release --no-codesign --config-only \
+              --dart-define-from-file=dart_defines.json \
+              --build-number=${{ github.run_number }} && exit 0
+            echo "Versuch $i fehlgeschlagen, warte 60 s"; sleep 60
+            rm -rf ~/.cocoapods/repos/trunk
+          done
+          exit 1
 
       - name: Universal Links (nur mit Domain)
         # Teilen-Links {Domain}/a/<id> und {Domain}/@name öffnen die App.
