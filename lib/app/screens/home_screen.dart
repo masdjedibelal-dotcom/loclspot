@@ -316,7 +316,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mins < 0 || mins > 90) continue;
       out.add((
         now.subtract(Duration(minutes: 90 - mins)),
-        TickerItem('startet ${m.activity ?? 'was'} in $mins Min.${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
+        TickerItem('startet ${m.activity == null || m.activity == 'Sonstiges' ? 'was' : m.activity} in $mins Min.${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
             name: m.host.firstName, person: m.host, onTap: () => showMeetup(context, m))
       ));
     }
@@ -982,15 +982,26 @@ class _PeopleStories extends StatelessWidget {
     Widget spotTile(LoclMoment m, int n) {
       final sp = store.spot(m.spotId);
       final (bg, fg) = placeColors(sp?.category ?? 'other');
+      final cover = sp == null ? null : store.coverFor(sp);
+      if (sp != null && cover == null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([sp]));
       return card(
         m: m,
         seen: spotSeenOthers(m.spotId),
         ring: LoclColors.pink, // ungesehen = dale-Pink (Belal 13.12.)
+        // Belal 13.12.: wie bei Personen ein rundes Profilbild, hier das
+        // Titelfoto des Orts (Symbol nur, solange es lädt).
         badge: Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(color: bg, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-          child: DaleIcon(categoryIcon(sp?.category ?? 'other'), size: 15, color: fg),
+          width: 30,
+          height: 30,
+          padding: const EdgeInsets.all(2),
+          decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LoclColors.gradient),
+          child: Container(
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(color: bg, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 1.5)),
+            child: cover == null
+                ? DaleIcon(categoryIcon(sp?.category ?? 'other'), size: 14, color: fg)
+                : NetImage(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(categoryIcon(sp?.category ?? 'other'), size: 14, color: fg)),
+          ),
         ),
         title: sp?.hasName == true ? sp!.name : 'In der Nähe',
         sub: n == 1 ? m.agoText(store.now) : plural(n, 'Moment', 'Momente'),
