@@ -197,7 +197,7 @@ final class HereMonitor: NSObject, CLLocationManagerDelegate {
     guard allowed(id) else { return }
     let name = (defaults.dictionary(forKey: "here.names") as? [String: String])?[id] ?? ""
     let content = UNMutableNotificationContent()
-    content.title = name.isEmpty ? "Bist du gerade hier?" : "Bist du gerade im \(name)?"
+    content.title = name.isEmpty ? "Bist du gerade hier?" : "Bist du gerade bei \(name)?"
     content.body = "Tipp, um einzuchecken. Deine Freunde sehen dann, dass du da bist."
     content.sound = .default
     content.userInfo = ["type": "spot", "id": id, "here": "1"]

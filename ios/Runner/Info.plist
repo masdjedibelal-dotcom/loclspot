@@ -58,7 +58,7 @@
 		<key>NSPhotoLibraryAddUsageDescription</key>
 		<string>dale speichert auf Wunsch Bilder in deiner Fotomediathek.</string>
 		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-		<string>Wenn du es erlaubst, fragt dich dale, ob du gerade da bist, sobald du an einem deiner gespeicherten Spots oder bei Freunden ankommst. Dafür überwacht iOS nur wenige Orte; dale verfolgt deinen Weg nicht, und dein Standort verlässt dabei nicht dein Gerät.</string>
+		<string>Wenn du es erlaubst, fragt dich dale, ob du gerade da bist, sobald du am Ort deiner Aktivität oder bei Freunden ankommst. Dafür überwacht iOS nur wenige Orte; dale verfolgt deinen Weg nicht, und dein Standort verlässt dabei nicht dein Gerät.</string>
 		<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 		<string>dale trägt deine Pläne auf Wunsch in deinen Kalender ein. dale liest deinen Kalender nie.</string>
 		<key>NSCalendarsUsageDescription</key>

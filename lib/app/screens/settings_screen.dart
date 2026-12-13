@@ -398,7 +398,7 @@ class _HereTileState extends State<_HereTile> {
   Widget build(BuildContext context) => SwitchListTile(
         secondary: const Icon(Icons.where_to_vote_outlined),
         title: Text('„Bist du gerade hier?“', style: LoclType.textStrong),
-        subtitle: Text('Hinweis, wenn du an gespeicherten Spots oder bei Freunden ankommst', style: LoclType.meta),
+        subtitle: Text('Mitteilung, wenn du am Ort deiner Aktivität oder bei Freunden ankommst. Standard aus.', style: LoclType.meta),
         value: _on ?? false,
         activeTrackColor: LoclColors.ink,
         onChanged: _on == null

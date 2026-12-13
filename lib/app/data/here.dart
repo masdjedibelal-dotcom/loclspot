@@ -11,8 +11,11 @@ import 'locl_store.dart';
 import 'models.dart';
 
 /// "Bist du gerade hier?" als Mitteilung (iOS-Geofencing über "dale/here").
-/// Nur gespeicherte Spots und Spots, an denen gerade Freunde sind (max. 18).
-/// Ohne Standortfreigabe "Immer" bleibt es beim Hinweis im Feed.
+/// Nur Orte deiner Aktivitäten (eigene oder zugesagte, heute/bald) und Orte,
+/// an denen gerade Freunde sind (max. 18). Belal 13.12.: Standard aus, nur
+/// per Schalter in den Einstellungen. Alles lokal auf dem Gerät (iOS-Regions-
+/// überwachung + lokale Mitteilung), nichts geht an den Server.
+/// Ohne Standortfreigabe "Immer" bleibt es beim Blatt in der App.
 class HereService {
   HereService._();
   static const _ch = MethodChannel('dale/here');
@@ -33,7 +36,7 @@ class HereService {
 
   static Future<bool> enabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return !(prefs.getBool(_offKey) ?? false) && await status() == 'always';
+    return !(prefs.getBool(_offKey) ?? true) && await status() == 'always';
   }
 
   static Future<void> setOff(bool off, LoclStore store) async {
@@ -51,7 +54,16 @@ class HereService {
         return;
       }
       final friendSpots = LiveNow(store).friends.keys.toList();
-      final savedIds = store.saved.toList();
+      final now = store.now;
+      // Eigene oder zugesagte Aktivitäten mit Ort, die heute laufen oder bald starten.
+      final actIds = <String>{
+        for (final m in [...store.meetups, ...store.allMeetups])
+          if (m.spotId != null &&
+              store.joinedMeetup(m) &&
+              (m.startsAt == null || (m.startsAt!.isAfter(now.subtract(const Duration(hours: 3))) && m.startsAt!.isBefore(now.add(const Duration(hours: 24))))))
+            m.spotId!,
+      }.toList();
+      final savedIds = actIds;
       final missing = [...friendSpots, ...savedIds].where((id) => store.spot(id)?.lat == null).toSet().toList();
       if (missing.isNotEmpty) await store.fetchSpots(missing);
       double dist(LoclSpot s) => s.lat == null ? 1e9 : distanceKm(store.lat, store.lng, s.lat!, s.lng!);
@@ -60,7 +72,8 @@ class HereService {
       final saved = savedIds.map(store.spot).whereType<LoclSpot>()
           .where((s) => s.lat != null && dist(s) < 30 && !friends.contains(s)).toList()
         ..sort((a, b) => dist(a).compareTo(dist(b)));
-      final pick = [...friends, ...saved].take(18);
+      // Aktivitäten zuerst (dort bist du verabredet), dann Freunde.
+      final pick = {...saved, ...friends}.take(18);
       await _ch.invokeMethod('setRegions', [
         for (final s in pick) {'id': s.id, 'name': s.hasName ? s.name : '', 'lat': s.lat, 'lng': s.lng},
       ]);
@@ -96,10 +109,10 @@ class HereService {
             Text('Soll dale dich fragen, wenn du da bist?', style: LoclType.heading.copyWith(fontSize: 22)),
             const SizedBox(height: 8),
             Text(
-              'Kommst du an einem gespeicherten Spot an oder dort, wo gerade Freunde sind, fragt dich dale nach ein paar Minuten: '
+              'Kommst du am Ort deiner Aktivität an oder dort, wo gerade Freunde sind, fragt dich dale nach ein paar Minuten: '
               '„Bist du gerade hier?“ Ein Tipp, und du bist eingecheckt.\n\n'
-              'Dafür braucht dale den Standort „Immer“. iOS überwacht dann nur diese wenigen Orte, dale verfolgt deinen Weg nicht. '
-              'Höchstens 3 Hinweise am Tag.',
+              'Dafür braucht dale den Standort „Immer“. iOS überwacht dann nur diese wenigen Orte direkt auf deinem iPhone. '
+              'dale verfolgt deinen Weg nicht, und dein Standort geht dafür nicht an unseren Server. Höchstens 3 Hinweise am Tag.',
               style: LoclType.text.copyWith(fontSize: 15),
             ),
             const SizedBox(height: 16),
