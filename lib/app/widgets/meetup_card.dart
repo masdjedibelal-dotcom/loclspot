@@ -192,7 +192,7 @@ class _ActCard extends StatelessWidget {
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Text(text.isNotEmpty ? text : 'Wer kommt mit?',
-                      maxLines: wide ? 4 : lines,
+                      maxLines: wide ? 2 : lines,
                       overflow: TextOverflow.ellipsis,
                       style: LoclType.heading.copyWith(fontSize: fs, height: 1.25, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: ink)),
                 ),
@@ -209,25 +209,21 @@ class _ActCard extends StatelessWidget {
               const SizedBox(height: 8),
               _metaIcons(context, m, showSpot, ink.withValues(alpha: 0.6)),
             ],
-            if (m.spotsLeft != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                  m.isFull
-                      ? 'Voll'
-                      : m.spotsLeft! <= 2
-                          ? 'Nur noch ${m.spotsLeft} frei'
-                          : 'Noch ${m.spotsLeft} Plätze frei',
-                  style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: ink.withValues(alpha: m.isFull ? 0.45 : 0.75))),
-            ],
+            // K2: ein Grund-Chip mit Symbol statt Satz.
             if ((wide ? meetupWhy(context, m) : null) case final why?) ...[
-              const SizedBox(height: 6),
-              Row(children: [
-                const Icon(Icons.check_rounded, size: 15, color: ink),
-                const SizedBox(width: 4),
-                Expanded(
-                    child: Text(why,
-                        maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: ink))),
-              ]),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.65), borderRadius: BorderRadius.circular(999)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(why.contains('dabei') ? Icons.people_alt_rounded : why.startsWith('Aus') ? Icons.groups_rounded : Icons.favorite_rounded,
+                      size: 13, color: ink),
+                  const SizedBox(width: 4),
+                  Flexible(
+                      child: Text(why.replaceFirst('Passt zu ', ''),
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: ink))),
+                ]),
+              ),
             ],
             const SizedBox(height: 10),
             Row(children: [
@@ -985,6 +981,10 @@ Widget _metaIcons(BuildContext context, LoclMeetup m, bool showSpot, Color c) {
   final where = meetupWhere(context, m);
   final style = LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: c);
   final hasPlace = showSpot && where != 'Ort offen';
+  final spot = m.spotId == null ? null : store.spot(m.spotId!);
+  final walk = spot?.distanceKm == null ? null : walkText(spot!.distanceKm).replaceAll(' zu Fuß', '');
+  final left = m.spotsLeft;
+  // K2: eine Symbolzeile "Uhr 19:00 · Pin Spot 8 Min. · Leute 2 frei".
   return Row(children: [
     DaleIcon(DaleIcons.clock, size: 13, color: c),
     const SizedBox(width: 3),
@@ -993,7 +993,13 @@ Widget _metaIcons(BuildContext context, LoclMeetup m, bool showSpot, Color c) {
       const SizedBox(width: 8),
       DaleIcon(DaleIcons.place, size: 13, color: c),
       const SizedBox(width: 2),
-      Flexible(child: Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+      Flexible(child: Text(walk == null ? where : '$where · $walk', maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+    ],
+    if (left != null) ...[
+      const SizedBox(width: 8),
+      DaleIcon(DaleIcons.friends, size: 13, color: c),
+      const SizedBox(width: 2),
+      Text(left == 0 ? 'voll' : '$left frei', style: style),
     ],
   ]);
 }
