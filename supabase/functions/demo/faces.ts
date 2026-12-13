@@ -35,7 +35,7 @@ async function ask(content: any[], schema: any) {
 }
 
 const key = (u: string) => Math.floor(hash(u) * 1e12).toString(36);
-const RULE = "usable = true NUR bei einem fotorealistischen Foto eines ganz normalen Menschen, wie ein Handyfoto oder Profilbild in einer Social App. usable = false bei: Fantasy/Elfen/Kostüm/Make-up-Effekten, Gemälde, Zeichnung, 3D-Render, Comic, auffällig künstlichem Look, sichtbaren Bildfehlern (verzerrte Gesichter, zweite verzerrte Person, Artefakte), Wasserzeichen oder Text, Kindern/Jugendlichen unter 19 oder Personen über 50.";
+const RULE = "usable = true NUR bei einem fotorealistischen Foto eines ganz normalen Menschen, wie ein Handyfoto oder Profilbild in einer Social App. usable = false bei: Fantasy/Elfen/Kostüm/Make-up-Effekten, Gemälde, Zeichnung, 3D-Render, Comic, auffällig künstlichem Look, sichtbaren Bildfehlern (verzerrte Gesichter, zweite verzerrte Person, Artefakte), Wasserzeichen oder Text, Kindern/Jugendlichen unter 19 oder Personen über 50. Ausnahme: ein kleiner Schriftzug ganz unten rechts in der Ecke (z. B. \"StyleGAN2\") ist ok, denn das Bild wird als runder Avatar gezeigt und die Ecke ist dann nicht sichtbar.";
 const UA = { "User-Agent": "locl-demo/1.0 (https://github.com/masdjedibelal-dotcom/loclspot)" };
 
 /** Noch nicht vergebene KI-Gesichter von Commons (StyleGAN / thispersondoesnotexist, gemeinfrei). */
@@ -162,7 +162,7 @@ export async function faces(db: any, max = 8) {
     if (!imgs.length) { log.push(`Runde ${round}: nur doppelte Bilder`); await new Promise((ok) => setTimeout(ok, 2500)); continue; }
     const c = await ask([
       ...imgs.map((im) => ({ type: "image", source: { type: "base64", media_type: im.type, data: b64(im.buf) } })),
-      { type: "text", text: `Das sind ${imgs.length} KI-generierte Porträts (Index 0 bis ${imgs.length - 1}, in Reihenfolge) für Test-Profile. Schätze je Geschlecht und Alter. ${RULE} Ausnahme: ein kleiner Schriftzug ganz unten rechts in der Ecke (z. B. "StyleGAN2") ist ok, denn das Bild wird als runder Avatar gezeigt und die Ecke ist dann nicht sichtbar. why = ganz kurzer Grund (max. 8 Wörter).` },
+      { type: "text", text: `Das sind ${imgs.length} KI-generierte Porträts (Index 0 bis ${imgs.length - 1}, in Reihenfolge) für Test-Profile. Schätze je Geschlecht und Alter. ${RULE} why = ganz kurzer Grund (max. 8 Wörter).` },
     ], faceSchema);
     log.push(`Runde ${round}: tpdne ${n1}, tpdne2 ${n2}, commons ${imgs.length - n1 - n2}, ok ${(c.faces ?? []).filter((f: any) => f.usable).map((f: any) => `${f.i}:${f.gender}${f.age}`).join(" ")} | nein: ${(c.faces ?? []).filter((f: any) => !f.usable).map((f: any) => `${f.gender}${f.age} ${String(f.why).slice(0, 60)}`).join("; ")}`);
     for (const f of c.faces ?? []) {
