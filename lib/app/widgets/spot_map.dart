@@ -385,10 +385,9 @@ class _SpotMapState extends State<SpotMap> {
       // Kachel (Entwurf): Foto vom Moment, sonst Farbe + Symbol, mit Story-Rand.
       final tile = RRect.fromRectAndRadius(Rect.fromLTWH((_w - _tileW) / 2, 10, _tileW, _tileH), const Radius.circular(16));
       canvas.drawRRect(tile.shift(const Offset(0, 4)), Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
-      // Story-Verlauf (orange -> pink -> violett), innen weißer Rand
-      canvas.drawRRect(tile, Paint()
-        ..shader = const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFFF2A93B), Color(0xFFC8466E), Color(0xFF7A5BD0)], stops: [0, 0.6, 1])
-            .createShader(tile.outerRect));
+      // Belal 13.12.: kein Instagram-Verlauf, schlichter weißer Rahmen;
+      // ausgewählt = Rahmen in dale-Pink.
+      canvas.drawRRect(tile, Paint()..color = focused ? LoclColors.pink : Colors.white);
       final inner = RRect.fromRectAndRadius(tile.outerRect.deflate(3), const Radius.circular(13));
       canvas.drawRRect(inner, Paint()..color = Colors.white);
       final pic = RRect.fromRectAndRadius(tile.outerRect.deflate(5), const Radius.circular(11));

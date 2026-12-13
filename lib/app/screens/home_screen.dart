@@ -971,7 +971,7 @@ class _PeopleStories extends StatelessWidget {
       return card(
         m: m,
         seen: spotSeenOthers(m.spotId),
-        ring: const Color(0xFF111111),
+        ring: LoclColors.pink, // ungesehen = dale-Pink (Belal 13.12.)
         badge: Container(
           width: 28,
           height: 28,

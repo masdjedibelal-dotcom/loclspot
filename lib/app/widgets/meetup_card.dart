@@ -921,6 +921,9 @@ class _ActHero extends StatelessWidget {
     final base = activityColor(m.activity);
     final deep = Color.lerp(base, const Color(0xFF111111), 0.55)!;
     final friend = store.following.contains(m.host.id);
+    final spot = m.spotId == null ? null : store.spot(m.spotId!);
+    final img = m.imageUrl ?? (spot == null ? null : store.coverFor(spot));
+    if (img == null && spot != null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([spot]));
     final who = mine ? 'Du' : friend ? '${m.host.firstName} · Freund:in' : m.host.firstName;
     final t = m.startsAt;
     String when;
@@ -944,7 +947,10 @@ class _ActHero extends StatelessWidget {
             alignment: Alignment.center,
             child: Icon(activityIcon(m.activity ?? ''), size: 64, color: deep),
           ),
-          if (m.imageUrl != null) NetImage(m.imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+          // Platzhalter-Bild (Belal 13.12.): eigenes Foto, sonst das Foto des Orts.
+          if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+          if (img != null)
+            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.center, colors: [Color(0x40000000), Color(0x00000000)]))),
           Positioned(
             left: 10,
             top: 10,
