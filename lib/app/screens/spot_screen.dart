@@ -194,7 +194,7 @@ class _SpotScreenState extends State<SpotScreen> {
     final live = LiveNow(store);
     final (bg, fg) = placeColors(s.category);
     final present = live.count(s.id) > _live ? live.count(s.id) : _live;
-    final crowd = crowdWord(present);
+    final crowd = crowdWord(present, growing: live.growing(s.id));
     final facts = <String>[
       s.categoryLabel,
       if (s.distanceText.isNotEmpty) s.distanceText,

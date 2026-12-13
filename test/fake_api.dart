@@ -133,6 +133,8 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<Map<String, int>> liveCounts(List<String> spotIds) async => {for (final id in spotIds.take(1)) id: 3};
   @override
+  Future<Map<String, List<LoclPerson>>> liveFaces(List<String> spotIds) async => {};
+  @override
   Future<(int, int)> spotStats(String spotId) async => (3, 1);
   @override
   Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots}) async => null;

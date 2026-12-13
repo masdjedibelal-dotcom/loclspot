@@ -365,7 +365,7 @@ class PlaceCard extends StatelessWidget {
     final (bg, fg) = placeColors(spot.category);
     final acts = live.openActs(spot.id);
     final faces = placeFaces(live, spot.id);
-    final crowd = crowdWord(live.count(spot.id));
+    final crowd = crowdWord(live.count(spot.id), growing: live.growing(spot.id));
     // Entwurf: Status · Art in der Farbe der Art ("WIRD VOLL ↑ · PARK").
     final tag = [if (crowd != null) '${crowd.toUpperCase()} ↑', spot.categoryLabel.toUpperCase()].join(' · ');
     final people = placePeopleText(live, spot.id);
@@ -568,7 +568,7 @@ class PlaceSheet extends StatelessWidget {
     final now = store.now;
     final (_, fg) = placeColors(spot.category);
     final present = live.count(spot.id);
-    final crowd = crowdWord(present);
+    final crowd = crowdWord(present, growing: live.growing(spot.id));
     final faces = placeFaces(live, spot.id);
     final people = placePeopleText(live, spot.id);
     final friends = live.friends[spot.id] ?? const <LoclPerson>[];
@@ -831,9 +831,10 @@ class _ActRow extends StatelessWidget {
 }
 
 /// Ruhige Andrang-Wörter (Belal: ehrlich, nur ab Schwelle).
-String? crowdWord(int present) => present >= 12
+/// "Wird voll" nur, wenn gerade wirklich Leute dazukommen (Belal 13.12.).
+String? crowdWord(int present, {bool growing = false}) => present >= 12
     ? 'Richtig voll'
-    : present >= 6
+    : present >= 6 && growing
         ? 'Wird voll'
         : null;
 

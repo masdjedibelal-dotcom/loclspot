@@ -350,7 +350,7 @@ class _HomeScreenState extends State<HomeScreen> {
       out.add((e.start, TickerItem('Läuft gerade: ${e.title}', icon: DaleIcons.event, onTap: () => LoclRoutes.event(context, e))));
     }
     for (final s in store.located) {
-      final w = crowdWord(live.present(s.id));
+      final w = crowdWord(live.present(s.id), growing: live.growing(s.id));
       if (w != null && s.hasName) {
         out.add((
           now.subtract(const Duration(minutes: 30)),

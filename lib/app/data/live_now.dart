@@ -88,6 +88,16 @@ class LiveNow {
         }
       }
     }
+    // Eingecheckte (ohne Moment) hinten anhängen, Freunde zuerst.
+    for (final e in store.liveFaces.entries) {
+      final list = people[e.key] ??= [];
+      final add = [for (final p in e.value) if (p.id != store.userId && !list.any((x) => x.id == p.id)) p]
+        ..sort((a, b) => (store.following.contains(b.id) ? 1 : 0) - (store.following.contains(a.id) ? 1 : 0));
+      list.addAll(add);
+      for (final p in add) {
+        if (store.following.contains(p.id) && !(friends[e.key]?.any((f) => f.id == p.id) ?? false)) (friends[e.key] ??= []).add(p);
+      }
+    }
     // Pro Spot genau EIN Pin. Was dort geplant ist, wird gesammelt und nach
     // Wichtigkeit sortiert: laufendes Event > Event in den nächsten 12 h >
     // Gesuch. Das wichtigste steht im Badge, der Rest als "+N". Ein Event
@@ -146,6 +156,19 @@ class LiveNow {
 
   /// Personen gerade dort (letzte 2 Stunden): Check-ins oder Momente, jede
   /// Person einmal. Ältere Momente zählen hier nicht ("heute gepostet").
+  /// Kommen gerade Leute dazu? Mind. 2 neue Momente in 30 Min. oder
+  /// mind. 2 Check-ins mehr als vor 10–45 Min. (Belal 13.12.: "Wird voll ↑" nur ehrlich).
+  bool growing(String spotId) {
+    final now = store.now;
+    final fresh = <String>{
+      for (final m in store.momentsBySpot[spotId] ?? const <LoclMoment>[])
+        if (now.difference(m.createdAt).inMinutes < 30) m.author.id,
+    };
+    if (fresh.length >= 2) return true;
+    final before = store.liveBefore(spotId);
+    return before != null && (store.live[spotId] ?? 0) - before >= 2;
+  }
+
   int present(String spotId) {
     final now = store.now;
     final recent = <String>{
@@ -368,7 +391,7 @@ class LiveNow {
     }
     final p = present(s.id);
     if (p >= 12) return 'Richtig voll';
-    if (p >= 6) return 'Wird voll';
+    if (p >= 6 && growing(s.id)) return 'Wird voll';
     return null;
   }
 }

@@ -102,6 +102,8 @@ abstract class LoclApi {
   Future<void> checkIn(String spotId);
   /// Wie viele Leute in den letzten 2 Stunden hier eingecheckt haben.
   Future<Map<String, int>> liveCounts(List<String> spotIds);
+  /// Bis zu 5 Gesichter pro Spot von Leuten, die in den letzten 2 h eingecheckt haben.
+  Future<Map<String, List<LoclPerson>>> liveFaces(List<String> spotIds) async => {};
   /// (gerade da, kommen gleich) für einen Spot, nur Zahlen.
   Future<(int, int)> spotStats(String spotId);
   /// "Ich komm vorbei": geplante Ankunft an einem Spot.
@@ -1418,6 +1420,24 @@ class SupabaseLoclApi implements LoclApi {
   Future<Map<String, int>> liveCounts(List<String> spotIds) async {
     final stats = await _liveStats(spotIds);
     return {for (final e in stats.entries) if (e.value.$1 > 0) e.key: e.value.$1};
+  }
+
+  @override
+  Future<Map<String, List<LoclPerson>>> liveFaces(List<String> spotIds) async {
+    if (spotIds.isEmpty) return {};
+    final rows = _rows(await _db.rpc('spot_live_faces', params: {'p_spot_ids': spotIds.take(100).toList()}));
+    if (rows.isEmpty) return {};
+    final ids = {for (final r in rows) '${r['user_id']}'}.toList();
+    final people = <String, LoclPerson>{};
+    for (final p in _rows(await _db.from('profiles').select(_personCols).inFilter('id', ids))) {
+      people['${p['id']}'] = LoclPerson.fromJson(p);
+    }
+    final out = <String, List<LoclPerson>>{};
+    for (final r in rows) {
+      final p = people['${r['user_id']}'];
+      if (p != null) (out['${r['spot_id']}'] ??= []).add(p);
+    }
+    return out;
   }
 
   @override

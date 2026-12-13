@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
@@ -591,6 +592,13 @@ class LoclStore extends ChangeNotifier {
     }
     spots.sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
     _nearbyIds = [for (final s in spots) s.id];
+    // Andrang alle 10 Min. nachladen (nur Zahlen + Gesichter), damit "Wird voll" ehrlich bleibt.
+    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+      _liveTimer ??= Timer.periodic(const Duration(minutes: 10), (_) async {
+        await _loadLive();
+        notifyListeners();
+      });
+    }
     await ensureInfo(spots.take(60).toList());
     await Future.wait([
       _loadMoments(),
@@ -615,11 +623,41 @@ class LoclStore extends ChangeNotifier {
   Map<String, int> get live => demoHidden ? const {} : _live;
   set live(Map<String, int> v) => _live = v;
 
+  /// Gesichter der Eingecheckten pro Spot (Belal 13.12.: wie im Mock).
+  Map<String, List<LoclPerson>> _liveFaces = {};
+  Map<String, List<LoclPerson>> get liveFaces => demoHidden
+      ? {for (final e in _liveFaces.entries) e.key: [for (final p in e.value) if (!p.isDemo) p]}
+      : _liveFaces;
+
+  /// Frühere Check-in-Zahlen (Zeit, Zahlen) dieser Sitzung, für "Wird voll".
+  final List<(DateTime, Map<String, int>)> _liveHistory = [];
+  Timer? _liveTimer;
+
+  /// Check-in-Zahl von vor 10–45 Minuten (älteste passende), sonst null.
+  int? liveBefore(String spotId) {
+    if (demoHidden) return null;
+    final t = now;
+    for (final (at, m) in _liveHistory) {
+      final age = t.difference(at).inMinutes;
+      if (age >= 10 && age <= 45) return m[spotId] ?? 0;
+    }
+    return null;
+  }
+
   Future<void> _loadLive() async {
+    final ids = _nearbyIds.take(100).toList();
     try {
-      live = await api.liveCounts(_nearbyIds.take(100).toList());
+      live = await api.liveCounts(ids);
+      _liveHistory
+        ..add((now, Map.of(_live)))
+        ..removeWhere((e) => now.difference(e.$1).inMinutes > 50);
     } catch (e) {
       debugPrint('LoclStore: Live: $e');
+    }
+    try {
+      _liveFaces = await api.liveFaces(ids);
+    } catch (e) {
+      debugPrint('LoclStore: Gesichter: $e');
     }
   }
 
@@ -1166,6 +1204,7 @@ class LoclStore extends ChangeNotifier {
 
   @override
   void dispose() {
+    _liveTimer?.cancel();
     _authSub?.cancel();
     _posSub?.cancel();
     super.dispose();

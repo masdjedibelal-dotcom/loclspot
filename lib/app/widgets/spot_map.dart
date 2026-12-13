@@ -391,6 +391,9 @@ class _SpotMapState extends State<SpotMap> {
   /// Bild-Pin, wenn ein aktueller Moment ein Foto hat.
   static bool _isPhoto(SpotPinData d) => d.image != null;
 
+  /// Eigener Puls-Takt pro Pin: voller = schneller (bis 2,2x), versetzt je Ort.
+  double _pinPhase(String id, int pulse) => (_phase * (1 + pulse / 12) + (id.hashCode % 100) / 100) % 1;
+
   /// Wie hoch die Mitte des Pins über der Spitze liegt (für den Puls).
   static double _centerUp(SpotPinData d) => !d.notable
       ? _stem + 16
@@ -967,20 +970,26 @@ class _SpotMapState extends State<SpotMap> {
               strokeWidth: 3,
               zIndex: 3,
             ),
-        // Puls: je mehr Leute, desto größer der Ring. Mittelpunkt ist die
+        // Puls: je mehr Leute, desto größer, kräftiger und schneller der Ring
+        // (Belal 13.12.). Jeder Pin hat seinen eigenen Takt. Mittelpunkt ist die
         // Bildkachel (nicht die Pin-Spitze) und er startet am Kachelrand,
         // sonst liegt er unsichtbar unter dem Bild.
         for (final s in shown)
           if ((widget.pins[s.id]?.pulse ?? 0) > 0)
-            gm.Circle(
-              circleId: gm.CircleId('p_${s.id}'),
-              center: gm.LatLng(s.lat! + _mPerPx(s.lat!) * _centerUp(widget.pins[s.id]!) / 111320, s.lng!),
-              radius: _mPerPx(s.lat!) * ((_isPhoto(widget.pins[s.id]!) ? _tileH / 2 : _pillH / 2) + 4 + (10.0 + 2.0 * widget.pins[s.id]!.pulse) * _phase * 2),
-              fillColor: LoclColors.pink.withValues(alpha: 0.22 * (1 - _phase)),
-              strokeColor: LoclColors.pink.withValues(alpha: 0.6 * (1 - _phase)),
-              strokeWidth: 2,
-              zIndex: 1,
-            ),
+            () {
+              final d = widget.pins[s.id]!;
+              final ph = _pinPhase(s.id, d.pulse);
+              final k = d.pulse / 15;
+              return gm.Circle(
+                circleId: gm.CircleId('p_${s.id}'),
+                center: gm.LatLng(s.lat! + _mPerPx(s.lat!) * _centerUp(d) / 111320, s.lng!),
+                radius: _mPerPx(s.lat!) * ((_isPhoto(d) ? _tileH / 2 : _pillH / 2) + 4 + (8.0 + 3.2 * d.pulse) * ph * 2),
+                fillColor: LoclColors.pink.withValues(alpha: (0.14 + 0.22 * k) * (1 - ph)),
+                strokeColor: LoclColors.pink.withValues(alpha: (0.45 + 0.4 * k) * (1 - ph)),
+                strokeWidth: d.pulse >= 8 ? 3 : 2,
+                zIndex: 1,
+              );
+            }(),
       },
       // Heatmap als weiche Fläche (wie eine Wärmekarte über der Stadt):
       // alle Spots mit Aktivität, nicht nur die mit Pin.
