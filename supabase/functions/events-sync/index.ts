@@ -2,9 +2,10 @@
 // Jeder Veranstaltungsort wird einmal über Google Places als Spot angelegt (nur place_id + Koordinaten),
 // danach wird die Zuordnung aus vorhandenen Events wiederverwendet.
 // Aufruf nur mit Header x-push-secret (Cron events-sync, täglich). Body optional:
-// {"lat": 48.137, "lng": 11.575, "radiusKm": 15, "days": 30, "dryRun": false}
+// {"source": "all"|"destination_one"|"dale"|"ticketmaster", "lat": 48.137, "lng": 11.575, "radiusKm": 15, "days": 30, "dryRun": false}
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { CURATED, VENUES, type Curated, type Hours } from "./curated.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 
@@ -95,7 +96,7 @@ async function fetchTicketmaster(key: string, lat: number, lng: number, radiusKm
 }
 
 // Veranstaltungsort -> Spot (Google Places). Gibt spot_id oder null zurück.
-async function venueSpot(gkey: string, v: TmVenue, known: Map<string, string>): Promise<string | null> {
+async function venueSpot(gkey: string, v: TmVenue, known: Map<string, string>, maxKm = 1.0): Promise<string | null> {
   if (known.has(v.id)) return known.get(v.id)!;
   const lat = Number(v.location?.latitude), lng = Number(v.location?.longitude);
   const q = [v.name, v.address?.line1, v.city?.name ?? "München"].filter(Boolean).join(", ");
@@ -114,7 +115,7 @@ async function venueSpot(gkey: string, v: TmVenue, known: Map<string, string>): 
   // Treffer muss in der Nähe der Ticketmaster-Koordinaten liegen (sonst falscher Ort).
   if (Number.isFinite(lat) && lat !== 0 && p.location) {
     const dLat = (p.location.latitude - lat) * 111, dLng = (p.location.longitude - lng) * 74;
-    if (Math.hypot(dLat, dLng) > 1.0) { console.warn("venue zu weit weg", q); return null; }
+    if (Math.hypot(dLat, dLng) > maxKm) { console.warn("venue zu weit weg", q); return null; }
   }
   await db.from("spots").upsert({
     google_place_id: p.id, category: spotCategory(p.primaryType), city: "München",
@@ -173,9 +174,15 @@ function berlinParts(d: Date) {
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
 // Nächster Termin ab jetzt (innerhalb von `days`). Laufende mehrtägige Events (Märkte) zählen ab heute.
-function nextOccurrence(it: DoItem, days: number): { start: Date; end: Date | null } | null {
+type Occ = { start: Date; end: Date | null; hours?: Hours; seriesEnd?: Date };
+const hhmm = (d: Date) => { const p = berlinParts(d); return `${String(p.h).padStart(2, "0")}:${String(p.m).padStart(2, "0")}`; };
+const ISO: Record<string, number> = { Monday: 1, Tuesday: 2, Wednesday: 3, Thursday: 4, Friday: 5, Saturday: 6, Sunday: 7 };
+
+function nextOccurrence(it: DoItem, days: number): Occ | null {
   const now = new Date(), until = new Date(now.getTime() + days * 86400000);
-  let best: { start: Date; end: Date | null } | null = null;
+  let best: Occ | null = null;
+  const hours: Hours = [];
+  let seriesEnd: Date | null = null;
   const take = (start: Date, end: Date | null) => {
     if (start > until) return;
     if (!best || start < best.start) best = { start, end };
@@ -198,6 +205,15 @@ function nextOccurrence(it: DoItem, days: number): { start: Date; end: Date | nu
     }
     const stopAt = t.repeatUntil ? new Date(t.repeatUntil) : until;
     const step = (t.interval ?? 1);
+    // Täglich/wöchentlich wiederkehrend mit Uhrzeit = Öffnungszeiten (z. B. Markt 11–21 Uhr).
+    if ((t.freq === "Daily" || t.freq === "Weekly") && e && dur > 0 && dur < 86400000 && t.repeatUntil) {
+      const wd = t.freq === "Weekly" && t.weekdays?.length ? t.weekdays.map((w) => ISO[w]).filter(Boolean) : [1, 2, 3, 4, 5, 6, 7];
+      hours.push({ d: wd, from: hhmm(s), to: hhmm(e) });
+      const last = berlinParts(stopAt), te = berlinParts(e);
+      const endLast = berlinUtc(last.y, last.mo, last.d, te.h, te.m);
+      const fin = te.h * 60 + te.m <= berlinParts(s).h * 60 + berlinParts(s).m ? new Date(endLast.getTime() + 86400000) : endLast;
+      if (!seriesEnd || fin > seriesEnd) seriesEnd = fin;
+    }
     for (let k = 0; k < 400; k++) {
       const d = new Date(s.getTime() + k * 86400000);
       if (d > stopAt || d > until) break;
@@ -209,7 +225,14 @@ function nextOccurrence(it: DoItem, days: number): { start: Date; end: Date | nu
       if (ok) { take(d, dur > 0 ? new Date(d.getTime() + dur) : null); break; }
     }
   }
+  if (best && hours.length && seriesEnd) return { ...(best as Occ), hours, seriesEnd };
   return best;
+}
+
+// Ortszeit München -> UTC.
+function berlinUtc(y: number, mo: number, d: number, h: number, m: number): Date {
+  const guess = new Date(Date.UTC(y, mo, d, h, m));
+  return new Date(guess.getTime() - berlinParts(guess).off * 60000);
 }
 
 function doCategory(cats: string[] | undefined): string {
@@ -243,7 +266,7 @@ function doRow(it: DoItem, spotId: string, days: number, now: string) {
   const parts = [`Daten: ${origin} über destination.one${lic ? ` (${lic})` : ""}`];
   if (img) parts.push(`Bild: ${img.author || img.source || "unbekannt"} (${img.license})`);
   const desc = [text, note].filter(Boolean).join("\n\n");
-  const end = occ.end && occ.end > occ.start ? occ.end.toISOString() : null;
+  const end = occ.seriesEnd ? occ.seriesEnd.toISOString() : occ.end && occ.end > occ.start ? occ.end.toISOString() : null;
   return {
     source: "destination_one",
     external_id: it.id,
@@ -259,6 +282,7 @@ function doRow(it: DoItem, spotId: string, days: number, now: string) {
     category: doCategory(it.categories),
     price_text: null,
     attribution: parts.join(" · "),
+    hours: occ.hours ?? null,
     is_public: true,
     synced_at: now,
   };
@@ -279,7 +303,8 @@ async function syncDestinationOne(gkey: string, lat: number, lng: number, radius
   const now = new Date().toISOString();
   if (dryRun) {
     const rows = items.map((it) => doRow(it, "-", days, now)).filter(Boolean);
-    return { fetched: items.length, upcoming: rows.length, sample: rows.slice(0, 10).map((r) => ({ t: r!.title, s: r!.starts_at, c: r!.category })) };
+    return { fetched: items.length, upcoming: rows.length, sample: rows.slice(0, 10).map((r) => ({ t: r!.title, s: r!.starts_at, e: r!.ends_at, h: r!.hours, c: r!.category })),
+      intervals: items.filter((it) => doCategory(it.categories) === "markt").slice(0, 4).map((it) => ({ t: it.title, i: it.timeIntervals })) };
   }
   const known = new Map<string, string>();
   const { data: prev } = await db.from("events").select("venue_external_id, spot_id")
@@ -316,6 +341,80 @@ async function syncDestinationOne(gkey: string, lat: number, lng: number, radius
   return { fetched: items.length, upcoming: rows.length + noSpot, saved, noSpot, removed };
 }
 
+// dale-Tipps (curated.ts). Mehrtägige Events stehen jeden Tag drin: starts_at = heutige Öffnung
+// (Cron läuft täglich), ends_at = Ende am letzten Tag, hours = Öffnungszeiten je Wochentag.
+function hoursOn(h: Hours | undefined, y: number, mo: number, d: number) {
+  if (!h?.length) return null;
+  const wd = ((new Date(Date.UTC(y, mo, d)).getUTCDay() + 6) % 7) + 1;
+  const e = h.find((x) => x.d.includes(wd));
+  if (!e) return null;
+  const [fh, fm] = e.from.split(":").map(Number), [th, tm] = e.to.split(":").map(Number);
+  const open = berlinUtc(y, mo, d, fh, fm);
+  let close = berlinUtc(y, mo, d, th, tm);
+  if (close <= open) close = new Date(close.getTime() + 86400000);
+  return { open, close };
+}
+
+function curatedRow(c: Curated, spotId: string, now: Date, stamp: string) {
+  const [y, mo, d] = c.date.split("-").map(Number);
+  const [ly, lmo, ld] = (c.until ?? c.date).split("-").map(Number);
+  const t = berlinParts(now);
+  const today = Date.UTC(t.y, t.mo, t.d), first = Date.UTC(y, mo - 1, d), last = Date.UTC(ly, lmo - 1, ld);
+  if (last < today) return null; // vorbei
+  let start: Date, end: Date | null = null;
+  if (!c.until) {
+    const [h, m] = (c.time ?? "00:00").split(":").map(Number);
+    start = berlinUtc(y, mo - 1, d, h, m); // 0:00 = Uhrzeit noch offen, App zeigt nur das Datum
+  } else {
+    let day = Math.max(today, first);
+    let open: Date | null = null;
+    // Nächster Tag mit Öffnungszeit, an dem noch offen ist.
+    for (; day <= last; day += 86400000) {
+      const x = new Date(day);
+      const o = hoursOn(c.hours, x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate());
+      if (!c.hours) { open = berlinUtc(x.getUTCFullYear(), x.getUTCMonth(), x.getUTCDate(), 0, 0); break; }
+      if (o && o.close > now) { open = o.open; break; }
+    }
+    if (!open) return null;
+    start = open;
+    const lastHours = hoursOn(c.hours, ly, lmo - 1, ld);
+    end = lastHours ? lastHours.close : berlinUtc(ly, lmo - 1, ld, 23, 59);
+  }
+  return {
+    source: "dale", external_id: c.id, venue_external_id: `dale:${c.venue}`, spot_id: spotId, host_id: null,
+    title: c.title, description: c.note ?? null, starts_at: start.toISOString(), ends_at: end?.toISOString() ?? null,
+    ticket_url: c.url ?? null, image_url: null, category: c.category, price_text: null, attribution: null,
+    hours: c.hours ?? null, is_public: true, synced_at: stamp,
+  };
+}
+
+async function syncDale(gkey: string, dryRun: boolean) {
+  const now = new Date(), stamp = now.toISOString();
+  if (dryRun) {
+    return { entries: CURATED.length, sample: CURATED.map((c) => curatedRow(c, "-", now, stamp)).filter(Boolean).slice(0, 12)
+      .map((r) => ({ t: r!.title, s: r!.starts_at, e: r!.ends_at })) };
+  }
+  const known = new Map<string, string>();
+  const { data: prev } = await db.from("events").select("venue_external_id, spot_id").eq("source", "dale").limit(1000);
+  for (const r of prev ?? []) known.set(r.venue_external_id, r.spot_id);
+  const rows = [], noSpot: string[] = [];
+  for (const c of CURATED) {
+    const v = VENUES[c.venue];
+    const spotId = await venueSpot(gkey, { id: `dale:${c.venue}`, name: v.q, location: { latitude: String(v.lat), longitude: String(v.lng) } }, known, 3);
+    if (!spotId) { if (!noSpot.includes(c.venue)) noSpot.push(c.venue); continue; }
+    const row = curatedRow(c, spotId, now, stamp);
+    if (row) rows.push(row);
+  }
+  const { error, count } = await db.from("events").upsert(rows, { onConflict: "source,external_id", count: "exact" });
+  if (error) throw new Error(error.message);
+  let removed = 0;
+  if (rows.length > 0) {
+    const r = await db.from("events").delete({ count: "exact" }).eq("source", "dale").lt("synced_at", stamp);
+    removed = r.count ?? 0;
+  }
+  return { saved: count ?? 0, noSpot, removed };
+}
+
 Deno.serve(async (req) => {
   const { data: ok } = await db.rpc("push_hook_ok", { s: req.headers.get("x-push-secret") ?? "" });
   if (ok !== true) return new Response("forbidden", { status: 403 });
@@ -325,21 +424,27 @@ Deno.serve(async (req) => {
   let lat = 48.137, lng = 11.575, radiusKm = 15, days = 30, dryRun = false, source = "all";
   try {
     const b = await req.json();
-    if (b.source === "destination_one" || b.source === "ticketmaster" || b.source === "all") source = b.source;
+    if (["destination_one", "ticketmaster", "dale", "all"].includes(b.source)) source = b.source;
     if (Number.isFinite(Number(b.lat)) && Number.isFinite(Number(b.lng))) { lat = Number(b.lat); lng = Number(b.lng); }
     if (Number.isFinite(Number(b.radiusKm))) radiusKm = Math.min(50, Math.max(1, Number(b.radiusKm)));
     if (Number.isFinite(Number(b.days))) days = Math.min(90, Math.max(1, Number(b.days)));
     dryRun = b.dryRun === true;
   } catch { /* Standardwerte */ }
 
-  let d1: unknown = null;
+  let d1: unknown = null, dale: unknown = null;
+  if (source === "dale" || source === "all") {
+    if (!gkey) return Response.json({ error: "GOOGLE_PLACES_KEY fehlt" }, { status: 500 });
+    try { dale = await syncDale(gkey, dryRun); } catch (e) { dale = { error: String(e) }; }
+    console.log("dale", dale);
+    if (source === "dale") return Response.json(dale);
+  }
   if (source === "destination_one" || source === "all") {
     if (!gkey) return Response.json({ error: "GOOGLE_PLACES_KEY fehlt" }, { status: 500 });
     try { d1 = await syncDestinationOne(gkey, lat, lng, radiusKm, days, dryRun); } catch (e) { d1 = { error: String(e) }; }
     console.log("destination_one", d1);
     if (source === "destination_one") return Response.json(d1);
     // "all": danach Ticketmaster, falls ein Schlüssel da ist.
-    if (!key) return Response.json({ destination_one: d1, ticketmaster: "kein TICKETMASTER_KEY" });
+    if (!key) return Response.json({ destination_one: d1, dale, ticketmaster: "kein TICKETMASTER_KEY" });
   }
   if (!key || !gkey) return Response.json({ error: "TICKETMASTER_KEY oder GOOGLE_PLACES_KEY fehlt" }, { status: 500 });
   const raw = await fetchTicketmaster(key, lat, lng, radiusKm, days);
@@ -404,7 +509,7 @@ Deno.serve(async (req) => {
   const cancelled = raw.filter((e) => e.dates?.status?.code === "cancelled").map((e) => e.id);
   if (cancelled.length) await db.from("events").delete().eq("source", "ticketmaster").in("external_id", cancelled);
 
-  const res = { destination_one: d1, fetched: raw.length, usable: events.length, saved, noSpot, venues: known.size, cancelled: cancelled.length };
+  const res = { destination_one: d1, dale, fetched: raw.length, usable: events.length, saved, noSpot, venues: known.size, cancelled: cancelled.length };
   console.log("events-sync", res);
   return Response.json(res);
 });

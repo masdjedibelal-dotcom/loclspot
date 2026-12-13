@@ -220,6 +220,7 @@ class SupabaseLoclApi implements LoclApi {
   /// Spalten für offizielle Events (Ticketmaster) kommen mit einer Schema-Änderung; bis dahin ohne.
   bool? _eventExt;
   bool? _eventAttr;
+  bool? _eventHours;
   Future<String> _ec() async {
     if (_eventExt == null) {
       try {
@@ -234,9 +235,15 @@ class SupabaseLoclApi implements LoclApi {
       } catch (_) {
         _eventAttr = false;
       }
+      try {
+        await _db.from('events').select('hours').limit(1);
+        _eventHours = true;
+      } catch (_) {
+        _eventHours = false;
+      }
     }
     if (!_eventExt!) return _eventCols;
-    return '$_eventCols, source, ticket_url, image_url, category, price_text${_eventAttr == true ? ', attribution' : ''}';
+    return '$_eventCols, source, ticket_url, image_url, category, price_text${_eventAttr == true ? ', attribution' : ''}${_eventHours == true ? ', hours' : ''}';
   }
   static const _groupColsBase = 'id, name, about, city, owner_id, cover_url, group_members(count)';
   /// Spalte category kommt mit einer Schema-Änderung; bis dahin ohne.
@@ -453,7 +460,7 @@ class SupabaseLoclApi implements LoclApi {
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
     final data = await _db.from('events')
         .select('${await _ec()}, spot:spots!inner(lat, lng)')
-        .gte('starts_at', since)
+        .or('starts_at.gte.$since,ends_at.gte.${DateTime.now().toUtc().toIso8601String()}')
         .gte('spot.lat', lat - b.dLat).lte('spot.lat', lat + b.dLat)
         .gte('spot.lng', lng - b.dLng).lte('spot.lng', lng + b.dLng)
         .order('starts_at')
@@ -464,7 +471,8 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<List<LoclEvent>> eventsForSpot(String spotId) async {
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
-    final data = await _db.from('events').select(await _ec()).eq('spot_id', spotId).gte('starts_at', since).order('starts_at');
+    final data = await _db.from('events').select(await _ec()).eq('spot_id', spotId)
+        .or('starts_at.gte.$since,ends_at.gte.${DateTime.now().toUtc().toIso8601String()}').order('starts_at');
     return [for (final r in _rows(data)) LoclEvent.fromJson(r)];
   }
 

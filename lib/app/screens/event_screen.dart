@@ -99,7 +99,7 @@ class _EventScreenState extends State<EventScreen> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: Text(
-                    [if (_event.categoryLabel != null) _event.categoryLabel!, 'Offizielles Event'].join(' · ').toUpperCase(),
+                    [if (_event.categoryLabel != null) _event.categoryLabel!, _event.source == 'dale' ? 'dale-Tipp' : 'Offizielles Event'].join(' · ').toUpperCase(),
                     style: LoclType.meta.copyWith(color: _onHead(color), fontWeight: FontWeight.w800, letterSpacing: 0.6),
                   ),
                 ),
@@ -112,7 +112,7 @@ class _EventScreenState extends State<EventScreen> {
                 ),
               Text(_event.title, style: LoclType.title.copyWith(color: _onHead(color))),
               const SizedBox(height: 8),
-              Text('${_event.dateText} · ${_event.timeText}',
+              Text(_event.headlineOn(store.now),
                   style: LoclType.textStrong.copyWith(color: _onHead(color))),
             ]),
           ),

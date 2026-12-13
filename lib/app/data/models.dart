@@ -357,10 +357,15 @@ class LoclEvent {
     this.category,
     this.priceText,
     this.attribution,
+    this.hours = const [],
   });
 
   final String id;
   final String spotId;
+
+  /// Öffnungszeiten mehrtägiger Events (Märkte, Wiesn): je Eintrag Wochentage (1 = Mo) und
+  /// Minuten ab Mitternacht. "bis" kleiner als "von" heißt: bis nach Mitternacht.
+  final List<({Set<int> days, int from, int to})> hours;
 
   /// 'user' (von Leuten in dale geplant) oder 'ticketmaster' (offizielles Event).
   final String source;
@@ -372,7 +377,7 @@ class LoclEvent {
   /// Quellen-/Lizenzhinweis (Pflicht bei CC BY), z. B. "Daten: BayernCloud Tourismus über destination.one (CC-BY)".
   final String? attribution;
   bool get isOfficial => source != 'user';
-  String get sourceLabel => switch (source) { 'ticketmaster' => 'Ticketmaster', 'destination_one' => 'Veranstalter', _ => 'dale' };
+  String get sourceLabel => switch (source) { 'ticketmaster' => 'Ticketmaster', 'destination_one' => 'Veranstalter', 'dale' => 'dale-Tipp', _ => 'dale' };
   bool get sellsTickets => source == 'ticketmaster';
   String? get categoryLabel => switch (category) {
         'konzert' => 'Konzert', 'sport' => 'Sport', 'kultur' => 'Kultur',
@@ -396,11 +401,91 @@ class LoclEvent {
   static const _daysLong = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
   String get dayShort => _days[start.weekday - 1];
   String get dayLong => _daysLong[start.weekday - 1];
-  String get timeText => '${start.hour}${start.minute == 0 ? '' : ':${start.minute.toString().padLeft(2, '0')}'} Uhr';
-  String get dateText => '$dayLong, ${start.day}.${start.month}.';
+  static String _hm(int min) => '${min ~/ 60}${min % 60 == 0 ? '' : ':${(min % 60).toString().padLeft(2, '0')}'}';
 
-  bool isLive(DateTime now) =>
-      !start.isAfter(now) && now.isBefore(end ?? start.add(const Duration(hours: 3)));
+  /// Läuft über mehrere Tage (Markt, Fest): erscheint jeden Tag in Feed und Karte.
+  bool get isMultiDay => end != null && end!.difference(start).inHours >= 20;
+
+  /// Uhrzeit steht noch nicht fest (offizielle Events mit 0:00 Uhr).
+  bool get timeUnknown => isOfficial && !isMultiDay && start.hour == 0 && start.minute == 0;
+
+  static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  /// Öffnungszeit an einem Tag (null = an dem Tag zu oder keine Zeiten bekannt).
+  (DateTime, DateTime)? openOn(DateTime day) {
+    final d = _day(day);
+    for (final h in hours) {
+      if (!h.days.contains(d.weekday)) continue;
+      final from = d.add(Duration(minutes: h.from));
+      var to = d.add(Duration(minutes: h.to));
+      if (!to.isAfter(from)) to = to.add(const Duration(days: 1));
+      return (from, to);
+    }
+    return null;
+  }
+
+  /// Findet an diesem Tag statt (bei mehrtägigen: jeder Tag bis zum Ende, an dem geöffnet ist).
+  bool runsOn(DateTime day) {
+    final d = _day(day);
+    if (!isMultiDay) return _day(start) == d;
+    if (d.isBefore(_day(start)) || d.isAfter(_day(end!))) return false;
+    return hours.isEmpty || openOn(d) != null;
+  }
+
+  /// Ende als Text, z. B. "bis 23.12.".
+  String? get untilText => isMultiDay ? 'bis ${end!.day}.${end!.month}.' : null;
+
+  /// Zeit für Karten: "11–21 Uhr · bis 23.12." / "20 Uhr" / "bis 23.12." / "Uhrzeit folgt".
+  String timeTextOn(DateTime now) {
+    if (isMultiDay) {
+      final day = runsOn(now) ? now : start;
+      final o = openOn(day);
+      final h = hours.firstWhere((x) => x.days.contains(day.weekday), orElse: () => (days: const <int>{}, from: 0, to: 0));
+      return [if (o != null) '${_hm(h.from)}–${_hm(h.to)} Uhr', untilText!].join(' · ');
+    }
+    if (timeUnknown) return 'Uhrzeit folgt';
+    return timeText;
+  }
+
+  /// Zeile für die Eventseite: "13.12. – 23.12. · heute 11–21 Uhr" / "Montag, 17.1. · Uhrzeit folgt".
+  String headlineOn(DateTime now) {
+    if (isMultiDay) {
+      final o = runsOn(now) ? openOn(now) : null;
+      return [dateText, if (o != null) 'heute ${_hm(o.$1.hour * 60 + o.$1.minute)}–${_hm(o.$2.hour * 60 + o.$2.minute)} Uhr'].join(' · ');
+    }
+    return '$dateText · ${timeUnknown ? 'Uhrzeit folgt' : timeText}';
+  }
+
+  /// Kurze Zeit für Kacheln: "20:00", "11–21", "heute" oder Datum.
+  String shortTimeOn(DateTime now) {
+    if (isMultiDay) {
+      final o = runsOn(now) ? openOn(now) : null;
+      if (o != null) return '${_hm(o.$1.hour * 60 + o.$1.minute)}–${_hm(o.$2.hour * 60 + o.$2.minute)}';
+      return runsOn(now) ? 'heute' : '${start.day}.${start.month}.';
+    }
+    if (timeUnknown) return '${start.day}.${start.month}.';
+    return '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
+  }
+
+  String get timeText => '${start.hour}${start.minute == 0 ? '' : ':${start.minute.toString().padLeft(2, '0')}'} Uhr';
+  String get dateText => isMultiDay
+      ? '${start.day}.${start.month}. – ${end!.day}.${end!.month}.'
+      : '$dayLong, ${start.day}.${start.month}.';
+
+  bool isLive(DateTime now) {
+    if (isMultiDay) {
+      if (now.isAfter(end!) || !runsOn(now) && openOn(now.subtract(const Duration(days: 1))) == null) return false;
+      // Ohne Öffnungszeiten wissen wir nicht, ob gerade offen ist: dann nur "heute", nie "läuft".
+      for (final d in [now, now.subtract(const Duration(days: 1))]) {
+        if (!runsOn(d)) continue;
+        final o = openOn(d);
+        if (o != null && !now.isBefore(o.$1) && now.isBefore(o.$2)) return true;
+      }
+      return false;
+    }
+    if (timeUnknown) return false;
+    return !start.isAfter(now) && now.isBefore(end ?? start.add(const Duration(hours: 3)));
+  }
 
   factory LoclEvent.fromJson(Map<String, dynamic> j) {
     final attendees = j['event_attendees'];
@@ -437,7 +522,21 @@ class LoclEvent {
       category: j['category'] as String?,
       priceText: j['price_text'] as String?,
       attribution: j['attribution'] as String?,
+      hours: _hours(j['hours']),
     );
+  }
+
+  static List<({Set<int> days, int from, int to})> _hours(Object? raw) {
+    if (raw is! List) return const [];
+    int min(Object? t) {
+      final p = '$t'.split(':');
+      return p.length == 2 ? (int.tryParse(p[0]) ?? 0) * 60 + (int.tryParse(p[1]) ?? 0) : 0;
+    }
+    return [
+      for (final h in raw)
+        if (h is Map && h['d'] is List)
+          (days: {for (final d in h['d'] as List) (d as num).toInt()}, from: min(h['from']), to: min(h['to'])),
+    ];
   }
 }
 

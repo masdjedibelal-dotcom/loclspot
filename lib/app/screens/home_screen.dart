@@ -969,7 +969,7 @@ class _EventMini extends StatelessWidget {
               Text(event.isLive(now) ? 'LÄUFT' : 'EVENT',
                   style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: LoclColors.pureWhite)),
               const Spacer(),
-              Text(hm(event.start), style: LoclType.heading.copyWith(fontSize: 22, color: LoclColors.pureWhite)),
+              Text(event.shortTimeOn(now), style: LoclType.heading.copyWith(fontSize: 22, color: LoclColors.pureWhite)),
             ]),
           ),
           Padding(
