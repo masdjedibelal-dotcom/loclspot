@@ -19,8 +19,11 @@ class ShareLinks {
   /// Ziel zu einem Link, oder null, wenn er nicht zu dale gehört.
   static Map<String, String>? targetOf(Uri u, {String base = AppConfig.legalBaseUrl}) {
     final host = Uri.tryParse(base)?.host;
-    // Aus der Teilen-Erweiterung (Schritt 10): Inhalt liegt in der App Group.
-    if (u.scheme == 'com.masdjedi.loclspots' && u.host == 'share') return {'type': 'shared'};
+    // Aus der Teilen-Erweiterung (Schritt 10): Inhalt kommt im Link mit.
+    if (u.scheme == 'com.masdjedi.loclspots' && u.host == 'share') {
+      final text = (u.queryParameters['text'] ?? '').trim();
+      return {'type': 'shared', if (text.isNotEmpty) 'text': text};
+    }
     final ours = u.scheme == 'dale' || (host != null && host.isNotEmpty && (u.host == host || u.host == 'www.$host'));
     if (!ours) return null;
     final seg = u.pathSegments.where((s) => s.isNotEmpty).toList();
@@ -63,7 +66,7 @@ class ShareLinks {
   static void _handle(Uri u) {
     final t = targetOf(u);
     if (t == null) return;
-    if (t['type'] == 'shared') {
+    if (t['type'] == 'shared' && t['text'] == null) {
       unawaited(checkShared());
     } else {
       PushService.open(t);

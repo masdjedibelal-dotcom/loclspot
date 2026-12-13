@@ -2,12 +2,10 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// Teilen in dale (Schritt 10): Link oder Text aus TikTok, Instagram,
-/// Google Maps & Co. landet in der App Group, dann öffnet sich dale und
+/// Google Maps & Co. geht per Link an dale, dann öffnet sich dale und
 /// bietet an, daraus eine Aktivität zu machen. Kein Upload, nichts wird
 /// irgendwo hin gesendet.
 final class ShareViewController: UIViewController {
-  private let appGroup = "group.com.masdjedi.locl"
-  private let key = "dale_shared"
   private var done = false
 
   override func viewDidAppear(_ animated: Bool) {
@@ -16,12 +14,7 @@ final class ShareViewController: UIViewController {
     done = true
     collect { [weak self] text in
       guard let self else { return }
-      if let text, !text.isEmpty {
-        let defaults = UserDefaults(suiteName: self.appGroup)
-        defaults?.set(text, forKey: self.key)
-        defaults?.set(Date().timeIntervalSince1970, forKey: self.key + "_at")
-        self.openApp()
-      }
+      if let text, !text.isEmpty { self.openApp(with: text) }
       self.extensionContext?.completeRequest(returningItems: nil)
     }
   }
@@ -44,13 +37,21 @@ final class ShareViewController: UIViewController {
     }
   }
 
-  /// dale öffnen (eigenes URL-Schema der App).
-  private func openApp() {
-    guard let url = URL(string: "com.masdjedi.loclspots://share") else { return }
+  /// dale öffnen, der geteilte Inhalt steckt im Link (keine App Group nötig).
+  private func openApp(with text: String) {
+    var c = URLComponents()
+    c.scheme = "com.masdjedi.loclspots"
+    c.host = "share"
+    c.queryItems = [URLQueryItem(name: "text", value: String(text.prefix(1000)))]
+    guard let url = c.url else { return }
+    // Erweiterungen dürfen UIApplication nicht direkt nutzen: über die
+    // Responder-Kette die App finden und open(_:options:completionHandler:) aufrufen.
+    let sel = NSSelectorFromString("openURL:options:completionHandler:")
     var responder: UIResponder? = self
     while let r = responder {
-      if let app = r as? UIApplication {
-        app.open(url, options: [:], completionHandler: nil)
+      if r.responds(to: sel), let imp = r.method(for: sel) {
+        typealias Open = @convention(c) (AnyObject, Selector, URL, [String: Any], ((Bool) -> Void)?) -> Void
+        unsafeBitCast(imp, to: Open.self)(r, sel, url, [:], nil)
         return
       }
       responder = r.next

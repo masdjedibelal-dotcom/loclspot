@@ -149,6 +149,8 @@ void main() {
     expect(ShareLinks.targetOf(Uri.parse('https://example.com/a/abc'), base: base), isNull);
     expect(ShareLinks.targetOf(Uri.parse('https://dale.app/datenschutz'), base: base), isNull);
     expect(ShareLinks.targetOf(Uri.parse('com.masdjedi.loclspots://share'), base: base), {'type': 'shared'});
+    expect(ShareLinks.targetOf(Uri.parse('com.masdjedi.loclspots://share?text=https%3A%2F%2Fvm.tiktok.com%2Fabc'), base: base),
+        {'type': 'shared', 'text': 'https://vm.tiktok.com/abc'});
   });
 
   test('Geteilter Link wird zur Aktivitäts-Beschreibung (max. 140 Zeichen)', () {
