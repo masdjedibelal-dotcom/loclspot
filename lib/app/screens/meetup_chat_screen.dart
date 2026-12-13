@@ -92,7 +92,7 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
         const Divider(height: 1),
         Expanded(
           child: msgs == null
-              ? const Center(child: CircularProgressIndicator(color: LoclColors.pink))
+              ? const SingleChildScrollView(child: SkeletonList(count: 6))
               : msgs.isEmpty
                   ? Center(
                       child: Padding(

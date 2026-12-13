@@ -551,7 +551,14 @@ class LoclStore extends ChangeNotifier {
     spots.sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
     _nearbyIds = [for (final s in spots) s.id];
     await ensureInfo(spots.take(40).toList());
-    await Future.wait([_loadMoments(), _loadEvents(), _loadLive(), loadMeetups()]);
+    await Future.wait([
+      _loadMoments(),
+      _loadEvents(),
+      _loadLive(),
+      loadMeetups(),
+      // Titelbilder der nächsten Orte gleich mitladen (kein Nachspringen).
+      ensureCovers(spots.where((s) => s.hasName).take(12).toList()).timeout(const Duration(seconds: 4), onTimeout: () {}),
+    ]);
     unawaited(loadCityTop());
     notifyListeners();
     unawaited(HomeWidgetSync.push(this));

@@ -144,7 +144,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
         ),
         Expanded(
           child: _friends == null
-              ? const Center(child: CircularProgressIndicator(color: LoclColors.pink))
+              ? const SingleChildScrollView(child: SkeletonList(count: 8))
               : ListView.builder(
                   padding: const EdgeInsets.only(bottom: 40),
                   itemCount: friends.length + others.length + 3,

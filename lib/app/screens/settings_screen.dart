@@ -353,7 +353,7 @@ class _BlockedScreenState extends State<_BlockedScreen> {
         backgroundColor: LoclColors.white,
         appBar: loclAppBar('Blockiert'),
         body: _people == null
-            ? const Center(child: CircularProgressIndicator(color: LoclColors.pink))
+            ? const SingleChildScrollView(child: SkeletonList(count: 5))
             : _people!.isEmpty
                 ? Center(child: Text('Du hast niemanden blockiert.', style: LoclType.meta))
                 : ListView(children: [

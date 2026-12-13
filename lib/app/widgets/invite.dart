@@ -265,7 +265,7 @@ class _InviteSheetState extends State<_InviteSheet> {
           Text('Wen?', style: LoclType.textStrong),
           const SizedBox(height: 8),
           if (people == null)
-            const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator(color: LoclColors.pink)))
+            const SkeletonList(count: 4)
           else if (people.isEmpty && store.myGroups.isEmpty)
             Text('Du folgst noch niemandem. Finde Freunde über dein Profil.', style: LoclType.meta)
           else ...[

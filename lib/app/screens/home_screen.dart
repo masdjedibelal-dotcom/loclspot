@@ -655,7 +655,9 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: EdgeInsets.only(top: top, bottom: tabBarSpace(context)),
         children: [
           _header(),
-          if (store.loading && store.located.isEmpty) ...[
+          // Bis die erste Ladung komplett ist (Orte, Namen, Titelbilder,
+          // Momente, Aktivitäten): Skeleton statt springender Zwischenstände.
+          if (store.loading) ...[
             const _FeedSkeleton(),
           ] else ...[
             if (_pushDenied)
@@ -1094,47 +1096,69 @@ class _LoadingRowState extends State<_LoadingRow> with SingleTickerProviderState
       );
 }
 
-/// Ladezustand des Feeds: ruhig pulsierende Platzhalter, bis alles da ist.
-class _FeedSkeleton extends StatefulWidget {
+/// Ladezustand des Feeds (Belal 13.12.): Skeleton mit Schimmer in genau
+/// der Form der echten Abschnitte, damit beim Laden nichts umspringt.
+class _FeedSkeleton extends StatelessWidget {
   const _FeedSkeleton();
+
   @override
-  State<_FeedSkeleton> createState() => _FeedSkeletonState();
+  Widget build(BuildContext context) {
+    Widget title(double w) => Padding(padding: const EdgeInsets.fromLTRB(18, 22, 18, 12), child: SkeletonBox(width: w, height: 22, radius: 8));
+    Widget row(double h, List<double> widths, {double r = 18}) => SizedBox(
+          height: h,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            children: [for (final w in widths) Padding(padding: const EdgeInsets.only(right: 10), child: SkeletonBox(width: w, height: h, radius: r))],
+          ),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      title(130),
+      row(156, const [90, 90, 90, 90, 90], r: 20),
+      const Padding(padding: EdgeInsets.fromLTRB(14, 12, 14, 0), child: SkeletonBox(height: 44, radius: 22)),
+      title(170),
+      row(38, const [96, 86, 86, 70], r: 19),
+      const Padding(padding: EdgeInsets.fromLTRB(14, 12, 14, 0), child: SkeletonBox(height: 230, radius: 22)),
+      const SizedBox(height: 12),
+      SizedBox(
+        height: 122,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          children: [for (var i = 0; i < 2; i++) const Padding(padding: EdgeInsets.only(right: 10), child: _PlaceCardSkeleton())],
+        ),
+      ),
+      title(110),
+      for (var i = 0; i < 2; i++) const Padding(padding: EdgeInsets.fromLTRB(14, 0, 14, 12), child: SkeletonBox(height: 200, radius: 22)),
+    ]);
+  }
 }
 
-class _FeedSkeletonState extends State<_FeedSkeleton> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
-
+/// Platzhalter in Form einer Ort-Karte: Bild links, drei Zeilen rechts.
+class _PlaceCardSkeleton extends StatelessWidget {
+  const _PlaceCardSkeleton();
   @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  Widget _box(double w, double h, {double r = 14, bool circle = false}) => Container(
-        width: w,
-        height: h,
-        decoration:
-            BoxDecoration(color: LoclColors.line, borderRadius: circle ? null : BorderRadius.circular(r), shape: circle ? BoxShape.circle : BoxShape.rectangle),
-      );
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-        opacity: Tween(begin: 0.45, end: 1.0).animate(_c),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [for (var i = 0; i < 5; i++) Padding(padding: const EdgeInsets.only(right: 12), child: _box(58, 58, circle: true))]),
-            const SizedBox(height: 26),
-            _box(150, 20),
-            const SizedBox(height: 12),
-            Row(children: [_box(230, 150, r: 22), const SizedBox(width: 10), Expanded(child: _box(100, 150, r: 22))]),
-            const SizedBox(height: 26),
-            _box(220, 20),
-            const SizedBox(height: 12),
-            for (var i = 0; i < 3; i++) Padding(padding: const EdgeInsets.only(bottom: 12), child: _box(double.infinity, 190, r: 22)),
-            Center(child: Text('Wir schauen, was in deiner Nähe los ist …', style: LoclType.meta)),
-          ]),
-        ),
+  Widget build(BuildContext context) => Container(
+        width: 270,
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(18)),
+        child: const Row(children: [
+          SkeletonBox(width: 76, height: 76, radius: 16),
+          SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+              SkeletonBox(width: 70, height: 10, radius: 5),
+              SizedBox(height: 8),
+              SkeletonBox(width: 130, height: 16, radius: 6),
+              SizedBox(height: 8),
+              SkeletonBox(width: 100, height: 10, radius: 5),
+              SizedBox(height: 10),
+              SkeletonBox(width: 90, height: 20, radius: 10),
+            ]),
+          ),
+        ]),
       );
 }
 

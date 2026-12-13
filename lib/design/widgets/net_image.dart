@@ -75,3 +75,35 @@ class SkeletonBox extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(width: width, height: height, child: Shimmer(radius: radius));
 }
+
+/// Skeleton für Listen (Personen, Chats, Orte): Kreis/Kachel + zwei Zeilen.
+/// Statt Lade-Kreisel überall, wo eine Liste nachlädt (Belal 13.12.).
+class SkeletonList extends StatelessWidget {
+  const SkeletonList({super.key, this.count = 6, this.square = false, this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 0)});
+  final int count;
+  /// Kachel statt Kreis (Orte, Listen).
+  final bool square;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: padding,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < count; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Row(children: [
+                SkeletonBox(width: square ? 56 : 44, height: square ? 56 : 44, radius: square ? 14 : 22),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SkeletonBox(width: 120.0 + (i % 3) * 30, height: 13, radius: 6),
+                    const SizedBox(height: 8),
+                    SkeletonBox(width: 80.0 + (i % 2) * 40, height: 10, radius: 5),
+                  ]),
+                ),
+              ]),
+            ),
+        ]),
+      );
+}

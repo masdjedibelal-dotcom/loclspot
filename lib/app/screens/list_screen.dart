@@ -327,7 +327,7 @@ class _ListScreenState extends State<ListScreen> {
               ]),
             ],
             const SizedBox(height: 18),
-            if (_loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: LoclColors.pink))),
+            if (_loading) const SkeletonList(square: true, count: 5),
             if (!_loading && _spots.isEmpty)
               mine
                   ? EmptyCard(

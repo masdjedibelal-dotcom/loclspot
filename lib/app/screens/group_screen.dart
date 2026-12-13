@@ -649,7 +649,7 @@ class _GroupScreenState extends State<GroupScreen> {
               ),
             ),
           ],
-          if (_loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator(color: LoclColors.pink))),
+          if (_loading) const SkeletonList(count: 4),
           SizedBox(height: member ? 40 : 120),
         ]),
         // Eingeklappter Kopf beim Scrollen (wie Spot-Seite): Name auf Milchglas.

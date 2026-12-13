@@ -162,7 +162,9 @@ class _ListsScreenState extends State<ListsScreen> {
                   for (final t in ['Heute', 'Wochenende', 'Alle'])
                     Padding(padding: const EdgeInsets.only(left: 6), child: SmallChip(label: t, selected: _week == t, onTap: () => setState(() => _week = t))),
                 ])),
-            if (week.isEmpty)
+            if (week.isEmpty && store.loading)
+              const _RowSkeleton(height: 236, width: 200)
+            else if (week.isEmpty)
               Padding(
                   padding: pad, child: EmptyLine(_week == 'Heute' ? 'Heute keine Events in deiner Stadt' : 'Gerade keine Events', icon: DaleIcons.today))
             else
@@ -209,7 +211,7 @@ class _ListsScreenState extends State<ListsScreen> {
             ),
             const SizedBox(height: 12),
             if (best.isEmpty)
-              const Padding(padding: pad, child: EmptyLine('Wird gerade gesammelt', icon: DaleIcons.place))
+              const _RowSkeleton(height: 100, width: 270)
             else ...[
               for (final (i, s) in best.take(5).indexed)
                 Padding(
@@ -277,6 +279,22 @@ class _ListsScreenState extends State<ListsScreen> {
     );
   }
 
+}
+
+/// Lade-Platzhalter in Form einer Kartenreihe.
+class _RowSkeleton extends StatelessWidget {
+  const _RowSkeleton({required this.height, required this.width});
+  final double height, width;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: height,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          children: [for (var i = 0; i < 3; i++) Padding(padding: const EdgeInsets.only(right: 10), child: SkeletonBox(width: width, height: height, radius: 20))],
+        ),
+      );
 }
 
 class _MoodChip extends StatelessWidget {

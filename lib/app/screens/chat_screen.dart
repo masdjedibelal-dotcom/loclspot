@@ -452,7 +452,7 @@ class _ChatScreenState extends State<ChatScreen> {
           child: FutureBuilder<List<LoclPerson>>(
             future: store.api.groupMembers(g.id),
             builder: (c, snap) {
-              if (!snap.hasData) return const Center(child: CircularProgressIndicator(color: LoclColors.pink));
+              if (!snap.hasData) return const SingleChildScrollView(child: SkeletonList(count: 8));
               final people = [...snap.data!]..sort((a, b) => (store.following.contains(b.id) ? 1 : 0) - (store.following.contains(a.id) ? 1 : 0));
               return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
                 Text(membersText(people.length), style: LoclType.heading),

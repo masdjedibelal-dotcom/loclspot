@@ -76,7 +76,7 @@ class _ActivityListState extends State<ActivityList> {
   Widget build(BuildContext context) {
     final store = context.store;
     if (_loading && store.activity.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: LoclColors.pink));
+      return const SingleChildScrollView(child: SkeletonList(count: 8));
     }
     final items = store.activity;
     if (items.isEmpty) {

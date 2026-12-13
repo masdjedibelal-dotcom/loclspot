@@ -90,7 +90,7 @@ class _VisitedScreenState extends State<VisitedScreen> {
         ),
         const SizedBox(height: 10),
         if (_loading && _items.isEmpty)
-          const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: LoclColors.pink)))
+          const SkeletonList(square: true)
         else if (shown.isEmpty)
           EmptyCenter(_saved ? 'Noch nichts gespeichert' : 'Noch keine Orte besucht'),
         for (final g in groups.entries) ...[

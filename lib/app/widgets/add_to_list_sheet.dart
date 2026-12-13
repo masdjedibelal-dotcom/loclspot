@@ -90,7 +90,7 @@ class _AddToListSheetState extends State<_AddToListSheet> {
         Text(widget.spot.name, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
         const SizedBox(height: 14),
         if (_loading)
-          const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator(color: LoclColors.pink)))
+          const SkeletonList(square: true, count: 3)
         else ...[
           if (lists.isEmpty)
             Padding(

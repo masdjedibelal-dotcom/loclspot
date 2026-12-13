@@ -194,7 +194,7 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
                 const SizedBox(height: 4),
                 Expanded(
                   child: _searching || (_loading && _results == null)
-                      ? const Center(child: CircularProgressIndicator(color: LoclColors.pink))
+                      ? const SingleChildScrollView(child: SkeletonList(square: true, count: 6))
                       : ListView(children: [
                           if (_results != null) ...[
                             for (final s in _results!) _row(s),

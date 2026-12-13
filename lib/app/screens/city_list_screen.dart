@@ -106,7 +106,7 @@ class _CityListScreenState extends State<CityListScreen> {
           ),
           const SizedBox(height: 14),
           if (_order == null)
-            const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: LoclColors.pink)))
+            const SkeletonList(square: true, count: 6)
           else if (spots.isEmpty)
             const EmptyCenter('Noch keine Orte in dieser Liste')
           else
