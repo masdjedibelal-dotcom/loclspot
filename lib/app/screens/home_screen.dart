@@ -23,6 +23,9 @@ import 'shell_screen.dart';
 /// "Mach mit" (Aktivitäten). Karte: Vollbild, schwebendes Logo + Schalter.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  /// "Bist du hier?"-Blatt automatisch zeigen (in Widget-Tests aus).
+  static bool askHere = true;
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -105,7 +108,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// "Bist du gerade bei …?" als kleines Blatt von unten (Belal 13.12.),
   /// nicht mehr als Banner. Höchstens einmal pro Ort und Sitzung.
   void _maybeAskHere(LiveNow live) {
-    if (_hereOpen || context.store.loading) return;
+    if (!HomeScreen.askHere || _hereOpen || context.store.loading) return;
     final here = _hereSpot();
     if (here == null) return;
     _hereOpen = true;
@@ -469,6 +472,7 @@ class _HomeScreenState extends State<HomeScreen> {
       highlight: mini ? null : (_focus ?? _shown?.firstOrNull),
       padding: padding,
       maxPins: mini ? 8 : 12,
+      animate: !mini,
       searchButton: !mini,
       onSpotTap: (s) => mini ? _setFeed(false) : _pickSpot(s),
       rank: live.rank,
@@ -723,7 +727,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: SizedBox(
                       height: 230,
                       child: Stack(children: [
-                        Positioned.fill(child: IgnorePointer(child: _map(live, mini: true))),
+                        Positioned.fill(child: RepaintBoundary(child: IgnorePointer(child: _map(live, mini: true)))),
                         // Legende wie im Entwurf: Freunde, sehr voll, Aktivitäten.
                         Positioned(left: 10, right: 10, bottom: 10, child: _mapLegend(live)),
                         Positioned(

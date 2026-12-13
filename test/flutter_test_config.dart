@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mingalive/app/screens/home_screen.dart';
 
 /// Lädt die echten App-Schriften, damit Layout-Tests realistische
 /// Textbreiten messen (statt der Standard-Testschrift).
@@ -22,5 +23,6 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     'PlusJakartaSans-Regular.ttf', 'PlusJakartaSans-SemiBold.ttf',
     'PlusJakartaSans-Bold.ttf', 'PlusJakartaSans-ExtraBold.ttf',
   ]);
+  HomeScreen.askHere = false;
   await testMain();
 }

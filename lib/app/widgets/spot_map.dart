@@ -92,12 +92,17 @@ class SpotMap extends StatefulWidget {
     this.friends = const [],
     this.onFriendTap,
     this.onMissingImages,
+    this.animate = true,
   });
 
   /// Ruhige Orte ohne Foto erscheinen nicht als Pin (Belal 13.12.: keine
   /// Reihe gleicher Besteck-Symbole). Die Karte meldet sie, damit ihr
   /// Titelbild geladen wird; danach erscheinen sie als runder Foto-Punkt.
   final ValueChanged<List<LoclSpot>>? onMissingImages;
+
+  /// Puls-Animation (Timer). Im Kartenausschnitt im Feed aus: sonst baut die
+  /// Karte beim Scrollen alle 160 ms neu und das Scrollen ruckelt.
+  final bool animate;
   final List<MapBubble> bubbles;
 
   /// Freunde, die ihren Standort freiwillig teilen (ungefähr, ~1 km).
@@ -250,8 +255,8 @@ class _SpotMapState extends State<SpotMap> {
   @override
   void initState() {
     super.initState();
-    if (SpotMap.useGoogle) {
-      _buildDots();
+    if (SpotMap.useGoogle) _buildDots();
+    if (SpotMap.useGoogle && widget.animate) {
       // Belebte Spots pulsieren, die Heatmap atmet langsam.
       _pulse = Timer.periodic(const Duration(milliseconds: 160), (_) {
         if (!mounted) return;

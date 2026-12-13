@@ -14,17 +14,30 @@ class NetImage extends StatelessWidget {
   final ImageErrorWidgetBuilder? errorBuilder;
 
   @override
-  Widget build(BuildContext context) => CachedNetworkImage(
-        imageUrl: url,
-        fit: fit,
-        width: width,
-        height: height,
-        alignment: alignment,
-        fadeInDuration: const Duration(milliseconds: 180),
-        fadeOutDuration: Duration.zero,
-        placeholder: (_, __) => const Shimmer(),
-        errorWidget: (c, _, e) => errorBuilder?.call(c, e, null) ?? const SizedBox(),
-      );
+  Widget build(BuildContext context) => width != null && height != null ? _image(context, const BoxConstraints()) : LayoutBuilder(builder: _image);
+
+  Widget _image(BuildContext context, BoxConstraints c) {
+    // Nur so groß dekodieren, wie das Bild angezeigt wird (Fotos kommen
+    // mit 1280 px+). Spart Speicher und macht das Scrollen flüssig.
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final w = width ?? (c.hasBoundedWidth ? c.maxWidth : null);
+    final h = height ?? (c.hasBoundedHeight ? c.maxHeight : null);
+    final side = [if (w != null && w.isFinite) w, if (h != null && h.isFinite) h];
+    // Bei "cover" bestimmt die größere Seite; Breite reicht als Grenze.
+    final target = side.isEmpty ? null : (side.reduce((a, b) => a > b ? a : b) * dpr).round().clamp(64, 2000);
+    return CachedNetworkImage(
+      imageUrl: url,
+      fit: fit,
+      width: width,
+      height: height,
+      alignment: alignment,
+      memCacheWidth: target,
+      fadeInDuration: const Duration(milliseconds: 180),
+      fadeOutDuration: Duration.zero,
+      placeholder: (_, __) => const Shimmer(),
+      errorWidget: (c, _, e) => errorBuilder?.call(c, e, null) ?? const SizedBox(),
+    );
+  }
 }
 
 /// Ruhiger Lade-Schimmer (Skeleton). Ohne Kind füllt er die Fläche.
@@ -81,6 +94,7 @@ class SkeletonBox extends StatelessWidget {
 class SkeletonList extends StatelessWidget {
   const SkeletonList({super.key, this.count = 6, this.square = false, this.padding = const EdgeInsets.fromLTRB(16, 12, 16, 0)});
   final int count;
+
   /// Kachel statt Kreis (Orte, Listen).
   final bool square;
   final EdgeInsets padding;
