@@ -1,0 +1,3 @@
+dist/
+netlify/edge-functions/share/partials.json
+.netlify/

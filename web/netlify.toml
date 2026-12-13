@@ -1,0 +1,52 @@
+# Netlify: Base directory = web
+[build]
+  command = "node build.mjs"
+  publish = "dist"
+  edge_functions = "netlify/edge-functions"
+  # Nur neu bauen, wenn sich etwas in web/ geändert hat
+  ignore = "git diff --quiet $CACHED_COMMIT_REF $COMMIT_REF -- ."
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# Teilen-Links /a/* und /@* bedient die Edge Function netlify/edge-functions/share (Pfade stehen dort).
+
+# Universal Links (iOS) – muss als JSON ohne Umleitung ausgeliefert werden
+[[headers]]
+  for = "/.well-known/apple-app-site-association"
+  [headers.values]
+    Content-Type = "application/json"
+    Cache-Control = "public, max-age=3600"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "geolocation=(), camera=(), microphone=()"
+
+[[headers]]
+  for = "/fonts/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# Kurze Wege
+[[redirects]]
+  from = "/app"
+  to = "https://apps.apple.com/de/app/id6845815702"
+  status = 302
+
+[[redirects]]
+  from = "/privacy"
+  to = "/datenschutz"
+  status = 301
+
+[[redirects]]
+  from = "/terms"
+  to = "/nutzungsbedingungen"
+  status = 301
+
+[[redirects]]
+  from = "/imprint"
+  to = "/impressum"
+  status = 301
