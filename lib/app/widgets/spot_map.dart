@@ -1054,7 +1054,7 @@ IconData categoryIcon(String category) => switch (category) {
 /// dale-Symbol auf die Leinwand: erst der weiche Fleck, dann die Form.
 void paintDaleIcon(Canvas canvas, IconData icon, Offset center, double size, Color color) {
   final back = DaleIcons.backOf(icon);
-  for (final (i, c) in [if (back != null) (back, color.withValues(alpha: 0.28)), (icon, color)]) {
+  for (final (i, c) in [if (back != null) (back, daleAccent(color)), (icon, color)]) {
     final tp = TextPainter(
       text: TextSpan(text: String.fromCharCode(i.codePoint), style: TextStyle(fontSize: size, fontFamily: i.fontFamily, package: i.fontPackage, color: c)),
       textDirection: TextDirection.ltr,

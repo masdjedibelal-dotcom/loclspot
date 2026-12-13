@@ -8,21 +8,26 @@ def wrap(b): return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24
 for k,(fr,bk) in ICONS.items():
     open(os.path.join(HERE,f'svg/{k}.svg'),'w').write(wrap(fr))
     open(os.path.join(HERE,f'svg/{k}_b.svg'),'w').write(wrap(bk))
-F=os.path.join(HERE,'../../assets/fonts/')
+F=os.path.join(HERE,'../../assets/fonts/') if os.path.exists(os.path.join(HERE,'../../assets/fonts/')) else '/home/user/repo/assets/fonts/'
 f=ImageFont.truetype(F+'PlusJakartaSans-Bold.ttf',20); ft=ImageFont.truetype(F+'BricolageGrotesque-ExtraBold.ttf',40)
 cols=6; cell=180; names=list(ICONS); rows=(len(names)+cols-1)//cols
 W=Image.new('RGB',(cols*cell, rows*cell+90),'#FFFFFF'); d=ImageDraw.Draw(W)
 d.text((24,22),'dale Icons',fill='#111111',font=ft)
-cols_=['#C8466E','#1F5E96','#2F6B4F','#5B3FB0','#8A6510','#111111']
+pal=[('#C8466E','#F2C255'),('#1F5E96','#E07A9A'),('#2F6B4F','#F2C255'),('#5B3FB0','#4FA6E0'),('#8A6510','#E07A9A'),('#111111','#E07A9A')]
 def png(svg,col,a):
-    im=Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg.replace('#000',col).encode(),output_width=88,output_height=88))).convert('RGBA')
-    if a<1:
-        al=im.split()[3].point(lambda v:int(v*a)); im.putalpha(al)
+    # weiße Teile = Löcher (wie in der Schrift)
+    im=Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg.replace('#fff','#FFFFFE').replace('#000',col).encode(),output_width=88,output_height=88))).convert('RGBA')
+    px=im.load()
+    for yy in range(im.size[1]):
+        for xx in range(im.size[0]):
+            r_,g_,b_,a_=px[xx,yy]
+            if (r_,g_,b_)==(255,255,254): px[xx,yy]=(0,0,0,0)
+            elif a<1: px[xx,yy]=(r_,g_,b_,int(a_*a))
     return im
 for i,n in enumerate(names):
-    x=(i%cols)*cell; y=(i//cols)*cell+90; col=cols_[i%len(cols_)]
+    x=(i%cols)*cell; y=(i//cols)*cell+90; col,acc=pal[i%len(pal)]
     fr,bk=ICONS[n]
-    b=png(wrap(bk),col if col!='#111111' else '#C8466E',0.28); fi=png(wrap(fr),col,1)
+    b=png(wrap(bk),acc,0.6); fi=png(wrap(fr),col,1)
     W.paste(b,(x+46,y+24),b); W.paste(fi,(x+46,y+24),fi)
     tw=d.textlength(n,font=f); d.text((x+cell/2-tw/2,y+130),n,fill='#6B6B6B',font=f)
 W.save(os.path.join(HERE,'preview.png'))

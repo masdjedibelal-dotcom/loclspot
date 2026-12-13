@@ -1,43 +1,50 @@
-# dale Icons v2: flach, zweifarbig. FRONT = kräftige gefüllte Form mit
-# Aussparungen, BACK = weicher Farbfleck dahinter (in der App 30 % Deckkraft).
-S3 = 'fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"'
-S = 'fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"'
-F = 'fill="#000"'
-E = 'fill="#000" fill-rule="evenodd"'
-def blob(cx, cy, r): return f'<circle {F} cx="{cx}" cy="{cy}" r="{r}"/>'
-ICONS = {
- 'cafe': (f'<path {E} d="M3.5 9.5a1 1 0 0 1 1-1h11a1 1 0 0 1 1 1v.5h.8a3.2 3.2 0 0 1 0 6.4h-1.4A6 6 0 0 1 10 20.5H10a6 6 0 0 1-6-6zM16.5 12v2.4h.8a1.2 1.2 0 0 0 0-2.4z"/><path {S} d="M8.2 3.2c-.8 1 .8 2 0 3M11.8 3.2c-.8 1 .8 2 0 3"/>', blob(15.5,15.5,7)),
- 'food': (f'<path {E} d="M14.5 5.5a7 7 0 1 1 0 14 7 7 0 0 1 0-14zm0 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/><path {S} d="M3.2 3.5v5a1.8 1.8 0 0 0 3.6 0v-5M5 10.3V20.5"/>', blob(14.5,12.5,9.5)),
- 'bar': (f'<path {F} d="M3.6 4.2a.8.8 0 0 1 .7-1.2h15.4a.8.8 0 0 1 .7 1.2L13 13v6h3a1 1 0 0 1 0 2H8a1 1 0 0 1 0-2h3v-6z"/>', blob(16,16,6.5)),
- 'nightlife': (f'<path {F} d="M13 3.2a8.6 8.6 0 1 0 7.8 12.3A7.2 7.2 0 0 1 13 3.2z"/><path {F} d="M18.5 2.5c.3 1.8 1 2.5 2.8 2.8-1.8.3-2.5 1-2.8 2.8-.3-1.8-1-2.5-2.8-2.8 1.8-.3 2.5-1 2.8-2.8z"/>', blob(10,14,7)),
- 'outdoor': (f'<path {F} d="M11.2 2.6a1 1 0 0 1 1.6 0l4.6 6.4h-2.2l4.3 6a1 1 0 0 1-.8 1.6H13v4.2h-2v-4.2H5.3a1 1 0 0 1-.8-1.6l4.3-6H6.6z"/>', blob(16.5,7.5,4.5)),
- 'culture': (f'<path {E} d="M11.5 2.4a1 1 0 0 1 1 0l8.2 4.7a1 1 0 0 1-.5 1.9H3.8a1 1 0 0 1-.5-1.9zM4 10.5h3v7H4zm6.5 0h3v7h-3zm6.5 0h3v7h-3zM3 19h18v2.5H3z"/>', blob(12,14,8)),
- 'sport': (f'<path {E} d="M12 3a9 9 0 1 1 0 18 9 9 0 0 1 0-18zM5.2 8.4a7 7 0 0 0-.2 1.4c3.4.6 5.5 3.3 5.5 7.1 0 .9-.1 1.7-.3 2.4a7 7 0 0 0 1.9.7c.3-1 .4-2 .4-3.1 0-4.7-2.8-8-7.3-8.5zm13.6 7.2a7 7 0 0 0 .2-1.4c-3.4-.6-5.5-3.3-5.5-7.1 0-.9.1-1.7.3-2.4a7 7 0 0 0-1.9-.7c-.3 1-.4 2-.4 3.1 0 4.7 2.8 8 7.3 8.5z"/>', blob(17,17,6)),
- 'shopping': (f'<path {E} d="M8 7a4 4 0 0 1 8 0h2.2a1 1 0 0 1 1 .9l1 12.5a1 1 0 0 1-1 1.1H4.8a1 1 0 0 1-1-1.1l1-12.5a1 1 0 0 1 1-.9zm2 0h4a2 2 0 0 0-4 0z"/>', blob(17,16,6)),
- 'place': (f'<path {E} d="M12 2a7.5 7.5 0 0 1 7.5 7.5c0 5.4-6 10.9-6.8 11.6a1 1 0 0 1-1.4 0C10.5 20.4 4.5 14.9 4.5 9.5A7.5 7.5 0 0 1 12 2zm0 4.6a2.9 2.9 0 1 0 0 5.8 2.9 2.9 0 0 0 0-5.8z"/>', '<ellipse fill="#000" cx="12" cy="21" rx="6" ry="2"/>'),
- 'foryou': (f'<path {F} d="M10 2.5c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7z"/><circle {F} cx="18.5" cy="18" r="3"/>', blob(10,9.5,8.5)),
- 'friends': (f'<circle {F} cx="9" cy="7.5" r="4"/><path {F} d="M2 20c0-4 3.2-6.8 7-6.8s7 2.8 7 6.8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/>', '<circle fill="#000" cx="17" cy="8.5" r="3.4"/><path fill="#000" d="M15.5 13.6c3.6-.5 6.5 2 6.5 5.9a1 1 0 0 1-1 1h-3.4c0-2.8-.8-5.1-2.1-6.9z"/>'),
- 'groups': (f'<circle {F} cx="12" cy="7" r="3.8"/><path {F} d="M5.5 20.5c0-3.8 2.9-6.5 6.5-6.5s6.5 2.7 6.5 6.5a.9.9 0 0 1-.9.9H6.4a.9.9 0 0 1-.9-.9z"/>', '<circle fill="#000" cx="4.6" cy="10" r="2.6"/><circle fill="#000" cx="19.4" cy="10" r="2.6"/><path fill="#000" d="M1.5 18.8c0-2.4 1.5-4.2 3.6-4.4a8.6 8.6 0 0 0-1.4 4.9v.4H2.4a.9.9 0 0 1-.9-.9zM22.5 18.8c0-2.4-1.5-4.2-3.6-4.4a8.6 8.6 0 0 1 1.4 4.9v.4h1.3a.9.9 0 0 0 .9-.9z"/>'),
- 'today': (f'<path {E} d="M7 2.5a1 1 0 0 1 1 1V5h8V3.5a1 1 0 1 1 2 0V5h.5A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5H6V3.5a1 1 0 0 1 1-1zM5 10v8.5a.5.5 0 0 0 .5.5h13a.5.5 0 0 0 .5-.5V10z"/><circle {F} cx="12" cy="14.6" r="2.4"/>', blob(16,15.5,6.5)),
- 'alone': (f'<circle {F} cx="10" cy="7.5" r="4"/><path {F} d="M3 20c0-4 3.2-6.8 7-6.8 1.3 0 2.5.3 3.5.9-.3.5-.5 1.2-.5 1.9 0 1.8 1 3.3 2.5 4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/>', blob(17.5,16.5,4.5)),
- 'walk': (f'<circle {F} cx="13.5" cy="4.3" r="2.4"/><path {S} d="M10.6 21l2.2-5.8-2.7-2.7 1.4-5 3.6 3.4h3M11.7 7.6 8 9.3l-1.6 3.4M13 15.2l3.2 1.6.9 4.2"/>', blob(9,17.5,5.5)),
- 'car': (f'<path {E} d="M7.9 5h8.2a2.5 2.5 0 0 1 2.3 1.6l1.8 4.6.3.1a1.5 1.5 0 0 1 1 1.4v4.3a1.5 1.5 0 0 1-1.5 1.5H3.5A1.5 1.5 0 0 1 2 17v-4.3a1.5 1.5 0 0 1 1-1.4l.3-.1 1.8-4.6A2.5 2.5 0 0 1 7.9 5zm0 2a.5.5 0 0 0-.5.3L6 11h12l-1.4-3.7a.5.5 0 0 0-.5-.3z"/><circle {F} cx="7" cy="20" r="2"/><circle {F} cx="17" cy="20" r="2"/>', blob(12,13,8)),
- 'live': (f'<path {F} d="M14 1.8 4.2 14h6.3l-1.6 8.2L19.8 10h-6.4z"/>', blob(15,15,7)),
- 'crowd': (f'<path {F} d="M12 21.5c-4.3 0-7.3-2.9-7.3-6.8 0-4.1 3.3-6 4.1-10.5 2 1.3 2.8 3.2 2.9 5.2 1.1-1.1 1.7-2.5 1.8-4.1 3.2 2.4 4.8 5.6 4.8 9.4 0 3.9-2.9 6.8-6.3 6.8z"/>', blob(12,17,6.5)),
- 'clock': (f'<path {E} d="M12 2.8a9.2 9.2 0 1 1 0 18.4 9.2 9.2 0 0 1 0-18.4zM11 7v5.5l3.8 2.4 1-1.7-2.8-1.7V7z"/>', blob(17,17,5.5)),
- 'camera': (f'<path {E} d="M9 3.5h6a1 1 0 0 1 .8.4l1.5 2.1H19a2.5 2.5 0 0 1 2.5 2.5v9.5A2.5 2.5 0 0 1 19 20.5H5a2.5 2.5 0 0 1-2.5-2.5V8.5A2.5 2.5 0 0 1 5 6h1.7l1.5-2.1A1 1 0 0 1 9 3.5zm3 5.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"/>', blob(12,13,6)),
- 'activity': (f'<path {E} d="M5 4.5h14A2.5 2.5 0 0 1 21.5 7v2a.6.6 0 0 1-.5.6 2.4 2.4 0 0 0 0 4.8.6.6 0 0 1 .5.6v2A2.5 2.5 0 0 1 19 19.5H5A2.5 2.5 0 0 1 2.5 17v-2a.6.6 0 0 1 .5-.6 2.4 2.4 0 0 0 0-4.8.6.6 0 0 1-.5-.6V7A2.5 2.5 0 0 1 5 4.5zm7 3.6-1.2 2.5-2.7.3 2 1.9-.5 2.7 2.4-1.3 2.4 1.3-.5-2.7 2-1.9-2.7-.3z"/>', blob(12,12,9)),
- 'event': (f'<path {F} d="M11.1 2.8a1 1 0 0 1 1.8 0l2.3 4.7 5.2.8a1 1 0 0 1 .6 1.7l-3.8 3.7.9 5.2a1 1 0 0 1-1.5 1L12 17.5l-4.6 2.4a1 1 0 0 1-1.5-1l.9-5.2-3.8-3.7a1 1 0 0 1 .6-1.7l5.2-.8z"/>', blob(17,17,5)),
- 'near': (f'<path {F} d="M20.2 2.6a.9.9 0 0 1 1.2 1.2l-7.6 17.3a.9.9 0 0 1-1.7-.1l-2-6.6-6.6-2a.9.9 0 0 1-.1-1.7z"/>', blob(7,17,4.5)),
- 'invite': (f'<path {F} d="M21.3 2.7a.9.9 0 0 1 .2 1l-6.8 17.4a.9.9 0 0 1-1.7 0l-2.6-7.5-7.5-2.6a.9.9 0 0 1 0-1.7L20.3 2.5a.9.9 0 0 1 1 .2z"/>', blob(6.5,18,4)),
- 'route': (f'<path {E} d="M10.6 2.6a2 2 0 0 1 2.8 0l8 8a2 2 0 0 1 0 2.8l-8 8a2 2 0 0 1-2.8 0l-8-8a2 2 0 0 1 0-2.8zM13.3 8.3l-1.4 1.4 1.3 1.3H9.5a1 1 0 0 0-1 1V15h2v-2h2.7l-1.3 1.3 1.4 1.4 3.7-3.7z"/>', blob(12,12,10)),
- 'bell': (f'<path {F} d="M12 2.5a7 7 0 0 1 7 7v5.3l1.7 2.3a1 1 0 0 1-.8 1.6H4.1a1 1 0 0 1-.8-1.6L5 14.8V9.5a7 7 0 0 1 7-7z"/><path {F} d="M9 20h6a3 3 0 0 1-6 0z"/>', blob(17.5,6.5,4.5)),
- 'chat': (f'<path {F} d="M12 3.5c4.7 0 8.5 3.3 8.5 7.6s-3.8 7.6-8.5 7.6c-1 0-2-.1-2.9-.4l-4.3 2a.8.8 0 0 1-1.1-1l1-3.4C3.9 14.5 3.5 12.9 3.5 11.1c0-4.3 3.8-7.6 8.5-7.6z"/>', blob(17,7,5)),
- 'plus': (f'<path {S3} d="M12 5v14M5 12h14"/>', blob(12,12,9)),
- 'map': (f'<path {F} d="M8.5 4v15.5l-4.4 1.6A.8.8 0 0 1 3 20.4V6.6a1 1 0 0 1 .6-.9zm2 0 5 1.7v15.7l-5-1.7zm7 1.8 4.4-1.6a.8.8 0 0 1 1.1.7v13.8a1 1 0 0 1-.6.9l-4.9 1.8z"/>', blob(12,12,9)),
- 'feed': (f'<rect {F} x="3.5" y="3.5" width="17" height="7.5" rx="2.6"/><rect {F} x="3.5" y="13" width="17" height="7.5" rx="2.6"/>', blob(17,17,6)),
- 'home': (f'<path {E} d="M11.3 3.3a1 1 0 0 1 1.4 0l8 7.2a1 1 0 0 1 .3.7V19a2 2 0 0 1-2 2h-3.5a.5.5 0 0 1-.5-.5V16a2 2 0 0 0-4 0v4.5a.5.5 0 0 1-.5.5H5a2 2 0 0 1-2-2v-7.8a1 1 0 0 1 .3-.7z"/>', blob(16,16,6)),
- 'discover': (f'<path {E} d="M12 2.8a9.2 9.2 0 1 1 0 18.4 9.2 9.2 0 0 1 0-18.4zm4 5.2-5.6 2.4L8 16l5.6-2.4z"/>', blob(17,7,5)),
- 'profile': (f'<circle {F} cx="12" cy="7.5" r="4.5"/><path {F} d="M3.5 20.5c0-4.3 3.8-7.3 8.5-7.3s8.5 3 8.5 7.3a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1z"/>', blob(17,6,4)),
- 'check': (f'<path {S3} d="M5 12.5l4.5 4.5L19 7.5"/>', blob(12,12,9)),
+# dale Icons v3 "Sticker": verspielt wie die App. Kräftige gefüllte Formen,
+# leicht schräg (wie die Sticker im Login), kleine Gesichter/Funkel-Details,
+# dahinter ein weicher, unregelmäßiger Klecks (zweite Farbe in der App).
+import math, re, sys, os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from base import ICONS as BASE, F, S, E
+
+def blob(cx, cy, r, seed=0):
+    # unregelmäßiger, weicher Klecks (6 Punkte, Catmull-Rom → Bezier)
+    k = [1.0, 0.86, 1.06, 0.9, 1.04, 0.84]
+    pts = []
+    for i in range(6):
+        a = math.pi * 2 * i / 6 + seed
+        rr = r * k[(i + int(seed * 3)) % 6]
+        pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+    d = f'M{pts[0][0]:.2f} {pts[0][1]:.2f}'
+    n = len(pts)
+    for i in range(n):
+        p0, p1, p2, p3 = pts[(i - 1) % n], pts[i], pts[(i + 1) % n], pts[(i + 2) % n]
+        c1 = (p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6)
+        c2 = (p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6)
+        d += f'C{c1[0]:.2f} {c1[1]:.2f} {c2[0]:.2f} {c2[1]:.2f} {p2[0]:.2f} {p2[1]:.2f}'
+    return f'<path fill="#000" d="{d}z"/>'
+
+W = 'fill="#fff"'
+SW = 'fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"'
+def face(x, y, s=1.0):
+    # zwei Punkt-Augen + Lächeln (als Aussparung, weiß = später Loch)
+    return (f'<circle {W} cx="{x-1.6*s:.2f}" cy="{y:.2f}" r="{0.9*s:.2f}"/><circle {W} cx="{x+1.6*s:.2f}" cy="{y:.2f}" r="{0.9*s:.2f}"/>'
+            f'<path {SW} d="M{x-1.5*s:.2f} {y+1.6*s:.2f}q{1.5*s:.2f} {1.3*s:.2f} {3*s:.2f} 0"/>')
+
+FACES = {
+    'cafe': face(10, 13.6), 'shopping': face(12, 14.5), 'home': '', 'bell': face(12, 10.5),
+    'chat': face(12, 11), 'camera': '', 'today': '', 'feed': '',
 }
+SPARK = lambda x, y, s: f'<path {F} d="M{x} {y-s}c{.15*s} {.85*s} {.15*s} {.85*s} {s} {s}c-{.85*s} {.15*s} -{.85*s} {.15*s} -{s} {s}c-{.15*s} -{.85*s} -{.15*s} -{.85*s} -{s} -{s}c{.85*s} -{.15*s} {.85*s} -{.15*s} {s} -{s}z"/>'
+EXTRA = {
+    'event': SPARK(20.5, 4, 2.2), 'foryou': '', 'today': SPARK(20.8, 3.2, 1.8), 'crowd': SPARK(19.5, 5, 1.8),
+    'activity': SPARK(20.8, 3, 1.8), 'live': SPARK(20, 18.5, 1.8), 'place': SPARK(20, 4.5, 1.8),
+}
+BLOBS = {}
+ICONS = {}
+for i, (k, (fr, bk)) in enumerate(BASE.items()):
+    # Klecks: an Position/Größe des alten Flecks, aber unregelmäßig
+    m = re.search(r'cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"', bk)
+    if m and bk.count('<') == 1:
+        cx, cy, r = map(float, m.groups())
+        bk = blob(cx, cy, r * 1.08, seed=i * 0.7)
+    front = fr + FACES.get(k, '') + EXTRA.get(k, '')
+    ICONS[k] = (f'<g transform="rotate(-7 12 12)">{front}</g>', f'<g transform="rotate(9 12 12)">{bk}</g>')

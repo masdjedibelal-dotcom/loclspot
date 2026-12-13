@@ -1,8 +1,9 @@
 import 'package:flutter/widgets.dart';
 
-/// Eigenes Icon-Set "dale Icons" v2 (Belal 13.12.: einzigartiger, flach,
-/// modern wie PayPal/Airbnb): kräftige gefüllte Formen mit Aussparungen,
-/// dahinter ein weicher Farbfleck. Quelle und Generator in tool/dale_icons
+/// Eigenes Icon-Set "dale Icons" v3 "Sticker" (Belal 13.12.: einzigartig,
+/// flach, aber verspielt wie die App): kräftige gefüllte Formen, leicht
+/// schräg wie die Sticker, kleine Gesichter und Funkel, dahinter ein
+/// unregelmäßiger Klecks in einer zweiten Farbe. Quelle und Generator in tool/dale_icons
 /// (SVG → Schrift DaleIcons.ttf). Vorderseite U+E000.., Fleck U+E100..
 class DaleIcons {
   DaleIcons._();
@@ -84,13 +85,22 @@ class DaleIcons {
   static const check = IconData(0xE021, fontFamily: _f);
 }
 
-/// Zeichnet ein dale-Symbol zweifarbig: Fleck in 28 % Deckkraft, darüber die
-/// Form. Fremde Symbole (Material) wie ein normales [Icon].
+/// Zweite Farbe für den Klecks: zu Pink passt Sonnengelb, sonst helles Beere,
+/// auf Weiß (ausgewählt, dunkler Grund) ein zarter weißer Klecks.
+Color daleAccent(Color c) {
+  if (c.toARGB32() == 0xFFFFFFFF) return const Color(0x59FFFFFF);
+  if (c.toARGB32() == 0xFFC8466E || c.toARGB32() == 0xFFE07A9A) return const Color(0xA6F2C255);
+  return const Color(0x8CE07A9A);
+}
+
+/// Zeichnet ein dale-Symbol zweifarbig: Klecks in [accent] (Standard:
+/// [daleAccent]), darüber die Form. Fremde Symbole wie ein normales [Icon].
 class DaleIcon extends StatelessWidget {
-  const DaleIcon(this.icon, {super.key, this.size, this.color, this.semanticLabel});
+  const DaleIcon(this.icon, {super.key, this.size, this.color, this.accent, this.semanticLabel});
   final IconData? icon;
   final double? size;
   final Color? color;
+  final Color? accent;
   final String? semanticLabel;
 
   @override
@@ -101,7 +111,7 @@ class DaleIcon extends StatelessWidget {
     if (back == null) return front;
     final c = color ?? IconTheme.of(context).color ?? const Color(0xFF111111);
     return Stack(alignment: Alignment.center, children: [
-      Icon(back, size: size, color: c.withValues(alpha: 0.28)),
+      Icon(back, size: size, color: accent ?? daleAccent(c)),
       front,
     ]);
   }
