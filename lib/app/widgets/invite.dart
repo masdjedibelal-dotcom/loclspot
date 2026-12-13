@@ -8,6 +8,7 @@ import '../routes.dart';
 import 'auth_gate.dart';
 import 'cards.dart';
 import 'common.dart';
+import 'invite_contacts.dart';
 
 /// Einladung zu einem Spot steckt als unsichtbare Markierung am Ende einer
 /// Direktnachricht: "Text\n⟦spot:<id>|<ISO-Zeit oder leer>⟧".
@@ -592,7 +593,10 @@ class _SpotPickSheetState extends State<_SpotPickSheet> {
 
 /// Freunde zu dale einladen (Onboarding + Freunde-Seite, Belal 13.12.:
 /// ohne Freunde kommt man nicht wieder).
-Future<void> inviteToDale(BuildContext context) {
+Future<void> inviteToDale(BuildContext context) => inviteFromContacts(context, fallback: () => shareDaleLink(context));
+
+/// Einladung als Link teilen (WhatsApp & Co.).
+Future<void> shareDaleLink(BuildContext context) {
   final me = context.store.me;
   final handle = (me?.username?.isNotEmpty ?? false) ? ' Such mich dort: @${me!.username}' : '';
   return SharePlus.instance.share(ShareParams(

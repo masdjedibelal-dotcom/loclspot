@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/invite.dart' show inviteToDale;
+import 'login_screen.dart' show LoginScreen;
 
 Widget _progress(BuildContext context, double value, String label, VoidCallback? onBack) => Row(children: [
       if (onBack != null) RoundIconButton(icon: Icons.arrow_back_ios_new_rounded, label: 'Zurück', onPressed: onBack),
@@ -135,7 +136,11 @@ class _StarterScreenState extends State<StarterScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _progress(context, 1, '2 von 2', widget.onBack),
             const SizedBox(height: 18),
-            Text('Mach gleich mit', style: LoclType.title),
+            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+              Expanded(child: Text('Mach gleich mit', style: LoclType.title)),
+              // Belal 14.12.: Einladen oben rechts, auffällig und animiert.
+              const _InvitePill(),
+            ]),
             const SizedBox(height: 8),
             Text('Das passt zu dir. Ein Tipp reicht, du kannst jederzeit wieder absagen.',
                 style: LoclType.text.copyWith(color: LoclColors.grey)),
@@ -155,32 +160,6 @@ class _StarterScreenState extends State<StarterScreen> {
                   for (final m in acts.take(3))
                     Padding(padding: const EdgeInsets.only(bottom: 12), child: MeetupCard(meetup: m, width: null)),
                 const SizedBox(height: 4),
-                // Go-live-Liste Punkt 3: gleich Freunde holen.
-                Container(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-                  decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(22)),
-                  child: Row(children: [
-                    const DaleIcon(DaleIcons.friends, size: 26, color: Colors.white),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text('Hol deine Freunde dazu.',
-                          style: LoclType.textStrong.copyWith(fontSize: 15, color: Colors.white)),
-                    ),
-                    const SizedBox(width: 8),
-                    Material(
-                      color: LoclColors.pink,
-                      shape: const StadiumBorder(),
-                      child: InkWell(
-                        customBorder: const StadiumBorder(),
-                        onTap: () => inviteToDale(context),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          child: Text('Einladen', style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white)),
-                        ),
-                      ),
-                    ),
-                  ]),
-                ),
                 const SizedBox(height: 16),
                 if (_groups.isNotEmpty) ...[
                   Row(children: [
@@ -200,4 +179,62 @@ class _StarterScreenState extends State<StarterScreen> {
       ),
     );
   }
+}
+
+/// Pinke Pille „Freunde einladen“, die sanft pulsiert, damit man drauf drückt.
+class _InvitePill extends StatefulWidget {
+  const _InvitePill();
+  @override
+  State<_InvitePill> createState() => _InvitePillState();
+}
+
+class _InvitePillState extends State<_InvitePill> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
+
+  @override
+  void initState() {
+    super.initState();
+    if (LoginScreen.animate) _c.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Freunde einladen',
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: () => inviteToDale(context),
+          child: AnimatedBuilder(
+            animation: _c,
+            builder: (_, child) {
+              final v = Curves.easeInOut.transform(_c.value);
+              return Transform.scale(
+                scale: 1 + 0.06 * v,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(999),
+                    boxShadow: [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.25 + 0.25 * v), blurRadius: 10 + 12 * v, spreadRadius: 1 + 3 * v)],
+                  ),
+                  child: child,
+                ),
+              );
+            },
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+              decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(999)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const DaleIcon(DaleIcons.invite, size: 20, color: Colors.white),
+                const SizedBox(width: 6),
+                Text('Freunde einladen', style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
