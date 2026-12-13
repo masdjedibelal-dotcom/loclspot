@@ -426,15 +426,6 @@ class _ListScreenState extends State<ListScreen> {
                                         bottom: 8,
                                         right: 60,
                                         child: Align(alignment: Alignment.centerLeft, child: MediaCredit(_list.entries[_spots[i].id]!.mediaCredit!))),
-                                  Positioned(
-                                    left: 12,
-                                    top: 12,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), borderRadius: BorderRadius.circular(999)),
-                                      child: Text((i + 1).toString().padLeft(2, '0'), style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.ink)),
-                                    ),
-                                  ),
                                   if (mine)
                                     Positioned(
                                       right: 6,
@@ -587,7 +578,6 @@ class _ListStoryState extends State<_ListStory> {
             right: 18,
             bottom: MediaQuery.paddingOf(context).bottom + 18,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text((_i + 1).toString().padLeft(2, '0'), style: LoclType.title.copyWith(fontSize: 18, color: LoclColors.pink)),
               Text(s.name, style: LoclType.title.copyWith(fontSize: 34, color: Colors.white, height: 1.02)),
               const SizedBox(height: 4),
               Text(s.meta, style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.9), fontSize: 14)),
