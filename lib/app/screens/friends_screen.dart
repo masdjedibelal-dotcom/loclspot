@@ -75,7 +75,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   void _invite() => inviteToDale(context);
 
   Future<void> _follow(LoclPerson p) async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Leuten zu folgen.')) return;
+    if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
     await context.store.toggleFollow(p.id);
     setState(() {});

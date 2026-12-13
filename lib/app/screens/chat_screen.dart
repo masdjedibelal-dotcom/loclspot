@@ -254,7 +254,7 @@ class _ChatScreenState extends State<ChatScreen> {
     switch (pick) {
       case '__copy':
         await Clipboard.setData(ClipboardData(text: parseInvite(m.body).$1));
-        if (mounted) showLoclSnack(context, 'Kopiert.');
+        HapticFeedback.selectionClick();
         return;
       case '__reply':
         setState(() { _replying = m; _editing = null; });
@@ -1086,10 +1086,10 @@ class _InboxScreenState extends State<InboxScreen> {
         return ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, tabBarSpace(context)), children: [
           EmptyCard(
             icon: Icons.forum_outlined,
-            title: 'Melde dich an, um zu schreiben',
+            title: 'Melde dich an, um mitzumachen.',
             action: 'Anmelden',
             onAction: () async {
-              if (await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu sehen.')) _load();
+              if (await ensureSignedIn(context)) _load();
             },
           ),
         ]);

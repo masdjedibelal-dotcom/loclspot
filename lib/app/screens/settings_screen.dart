@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../data/here.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,7 +46,7 @@ Future<void> changeAvatar(BuildContext context) async {
       return;
     }
     await context.store.uploadAvatar(bytes, name.contains('.') ? name.split('.').last : 'jpg');
-    if (context.mounted) showLoclSnack(context, 'Profilbild gespeichert.');
+    HapticFeedback.mediumImpact();
   } catch (_) {
     if (context.mounted) showLoclSnack(context, 'Das Profilbild konnte nicht gespeichert werden.');
   }
@@ -210,14 +211,14 @@ class SettingsScreen extends StatelessWidget {
         ]),
         // Belal 13.12.: wie Darstellung/Hilfe nur ein Eintrag, Tipp öffnet die Auswahl.
         _Section('Mitteilungen', [
-          _Tile(Icons.notifications_none_rounded, 'Mitteilungen', 'Push, Ankommen, Erinnerungen',
+          _Tile(Icons.notifications_none_rounded, 'Mitteilungen', null,
               () => _SubPage.open(context, 'Mitteilungen', (_) => [const _HereTile(), const _PrefTiles(push: true)])),
         ]),
         _Section('Privatsphäre', [
           _Tile(
               Icons.lock_outline_rounded,
               'Privatsphäre',
-              'Standort, Sichtbarkeit, Blockiert',
+              null,
               () => _SubPage.open(context, 'Privatsphäre', (context) {
                     final store = context.store;
                     return [
@@ -232,10 +233,10 @@ class SettingsScreen extends StatelessWidget {
                         }),
                       ),
                       const _PrefTiles(push: false),
-                      _Tile(Icons.block_rounded, 'Blockierte Personen', 'Sie können dir nicht schreiben', () {
+                      _Tile(Icons.block_rounded, 'Blockierte Personen', null, () {
                         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _BlockedScreen()));
                       }),
-                      _Tile(Icons.settings_outlined, 'Standort, Kamera, Mitteilungen', 'In den iPhone-Einstellungen',
+                      _Tile(Icons.settings_outlined, 'iPhone-Einstellungen', null,
                           () => launchUrl(Uri.parse('app-settings:'))),
                     ];
                   })),
@@ -257,15 +258,15 @@ class SettingsScreen extends StatelessWidget {
           ),
         ]),
         _Section('Hilfe', [
-          _Tile(Icons.flag_outlined, 'Problem melden', 'Fehler, Idee oder Inhalt melden',
+          _Tile(Icons.flag_outlined, 'Problem melden', null,
               () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FeedbackScreen()))),
         ]),
         _Section('Rechtliches', [
-          _Tile(Icons.shield_outlined, 'So schützt dale dich', 'Wer was von dir sieht',
+          _Tile(Icons.shield_outlined, 'So schützt dale dich', null,
               () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _PrivacyExplained()))),
           _Tile(Icons.privacy_tip_outlined, LegalPage.privacy.title, null, LegalPage.privacy.open),
           _Tile(Icons.description_outlined, LegalPage.terms.title, null, LegalPage.terms.open),
-          _Tile(Icons.handshake_outlined, LegalPage.community.title, 'Was bei dale okay ist und was nicht', LegalPage.community.open),
+          _Tile(Icons.handshake_outlined, LegalPage.community.title, null, LegalPage.community.open),
           _Tile(Icons.info_outline_rounded, LegalPage.imprint.title, null, LegalPage.imprint.open),
         ]),
         _Section('Konto', [
@@ -276,7 +277,6 @@ class SettingsScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFE5484D)),
             title: Text('Konto löschen', style: LoclType.textStrong.copyWith(color: const Color(0xFFE5484D))),
-            subtitle: Text('Löscht alles dauerhaft', style: LoclType.meta),
             onTap: () => _delete(context),
           ),
         ]),

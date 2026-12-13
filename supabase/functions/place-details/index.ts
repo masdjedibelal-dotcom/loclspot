@@ -7,7 +7,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
 
 // rating/userRatingCount nur intern fürs Ranking (nie angezeigt, nicht gespeichert).
-const CARD = "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location,rating,userRatingCount";
+const CARD = "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location,rating,userRatingCount,businessStatus";
 const FULL = CARD +
   ",formattedAddress,currentOpeningHours.openNow,regularOpeningHours.weekdayDescriptions," +
   "googleMapsUri,websiteUri,editorialSummary,photos,internationalPhoneNumber,nationalPhoneNumber,reservable";
@@ -69,7 +69,10 @@ Deno.serve(async (req) => {
       lng: p.location?.longitude ?? null,
       rating: p.rating ?? null,
       ratingCount: p.userRatingCount ?? null,
+      // Dauerhaft geschlossene Orte nie anzeigen (Belal 13.12.).
+      closed: p.businessStatus === "CLOSED_PERMANENTLY",
     };
+    if (out.closed) closedIds.push(id);
     if (full) {
       out.address = p.formattedAddress ?? null;
       out.openNow = p.currentOpeningHours?.openNow ?? null;
@@ -97,6 +100,9 @@ Deno.serve(async (req) => {
     return out;
   };
 
+  const closedIds: string[] = [];
   const places = await Promise.all(ids.map(fetchOne));
+  // Geschlossene Orte in der Datenbank ausblenden, damit sie nirgends mehr auftauchen.
+  if (closedIds.length) await db.from("spots").update({ hidden: true }).in("google_place_id", closedIds);
   return Response.json({ places }, { headers: cors });
 });

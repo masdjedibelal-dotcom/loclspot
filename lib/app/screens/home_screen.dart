@@ -226,7 +226,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Orte für "Was geht gerade?" mit Stufenleiter, damit es nie leer ist:
   /// 1. Orte mit Grund im Umkreis, 2. Umkreis auf 5 km, 3. beste Orte
-  /// (eigene Bewertung, offen, keine Ketten) mit "Starte hier was".
+  /// (eigene Bewertung, offen, keine Ketten) mit kleinem Plus (K4).
   (List<LoclSpot>, String?, Set<String>) _places(LiveNow live) {
     double d(LoclSpot s) => s.distanceKm ?? 99;
     final pool = _pool(live);
@@ -296,11 +296,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final out = <(DateTime, TickerItem)>[];
     String ago(DateTime t) {
       final m = now.difference(t).inMinutes;
+      // K3: kurz wie bei Instagram ("5 Min."), das "vor" steckt im Kontext.
       return m < 1
-          ? 'gerade'
+          ? 'jetzt'
           : m < 60
-              ? 'vor $m Min.'
-              : 'vor ${m ~/ 60} Std.';
+              ? '$m Min.'
+              : '${m ~/ 60} Std.';
     }
 
     final seen = <String>{};
@@ -310,11 +311,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (now.difference(m.createdAt).inMinutes > 360 || !seen.add(m.author.id)) continue;
       final s = store.spot(m.spotId);
       if (s == null || !s.hasName) continue;
-      // Texte-Review 13.12.: ein ruhiges Verb statt wechselnder ("chillt", "hat eingecheckt").
-      const verb = 'ist gerade bei';
+      // K3: Profilbild + Spot + Zeit. Der Name steckt im Bild, das Verb fällt weg
+      // (im Blatt "Gerade passiert" steht der Name davor).
       out.add((
         m.createdAt,
-        TickerItem('$verb ${s.name}', name: m.author.firstName, person: m.author, ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
+        TickerItem(s.name, name: m.author.firstName, nameInSheetOnly: true, person: m.author, ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
       ));
     }
     for (final m in store.meetups) {
@@ -328,7 +329,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ? '\u201e${m.note!.trim().length > 28 ? '${m.note!.trim().substring(0, 26)}\u2026' : m.note!.trim()}\u201c'
               : 'was')
           : m.activity!;
-      final at = mins < 60 ? 'in $mins Min.' : 'um ${hm(t.toLocal())}';
+      final at = whenText(t, now);
       out.add((
         now.subtract(Duration(minutes: (180 - mins) ~/ 2)),
         TickerItem('startet $what $at${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
@@ -399,7 +400,7 @@ class _HomeScreenState extends State<HomeScreen> {
           label: 'Mitteilungen',
           count: store.newActivity,
           onTap: () async {
-            if (!await ensureSignedIn(context, reason: 'Melde dich an, um deine Mitteilungen zu sehen.')) return;
+            if (!await ensureSignedIn(context)) return;
             if (mounted) LoclRoutes.bell(context);
           },
         ),
@@ -409,7 +410,7 @@ class _HomeScreenState extends State<HomeScreen> {
           label: 'Postfach',
           count: 0,
           onTap: () async {
-            if (!await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu sehen.')) return;
+            if (!await ensureSignedIn(context)) return;
             if (mounted) LoclRoutes.inbox(context);
           },
         ),
@@ -732,7 +733,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           spot: s,
                           live: live,
                           nameLines: 2,
-                          reason: best.contains(s.id) ? 'Beliebt · Starte hier was' : null,
+                          reason: best.contains(s.id) ? 'Beliebt' : null,
+                          onStart: best.contains(s.id) ? () => startMeetup(context, s) : null,
                           onTap: () => showPlaceSheet(context, s, onOpen: () => LoclRoutes.spot(context, s)),
                         ),
                       ),
@@ -1284,7 +1286,7 @@ class _HereSheet extends StatelessWidget {
                     Navigator.of(context).pop();
                     try {
                       await store.checkInHere(spot);
-                      messenger?.showSnackBar(const SnackBar(content: Text('Du bist da. Deine Freunde sehen es 2 Stunden lang.')));
+                      HapticFeedback.mediumImpact();
                     } catch (e) {
                       messenger?.showSnackBar(SnackBar(content: Text(errorText(e))));
                     }
@@ -1309,18 +1311,22 @@ class _PushBanner extends StatelessWidget {
   const _PushBanner({required this.onClose});
   final VoidCallback onClose;
 
+  // K5: eine Zeile mit Glocke + Schalter (wie iOS). Wegwischen blendet aus.
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-        padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-        decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(18)),
-        child: Row(children: [
-          Icon(Icons.notifications_off_outlined, color: LoclColors.ink),
-          const SizedBox(width: 10),
-          Expanded(child: Text('Mitteilungen sind aus. So verpasst du, wenn jemand mitkommt.', style: LoclType.text)),
-          TextButton(onPressed: PushService.openSettings, child: const Text('Aktivieren')),
-          IconButton(onPressed: onClose, icon: const Icon(Icons.close_rounded, size: 18), tooltip: 'Ausblenden'),
-        ]),
+  Widget build(BuildContext context) => Dismissible(
+        key: const ValueKey('push-banner'),
+        onDismissed: (_) => onClose(),
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+          padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
+          decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(18)),
+          child: Row(children: [
+            const DaleIcon(DaleIcons.bell, size: 20),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Mitteilungen', style: LoclType.textStrong)),
+            Switch.adaptive(value: false, onChanged: (_) => PushService.openSettings()),
+          ]),
+        ),
       );
 }
 

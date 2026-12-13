@@ -37,7 +37,7 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
     // Ohne Konto: nur Login, kein Umschauen als Gast.
-    expect(find.text('Aus ‚wir müssten mal‘ wird heute Abend.'), findsOneWidget);
+    expect(find.text('Los, erleb was.'), findsOneWidget);
     expect(find.text('Erst mal umschauen'), findsNothing);
 
     // Angemeldet: weiter zu den Interessen.

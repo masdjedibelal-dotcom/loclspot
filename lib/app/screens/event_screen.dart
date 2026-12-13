@@ -46,7 +46,7 @@ class _EventScreenState extends State<EventScreen> {
   }
 
   Future<void> _toggle({bool interested = false}) async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um zuzusagen.')) return;
+    if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
     setState(() => _busy = true);
     HapticFeedback.lightImpact();

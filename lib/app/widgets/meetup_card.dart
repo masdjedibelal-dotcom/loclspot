@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../data/interests.dart';
+import '../data/live_now.dart' show walkText;
 import '../routes.dart';
 import 'auth_gate.dart';
 import 'avatar_stack.dart';
@@ -22,16 +23,24 @@ String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toStr
 
 const _days = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
-/// Wann ein Gesuch ist: "Zeit offen", "Seit 18:00", "Um 18:00", "Morgen 18:00", "Sa 10:00".
+/// K25: ein Zeitformat überall: "jetzt", "in 20 Min." (unter 1 Std.),
+/// "heute 19:00", "morgen 19:00", "Sa 10:00", sonst "Zeit offen".
 String meetupWhen(LoclMeetup m, DateTime now) {
   final t = m.startsAt;
   if (t == null) return 'Zeit offen';
-  if (!t.isAfter(now)) return 'Seit ${_hm(t)}';
+  return whenText(t, now);
+}
+
+/// Das gleiche Format für jede Startzeit (auch Events, Ticker).
+String whenText(DateTime t, DateTime now) {
+  if (!t.isAfter(now)) return 'jetzt';
+  final mins = t.difference(now).inMinutes;
+  if (mins < 60) return 'in ${mins < 1 ? 1 : mins} Min.';
   final today = DateTime(now.year, now.month, now.day);
   final day = DateTime(t.year, t.month, t.day);
   final d = day.difference(today).inDays;
-  if (d == 0) return 'Um ${_hm(t)}';
-  if (d == 1) return 'Morgen ${_hm(t)}';
+  if (d == 0) return 'heute ${_hm(t)}';
+  if (d == 1) return 'morgen ${_hm(t)}';
   return '${_days[t.weekday - 1]} ${_hm(t)}';
 }
 
@@ -48,8 +57,8 @@ String meetupWhere(BuildContext context, LoclMeetup m) {
   return 'Ort offen';
 }
 
-/// Zeit und Ort in einer Zeile, ohne doppeltes "offen": "Um 18:00 · SPIN",
-/// "Zeit offen · SPIN", "Um 18:00" oder "Zeit und Ort offen".
+/// Zeit und Ort in einer Zeile, ohne doppeltes "offen": "heute 18:00 · SPIN",
+/// "Zeit offen · SPIN", "heute 18:00" oder "Zeit und Ort offen".
 String meetupWhenWhere(BuildContext context, LoclMeetup m, {bool showSpot = true}) {
   final store = context.store;
   final hasTime = m.startsAt != null;
@@ -80,7 +89,7 @@ String meetupText(BuildContext context, LoclMeetup m) {
 Future<void> toggleJoinMeetup(BuildContext context, LoclMeetup m, bool joined) => _toggleJoin(context, m, joined);
 
 Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
+  if (!await ensureSignedIn(context)) return;
   if (!context.mounted) return;
   if (!joined && !await ensureTrustProfile(context)) return;
   if (!context.mounted) return;
@@ -285,13 +294,12 @@ void afterJoin(BuildContext context, LoclMeetup m) {
   final g = store.groupForMeetup(m);
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
-  if (g == null || store.isMember(g.id)) {
-    showLoclSnack(context, 'Du bist dabei. ${m.host.firstName} sieht, dass du kommst.');
-    return;
-  }
+  // K23: Bestätigung durch den umspringenden Knopf + Vibration, keine Meldung.
+  HapticFeedback.mediumImpact();
+  if (g == null || store.isMember(g.id)) return;
   messenger.showSnackBar(SnackBar(
     duration: const Duration(seconds: 6),
-    content: Text('Du bist dabei. Lust auf die Gruppe „${g.name}“?'),
+    content: Text('Lust auf die Gruppe „${g.name}“?'),
     action: SnackBarAction(label: 'Ansehen', onPressed: () => LoclRoutes.group(context, g)),
   ));
 }
@@ -302,7 +310,7 @@ Future<bool> startMeetupAnywhere(BuildContext context, {LoclGroup? group}) => st
 /// Startet eine Aktivität: Aktivität, Text, optional Ort, Zeit und Gruppe.
 /// true, wenn es angelegt wurde.
 Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group, LoclEvent? event, String? note, String? activity}) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Aktivität zu starten.')) return false;
+  if (!await ensureSignedIn(context)) return false;
   if (!context.mounted || !await ensureTrustProfile(context)) return false;
   if (!context.mounted) return false;
   final r = await Navigator.of(context).push<_Gesuch>(MaterialPageRoute(
@@ -313,7 +321,7 @@ Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group
   try {
     await context.store.createMeetup(
         spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id, spotsNeeded: r.spotsNeeded, image: r.image);
-    if (context.mounted) showLoclSnack(context, 'Deine Aktivität steht. Wir sagen dir, wer mitkommt.');
+    HapticFeedback.mediumImpact();
     return true;
   } catch (e) {
     if (context.mounted) showLoclSnack(context, errorText(e));
@@ -590,8 +598,8 @@ class _GesuchSheetState extends State<_GesuchSheet> {
 }
 
 /// Das "Inserat" einer Aktivität als eigene Seite (Entwurf 13.12.):
-/// Bild, wer gestartet hat, Text, Wann/Wo/Plätze, wer dabei ist (mit freien
-/// Plätzen), Hinweis auf den Gruppenchat im Postfach, unten "Bin dabei".
+/// Bild, wer gestartet hat, Text, Symbolzeile (Zeit, Spot, Plätze), wer dabei
+/// ist (mit freien Plätzen), Gruppenchat mit Schloss, unten "Bin dabei".
 Future<void> showMeetup(BuildContext context, LoclMeetup m) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupPage(meetup: m)));
 
 class MeetupPage extends StatelessWidget {
@@ -607,35 +615,28 @@ class MeetupPage extends StatelessWidget {
     final mine = m.host.id == store.userId;
     final joined = store.joinedMeetup(m) && !mine;
     final now = store.now;
-    final t = m.startsAt;
     final color = activityColor(m.activity);
     final top = MediaQuery.paddingOf(context).top;
     final friend = !mine && store.following.contains(m.host.id);
     final group = m.groupId == null ? null : [...store.myGroups, ...store.publicGroups].where((g) => g.id == m.groupId).firstOrNull;
     final left = m.spotsLeft;
     final where = meetupWhere(context, m);
-    final badge = t == null ? 'ZEIT OFFEN' : meetupWhen(m, now).toUpperCase();
+    final badge = meetupWhen(m, now);
     final people = [m.host, ...m.joiners];
     final free = left == null ? 0 : left.clamp(0, 4);
-    Widget box(String k, String v, {VoidCallback? onTap}) => Expanded(
-          child: Material(
-            color: const Color(0xFFF7F7F7),
-            borderRadius: BorderRadius.circular(14),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(14),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(k, style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600)),
-                  Text(v,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: LoclType.textStrong.copyWith(fontSize: 14, decoration: onTap != null ? TextDecoration.underline : null)),
-                ]),
-              ),
+    Widget fact(IconData icon, String v, {VoidCallback? onTap}) => InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            DaleIcon(icon, size: 16, color: LoclColors.ink),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(v,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: LoclType.textStrong.copyWith(fontSize: 14, decoration: onTap != null ? TextDecoration.underline : null)),
             ),
-          ),
+          ]),
         );
     return Scaffold(
       backgroundColor: LoclColors.white,
@@ -686,16 +687,14 @@ class MeetupPage extends StatelessWidget {
                 Text(m.note ?? meetupText(context, m),
                     style: LoclType.title.copyWith(fontSize: 24, height: 1.2, letterSpacing: -0.2, color: const Color(0xFF111111))),
                 const SizedBox(height: 16),
-                Row(children: [
-                  box('Wann', t == null ? 'Zeit offen' : meetupWhen(m, now)),
-                  const SizedBox(width: 8),
-                  box('Wo', spot?.name ?? where, onTap: spot == null ? null : () => LoclRoutes.spot(context, spot)),
-                  const SizedBox(width: 8),
-                  box('Plätze', left == null ? 'Offen' : (left == 0 ? 'Voll' : 'Noch $left')),
+                // K10: eine Symbolzeile statt Wann/Wo/Plätze-Kästen.
+                Wrap(spacing: 14, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  fact(DaleIcons.clock, meetupWhen(m, now)),
+                  fact(DaleIcons.place, spot == null ? where : [spot.name, if (spot.distanceKm != null) walkText(spot.distanceKm).replaceAll(' zu Fuß', '')].join(' · '),
+                      onTap: spot == null ? null : () => LoclRoutes.spot(context, spot)),
+                  if (left != null) fact(DaleIcons.friends, left == 0 ? 'voll' : '$left frei'),
                 ]),
-                const SizedBox(height: 18),
-                Text('Wer ist dabei', style: LoclType.heading.copyWith(fontSize: 16)),
-                const SizedBox(height: 8),
+                const SizedBox(height: 16),
                 SizedBox(
                   height: textScaled(context, 74),
                   child: ListView(scrollDirection: Axis.horizontal, children: [
@@ -733,7 +732,7 @@ class MeetupPage extends StatelessWidget {
                       style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
                 ],
                 const SizedBox(height: 16),
-                // Gruppenchat nur für Dabei, zu finden im Postfach.
+                // K9: Chat-Knopf mit Schloss, geht nach "Bin dabei" auf.
                 Material(
                   color: const Color(0xFFF7F7F7),
                   borderRadius: BorderRadius.circular(16),
@@ -743,16 +742,15 @@ class MeetupPage extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       child: Row(children: [
-                        DaleIcon(DaleIcons.chat, size: 20, color: LoclColors.ink),
+                        DaleIcon(DaleIcons.chat, size: 20, color: mine || joined ? LoclColors.ink : LoclColors.grey),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Text(
-                              mine || joined
-                                  ? 'Zum Gruppenchat. Du findest ihn auch im Postfach.'
-                                  : 'Wenn du dabei bist, kommst du in den Gruppenchat. Du findest ihn im Postfach.',
-                              style: LoclType.text.copyWith(fontSize: 13, color: const Color(0xFF444444))),
+                          child: Text('Gruppenchat',
+                              style: LoclType.textStrong.copyWith(fontSize: 14, color: mine || joined ? LoclColors.ink : LoclColors.grey)),
                         ),
-                        if (mine || joined) Icon(Icons.chevron_right_rounded, color: LoclColors.grey),
+                        mine || joined
+                            ? Icon(Icons.chevron_right_rounded, color: LoclColors.grey)
+                            : Icon(Icons.lock_outline_rounded, size: 18, color: LoclColors.grey),
                       ]),
                     ),
                   ),
@@ -791,18 +789,15 @@ class MeetupPage extends StatelessWidget {
                     message: 'Triff dich nur an öffentlichen Orten, sag jemandem Bescheid, wo du bist, und geh, wenn sich etwas falsch anfühlt.',
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.info_outline_rounded, size: 18, color: LoclColors.grey),
-                        const SizedBox(width: 6),
-                        Text('Sicher treffen', style: LoclType.meta.copyWith(fontSize: 13)),
-                      ]),
+                      // K8: nur das Schild, der Text kommt beim Tippen.
+                      child: Semantics(label: 'Sicher treffen', child: Icon(Icons.shield_outlined, size: 20, color: LoclColors.grey)),
                     ),
                   ),
                   const Spacer(),
                   if (!mine)
                     TextButton.icon(
                       onPressed: () async {
-                        if (!await ensureSignedIn(context, reason: 'Melde dich an, um zu schreiben.')) return;
+                        if (!await ensureSignedIn(context)) return;
                         if (context.mounted) LoclRoutes.dm(context, m.host);
                       },
                       icon: DaleIcon(DaleIcons.chat, size: 18, color: LoclColors.grey),
@@ -952,7 +947,7 @@ Widget _metaIcons(BuildContext context, LoclMeetup m, bool showSpot, Color c) {
   return Row(children: [
     DaleIcon(DaleIcons.clock, size: 13, color: c),
     const SizedBox(width: 3),
-    Text(m.startsAt == null ? 'offen' : meetupWhen(m, store.now).replaceFirst('Um ', ''), style: style),
+    Text(m.startsAt == null ? 'offen' : meetupWhen(m, store.now), style: style),
     if (hasPlace) ...[
       const SizedBox(width: 8),
       DaleIcon(DaleIcons.place, size: 13, color: c),
@@ -984,18 +979,7 @@ class _ActHero extends StatelessWidget {
         : friend
             ? '${m.host.firstName} · Freund:in'
             : m.host.firstName;
-    final t = m.startsAt;
-    String when;
-    if (t == null) {
-      when = 'ZEIT OFFEN';
-    } else if (!t.isAfter(now)) {
-      when = 'JETZT';
-    } else if (t.difference(now).inMinutes < 120) {
-      final d = t.difference(now);
-      when = d.inMinutes < 60 ? 'IN ${d.inMinutes} MIN.' : 'IN ${d.inHours}:${(d.inMinutes % 60).toString().padLeft(2, '0')} STD.';
-    } else {
-      when = meetupWhen(m, now).replaceFirst('Um ', 'Heute ').toUpperCase();
-    }
+    final when = meetupWhen(m, now); // K25/K26: ein Format, keine Großbuchstaben
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: SizedBox(

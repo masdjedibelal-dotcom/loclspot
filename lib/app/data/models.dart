@@ -90,9 +90,13 @@ class PlaceInfo {
     this.photos = const [],
     this.lat,
     this.lng,
+    this.closed = false,
   });
 
   final String name;
+
+  /// Laut Google dauerhaft geschlossen: nie anzeigen (Belal 13.12.).
+  final bool closed;
   /// Googles Haupttyp (z. B. "night_club", "sports_club").
   final String? type;
   final String? typeLabel;
@@ -143,6 +147,7 @@ class PlaceInfo {
         ],
         lat: _d(j['lat']),
         lng: _d(j['lng']),
+        closed: j['closed'] == true,
       );
 }
 
@@ -252,7 +257,7 @@ class LoclSpot {
 
   /// Kette, Fast Food, Supermarkt & Co.: nie in Feed, Karte, Listen.
   bool get isJunk {
-    if (hidden) return true;
+    if (hidden || info?.closed == true) return true;
     final t = info?.type ?? '';
     if (junkTypes.contains(t)) return true;
     return chainNames.hasMatch(info?.name ?? '');

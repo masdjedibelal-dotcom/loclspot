@@ -50,7 +50,7 @@ class _PersonScreenState extends State<PersonScreen> {
   }
 
   Future<void> _follow() async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Leuten zu folgen.')) return;
+    if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
     await context.store.toggleFollow(_p.id);
     _load();
@@ -99,7 +99,7 @@ class _PersonScreenState extends State<PersonScreen> {
     final rest = _p.interests.where((i) => !mine.contains(i)).toList();
 
     Future<void> message() async {
-      if (!await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu schreiben.')) return;
+      if (!await ensureSignedIn(context)) return;
       if (context.mounted) LoclRoutes.dm(context, _p);
     }
 

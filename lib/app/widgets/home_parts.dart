@@ -162,7 +162,10 @@ class FilterPill extends StatelessWidget {
 
 /// Ein Eintrag im Live-Ticker.
 class TickerItem {
-  const TickerItem(this.text, {this.ago = '', this.onTap, this.person, this.name, this.image, this.icon});
+  const TickerItem(this.text, {this.ago = '', this.onTap, this.person, this.name, this.image, this.icon, this.nameInSheetOnly = false});
+
+  /// Name nur im Blatt zeigen, in der Zeile reicht das Profilbild (K3).
+  final bool nameInSheetOnly;
 
   /// Was passiert (ohne Namen, wenn [name] gesetzt ist).
   final String text;
@@ -237,9 +240,9 @@ class LiveTicker extends StatefulWidget {
   State<LiveTicker> createState() => _LiveTickerState();
 }
 
-Widget _tickerText(TickerItem it, double size) => Text.rich(
+Widget _tickerText(TickerItem it, double size, {bool row = false}) => Text.rich(
       TextSpan(children: [
-        if (it.name != null) TextSpan(text: '${it.name} ', style: LoclType.textStrong.copyWith(fontSize: size, fontWeight: FontWeight.w800)),
+        if (it.name != null && !(row && it.nameInSheetOnly)) TextSpan(text: '${it.name} ', style: LoclType.textStrong.copyWith(fontSize: size, fontWeight: FontWeight.w800)),
         TextSpan(text: it.text, style: LoclType.text.copyWith(fontSize: size, color: LoclColors.ink)),
       ]),
       maxLines: 1,
@@ -306,7 +309,7 @@ class _LiveTickerState extends State<LiveTicker> {
       child: Row(key: ValueKey(_i % widget.items.length), children: [
         _TickerFace(it),
         const SizedBox(width: 10),
-        Expanded(child: _tickerText(it, 13.5)),
+        Expanded(child: _tickerText(it, 13.5, row: true)),
         if (it.ago.isNotEmpty) ...[const SizedBox(width: 6), Text(it.ago, style: LoclType.meta.copyWith(fontSize: 12))],
       ]),
     );
@@ -341,8 +344,12 @@ class PlaceCard extends StatelessWidget {
       this.index,
       this.selected = false,
       this.blurb,
+      this.onStart,
       this.nameLines = 1});
   final LoclSpot spot;
+
+  /// K4: kleines Plus unten rechts auf dem Bild ("hier was starten"), ohne Text.
+  final VoidCallback? onStart;
 
   /// Redaktioneller Satz unter dem Namen (Top Spots, Belal 13.12.).
   final String? blurb;
@@ -367,7 +374,7 @@ class PlaceCard extends StatelessWidget {
     final faces = placeFaces(live, spot.id);
     final crowd = crowdWord(live.count(spot.id), growing: live.growing(spot.id));
     // Entwurf: Status · Art in der Farbe der Art ("WIRD VOLL ↑ · PARK").
-    final tag = [if (crowd != null) '${crowd.toUpperCase()} ↑', spot.categoryLabel.toUpperCase()].join(' · ');
+    final tag = [if (crowd != null) '$crowd ↑', spot.categoryLabel].join(' · ');
     final people = placePeopleText(live, spot.id);
     final store = context.store;
     final photo = live.pins[spot.id]?.image ?? store.coverFor(spot);
@@ -421,6 +428,25 @@ class PlaceCard extends StatelessWidget {
                     child: Text('$acts', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
                   ),
                 ),
+              if (onStart != null)
+                Positioned(
+                  right: -6,
+                  bottom: -6,
+                  child: Semantics(
+                    button: true,
+                    label: 'Hier was starten',
+                    child: GestureDetector(
+                      onTap: onStart,
+                      child: Container(
+                        width: 26,
+                        height: 26,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                        child: const Icon(Icons.add_rounded, size: 16, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ),
             ]),
             const SizedBox(width: 12),
             Expanded(
@@ -442,7 +468,7 @@ class PlaceCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: LoclType.meta
-                              .copyWith(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: crowd != null ? const Color(0xFFB4501E) : fg)),
+                              .copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: crowd != null ? const Color(0xFFB4501E) : fg)),
                     ),
                   ]),
                 const SizedBox(height: 2),
@@ -538,9 +564,9 @@ String? placePeopleText(LiveNow live, String spotId) {
             ? '${friends[0].firstName} und ${friends[1].firstName} sind da'
             : '${friends[0].firstName} und ${fr - 1} Freunde sind da';
   }
-  if (n < 3 && fr == 0) return n == 1 ? 'Jemand ist da' : '2 Leute da';
-  final who = n == 1 ? '1 Person da' : '$n Leute da';
-  return fr == 0 ? who : '$who · $fr ${fr == 1 ? 'Freund' : 'Freunde'}';
+  // K12: Gesichter + Zahl statt Satz. Bei wenigen Fremden reichen die Gesichter.
+  if (fr == 0) return n < 3 ? '' : '$n da';
+  return '${friends[0].firstName} +${n - 1}';
 }
 
 /// Halbes Blatt beim Tipp auf einen Pin oder eine Karte der Karte (Entwurf):
@@ -587,7 +613,7 @@ class PlaceSheet extends StatelessWidget {
     final tag = [
       if (crowd != null) '$crowd ↑' else if (events.isNotEmpty) 'Event · ${events.first.isLive(now) ? 'läuft' : events.first.shortTimeOn(now)}',
       spot.categoryLabel,
-    ].join(' · ').toUpperCase();
+    ].join(' · ');
     final rows = <(Color, String, String)>[
       if (friends.isNotEmpty)
         (

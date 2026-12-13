@@ -111,7 +111,7 @@ class _TripScreenState extends State<TripScreen> {
                   child: LoclButton(
                     label: 'Als Liste speichern', expand: true,
                     onPressed: () async {
-                      if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen zu speichern.')) return;
+                      if (!await ensureSignedIn(context)) return;
                       if (!context.mounted) return;
                       try {
                         final l = await context.store.saveTripAsList(plan);

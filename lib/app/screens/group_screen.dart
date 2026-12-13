@@ -106,7 +106,7 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   Future<void> _join() async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
+    if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
     try {
       await context.store.toggleMember(_group);

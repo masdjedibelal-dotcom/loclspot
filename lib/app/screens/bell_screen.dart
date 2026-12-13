@@ -40,7 +40,7 @@ class MyPlans extends StatelessWidget {
                 appBar: loclAppBar('Meine Aktivitäten'),
                 body: const PlansList(),
               ))),
-          child: Text('Alle ${plans.length} ansehen', style: LoclType.textStrong.copyWith(fontSize: 14)),
+          child: Text('Alle', style: LoclType.textStrong.copyWith(fontSize: 14)),
         ),
     ]);
   }

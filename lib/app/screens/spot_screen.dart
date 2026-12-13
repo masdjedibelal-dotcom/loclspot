@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'meetups_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
@@ -133,7 +134,8 @@ class _SpotScreenState extends State<SpotScreen> {
     ];
   }
 
-  /// "Jetzt offen · bis 23:00" bzw. "Geschlossen · öffnet 11:00" aus Googles Wochenzeiten.
+  /// K11: Punkt + kurze Zeit statt Satz: grün "bis 22", grau "ab 9" /
+  /// "ab Mo 9" / "morgen ab 9" (aus Googles Wochenzeiten).
   (bool, String)? _openStatus(PlaceInfo? info, List<String> hours) {
     final open = info?.openNow;
     if (open == null) return null;
@@ -145,23 +147,24 @@ class _SpotScreenState extends State<SpotScreen> {
       return i < 0 ? null : l.substring(i + 1).trim();
     }
     final times = RegExp(r'(\d{1,2}):(\d{2})');
+    String short(RegExpMatch m) => m.group(2) == '00' ? '${int.parse(m.group(1)!)}' : '${int.parse(m.group(1)!)}:${m.group(2)}';
     final today = range(now.weekday);
     if (open) {
-      if (today == null) return (true, 'Jetzt offen');
-      if (today.toLowerCase().contains('24')) return (true, 'Jetzt offen · rund um die Uhr');
+      if (today == null) return (true, 'Offen');
+      if (today.toLowerCase().contains('24')) return (true, 'Rund um die Uhr');
       final all = times.allMatches(today).toList();
-      return (true, all.isEmpty ? 'Jetzt offen' : 'Jetzt offen · bis ${all.last.group(0)}');
+      return (true, all.isEmpty ? 'Offen' : 'bis ${short(all.last)}');
     }
     if (today != null) {
       for (final m in times.allMatches(today)) {
         final t = DateTime(now.year, now.month, now.day, int.parse(m.group(1)!), int.parse(m.group(2)!));
-        if (t.isAfter(now)) return (false, 'Geschlossen · öffnet ${m.group(0)}');
+        if (t.isAfter(now)) return (false, 'ab ${short(m)}');
       }
     }
     for (var d = 1; d <= 6; d++) {
       final r = range(now.weekday + d);
       final m = r == null ? null : times.firstMatch(r);
-      if (m != null) return (false, 'Geschlossen · öffnet ${d == 1 ? 'morgen' : _weekday(now.weekday + d)} ${m.group(0)}');
+      if (m != null) return (false, d == 1 ? 'morgen ab ${short(m)}' : 'ab ${_weekday(now.weekday + d)} ${short(m)}');
     }
     return (false, 'Geschlossen');
   }
@@ -169,13 +172,13 @@ class _SpotScreenState extends State<SpotScreen> {
   static String _weekday(int d) => const ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][(d - 1) % 7];
 
   Future<void> _checkIn() async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um einzuchecken.')) return;
+    if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
     try {
       await context.store.checkInHere(widget.spot);
       if (!mounted) return;
       setState(() { _checkedIn = true; _live += 1; });
-      showLoclSnack(context, 'Du bist da. Deine Freunde sehen es 2 Stunden lang.');
+      HapticFeedback.mediumImpact();
       unawaited(HereService.offerAfterCheckIn(context, context.store));
     } catch (e) {
       if (mounted) showLoclSnack(context, errorText(e));
@@ -210,9 +213,9 @@ class _SpotScreenState extends State<SpotScreen> {
     final total = present > people.length ? present : people.length;
     final named = friends.isNotEmpty ? friends : people;
     final hereLine = named.isEmpty
-        ? (total == 0 ? null : (total == 1 ? '1 Person ist gerade hier' : '$total Leute sind gerade hier'))
+        ? (total == 0 ? null : (total == 1 ? '1 Person hier' : '$total hier'))
         : '${named.take(2).map((p) => p.firstName).join(' und ')} ${named.length == 1 ? 'ist' : 'sind'} hier';
-    final extra = total - (named.isEmpty ? total : named.take(2).length);
+    final extra = total - (named.isEmpty ? total : named.take(3).length);
     final acts = _spotMeetups(s).where((m) => !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))).toList()
       ..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
     final moments = [..._moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
@@ -316,7 +319,16 @@ class _SpotScreenState extends State<SpotScreen> {
               chip((s.distanceKm ?? 99) < 3 ? DaleIcons.walk : DaleIcons.near,
                   (s.distanceKm ?? 99) < 3 ? walkText(s.distanceKm).replaceAll(' zu Fuß', '') : s.distanceText),
             if (status != null)
-              chip(DaleIcons.clock, status.$2.replaceFirst('Jetzt offen', 'Offen'), color: status.$1 ? const Color(0xFF2F6B4F) : const Color(0xFFA0365A)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(999)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Container(width: 8, height: 8, decoration: BoxDecoration(shape: BoxShape.circle, color: status.$1 ? const Color(0xFF2FA36B) : const Color(0xFFA6A6A6))),
+                  const SizedBox(width: 6),
+                  Text(status.$2,
+                      style: LoclType.meta.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: status.$1 ? const Color(0xFF2F6B4F) : LoclColors.grey)),
+                ]),
+              ),
             if (crowd != null) chip(DaleIcons.crowd, crowd, color: const Color(0xFFB4501E)),
           ]),
         ),
@@ -358,8 +370,6 @@ class _SpotScreenState extends State<SpotScreen> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(hereLine, style: LoclType.textStrong.copyWith(fontSize: 14, color: const Color(0xFF111111))),
-                    if (named.isNotEmpty && extra > 0)
-                      Text('und $extra ${extra == 1 ? 'weitere Person' : 'weitere'}', style: LoclType.meta.copyWith(fontSize: 13, color: const Color(0xFF444444))),
                   ]),
                 ),
                 const LiveDot(size: 9, gradient: true),
@@ -496,7 +506,7 @@ class _SpotScreenState extends State<SpotScreen> {
                             excludeSemantics: true,
                             child: Pressable(
                               onTap: () async {
-                                if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
+                                if (!await ensureSignedIn(context)) return;
                                 if (context.mounted) await context.store.toggleMember(g);
                                 if (mounted) setState(() {});
                               },

@@ -129,10 +129,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Icon(Icons.edit_outlined, size: 17, color: LoclColors.grey),
                 ]),
                 const SizedBox(height: 4),
+                // K22: kein Platzhalter-Satz, der Stift neben dem Namen reicht.
                 if (me?.bio != null && me!.bio!.trim().isNotEmpty)
-                  Text(me.bio!.trim(), style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.ink.withValues(alpha: 0.8)))
-                else
-                  Text('Erzähl kurz was über dich', style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.grey)),
+                  Text(me.bio!.trim(), style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.ink.withValues(alpha: 0.8))),
                 if (store.interests.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Wrap(spacing: 6, runSpacing: 6, children: [

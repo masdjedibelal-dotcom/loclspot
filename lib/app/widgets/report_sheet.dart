@@ -39,7 +39,7 @@ Future<void> reportContent(BuildContext context, {required String type, required
     ),
   );
   if (reason == null || !context.mounted) return;
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Inhalte zu melden.')) return;
+  if (!await ensureSignedIn(context)) return;
   try {
     await store.api.report(type, id, reason);
     if (context.mounted) showLoclSnack(context, 'Danke, wir schauen uns das an.');

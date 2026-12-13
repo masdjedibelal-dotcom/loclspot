@@ -447,7 +447,7 @@ class EventTile extends StatelessWidget {
 
 /// Neue Liste anlegen und öffnen (auch vom Profil aus).
 Future<void> createNewList(BuildContext context) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen anzulegen.')) return;
+  if (!await ensureSignedIn(context)) return;
   if (!context.mounted) return;
   if (context.store.myLists.length >= 50) {
     showLoclSnack(context, 'Höchstens 50 Listen pro Person.');

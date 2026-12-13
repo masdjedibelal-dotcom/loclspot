@@ -50,7 +50,7 @@ class _MomentViewerState extends State<MomentViewer> {
   }
 
   Future<void> _react(LoclMoment m, String emoji) async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um zu reagieren.')) return;
+    if (!await ensureSignedIn(context)) return;
     final cur = _reactions[m.id] ?? (<String, int>{}, null);
     final counts = Map<String, int>.from(cur.$1);
     final mine = cur.$2 == emoji ? null : emoji;
@@ -175,7 +175,7 @@ class _MomentViewerState extends State<MomentViewer> {
     );
     if (choice == null || !mounted) return;
     if (choice == 'report') return reportContent(context, type: 'moment', id: m.id, what: 'Moment');
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Inhalte zu melden.')) return;
+    if (!await ensureSignedIn(context)) return;
     try {
       {
         await store.api.block(m.author.id);
@@ -226,7 +226,7 @@ class _MomentViewerState extends State<MomentViewer> {
           Center(
             child: Padding(
               padding: const EdgeInsets.all(32),
-              child: Text(store.signedIn ? 'Moment wird geladen …' : 'Melde dich an, um Fotos und Videos zu sehen.',
+              child: Text(store.signedIn ? 'Moment wird geladen …' : 'Melde dich an, um mitzumachen.',
                   textAlign: TextAlign.center, style: LoclType.heading.copyWith(color: fg)),
             ),
           ),

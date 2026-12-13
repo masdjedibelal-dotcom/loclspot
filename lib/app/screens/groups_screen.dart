@@ -21,10 +21,10 @@ class GroupsScreen extends StatefulWidget {
   final bool embedded;
 
   static Future<void> create(BuildContext context) async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Gruppe zu gründen.')) return;
+    if (!await ensureSignedIn(context)) return;
     if (!context.mounted) return;
     final r = await showTextPrompt(context,
-        title: 'Neue Gruppe', label: 'Name', hint: 'z. B. Laufen am Isarufer', secondLabel: 'Worum geht es? (optional)', action: 'Gruppe gründen');
+        title: 'Neue Gruppe', label: 'Name', hint: 'z. B. Laufen am Isarufer', secondLabel: 'Worum geht es?', action: 'Gruppe gründen');
     if (r == null || !context.mounted) return;
     try {
       final g = await context.store.createGroup(r.$1, about: r.$2.isEmpty ? null : r.$2);
@@ -134,7 +134,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
           height: 32,
           variant: LoclButtonVariant.dark,
           onPressed: () async {
-            if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
+            if (!await ensureSignedIn(context)) return;
             if (context.mounted) await context.store.toggleMember(g);
             _loadRec();
           },
@@ -348,7 +348,7 @@ class _MyGroupCard extends StatelessWidget {
                             Icon(activityIcon(next.activity ?? ''), size: 14, color: const Color(0xFF111111)),
                             const SizedBox(width: 5),
                             Flexible(
-                              child: Text(meetupWhen(next, store.now).replaceFirst('Um ', ''),
+                              child: Text(meetupWhen(next, store.now),
                                   maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 12, color: const Color(0xFF111111))),
                             ),
                           ]),

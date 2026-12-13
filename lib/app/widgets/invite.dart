@@ -115,7 +115,7 @@ class InviteBubble extends StatelessWidget {
   Future<void> _reply(BuildContext context, String text) async {
     try {
       await context.store.api.sendDm(sender.id, text);
-      if (context.mounted) showLoclSnack(context, 'Gesendet.');
+      HapticFeedback.mediumImpact();
     } catch (e) {
       if (context.mounted) showLoclSnack(context, errorText(e));
     }
@@ -142,7 +142,7 @@ class _Quick extends StatelessWidget {
 /// Mit [what] und [at] lädt man zu einem Event oder einer Aktivität ein
 /// (feste Zeit, keine Zeit-Auswahl).
 Future<void> inviteFriends(BuildContext context, LoclSpot spot, {String? what, DateTime? at}) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Freunde einzuladen.')) return;
+  if (!await ensureSignedIn(context)) return;
   if (!context.mounted) return;
   await showModalBottomSheet(
     context: context,
@@ -342,7 +342,7 @@ class _InviteSheetState extends State<_InviteSheet> {
           TextField(
             controller: _text, maxLength: 140, minLines: 2, maxLines: 4,
             keyboardType: TextInputType.multiline, textCapitalization: TextCapitalization.sentences,
-            decoration: loclInput('Nachricht (optional)', hint: 'z. B. Lust auf ein Bier? Ich bin um 7 da.'),
+            decoration: loclInput('Nachricht', hint: 'z. B. Lust auf ein Bier? Ich bin um 7 da.'),
           ),
           const SizedBox(height: 6),
           LoclButton(
@@ -574,7 +574,7 @@ class _SpotPickSheetState extends State<_SpotPickSheet> {
                   maxLength: 140,
                   keyboardType: TextInputType.multiline,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: loclInput('Nachricht (optional)', hint: 'Lust auf …?'),
+                  decoration: loclInput('Nachricht', hint: 'Lust auf …?'),
                 ),
                 LoclButton(
                   label: '${_picked!.name} vorschlagen',

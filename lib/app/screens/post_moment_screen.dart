@@ -242,7 +242,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
   }
 
   Future<void> _start() async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Momente zu posten.')) {
+    if (!await ensureSignedIn(context)) {
       if (mounted) Navigator.of(context).maybePop();
       return;
     }
@@ -381,7 +381,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
       );
       if (!mounted) return;
       Navigator.of(context).pop();
-      showLoclSnack(context, 'Dein Moment ist 24 Stunden bei ${spot.name} zu sehen.');
+      HapticFeedback.mediumImpact();
     } catch (e) {
       if (!mounted) return;
       final msg = '$e'.contains('Nicht vor Ort')

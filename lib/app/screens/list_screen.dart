@@ -179,7 +179,7 @@ class _ListScreenState extends State<ListScreen> {
       ));
 
   Future<void> _follow() async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen zu folgen.')) return;
+    if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
     await context.store.toggleListFollow(_list);
     setState(() {});

@@ -6,7 +6,7 @@ import 'common.dart';
 
 /// Bottom-Sheet: Spot zu einer eigenen Liste hinzufügen oder neue Liste anlegen.
 Future<void> showAddToListSheet(BuildContext context, LoclSpot spot) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen anzulegen.')) return;
+  if (!await ensureSignedIn(context)) return;
   if (!context.mounted) return;
   final store = context.store;
   await showModalBottomSheet(
