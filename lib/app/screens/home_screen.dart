@@ -33,6 +33,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _feed = true;
   HomeFilter _filter = HomeFilter.forYou;
   String? _focus;
+
   /// Karussell wird gerade an die sichtbaren Pins angepasst (kein Wisch).
   bool _syncingPages = false;
   final _pages = PageController(viewportFraction: 0.8);
@@ -59,7 +60,12 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _radius = prefs.getDouble('feed_radius_km') ?? feedRadiusKm;
         // Alte Werte (1/1,5/3/5 km) auf die neue Erreichbarkeit abbilden.
-        if (!reachOptions.any((r) => r.$1 == _radius)) _radius = _radius <= 1 ? 0.8 : _radius <= 3 ? 1.6 : 12;
+        if (!reachOptions.any((r) => r.$1 == _radius))
+          _radius = _radius <= 1
+              ? 0.8
+              : _radius <= 3
+                  ? 1.6
+                  : 12;
         _explain = !(prefs.getBool('explain_seen') ?? false);
         _pushDenied = denied;
       });
@@ -130,7 +136,10 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Passt ein Ort zum Filter? (über Freunde, Aktivitäten und Events dort)
   bool _spotOk(LoclSpot s, LiveNow live) {
     final store = context.store;
-    final here = [for (final m in store.meetups) if (m.spotId == s.id) m];
+    final here = [
+      for (final m in store.meetups)
+        if (m.spotId == s.id) m
+    ];
     return switch (_filter) {
       HomeFilter.forYou => true,
       HomeFilter.myGroups => here.any((m) => m.groupId != null && store.isMember(m.groupId!)),
@@ -181,9 +190,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// EINE Regel für Feed und Karte: welche Spots überhaupt in Frage kommen
   /// (Filter, Name bekannt, keine Ketten/Fast Food, keine Kinos ohne Grund).
   /// Der Feed nimmt davon die in Reichweite, die Karte die im Ausschnitt.
-  List<LoclSpot> _pool(LiveNow live) => context.store.located
-      .where((s) => s.hasName && (live.showsUp(s) || !s.isVenue) && _spotOk(s, live))
-      .toList();
+  List<LoclSpot> _pool(LiveNow live) => context.store.located.where((s) => s.hasName && (live.showsUp(s) || !s.isVenue) && _spotOk(s, live)).toList();
 
   /// Größere Reichweite (Auto): Spots bis dorthin aus der Datenbank holen und
   /// für die nächsten Kandidaten Name/Bewertung laden.
@@ -222,9 +229,8 @@ class _HomeScreenState extends State<HomeScreen> {
         if (evening) return (c == 'bar' || c == 'nightlife' || c == 'food') ? 1.5 : 0;
         return (c == 'cafe' || c == 'outdoor' || c == 'sport' || c == 'culture') ? 1.5 : 0;
       }
-      final extra = pool
-          .where((s) => !list.contains(s) && !s.isVenue && d(s) <= (_radius < 1.6 ? 1.6 : _radius) && s.info?.openNow != false)
-          .toList()
+
+      final extra = pool.where((s) => !list.contains(s) && !s.isVenue && d(s) <= (_radius < 1.6 ? 1.6 : _radius) && s.info?.openNow != false).toList()
         ..sort((a, b) => (spotQuality(b) + fit(b) + context.store.daleScore(b) * 0.3).compareTo(spotQuality(a) + fit(a) + context.store.daleScore(a) * 0.3));
       for (final s in extra.take(10 - list.length)) {
         best.add(s.id);
@@ -266,8 +272,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final out = <(DateTime, TickerItem)>[];
     String ago(DateTime t) {
       final m = now.difference(t).inMinutes;
-      return m < 1 ? 'gerade' : m < 60 ? 'vor $m Min.' : 'vor ${m ~/ 60} Std.';
+      return m < 1
+          ? 'gerade'
+          : m < 60
+              ? 'vor $m Min.'
+              : 'vor ${m ~/ 60} Std.';
     }
+
     final seen = <String>{};
     final ms = [...store.moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     for (final m in ms) {
@@ -275,14 +286,22 @@ class _HomeScreenState extends State<HomeScreen> {
       final s = store.spot(m.spotId);
       if (s == null || !s.hasName) continue;
       final friend = store.following.contains(m.author.id);
-      out.add((m.createdAt, TickerItem(friend ? '${m.author.firstName} ist gerade bei ${s.name}' : 'Neuer Moment bei ${s.name}', ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))));
+      out.add((
+        m.createdAt,
+        TickerItem(friend ? '${m.author.firstName} ist gerade bei ${s.name}' : 'Neuer Moment bei ${s.name}',
+            ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
+      ));
     }
     for (final m in store.meetups) {
       final t = m.startsAt;
       if (t == null || m.isFull) continue;
       final mins = t.difference(now).inMinutes;
       if (mins < 0 || mins > 90) continue;
-      out.add((now.subtract(Duration(minutes: 90 - mins)), TickerItem('${m.activity ?? 'Aktivität'} startet in $mins Min.${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}', onTap: () => showMeetup(context, m))));
+      out.add((
+        now.subtract(Duration(minutes: 90 - mins)),
+        TickerItem('${m.activity ?? 'Aktivität'} startet in $mins Min.${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
+            onTap: () => showMeetup(context, m))
+      ));
     }
     for (final e in store.events) {
       if (!e.isLive(now)) continue;
@@ -308,7 +327,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ---------------------------------------------------------------- Kopf
 
-  Widget _iconBadge({required IconData icon, required String label, required int count, required VoidCallback onTap}) => Stack(clipBehavior: Clip.none, children: [
+  Widget _iconBadge({required IconData icon, required String label, required int count, required VoidCallback onTap}) =>
+      Stack(clipBehavior: Clip.none, children: [
         RoundIconButton(icon: icon, label: label, onPressed: onTap),
         if (count > 0)
           Positioned(
@@ -320,7 +340,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 16,
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 alignment: Alignment.center,
-                decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(8), border: Border.all(color: LoclColors.white, width: 1.5)),
+                decoration:
+                    BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(8), border: Border.all(color: LoclColors.white, width: 1.5)),
                 child: Text(count > 9 ? '9+' : '$count', style: LoclType.meta.copyWith(fontSize: 9.5, fontWeight: FontWeight.w900, color: Colors.white)),
               ),
             ),
@@ -331,7 +352,9 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _header() {
     final store = context.store;
     final now = store.now;
-    final todayPlans = store.allMeetups.where((m) => store.joinedMeetup(m) && m.startsAt != null && _today(m.startsAt) && m.startsAt!.isAfter(now.subtract(const Duration(hours: 2)))).length;
+    final todayPlans = store.allMeetups
+        .where((m) => store.joinedMeetup(m) && m.startsAt != null && _today(m.startsAt) && m.startsAt!.isAfter(now.subtract(const Duration(hours: 2))))
+        .length;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
       child: Row(children: [
@@ -429,7 +452,10 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildMap(LiveNow live) {
     final store = context.store;
     final top = MediaQuery.paddingOf(context).top;
-    final shown = [for (final id in _shown ?? const <String>[]) if (store.spot(id) case final s?) s];
+    final shown = [
+      for (final id in _shown ?? const <String>[])
+        if (store.spot(id) case final s?) s
+    ];
     final cards = shown.isNotEmpty ? shown : _places(live).$1;
     final ticker = _ticker(live);
 
@@ -510,7 +536,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final s = store.spot(best);
     if (s == null || !s.hasName) return null;
     final fr = live.friends[best]!;
-    final who = fr.length == 1 ? '${fr[0].firstName} ist' : fr.length == 2 ? '${fr[0].firstName} und ${fr[1].firstName} sind' : '${fr[0].firstName} und ${fr.length - 1} weitere sind';
+    final who = fr.length == 1
+        ? '${fr[0].firstName} ist'
+        : fr.length == 2
+            ? '${fr[0].firstName} und ${fr[1].firstName} sind'
+            : '${fr[0].firstName} und ${fr.length - 1} weitere sind';
     return Pressable(
       onTap: () => LoclRoutes.spot(context, s),
       child: Padding(
@@ -684,33 +714,6 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-}
-
-/// Das eine pinke Plus für "Aktivität starten" (überall gleich).
-class StartPlusButton extends StatelessWidget {
-  const StartPlusButton({super.key, this.spot, this.size = 40});
-  final LoclSpot? spot;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: 'Aktivität starten',
-        excludeSemantics: true,
-        child: Pressable(
-          onTap: () => spot == null ? startMeetupAnywhere(context) : startMeetup(context, spot),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: LoclColors.pink,
-              shape: BoxShape.circle,
-              boxShadow: [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))],
-            ),
-            child: Icon(Icons.add_rounded, color: Colors.white, size: size * 0.55),
-          ),
-        ),
-      );
 }
 
 class _SectionTitle extends StatelessWidget {
@@ -1030,7 +1033,12 @@ class _HereCard extends StatelessWidget {
           Icon(Icons.where_to_vote_rounded, color: LoclColors.ink),
           const SizedBox(width: 10),
           Expanded(child: Text('Bist du bei ${spot.name}?', maxLines: 2, style: LoclType.textStrong)),
-          TextButton(onPressed: () { store.declineHere(spot.id); onDone(); }, child: Text('Nein', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
+          TextButton(
+              onPressed: () {
+                store.declineHere(spot.id);
+                onDone();
+              },
+              child: Text('Nein', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
           LoclButton(
             label: 'Ja',
             height: 36,

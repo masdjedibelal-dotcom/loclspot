@@ -1,0 +1,125 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mingalive/app/data/live_now.dart';
+import 'package:mingalive/app/data/locl_store.dart';
+import 'package:mingalive/app/data/models.dart';
+import 'package:mingalive/app/locl_app.dart';
+import 'package:mingalive/app/widgets/home_parts.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'fake_api.dart';
+
+/// Tests zum Umbau "Aktivitäten zuerst" (13.12.).
+void main() {
+  late FakeLoclApi api;
+  late LoclStore store;
+
+  LoclStore makeStore({String? uid}) {
+    api = FakeLoclApi(uid: uid);
+    return LoclStore(api: api, locator: () async => (48.1374, 11.5755), clock: () => DateTime(2026, 12, 10, 12));
+  }
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    store = makeStore(uid: 'u1');
+  });
+
+  Future<void> phone(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  LoclSpot spot(String name, {String type = 'cafe', double? rating, int? count}) =>
+      LoclSpot(id: name, placeId: name, category: 'cafe', lat: 48.1, lng: 11.5, info: PlaceInfo(name: name, type: type, rating: rating, ratingCount: count));
+
+  group('Qualität und Ketten', () {
+    test('Gutes Café schlägt Kette mit vielen Bewertungen', () {
+      final cafe = spot('Café Kosmos', rating: 4.7, count: 300);
+      final chain = spot('Irgendein Laden', rating: 4.3, count: 8000);
+      expect(spotQuality(cafe), greaterThan(spotQuality(chain)));
+    });
+
+    test('Fast Food, Supermarkt und bekannte Ketten sind raus', () {
+      expect(spot('Burgerbude', type: 'fast_food_restaurant').isJunk, isTrue);
+      expect(spot('Markt', type: 'supermarket').isJunk, isTrue);
+      expect(spot("McDonald's Sendlinger Tor").isJunk, isTrue);
+      expect(spot('Starbucks Marienplatz').isJunk, isTrue);
+      expect(spot('Café Frischhut').isJunk, isFalse);
+      expect(LoclSpot(id: 'x', placeId: 'x', category: 'cafe', hidden: true).isJunk, isTrue);
+    });
+  });
+
+  group('Reihenfolge', () {
+    test('Freunde > Aktivitäten > Event > Menge', () {
+      final friend = Ranking.score(friends: 1);
+      final acts = Ranking.score(acts: 2);
+      final event = Ranking.score(event: true);
+      final crowd = Ranking.score(busy: 2);
+      expect(friend, greaterThan(acts));
+      expect(acts, greaterThan(event));
+      expect(event, greaterThan(crowd));
+    });
+
+    testWidgets('Aktivität mit Freund vor fremder Aktivität', (tester) async {
+      await store.signedInChanged();
+      final live = LiveNow(store);
+      final stranger = LoclMeetup(id: 'a', host: const LoclPerson(id: 'x', name: 'Max'), startsAt: store.now.add(const Duration(minutes: 30)));
+      final withFriend = LoclMeetup(id: 'b', host: FakeLoclApi.lena, startsAt: store.now.add(const Duration(hours: 5)));
+      store.following.add('u2');
+      expect(live.rankMeetup(withFriend), greaterThan(live.rankMeetup(stranger)));
+    });
+  });
+
+  testWidgets('Home: Deine Leute, Was geht gerade?, Mach mit; Schalter öffnet Karte', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    expect(find.text('Deine Leute'), findsOneWidget);
+    expect(find.text('Was geht gerade?'), findsOneWidget);
+    expect(find.text('Für dich'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Mach mit'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Mach mit'), findsOneWidget);
+    expect(find.byType(StartPlusButton), findsWidgets);
+    // Kein Events-Abschnitt mehr auf Home.
+    expect(find.text('Events'), findsNothing);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Karte').first);
+    await settle(tester);
+    expect(find.text('Deine Leute'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Glocke zeigt Deine Pläne und Mitteilungen', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Deine Pläne und Mitteilungen'));
+    await settle(tester);
+    expect(find.text('Deine Pläne'), findsWidgets);
+    expect(find.text('Mitteilungen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Entdecken und Community nach dem Umbau', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Entdecken').last);
+    await settle(tester);
+    expect(find.text('Plan mir den Tag'), findsOneWidget);
+    expect(find.text('Diese Woche'), findsOneWidget);
+    expect(find.text('Feierabend-Drinks'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Community').last);
+    await settle(tester);
+    expect(find.text('Deine Gruppen'), findsOneWidget);
+    expect(find.text('Isarläufer'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

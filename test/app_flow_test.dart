@@ -113,8 +113,8 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
 
-    // Events zeigt der Feed (Umschalter oben) im Karussell "Wer kommt mit?".
-    await tester.tap(find.text('Feed').first);
+    // Events stehen in Entdecken unter "Diese Woche" (heute).
+    await tester.tap(find.bySemanticsLabel('Entdecken').last);
     await settle(tester);
     await tester.ensureVisible(find.text('Feierabend-Drinks').first);
     await settle(tester);
@@ -129,7 +129,9 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Community').last);
     await settle(tester);
-    await tester.tap(find.text('Gruppen').first);
+    // Community zeigt nur noch Gruppen, kein Umschalter mehr.
+    expect(find.text('Aktivitäten'), findsNothing);
+    await tester.ensureVisible(find.text('Beitreten').first);
     await settle(tester);
     await tester.tap(find.text('Beitreten').first);
     await settle(tester);

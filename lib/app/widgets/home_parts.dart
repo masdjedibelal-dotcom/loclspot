@@ -6,6 +6,7 @@ import '../data/live_now.dart';
 import '../data/models.dart';
 import 'cards.dart';
 import 'common.dart';
+import 'meetup_card.dart';
 import 'spot_map.dart';
 
 /// Farbe je Art (Belal 13.12., "Ort überall gleich"): Draußen Blau, Sport
@@ -129,7 +130,8 @@ class FilterPill extends StatelessWidget {
                 ),
                 child: text,
               )
-            : GlassBox(radius: 17, child: SizedBox(height: 34, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Center(child: text)))),
+            : GlassBox(
+                radius: 17, child: SizedBox(height: 34, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Center(child: text)))),
       ),
     );
   }
@@ -220,7 +222,8 @@ class _LiveTickerState extends State<LiveTicker> {
       Expanded(
         child: AnimatedSwitcher(
           duration: const Duration(milliseconds: 350),
-          transitionBuilder: (c, a) => FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(a), child: c)),
+          transitionBuilder: (c, a) =>
+              FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(a), child: c)),
           child: Text(it.text,
               key: ValueKey(_i % widget.items.length), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13.5)),
         ),
@@ -285,7 +288,8 @@ class PlaceCard extends StatelessWidget {
                   height: 22,
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(11), border: Border.all(color: Colors.white, width: 2)),
+                  decoration:
+                      BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(11), border: Border.all(color: Colors.white, width: 2)),
                   child: Text('$acts', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
                 ),
               ),
@@ -298,7 +302,8 @@ class PlaceCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: LoclType.meta.copyWith(fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w800, color: fg)),
               Text(spot.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 16)),
-              Text(reason ?? live.reason(spot), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12.5, color: LoclColors.ink)),
+              Text(reason ?? live.reason(spot),
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12.5, color: LoclColors.ink)),
               if (faces.isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Row(children: [
@@ -316,4 +321,35 @@ class PlaceCard extends StatelessWidget {
 }
 
 /// Ruhige Andrang-Wörter (Belal: ehrlich, nur ab Schwelle).
-String? crowdWord(int present) => present >= 12 ? 'Richtig voll' : present >= 6 ? 'Wird voll' : null;
+String? crowdWord(int present) => present >= 12
+    ? 'Richtig voll'
+    : present >= 6
+        ? 'Wird voll'
+        : null;
+
+/// Das eine pinke Plus für "Aktivität starten" (überall gleich).
+class StartPlusButton extends StatelessWidget {
+  const StartPlusButton({super.key, this.spot, this.size = 40});
+  final LoclSpot? spot;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Aktivität starten',
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: () => spot == null ? startMeetupAnywhere(context) : startMeetup(context, spot),
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              color: LoclColors.pink,
+              shape: BoxShape.circle,
+              boxShadow: [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))],
+            ),
+            child: Icon(Icons.add_rounded, color: Colors.white, size: size * 0.55),
+          ),
+        ),
+      );
+}

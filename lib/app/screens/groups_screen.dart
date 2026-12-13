@@ -4,7 +4,6 @@ import '../data/interests.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/meetup_card.dart';
-import 'meetups_screen.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
@@ -22,7 +21,8 @@ class GroupsScreen extends StatefulWidget {
   static Future<void> create(BuildContext context) async {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Gruppe zu gründen.')) return;
     if (!context.mounted) return;
-    final r = await showTextPrompt(context, title: 'Neue Gruppe', label: 'Name', hint: 'z. B. Laufen am Isarufer', secondLabel: 'Worum geht es? (optional)', action: 'Gruppe gründen');
+    final r = await showTextPrompt(context,
+        title: 'Neue Gruppe', label: 'Name', hint: 'z. B. Laufen am Isarufer', secondLabel: 'Worum geht es? (optional)', action: 'Gruppe gründen');
     if (r == null || !context.mounted) return;
     try {
       final g = await context.store.createGroup(r.$1, about: r.$2.isEmpty ? null : r.$2);
@@ -39,9 +39,7 @@ class GroupsScreen extends StatefulWidget {
 class _GroupsScreenState extends State<GroupsScreen> {
   /// Empfehlungen vom Server: (Gruppen-ID, Freunde drin), schon sortiert.
   List<(String, int)>? _rec;
-  String? _tab;
   String _filter = 'Alle';
-  String _section = 'Aktivitäten';
 
   /// Filter nach Gemeinsamkeiten, über Stichwörter in Name und Beschreibung.
   static const filters = <String, List<String>>{
@@ -82,6 +80,26 @@ class _GroupsScreenState extends State<GroupsScreen> {
 
   Future<void> create(BuildContext context) => GroupsScreen.create(context);
 
+  /// Gemeinsames Interesse mit der Gruppe ("Ihr mögt beide Bouldern").
+  String? _common(LoclGroup g) {
+    final mine = context.store.interests;
+    for (final i in groupInterests(g)) {
+      if (mine.contains(i)) return i;
+    }
+    return null;
+  }
+
+  /// Nächste Aktivität der Gruppe als Zeile.
+  String? _next(LoclGroup g) {
+    final store = context.store;
+    final now = store.now;
+    final ms = store.allMeetups.where((m) => m.groupId == g.id && (m.startsAt == null || m.startsAt!.isAfter(now))).toList()
+      ..sort((a, b) => (a.startsAt ?? DateTime(9999)).compareTo(b.startsAt ?? DateTime(9999)));
+    if (ms.isEmpty) return null;
+    final m = ms.first;
+    return 'Als Nächstes: ${m.activity ?? 'Aktivität'} · ${meetupWhen(m, now)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -108,11 +126,21 @@ class _GroupsScreenState extends State<GroupsScreen> {
         final d = store.interestScore(groupInterests(b)) - store.interestScore(groupInterests(a));
         return d != 0 ? d : base.indexOf(a) - base.indexOf(b);
       });
-    final tab = _tab ?? 'Alle';
-    final own = mine.where((g) => g.ownerId == store.userId).toList();
     final mineShown = mine.where((g) => _matches(g, friendsIn)).toList();
     final discoverShown = discover.where((g) => _matches(g, friendsIn)).toList();
-    final upcoming = store.events.where((e) => e.groupId != null && mineIds.contains(e.groupId)).take(3).toList();
+    final fits = discoverShown.where((g) => _common(g) != null || (friendsIn[g.id] ?? 0) > 0).toList();
+    final more = discoverShown.where((g) => !fits.contains(g)).toList();
+    Widget join(LoclGroup g) => LoclButton(
+          label: 'Beitreten',
+          height: 32,
+          variant: LoclButtonVariant.dark,
+          onPressed: () async {
+            if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
+            if (context.mounted) await context.store.toggleMember(g);
+            _loadRec();
+          },
+        );
+    Widget label(String t) => Padding(padding: const EdgeInsets.fromLTRB(0, 18, 0, 10), child: Text(t, style: LoclType.heading.copyWith(fontSize: 20)));
     final list = RefreshIndicator(
       color: LoclColors.pink,
       onRefresh: () async {
@@ -123,137 +151,86 @@ class _GroupsScreenState extends State<GroupsScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (upcoming.isNotEmpty) ...[
-              const LoclSectionLabel('Als Nächstes in deinen Gruppen'),
-              const SizedBox(height: 8),
-              for (final e in upcoming)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: EventCard(event: e, spot: store.spot(e.spotId), going: store.isGoing(e.id), live: e.isLive(store.now)),
-                ),
-              const SizedBox(height: 8),
-            ],
-            // Eine Zeile wie bei Aktivitäten: links die Auswahl (Alle / Meine /
-            // Eigene), Trenner, dann die Themen.
+            // Themen-Filter (Gemeinsamkeiten).
             SizedBox(
               height: 36,
               child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
-                SelectPill(
-                  icon: tab == 'Alle' ? Icons.groups_rounded : tab == 'Meine' ? Icons.how_to_reg_rounded : Icons.star_rounded,
-                  label: tab,
-                  onTap: (b) async {
-                    final t = await showGlassMenu<String>(b, [
-                      GlassMenuItem('Alle', Icons.groups_rounded, 'Alle Gruppen', selected: tab == 'Alle'),
-                      GlassMenuItem('Meine', Icons.how_to_reg_rounded, 'Meine (beigetreten)', selected: tab == 'Meine'),
-                      GlassMenuItem('Eigene', Icons.star_rounded, 'Eigene (von mir gegründet)', selected: tab == 'Eigene'),
-                    ]);
-                    if (t != null) setState(() => _tab = t);
-                  },
-                ),
-                const FilterDivider(),
                 for (final f in filters.keys)
                   if (f != 'Alle')
                     Padding(
                       padding: const EdgeInsets.only(right: 6),
-                      child: SmallChip(
-                        label: f,
-                        selected: _filter == f,
-                        onTap: () => setState(() => _filter = _filter == f ? 'Alle' : f),
-                      ),
+                      child: SmallChip(label: f, selected: _filter == f, onTap: () => setState(() => _filter = _filter == f ? 'Alle' : f)),
                     ),
               ]),
             ),
-            const SizedBox(height: 14),
-            if (tab == 'Meine' || tab == 'Eigene') ...[
-              if ((tab == 'Eigene' ? own : mine).isEmpty)
-                EmptyCard(
-                  icon: Icons.groups_outlined,
-                  title: tab == 'Eigene' ? 'Noch keine eigene Gruppe' : 'Noch in keiner Gruppe',
-                  action: 'Gruppe gründen',
-                  onAction: () => create(context),
-                )
-              else if (mineShown.isEmpty)
-                EmptyLine('Keine deiner Gruppen passt zu „$_filter“'),
-              for (final g in mineShown)
-                if (tab == 'Meine' || g.ownerId == store.userId)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: GroupCard(group: g, subtitle: g.ownerId == store.userId ? 'Von dir · ${membersText(g.memberCount)}' : null),
+            label('Deine Gruppen'),
+            if (mine.isEmpty)
+              EmptyCard(icon: Icons.groups_outlined, title: 'Noch in keiner Gruppe', action: 'Gruppe gründen', onAction: () => create(context))
+            else if (mineShown.isEmpty)
+              EmptyLine('Keine deiner Gruppen passt zu „$_filter“'),
+            for (final g in mineShown)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: GroupCard(
+                  group: g,
+                  subtitle:
+                      _next(g) ?? (g.ownerId == store.userId ? 'Von dir · ${membersText(g.memberCount)}' : 'Du bist dabei · ${membersText(g.memberCount)}'),
+                  action: Semantics(
+                    button: true,
+                    label: 'Aktivität in ${g.name} starten',
+                    excludeSemantics: true,
+                    child: Pressable(
+                      onTap: () => startMeetupAnywhere(context, group: g),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle),
+                        child: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
+                      ),
+                    ),
+                  ),
                 ),
-            ] else ...[
-              for (final g in mineShown)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: GroupCard(group: g, subtitle: g.ownerId == store.userId ? 'Von dir · ${membersText(g.memberCount)}' : 'Du bist dabei · ${membersText(g.memberCount)}'),
-                ),
-              if (discoverShown.isEmpty && mineShown.isEmpty)
-                EmptyCard(title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Gerade keine Gruppen zu „$_filter“', action: 'Gruppe gründen', onAction: () => create(context)),
-              for (final g in discoverShown)
+              ),
+            if (fits.isNotEmpty) ...[
+              label('Passt zu dir'),
+              for (final g in fits)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: GroupCard(
                     group: g,
-                    subtitle: (friendsIn[g.id] ?? 0) > 0 ? '${friendsIn[g.id] == 1 ? '1 Freund' : '${friendsIn[g.id]} Freunde'} drin · ${membersText(g.memberCount)}' : null,
-                    action: LoclButton(
-                      label: 'Beitreten',
-                      height: 32,
-                      variant: LoclButtonVariant.dark,
-                      onPressed: () async {
-                        if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
-                        if (context.mounted) await context.store.toggleMember(g);
-                        _loadRec();
-                      },
-                    ),
+                    subtitle: (friendsIn[g.id] ?? 0) > 0
+                        ? '${friendsIn[g.id] == 1 ? '1 Freund' : '${friendsIn[g.id]} Freunde'} drin · ${membersText(g.memberCount)}'
+                        : 'Ihr mögt beide ${_common(g)} · ${membersText(g.memberCount)}',
+                    action: join(g),
                   ),
                 ),
+            ],
+            if (more.isNotEmpty || (fits.isEmpty && mineShown.isEmpty)) ...[
+              label('In deiner Nähe'),
+              if (more.isEmpty)
+                EmptyCard(
+                    title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Gerade keine Gruppen zu „$_filter“',
+                    action: 'Gruppe gründen',
+                    onAction: () => create(context)),
+              for (final g in more) Padding(padding: const EdgeInsets.only(bottom: 10), child: GroupCard(group: g, action: join(g))),
             ],
           ]),
         ),
       ]),
     );
-    // Oben zwei Bereiche: Gesuche (Leute finden) und Gruppen.
+    // Community = nur Gruppen (Aktivitäten stehen im Home-Feed).
     final body = Column(children: [
       if (!embedded)
         TabHeader(title: 'Community', actions: [
           RoundIconButton(
-            icon: Icons.add_rounded,
-            label: _section == 'Aktivitäten' ? 'Aktivität starten' : 'Gruppe gründen',
-            background: LoclColors.pink,
+            icon: Icons.group_add_outlined,
+            label: 'Gruppe gründen',
+            background: LoclColors.ink,
             foreground: LoclColors.white,
-            onPressed: () => _section == 'Aktivitäten' ? startMeetupAnywhere(context) : create(context),
+            onPressed: () => create(context),
           ),
         ]),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-        child: Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(999)),
-          child: Row(children: [
-            for (final t in const ['Aktivitäten', 'Gruppen'])
-              Expanded(
-                child: GestureDetector(
-                  onTap: () => setState(() => _section = t),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: BoxDecoration(
-                      color: _section == t ? LoclColors.white : Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
-                      boxShadow: _section == t ? [BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 8)] : null,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(t, style: LoclType.textStrong.copyWith(fontSize: 14, color: _section == t ? LoclColors.ink : LoclColors.grey)),
-                  ),
-                ),
-              ),
-          ]),
-        ),
-      ),
-      Expanded(
-        child: _section == 'Aktivitäten'
-            ? MeetupsList(padding: EdgeInsets.fromLTRB(14, 0, 14, tabBarSpace(context)))
-            : list,
-      ),
+      Expanded(child: list),
     ]);
     if (embedded) return body;
     return Scaffold(
