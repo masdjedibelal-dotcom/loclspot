@@ -3,7 +3,6 @@ import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
-import '../data/locl_store.dart';
 import 'common.dart';
 
 /// Belal 14.12.: Freunde aus den Kontakten einladen. Mehrere auswählen, dann

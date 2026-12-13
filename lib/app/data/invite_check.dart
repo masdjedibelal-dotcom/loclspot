@@ -4,7 +4,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../design/locl_design.dart';
 import '../widgets/cards.dart' show personAvatarOf;
 import '../widgets/common.dart';
-import 'locl_store.dart';
 
 /// Eingeladen werden (Belal 14.12.: "Direkt befreundet nach 1 Tipp").
 /// Der Code kommt entweder über den Link (/@name?i=CODE, App schon da) oder

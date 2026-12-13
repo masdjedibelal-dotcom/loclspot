@@ -459,23 +459,15 @@ class LoclGlass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final br = borderRadius ?? BorderRadius.circular(radius);
+    // Belal 14.12.: echtes Liquid Glass, milchig mit glitzernder Kante.
     return Material(
       type: MaterialType.transparency,
-      child: ClipRRect(
-        borderRadius: br,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: LoclColors.white.withValues(alpha: 0.84),
-              borderRadius: br,
-              border: Border.all(color: LoclColors.ink.withValues(alpha: 0.06)),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 24, offset: const Offset(0, 8))],
-            ),
-            child: child,
-          ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: br,
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 24, offset: const Offset(0, 8))],
         ),
+        child: LiquidGlass(borderRadius: br, padding: padding, milk: 0.66, child: child),
       ),
     );
   }

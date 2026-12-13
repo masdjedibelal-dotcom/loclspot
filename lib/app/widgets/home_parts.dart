@@ -89,24 +89,8 @@ class GlassBox extends StatelessWidget {
   final EdgeInsets padding;
 
   @override
-  Widget build(BuildContext context) {
-    final dark = LoclColors.dark;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: dark ? const Color(0xA62A2A2E) : const Color(0xB3FFFFFF),
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: dark ? const Color(0x33FFFFFF) : const Color(0xCCFFFFFF)),
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      LiquidGlass(borderRadius: BorderRadius.circular(radius), padding: padding, milk: 0.5, child: child);
 }
 
 /// Filter-Chip (ein Stil für Home und Karte).
