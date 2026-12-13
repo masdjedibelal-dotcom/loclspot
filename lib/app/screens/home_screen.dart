@@ -386,15 +386,37 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
       ]);
 
-  /// Kopf im Feed: Logo, Glocke (Mitteilungen), Postfach, Schalter.
-  Widget _header() {
+  /// Wie viel gerade um dich los ist (Leute an Orten + frische Momente).
+  static String vibeLine(int score) => score >= 12
+      ? 'Ziemlich viel los hier in'
+      : score >= 5
+          ? 'Einiges los hier in'
+          : score >= 1
+              ? 'Bisschen was los hier in'
+              : 'Gerade ruhig hier in';
+
+  /// Kopf im Feed (Belal 14.12.: keine Bereichs-Überschriften, oben links nur,
+  /// wie viel los ist und wo): Glocke, Postfach, Schalter.
+  Widget _header(LiveNow live, String? district) {
     final store = context.store;
+    var score = 0;
+    for (final p in live.people.values) {
+      score += p.length;
+    }
+    score += store.moments.where((m) => store.now.difference(m.createdAt).inMinutes < 60).length;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+      padding: const EdgeInsets.fromLTRB(18, 6, 12, 6),
       child: Row(children: [
-        const DaleGlyph(size: 28),
-        const SizedBox(width: 4),
-        const Expanded(child: DaleWordmark(size: 26)),
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(vibeLine(score), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
+              Text(district ?? 'deiner Nähe',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 24, height: 1.1)),
+            ]),
+          ),
+        ),
         _iconBadge(
           icon: DaleIcons.bell,
           label: 'Mitteilungen',
@@ -653,7 +675,7 @@ class _HomeScreenState extends State<HomeScreen> {
         controller: _scroll,
         padding: EdgeInsets.only(top: top, bottom: tabBarSpace(context)),
         children: [
-          _header(),
+          _header(live, district),
           // Bis die erste Ladung komplett ist (Orte, Namen, Titelbilder,
           // Momente, Aktivitäten): Skeleton statt springender Zwischenstände.
           if (store.loading) ...[
@@ -667,22 +689,11 @@ class _HomeScreenState extends State<HomeScreen> {
             // Belal 13.12.: Ticker über den Storys; Storys heißen "Momente"
             // (Freunde und Orte).
             if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: LiveTicker(items: ticker)),
-            const _SectionTitle(title: 'Momente'),
+            const SizedBox(height: 12),
             _PeopleStories(live: live),
-            // ------------------------------------------- Was geht gerade?
-            // Belal 13.12.: im Feed ohne Umkreis-Auswahl und Filter; die gibt
-            // es auf der großen Karte.
-            const _SectionTitle(title: 'Wo ist was los?'),
-            // K1 (vereinfacht, Feed hat keinen Umkreis mehr): nur zeigen, wo.
-            if (district != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
-                child: Row(children: [
-                  DaleIcon(DaleIcons.place, size: 14, color: LoclColors.grey),
-                  const SizedBox(width: 4),
-                  Text('$district · 20 Min. zu Fuß', style: LoclType.meta.copyWith(fontSize: 13)),
-                ]),
-              ),
+            // Belal 14.12.: keine Überschriften ("Momente", "Wo ist was los?"),
+            // Ort steht oben im Kopf.
+            const SizedBox(height: 8),
             if (friendsLine != null) friendsLine,
             if (note != null)
               Padding(
@@ -754,25 +765,27 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             // ------------------------------------------------- Mach mit
+            // Belal 14.12.: keine Überschrift, nur "Alle"; Starten gibt es erst dort.
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 24, 14, 10),
-              child: Row(children: [
-                Expanded(child: Text('Was kannst du machen?', style: LoclType.heading.copyWith(fontSize: 20))),
-                TextButton(
+              padding: const EdgeInsets.fromLTRB(18, 18, 8, 4),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
-                  child: Text('Alle', style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('Alle Aktivitäten', style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14)),
+                    Icon(Icons.chevron_right_rounded, size: 18, color: LoclColors.ink),
+                  ]),
                 ),
-                const SizedBox(width: 4),
-                const CoachPlus(child: StartPlusButton()),
-              ]),
+              ),
             ),
             if (acts.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: EmptyCard(
-                  title: district != null ? 'Starte die erste Aktivität in $district' : 'Gerade ruhig hier. Starte du was.',
-                  action: 'Was starten',
-                  onAction: () => startMeetupAnywhere(context),
+                  title: 'Gerade keine Aktivitäten in deiner Nähe',
+                  action: 'Alle Aktivitäten',
+                  onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
                 ),
               )
             else
@@ -788,29 +801,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.action, this.onAction, this.trailing}); // ignore: unused_element_parameter
-  final String title;
-  final String? action;
-  final VoidCallback? onAction;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 20, 10, 10),
-        child: Row(children: [
-          Expanded(child: Text(title, style: LoclType.heading.copyWith(fontSize: 20))),
-          if (action != null) TextButton(onPressed: onAction, child: Text(action!, style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14))),
-          if (trailing != null) Padding(padding: const EdgeInsets.only(right: 6), child: trailing!),
-        ]),
-      );
-}
-
-/// Storys oben im Feed: nur Menschen. Du (posten), dann Freunde mit Ort,
-/// dann andere in der Nähe. Leer: Hinweis zum Posten und Einladen.
-/// Story-Kachel, die von selbst läuft: Bilder blenden alle 3 s über,
-/// dazu ein langsamer Zoom (Ken Burns). Versetzt gestartet, damit nicht
-/// alle Kacheln gleichzeitig wechseln.
 class _StoryAutoplay extends StatefulWidget {
   const _StoryAutoplay({required this.urls, this.delay = 0});
   final List<String> urls;

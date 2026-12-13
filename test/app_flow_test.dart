@@ -57,10 +57,9 @@ void main() {
     expect(find.text('Mach gleich mit'), findsOneWidget);
     await tester.tap(find.text('Los geht\'s'));
     await settle(tester);
-    // K18: keine Tour, sondern ein einmaliger Hinweis am Plus.
+    // K18: keine Tour; der Hinweis am Plus kommt erst auf der Aktivitäten-Seite.
     expect(find.text('Überspringen'), findsNothing);
-    expect(find.text('Hier startest du was.'), findsOneWidget);
-    expect(find.byType(DaleWordmark), findsWidgets);
+    expect(find.text('Hier startest du was.'), findsNothing);
     expect(find.text('Café Frischhut'), findsWidgets);
     expect(store.interests.contains('Drinks'), isTrue);
   });

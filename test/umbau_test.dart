@@ -78,24 +78,26 @@ void main() {
     });
   });
 
-  testWidgets('Home: Momente, Wo ist was los?, Was kannst du machen?; Schalter öffnet Karte', (tester) async {
+  testWidgets('Home: ohne Überschriften, Kopf zeigt Ort; Schalter öffnet Karte', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    expect(find.text('Momente'), findsOneWidget);
-    expect(find.text('Wo ist was los?'), findsOneWidget);
+    expect(find.text('Momente'), findsNothing);
+    expect(find.text('Wo ist was los?'), findsNothing);
+    expect(find.textContaining('los hier in').evaluate().isNotEmpty || find.text('Gerade ruhig hier in').evaluate().isNotEmpty, isTrue);
     // Filter gibt es im Feed nicht mehr, nur auf der großen Karte.
     expect(find.text('Für dich'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Was kannst du machen?'), 300, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Was kannst du machen?'), findsOneWidget);
-    expect(find.byType(StartPlusButton), findsWidgets);
+    await tester.scrollUntilVisible(find.text('Alle Aktivitäten').first, 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Was kannst du machen?'), findsNothing);
+    // Starten gibt es erst auf der Aktivitäten-Seite.
+    expect(find.byType(CoachPlus), findsNothing);
     // Kein Events-Abschnitt mehr auf Home.
     expect(find.text('Events'), findsNothing);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('Karte').first);
     await settle(tester);
-    expect(find.text('Momente'), findsNothing);
+    expect(find.text('Alle Aktivitäten'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -182,7 +184,7 @@ void main() {
     store.meetups = [
       LoclMeetup(id: 'm', host: const LoclPerson(id: 'x', name: 'Max'), spotId: 'sx', activity: 'Bouldern', note: 'Bouldern für Anfänger', startsAt: store.now.add(const Duration(minutes: 40)))
     ];
-    final ctx = tester.element(find.text('Momente'));
+    final ctx = tester.element(find.byType(LiveTicker).first);
     showPlaceSheet(ctx, s, onOpen: () => opened = true);
     await settle(tester);
     expect(find.text('Boulderwelt'), findsWidgets);
@@ -200,7 +202,7 @@ void main() {
     final m = LoclMeetup(id: 'm2', host: const LoclPerson(id: 'x', name: 'Max'), activity: 'Tennis', note: 'Wer spielt Tennis?', spotsNeeded: 3, startsAt: store.now.add(const Duration(hours: 2)));
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    showMeetup(tester.element(find.text('Momente')), m);
+    showMeetup(tester.element(find.byType(LiveTicker).first), m);
     await settle(tester);
     expect(find.text('Wer spielt Tennis?'), findsOneWidget);
     // K10: Symbolzeile statt Wann/Wo/Plätze-Kästen, K9: Chat mit Schloss.

@@ -3,6 +3,7 @@ import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
 import '../widgets/common.dart';
+import '../widgets/home_parts.dart';
 import '../widgets/meetup_card.dart';
 
 /// Alle Gesuche ("Leute finden") mit Filtern: Umkreis und Aktivität.
@@ -16,7 +17,7 @@ class MeetupsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: LoclColors.cream,
         appBar: loclAppBar(spot == null ? 'Aktivitäten' : 'Aktivitäten hier', background: LoclColors.cream, actions: [
-          AddButtonRound(label: 'Aktivität starten', onPressed: () => spot == null ? startMeetupAnywhere(context) : startMeetup(context, spot)),
+          CoachPlus(child: AddButtonRound(label: 'Aktivität starten', onPressed: () => spot == null ? startMeetupAnywhere(context) : startMeetup(context, spot))),
         ]),
         body: MeetupsList(spot: spot),
       );
