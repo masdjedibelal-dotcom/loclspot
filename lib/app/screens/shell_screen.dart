@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import '../data/push.dart';
+import '../data/share_links.dart';
 import '../widgets/common.dart';
 import '../../design/locl_design.dart';
 import '../routes.dart';
@@ -67,6 +68,8 @@ class ShellScreenState extends State<ShellScreen> {
     // Push: nach dem ersten Bild fragen, damit die App schon zu sehen ist.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) PushService.start(context.store, () => context);
+      // Teilen-Links (dale.app/a/…) erst nach dem ersten Bild öffnen.
+      if (mounted) ShareLinks.start();
     });
   }
 

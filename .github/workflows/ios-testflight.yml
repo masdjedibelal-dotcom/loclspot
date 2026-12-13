@@ -60,6 +60,7 @@ jobs:
           GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY || env.TEST_MAPS_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_IOS_CLIENT_ID: ${{ secrets.GOOGLE_IOS_CLIENT_ID }}
+          APP_LINK_DOMAIN: ${{ vars.APP_LINK_DOMAIN }}
           GOOGLE_REVERSED_CLIENT_ID: ${{ secrets.GOOGLE_REVERSED_CLIENT_ID || 'com.googleusercontent.apps.603256969367-3ma639i6dmb3ljhk2nlohr2p0q5hoo0v' }}
         run: |
           mkdir -p "$RUNNER_TEMP/asc"
@@ -86,7 +87,11 @@ jobs:
           python3 - <<'PY'
           import json, os
           keys = ["GOOGLE_MAPS_API_KEY", "GEMINI_API_KEY", "GOOGLE_IOS_CLIENT_ID"]
-          json.dump({k: os.environ.get(k, "") for k in keys}, open("dart_defines.json", "w"))
+          defines = {k: os.environ.get(k, "") for k in keys}
+          # Mit eigener Domain zeigen Teilen-Links und Rechtsseiten dorthin.
+          if os.environ.get("APP_LINK_DOMAIN"):
+              defines["LEGAL_BASE_URL"] = "https://" + os.environ["APP_LINK_DOMAIN"]
+          json.dump(defines, open("dart_defines.json", "w"))
           PY
           sed -i '' "s/__TEAM_ID__/$APPLE_TEAM_ID/" ios/ExportOptions.plist
 
@@ -131,6 +136,22 @@ jobs:
           flutter build ios --release --no-codesign --config-only \
             --dart-define-from-file=dart_defines.json \
             --build-number=${{ github.run_number }}
+
+      - name: Universal Links (nur mit Domain)
+        # Teilen-Links {Domain}/a/<id> und {Domain}/@name öffnen die App.
+        # Erst aktiv, wenn die Repo-Variable APP_LINK_DOMAIN gesetzt ist
+        # (z. B. dale.app). Die Website liefert dazu
+        # /.well-known/apple-app-site-association.
+        if: ${{ vars.APP_LINK_DOMAIN != '' }}
+        env:
+          APP_LINK_DOMAIN: ${{ vars.APP_LINK_DOMAIN }}
+        run: |
+          ENT=ios/Runner/Runner.entitlements
+          /usr/libexec/PlistBuddy -c "Delete :com.apple.developer.associated-domains" "$ENT" 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :com.apple.developer.associated-domains array" "$ENT"
+          /usr/libexec/PlistBuddy -c "Add :com.apple.developer.associated-domains:0 string applinks:$APP_LINK_DOMAIN" "$ENT"
+          /usr/libexec/PlistBuddy -c "Add :com.apple.developer.associated-domains:1 string applinks:www.$APP_LINK_DOMAIN" "$ENT"
+          cat "$ENT"
 
       - name: Archiv bauen (signiert über API Key)
         run: |

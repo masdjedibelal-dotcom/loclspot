@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/app/data/live_now.dart';
+import 'package:mingalive/app/data/share_links.dart';
 import 'package:mingalive/app/data/locl_store.dart';
 import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
@@ -137,5 +138,14 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: Center(child: PersonFigure(person: LoclPerson(id: 'u', name: 'Lena', figure: 3)))));
     final paint = tester.widget<CustomPaint>(find.descendant(of: find.byType(PersonFigure), matching: find.byType(CustomPaint)).first);
     expect((paint.painter! as FigureBodyPainter).color, figureColors[3]);
+  });
+
+  test('Teilen-Links: Aktivität und Profil, fremde Links nicht', () {
+    const base = 'https://dale.app';
+    expect(ShareLinks.targetOf(Uri.parse('https://dale.app/a/abc-123'), base: base), {'type': 'meetup', 'id': 'abc-123'});
+    expect(ShareLinks.targetOf(Uri.parse('https://www.dale.app/@lena'), base: base), {'type': 'username', 'name': 'lena'});
+    expect(ShareLinks.targetOf(Uri.parse('dale://a/xyz'), base: base), {'type': 'meetup', 'id': 'xyz'});
+    expect(ShareLinks.targetOf(Uri.parse('https://example.com/a/abc'), base: base), isNull);
+    expect(ShareLinks.targetOf(Uri.parse('https://dale.app/datenschutz'), base: base), isNull);
   });
 }

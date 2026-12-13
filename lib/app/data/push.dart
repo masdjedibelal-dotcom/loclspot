@@ -87,7 +87,9 @@ class PushService {
     }
   }
 
-  /// Tipp auf eine Mitteilung: passendes Ziel öffnen.
+  /// Tipp auf eine Mitteilung oder einen Teilen-Link: passendes Ziel öffnen.
+  static Future<void> open(Map<String, String> data) => _open(data);
+
   static Future<void> _open(Map<String, String> data) async {
     final store = _store, ctx = _context?.call();
     if (store == null || ctx == null || !ctx.mounted) return;
@@ -113,6 +115,11 @@ class PushService {
         } else {
           unawaited(showMeetup(ctx, m));
         }
+      case 'username':
+        final name = (data['name'] ?? '').toLowerCase();
+        final hits = await store.api.searchPeople(name);
+        final p = hits.where((p) => p.username?.toLowerCase() == name).firstOrNull;
+        if (p != null && ctx.mounted) LoclRoutes.person(ctx, p);
       case 'weekend':
         if (ctx.mounted) ShellScreen.goTo(ctx, ShellTab.home);
     }
