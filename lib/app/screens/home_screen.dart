@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -26,6 +27,9 @@ class HomeScreen extends StatefulWidget {
 
   /// "Bist du hier?"-Blatt automatisch zeigen (in Widget-Tests aus).
   static bool askHere = true;
+
+  /// Storys laufen im Feed von selbst durch (in Tests aus).
+  static bool autoplay = true;
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
@@ -38,6 +42,9 @@ class _HomeScreenState extends State<HomeScreen> {
   HomeFilter _filter = HomeFilter.forYou;
   bool _newArea = false;
   String? _focus;
+
+  /// Orte der Mini-Karte im Feed; die große Karte zeigt sie zuerst.
+  List<String> _miniIds = const [];
 
   /// Karussell wird gerade an die sichtbaren Pins angepasst (kein Wisch).
   bool _syncingPages = false;
@@ -62,14 +69,8 @@ class _HomeScreenState extends State<HomeScreen> {
       final denied = await PushService.status() == 'denied' && !(prefs.getBool('push_banner_hidden') ?? false);
       if (!mounted) return;
       setState(() {
-        _radius = prefs.getDouble('feed_radius_km') ?? feedRadiusKm;
-        // Alte Werte (1/1,5/3/5 km) auf die neue Erreichbarkeit abbilden.
-        if (!reachOptions.any((r) => r.$1 == _radius))
-          _radius = _radius <= 1
-              ? 0.8
-              : _radius <= 3
-                  ? 1.6
-                  : 12;
+        // Belal 13.12.: Feed = jetzt und in der Nähe, keine Umkreis-Auswahl mehr.
+        _radius = feedRadiusKm;
         _pushDenied = denied;
       });
       _loadReach();
@@ -189,37 +190,23 @@ class _HomeScreenState extends State<HomeScreen> {
             // Belal 13.12. abends: nur Für dich, Freunde, Heute. "Gruppen" und
             // "Allein hin" ergeben bei "jetzt und in der Nähe" keinen Sinn.
             for (final f in const [HomeFilter.forYou, HomeFilter.withFriends, HomeFilter.today])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilterPill(
-                    label: f.label,
-                    icon: f.icon,
-                    iconOnly: glass,
-                    glass: glass,
-                    selected: _filter == f,
-                    onTap: () => setState(() {
-                      _filter = f;
-                      _actCount = 8;
-                    }),
-                  ),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilterPill(
+                  label: f.label,
+                  icon: f.icon,
+                  iconOnly: glass,
+                  glass: glass,
+                  selected: _filter == f,
+                  onTap: () => setState(() {
+                    _filter = f;
+                    _actCount = 8;
+                  }),
                 ),
+              ),
           ],
         ),
       );
-
-  Future<void> _pickRadius(BuildContext b) async {
-    final v = await showGlassMenu<double>(b, [
-      for (final r in reachOptions)
-        GlassMenuItem(r.$1, r.$3 == 'walk' ? DaleIcons.walk : DaleIcons.car, r.$2, selected: reachLabel(_radius) == r.$2),
-    ]);
-    if (v == null || !mounted) return;
-    setState(() {
-      _radius = v;
-      _actCount = 8;
-    });
-    (await SharedPreferences.getInstance()).setDouble('feed_radius_km', v);
-    _loadReach();
-  }
 
   /// EINE Regel für Feed und Karte: welche Spots überhaupt in Frage kommen
   /// (Filter, Name bekannt, keine Ketten/Fast Food, keine Kinos ohne Grund).
@@ -346,7 +333,11 @@ class _HomeScreenState extends State<HomeScreen> {
       final mins = t.difference(now).inMinutes;
       if (mins < 0 || mins > 180) continue;
       // "Sonstiges" ist keine Aktivität: dann der Text der Aktivität.
-      final what = m.activity == null || m.activity == 'Sonstiges' ? (m.note?.trim().isNotEmpty == true ? '\u201e${m.note!.trim().length > 28 ? '${m.note!.trim().substring(0, 26)}\u2026' : m.note!.trim()}\u201c' : 'was') : m.activity!;
+      final what = m.activity == null || m.activity == 'Sonstiges'
+          ? (m.note?.trim().isNotEmpty == true
+              ? '\u201e${m.note!.trim().length > 28 ? '${m.note!.trim().substring(0, 26)}\u2026' : m.note!.trim()}\u201c'
+              : 'was')
+          : m.activity!;
       final at = mins < 60 ? 'in $mins Min.' : 'um ${hm(t.toLocal())}';
       out.add((
         now.subtract(Duration(minutes: (180 - mins) ~/ 2)),
@@ -361,7 +352,10 @@ class _HomeScreenState extends State<HomeScreen> {
     for (final s in store.located) {
       final w = crowdWord(live.present(s.id));
       if (w != null && s.hasName) {
-        out.add((now.subtract(const Duration(minutes: 30)), TickerItem(w, name: s.name, image: store.coverFor(s), icon: categoryIcon(s.category), onTap: () => LoclRoutes.spot(context, s))));
+        out.add((
+          now.subtract(const Duration(minutes: 30)),
+          TickerItem(w, name: s.name, image: store.coverFor(s), icon: categoryIcon(s.category), onTap: () => LoclRoutes.spot(context, s))
+        ));
       }
     }
     out.sort((a, b) => b.$1.compareTo(a.$1));
@@ -472,9 +466,10 @@ class _HomeScreenState extends State<HomeScreen> {
       focus: mini ? null : _focus,
       highlight: mini ? null : (_focus ?? _shown?.firstOrNull),
       padding: padding,
-      maxPins: mini ? 8 : 12,
+      // Mini-Karte: die ersten 5 Orte; groß dieselben plus mehr (Belal 13.12.).
+      maxPins: mini ? 5 : 14,
+      prefer: mini ? const [] : _miniIds,
       animate: !mini,
-      rotate: mini,
       searchButton: !mini,
       onSpotTap: (s) => mini ? _setFeed(false) : _pickSpot(s),
       rank: live.rank,
@@ -485,7 +480,7 @@ class _HomeScreenState extends State<HomeScreen> {
               store.exploreArea(la, ln);
             },
       onVisible: mini
-          ? null
+          ? (v) => _miniIds = [for (final s in v) s.id]
           : (v) {
               store.ensureInfo(v.where((s) => !s.hasName).toList());
               store.ensureCovers(v);
@@ -510,29 +505,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 }
               });
             },
-    );
-  }
-
-  Widget _mapLegend(LiveNow live) {
-    final store = context.store;
-    final friends = {for (final l in live.friends.values) ...l.map((p) => p.id)}.length;
-    final full = store.located.where((s) => crowdWord(live.count(s.id)) != null).length;
-    final acts = store.meetups.where((m) => !m.isFull && _meetupOk(m)).length;
-    Widget chip(Widget lead, String t) => Container(
-          margin: const EdgeInsets.only(right: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(999),
-              boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 6, offset: Offset(0, 2))]),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [lead, const SizedBox(width: 5), Text(t, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: const Color(0xFF111111)))]),
-        );
-    Widget dot(Color c) => Container(width: 9, height: 9, decoration: BoxDecoration(color: c, shape: BoxShape.circle));
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Row(children: [
-        if (friends > 0) chip(dot(const Color(0xFF3D7BE0)), friends == 1 ? '1 Freund' : '$friends Freunde'),
-        if (full > 0) chip(dot(const Color(0xFFF0783C)), '$full sehr voll'),
-        if (acts > 0) chip(dot(const Color(0xFF2E9E6A)), acts == 1 ? '1 Aktivität' : '$acts Aktivitäten'),
-      ]),
     );
   }
 
@@ -705,18 +677,15 @@ class _HomeScreenState extends State<HomeScreen> {
                 setState(() => _pushDenied = false);
                 (await SharedPreferences.getInstance()).setBool('push_banner_hidden', true);
               }),
-            const _SectionTitle(title: 'Deine Leute'),
+            // Belal 13.12.: Ticker über den Storys; Storys heißen "Momente"
+            // (Freunde und Orte).
+            if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: LiveTicker(items: ticker)),
+            const _SectionTitle(title: 'Momente'),
             _PeopleStories(live: live),
-            if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 12, 14, 0), child: LiveTicker(items: ticker)),
             // ------------------------------------------- Was geht gerade?
-            Builder(
-              builder: (b) => _SectionTitle(
-                title: 'Was geht gerade?',
-                // Belal 13.12.: nur Symbol + Zeit statt "in Haidhausen · 20 Min. zu Fuß ▾".
-                trailing: _ReachPill(label: reachLabel(_radius), onTap: () => _pickRadius(b), tooltip: district),
-              ),
-            ),
-            _filterRow(live),
+            // Belal 13.12.: im Feed ohne Umkreis-Auswahl und Filter; die gibt
+            // es auf der großen Karte.
+            const _SectionTitle(title: 'Was geht gerade?'),
             if (friendsLine != null) friendsLine,
             if (note != null)
               Padding(
@@ -737,8 +706,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       height: 230,
                       child: Stack(children: [
                         Positioned.fill(child: RepaintBoundary(child: IgnorePointer(child: _map(live, mini: true)))),
-                        // Legende wie im Entwurf: Freunde, sehr voll, Aktivitäten.
-                        Positioned(left: 10, right: 10, bottom: 10, child: _mapLegend(live)),
                         Positioned(
                           right: 10,
                           top: 10,
@@ -839,41 +806,60 @@ class _SectionTitle extends StatelessWidget {
       );
 }
 
-/// Reichweite als kleine Pille: Fuß/Auto-Symbol, Minuten, Pfeil.
-class _ReachPill extends StatelessWidget {
-  const _ReachPill({required this.label, required this.onTap, this.tooltip});
-  final String label;
-  final VoidCallback onTap;
-  final String? tooltip;
+/// Storys oben im Feed: nur Menschen. Du (posten), dann Freunde mit Ort,
+/// dann andere in der Nähe. Leer: Hinweis zum Posten und Einladen.
+/// Story-Kachel, die von selbst läuft: Bilder blenden alle 3 s über,
+/// dazu ein langsamer Zoom (Ken Burns). Versetzt gestartet, damit nicht
+/// alle Kacheln gleichzeitig wechseln.
+class _StoryAutoplay extends StatefulWidget {
+  const _StoryAutoplay({required this.urls, this.delay = 0});
+  final List<String> urls;
+  final int delay;
+
+  @override
+  State<_StoryAutoplay> createState() => _StoryAutoplayState();
+}
+
+class _StoryAutoplayState extends State<_StoryAutoplay> {
+  int _i = 0;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!HomeScreen.autoplay) return;
+    _t = Timer(Duration(milliseconds: 600 * (widget.delay % 5)), () {
+      if (!mounted) return;
+      _t = Timer.periodic(const Duration(seconds: 3), (_) {
+        if (mounted) setState(() => _i++);
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final car = label.contains('Auto');
-    final short = label.replaceAll(' zu Fuß', '').replaceAll(' mit dem Auto', '').replaceAll(' Auto', '').replaceAll('Min.', 'Min').trim();
-    return Semantics(
-      button: true,
-      label: '${tooltip != null ? 'In $tooltip, ' : ''}$label, Umkreis ändern',
-      excludeSemantics: true,
-      child: Pressable(
-        onTap: onTap,
-        child: Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(color: const Color(0xFFF0F0F0), borderRadius: BorderRadius.circular(999)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(car ? DaleIcons.car : DaleIcons.walk, size: 16, color: LoclColors.ink),
-            const SizedBox(width: 4),
-            Text(short, style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.ink)),
-            Icon(Icons.expand_more_rounded, size: 18, color: LoclColors.ink),
-          ]),
-        ),
+    final url = widget.urls[_i % widget.urls.length];
+    final img = NetImage(url, key: ValueKey('$url$_i'), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox());
+    if (!HomeScreen.autoplay) return img;
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 700),
+      child: TweenAnimationBuilder<double>(
+        key: ValueKey(_i),
+        tween: Tween(begin: 1.0, end: 1.08),
+        duration: const Duration(milliseconds: 3600),
+        builder: (_, v, child) => Transform.scale(scale: v, child: child),
+        child: SizedBox.expand(child: img),
       ),
     );
   }
 }
 
-/// Storys oben im Feed: nur Menschen. Du (posten), dann Freunde mit Ort,
-/// dann andere in der Nähe. Leer: Hinweis zum Posten und Einladen.
 class _PeopleStories extends StatelessWidget {
   const _PeopleStories({required this.live});
   final LiveNow live;
@@ -956,7 +942,15 @@ class _PeopleStories extends StatelessWidget {
       ),
     );
 
-    Widget card({required LoclMoment m, required bool seen, required Color ring, required Widget badge, required String title, required String sub, required String label}) {
+    Widget card(
+        {required LoclMoment m,
+        List<String> more = const [],
+        required bool seen,
+        required Color ring,
+        required Widget badge,
+        required String title,
+        required String sub,
+        required String label}) {
       final sp = store.spot(m.spotId);
       final img = (!m.isVideo ? m.mediaUrl : null) ?? (sp == null ? null : store.coverFor(sp));
       final (bg, fg) = placeColors(sp?.category ?? 'other');
@@ -977,10 +971,16 @@ class _PeopleStories extends StatelessWidget {
                 borderRadius: BorderRadius.circular(seen ? 20 : 17.5),
                 child: Stack(fit: StackFit.expand, children: [
                   Container(color: bg, alignment: Alignment.center, child: DaleIcon(categoryIcon(sp?.category ?? 'other'), color: fg, size: 40)),
-                  if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                  // Belal 13.12.: Storys laufen schon im Feed (Bilder blenden
+                  // durch, leichter Zoom), ohne dass man reintippen muss.
+                  if (img != null) _StoryAutoplay(urls: [img, ...more.where((u) => u != img)], delay: spotOrder.indexOf(m.spotId)),
                   const DecoratedBox(
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x00000000), Color(0xA8000000)], stops: [0, 0.45, 1]),
+                      gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [Color(0x00000000), Color(0x00000000), Color(0xA8000000)],
+                          stops: [0, 0.45, 1]),
                     ),
                   ),
                   Positioned(left: 8, top: 8, child: badge),
@@ -990,7 +990,10 @@ class _PeopleStories extends StatelessWidget {
                     bottom: 8,
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
-                      Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 11, color: Colors.white.withValues(alpha: 0.9))),
+                      Text(sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: LoclType.meta.copyWith(fontSize: 11, color: Colors.white.withValues(alpha: 0.9))),
                     ]),
                   ),
                 ]),
@@ -1017,6 +1020,10 @@ class _PeopleStories extends StatelessWidget {
       final sp = store.spot(m.spotId);
       return card(
         m: m,
+        more: [
+          for (final x in ms)
+            if (x.author.id == m.author.id && !x.isVideo && x.mediaUrl != null) x.mediaUrl!
+        ],
         seen: personSeen(m),
         ring: LoclColors.pink,
         badge: personAvatarOf(m.author, size: 30, ring: true),
@@ -1033,6 +1040,10 @@ class _PeopleStories extends StatelessWidget {
       if (sp != null && cover == null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([sp]));
       return card(
         m: m,
+        more: [
+          for (final x in othersBySpot[m.spotId]!)
+            if (!x.isVideo && x.mediaUrl != null) x.mediaUrl!
+        ],
         seen: spotSeenOthers(m.spotId),
         ring: LoclColors.pink, // ungesehen = dale-Pink (Belal 13.12.)
         // Belal 13.12.: wie bei Personen ein rundes Profilbild, hier das
@@ -1065,7 +1076,8 @@ class _PeopleStories extends StatelessWidget {
           me,
           const SizedBox(width: 6),
           for (final m in friends) Padding(padding: const EdgeInsets.only(right: 6), child: tile(m, true)),
-          if (friends.isNotEmpty && others.isNotEmpty) Container(width: 1, height: ch - 30, margin: const EdgeInsets.fromLTRB(4, 15, 10, 15), color: LoclColors.line),
+          if (friends.isNotEmpty && others.isNotEmpty)
+            Container(width: 1, height: ch - 30, margin: const EdgeInsets.fromLTRB(4, 15, 10, 15), color: LoclColors.line),
           for (final m in others) Padding(padding: const EdgeInsets.only(right: 6), child: spotTile(m, othersBySpot[m.spotId]!.length)),
           if (friends.isEmpty)
             Semantics(
@@ -1247,8 +1259,13 @@ class _HereSheet extends StatelessWidget {
               LoclAvatarStack(avatars: [for (final p in faces.take(4)) personAvatarOf(p, size: 24)], size: 24),
               const SizedBox(width: 8),
               Expanded(
-                child: Text(friends.isNotEmpty ? '${friends.first.firstName}${friends.length > 1 ? ' und ${friends.length - 1} weitere' : ''} ${friends.length > 1 ? 'sind' : 'ist'} auch da' : people,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+                child: Text(
+                    friends.isNotEmpty
+                        ? '${friends.first.firstName}${friends.length > 1 ? ' und ${friends.length - 1} weitere' : ''} ${friends.length > 1 ? 'sind' : 'ist'} auch da'
+                        : people,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.ink)),
               ),
             ]),
           ],
@@ -1265,7 +1282,9 @@ class _HereSheet extends StatelessWidget {
                     Navigator.of(context).pop();
                   },
                   style: OutlinedButton.styleFrom(
-                      foregroundColor: LoclColors.ink, side: BorderSide(color: LoclColors.line), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                      foregroundColor: LoclColors.ink,
+                      side: BorderSide(color: LoclColors.line),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
                   child: Text('Nein', style: LoclType.textStrong.copyWith(fontSize: 15)),
                 ),
               ),
@@ -1287,7 +1306,10 @@ class _HereSheet extends StatelessWidget {
                       messenger?.showSnackBar(SnackBar(content: Text(errorText(e))));
                     }
                   },
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF111111), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
+                  style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF111111),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16))),
                   child: Text('Ja, ich bin da', style: LoclType.textStrong.copyWith(fontSize: 15, color: Colors.white)),
                 ),
               ),
@@ -1318,7 +1340,6 @@ class _PushBanner extends StatelessWidget {
         ]),
       );
 }
-
 
 /// Gestrichelter Rahmen (Posten-Kachel in der Story-Reihe).
 class _DashedRect extends CustomPainter {

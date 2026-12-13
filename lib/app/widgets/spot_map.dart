@@ -86,6 +86,7 @@ class SpotMap extends StatefulWidget {
     this.padding = const EdgeInsets.only(top: 130, bottom: 300),
     this.rank,
     this.maxPins = 12,
+    this.prefer = const [],
     this.onAreaChanged,
     this.onVisible,
     this.searchButton = false,
@@ -131,6 +132,10 @@ class SpotMap extends StatefulWidget {
   final EdgeInsets padding;
   final double Function(LoclSpot)? rank;
   final int maxPins;
+
+  /// Diese Orte kommen zuerst (z. B. die aus der Mini-Karte im Feed), damit
+  /// die große Karte sie weiter zeigt und nur mehr dazukommt (Belal 13.12.).
+  final List<String> prefer;
   final void Function(double lat, double lng)? onAreaChanged;
   final ValueChanged<List<LoclSpot>>? onVisible;
 
@@ -321,18 +326,6 @@ class _SpotMapState extends State<SpotMap> {
       return DateTime.now();
     });
     return DateTime.now().difference(since) > const Duration(milliseconds: 1500);
-  }
-
-  /// Liegt der Punkt im freien Kartenbereich (nicht unter Kopf/Karten)?
-  bool _inSafeArea(double lat, double lng) {
-    final b = _bounds;
-    if (b == null || !mounted) return false;
-    final size = _size;
-    final pad = widget.padding;
-    final latSpan = (b.northeast.latitude - b.southwest.latitude).abs();
-    final north = b.northeast.latitude - latSpan * ((pad.top + 90) / size.height);
-    final south = b.southwest.latitude + latSpan * (pad.bottom / size.height);
-    return b.contains(gm.LatLng(lat, lng)) && lat <= north && lat >= south;
   }
 
   @override
@@ -784,7 +777,8 @@ class _SpotMapState extends State<SpotMap> {
       final k = (_rot * 3) % rest.length;
       rest.setAll(0, [...rest.sublist(k), ...rest.sublist(0, k)]);
     }
-    final ordered = [...inView.where(hot), ...rest];
+    final pref = [for (final id in widget.prefer) ...inView.where((x) => x.id == id)];
+    final ordered = [...pref, ...inView.where((x) => hot(x) && !pref.contains(x)), ...rest.where((x) => !pref.contains(x))];
     // Immer bis maxPins: die Karte zeigt dieselben Spots wie der Feed.
     final limit = widget.maxPins;
     final out = <LoclSpot>[];
@@ -863,7 +857,9 @@ class _SpotMapState extends State<SpotMap> {
 
   Widget _build(BuildContext context) {
     final located = widget.spots.where((s) => s.lat != null && s.lng != null).toList();
-    if (!SpotMap.useGoogle || located.isEmpty) {
+    // Echte Karte auch ohne Orte (Belal 13.12.: die gezeichnete Grafik wirkte
+    // wie ein Platzhalter). Gezeichnet nur ohne Google (Tests, Web).
+    if (!SpotMap.useGoogle) {
       return _DrawnMap(spots: located.isEmpty ? widget.spots : located, onSpotTap: widget.onSpotTap);
     }
     final shown = _visible();

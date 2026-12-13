@@ -78,13 +78,14 @@ void main() {
     });
   });
 
-  testWidgets('Home: Deine Leute, Was geht gerade?, Mach mit; Schalter öffnet Karte', (tester) async {
+  testWidgets('Home: Momente, Was geht gerade?, Mach mit; Schalter öffnet Karte', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    expect(find.text('Deine Leute'), findsOneWidget);
+    expect(find.text('Momente'), findsOneWidget);
     expect(find.text('Was geht gerade?'), findsOneWidget);
-    expect(find.text('Für dich'), findsOneWidget);
+    // Filter gibt es im Feed nicht mehr, nur auf der großen Karte.
+    expect(find.text('Für dich'), findsNothing);
     await tester.scrollUntilVisible(find.text('Mach mit'), 300, scrollable: find.byType(Scrollable).first);
     expect(find.text('Mach mit'), findsOneWidget);
     expect(find.byType(StartPlusButton), findsWidgets);
@@ -94,7 +95,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('Karte').first);
     await settle(tester);
-    expect(find.text('Deine Leute'), findsNothing);
+    expect(find.text('Momente'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -181,7 +182,7 @@ void main() {
     store.meetups = [
       LoclMeetup(id: 'm', host: const LoclPerson(id: 'x', name: 'Max'), spotId: 'sx', activity: 'Bouldern', note: 'Bouldern für Anfänger', startsAt: store.now.add(const Duration(minutes: 40)))
     ];
-    final ctx = tester.element(find.text('Deine Leute'));
+    final ctx = tester.element(find.text('Momente'));
     showPlaceSheet(ctx, s, onOpen: () => opened = true);
     await settle(tester);
     expect(find.text('Boulderwelt'), findsWidgets);
@@ -199,7 +200,7 @@ void main() {
     final m = LoclMeetup(id: 'm2', host: const LoclPerson(id: 'x', name: 'Max'), activity: 'Tennis', note: 'Wer spielt Tennis?', spotsNeeded: 3, startsAt: store.now.add(const Duration(hours: 2)));
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    showMeetup(tester.element(find.text('Deine Leute')), m);
+    showMeetup(tester.element(find.text('Momente')), m);
     await settle(tester);
     expect(find.text('Wer spielt Tennis?'), findsOneWidget);
     expect(find.text('Wann'), findsOneWidget);

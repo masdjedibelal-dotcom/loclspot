@@ -166,23 +166,24 @@ class _ActCard extends StatelessWidget {
               _ActHero(m: m, mine: mine),
               const SizedBox(height: 12),
             ] else
-            Row(children: [
-              personAvatarOf(m.host, size: 22),
-              const SizedBox(width: 6),
-              Text(mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 13, color: ink)),
-              const SizedBox(width: 6),
-              // Belal 13.12.: Symbole statt Text – Art als Icon, Uhr + Zeit, Pin + Ort.
-              Icon(activityIcon(m.activity ?? ''), size: 15, color: ink.withValues(alpha: 0.6)),
-              const SizedBox(width: 8),
-              Expanded(child: _metaIcons(context, m, showSpot, ink.withValues(alpha: 0.6))),
-            ]),
+              Row(children: [
+                personAvatarOf(m.host, size: 22),
+                const SizedBox(width: 6),
+                Text(mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 13, color: ink)),
+                const SizedBox(width: 6),
+                // Belal 13.12.: Symbole statt Text – Art als Icon, Uhr + Zeit, Pin + Ort.
+                Icon(activityIcon(m.activity ?? ''), size: 15, color: ink.withValues(alpha: 0.6)),
+                const SizedBox(width: 8),
+                Expanded(child: _metaIcons(context, m, showSpot, ink.withValues(alpha: 0.6))),
+              ]),
             const SizedBox(height: 10),
             SizedBox(
               height: wide ? null : textScaled(context, fs * 1.25 * lines + 2),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Text(text.isNotEmpty ? text : 'Wer kommt mit?',
-                      maxLines: wide ? 4 : lines, overflow: TextOverflow.ellipsis,
+                      maxLines: wide ? 4 : lines,
+                      overflow: TextOverflow.ellipsis,
                       style: LoclType.heading.copyWith(fontSize: fs, height: 1.25, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: ink)),
                 ),
                 if (m.imageUrl != null && !wide) ...[
@@ -200,7 +201,12 @@ class _ActCard extends StatelessWidget {
             ],
             if (m.spotsLeft != null) ...[
               const SizedBox(height: 8),
-              Text(m.isFull ? 'Voll' : m.spotsLeft! <= 2 ? 'Nur noch ${m.spotsLeft} frei' : 'Noch ${m.spotsLeft} Plätze frei',
+              Text(
+                  m.isFull
+                      ? 'Voll'
+                      : m.spotsLeft! <= 2
+                          ? 'Nur noch ${m.spotsLeft} frei'
+                          : 'Noch ${m.spotsLeft} Plätze frei',
                   style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: ink.withValues(alpha: m.isFull ? 0.45 : 0.75))),
             ],
             if ((wide ? meetupWhy(context, m) : null) case final why?) ...[
@@ -208,7 +214,9 @@ class _ActCard extends StatelessWidget {
               Row(children: [
                 const Icon(Icons.check_rounded, size: 15, color: ink),
                 const SizedBox(width: 4),
-                Expanded(child: Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: ink))),
+                Expanded(
+                    child: Text(why,
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: ink))),
               ]),
             ],
             const SizedBox(height: 10),
@@ -261,6 +269,7 @@ class MeetupCard extends StatelessWidget {
 /// Kompakte Aktivitätskarte für Karussells.
 class MeetupMini extends StatelessWidget {
   const MeetupMini({super.key, required this.meetup, this.width = 240, this.lines = 3});
+
   /// Zeilen für den Text (im Profil kompakt 1).
   final int lines;
   final LoclMeetup meetup;
@@ -302,8 +311,8 @@ Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group
   ));
   if (r == null || !context.mounted) return false;
   try {
-    await context.store.createMeetup(spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id,
-        spotsNeeded: r.spotsNeeded, image: r.image);
+    await context.store.createMeetup(
+        spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id, spotsNeeded: r.spotsNeeded, image: r.image);
     if (context.mounted) showLoclSnack(context, 'Deine Aktivität ist online. Wir sagen dir, wer mitmacht.');
     return true;
   } catch (e) {
@@ -325,6 +334,7 @@ class _Gesuch {
 
 class _GesuchSheet extends StatefulWidget {
   const _GesuchSheet({this.spot, this.group, this.event, this.note});
+
   /// Vorbelegter Text (z. B. aus "Teilen in dale").
   final String? note;
   final LoclSpot? spot;
@@ -453,7 +463,11 @@ class _GesuchSheetState extends State<_GesuchSheet> {
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
           Text('In welcher Gruppe?', style: LoclType.heading),
           for (final g in groups)
-            ListTile(contentPadding: EdgeInsets.zero, leading: const DaleIcon(DaleIcons.groups), title: Text(g.name, style: LoclType.textStrong), onTap: () => Navigator.pop(c, g)),
+            ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const DaleIcon(DaleIcons.groups),
+                title: Text(g.name, style: LoclType.textStrong),
+                onTap: () => Navigator.pop(c, g)),
         ]),
       ),
     );
@@ -498,15 +512,24 @@ class _GesuchSheetState extends State<_GesuchSheet> {
                     child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                       Icon(activityIcon(a), size: 24, color: _activity == a ? LoclColors.pureWhite : LoclColors.pink),
                       const SizedBox(height: 4),
-                      Text(a, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: _activity == a ? LoclColors.pureWhite : LoclColors.ink)),
+                      Text(a,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style:
+                              LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: _activity == a ? LoclColors.pureWhite : LoclColors.ink)),
                     ]),
                   ),
                 ),
             ],
           ),
           _label('2. Was hast du vor?'),
-          TextField(controller: _note, maxLength: 140, maxLines: 5, minLines: 3, keyboardType: TextInputType.multiline, decoration: loclInput('Beschreibung', hint: 'z. B. Suche Tennispartner, mittleres Niveau')),
+          TextField(
+              controller: _note,
+              maxLength: 140,
+              maxLines: 5,
+              minLines: 3,
+              keyboardType: TextInputType.multiline,
+              decoration: loclInput('Beschreibung', hint: 'z. B. Suche Tennispartner, mittleres Niveau')),
           _label('3. Wie viele suchst du?', 'Wenn alle Plätze weg sind, ist die Aktivität voll'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final n in _needs) LoclChip(label: n.$1, height: 34, selected: _need == n.$2, onTap: () => setState(() => _need = n.$2)),
@@ -518,7 +541,8 @@ class _GesuchSheetState extends State<_GesuchSheet> {
             Stack(children: [
               ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(_image!, height: 160, width: double.infinity, fit: BoxFit.cover)),
               Positioned(
-                top: 8, right: 8,
+                top: 8,
+                right: 8,
                 child: GestureDetector(
                   onTap: () => setState(() => _image = null),
                   child: const CircleAvatar(radius: 15, backgroundColor: Colors.black54, child: Icon(Icons.close_rounded, size: 18, color: Colors.white)),
@@ -529,7 +553,8 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           _row(DaleIcons.place, 'Ort', _spot?.name ?? 'Offen', _pickSpot, onClear: _spot == null ? null : () => setState(() => _spot = null)),
           _label('6. Wann?', 'Optional'),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final w in [if (widget.event != null) 'Zum Event', ..._whens]) LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
+            for (final w in [if (widget.event != null) 'Zum Event', ..._whens])
+              LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
           ]),
           if (groups.isNotEmpty) ...[
             _label('7. In einer Gruppe zeigen?', 'Optional'),
@@ -563,8 +588,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
 /// Das "Inserat" einer Aktivität als eigene Seite (Entwurf 13.12.):
 /// Bild, wer gestartet hat, Text, Wann/Wo/Plätze, wer dabei ist (mit freien
 /// Plätzen), Hinweis auf den Gruppenchat im Postfach, unten "Bin dabei".
-Future<void> showMeetup(BuildContext context, LoclMeetup m) =>
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupPage(meetup: m)));
+Future<void> showMeetup(BuildContext context, LoclMeetup m) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupPage(meetup: m)));
 
 class MeetupPage extends StatelessWidget {
   const MeetupPage({super.key, required this.meetup});
@@ -600,7 +624,9 @@ class MeetupPage extends StatelessWidget {
                 padding: const EdgeInsets.all(10),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(k, style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600)),
-                  Text(v, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  Text(v,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: LoclType.textStrong.copyWith(fontSize: 14, decoration: onTap != null ? TextDecoration.underline : null)),
                 ]),
               ),
@@ -616,7 +642,10 @@ class MeetupPage extends StatelessWidget {
               height: 200 + top,
               child: Stack(fit: StackFit.expand, children: [
                 Container(color: color, child: Icon(activityIcon(m.activity ?? ''), size: 96, color: const Color(0x55111111))),
-                if (m.imageUrl != null) NetImage(m.imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                // Gleiches Bild wie auf der Karte draußen: eigenes Foto, sonst
+                // Ortsfoto (Belal 13.12.).
+                if ((m.imageUrl ?? (spot == null ? null : store.coverFor(spot))) case final img?)
+                  NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
                 Positioned(left: 14, top: top + 10, child: const BackButtonRound(glass: true)),
                 Positioned(
                   right: 14,
@@ -641,7 +670,8 @@ class MeetupPage extends StatelessWidget {
                       child: Text.rich(
                         TextSpan(children: [
                           TextSpan(text: mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 13)),
-                          TextSpan(text: ' ${mine ? 'hast' : 'hat'} gestartet${friend ? ' · ihr folgt euch' : ''}', style: LoclType.text.copyWith(fontSize: 13)),
+                          TextSpan(
+                              text: ' ${mine ? 'hast' : 'hat'} gestartet${friend ? ' · ihr folgt euch' : ''}', style: LoclType.text.copyWith(fontSize: 13)),
                         ]),
                       ),
                     ),
@@ -672,7 +702,8 @@ class MeetupPage extends StatelessWidget {
                           child: Column(children: [
                             personAvatarOf(p, size: 44, ring: store.following.contains(p.id)),
                             const SizedBox(height: 4),
-                            Text(p.id == store.userId ? 'Du' : p.firstName, style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600, color: LoclColors.ink)),
+                            Text(p.id == store.userId ? 'Du' : p.firstName,
+                                style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600, color: LoclColors.ink)),
                           ]),
                         ),
                       ),
@@ -803,8 +834,28 @@ class MeetupPage extends StatelessWidget {
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
-                  child: Text(mine ? 'Teilen' : joined ? 'Du bist dabei 🙌' : m.isFull ? 'Voll' : 'Bin dabei',
-                      style: LoclType.textStrong.copyWith(fontSize: 15, color: Colors.white)),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Icon(
+                        mine
+                            ? Icons.ios_share_rounded
+                            : joined
+                                ? Icons.check_rounded
+                                : m.isFull
+                                    ? Icons.block_rounded
+                                    : Icons.add_rounded,
+                        size: 20,
+                        color: Colors.white),
+                    const SizedBox(width: 6),
+                    Text(
+                        mine
+                            ? 'Teilen'
+                            : joined
+                                ? 'Du bist dabei'
+                                : m.isFull
+                                    ? 'Voll'
+                                    : 'Bin dabei',
+                        style: LoclType.textStrong.copyWith(fontSize: 15, color: Colors.white)),
+                  ]),
                 ),
               ),
             ),
@@ -819,7 +870,13 @@ class MeetupPage extends StatelessWidget {
                     foregroundColor: const Color(0xFF111111),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
-                  child: Text('Freunde fragen', style: LoclType.textStrong.copyWith(fontSize: 13)),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    const DaleIcon(DaleIcons.friends, size: 18, color: Color(0xFF111111)),
+                    const SizedBox(width: 6),
+                    Flexible(
+                        child: Text('Freunde',
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111)))),
+                  ]),
                 ),
               ),
             ),
@@ -864,7 +921,6 @@ IconData activityIcon(String a) => switch (a) {
       _ => DaleIcons.foryou,
     };
 
-
 final _arrived = <String>{};
 
 /// "Ich bin da" ab 30 Min vor bis 3 Std nach Start.
@@ -886,7 +942,6 @@ Future<void> shareMeetup(BuildContext context, LoclMeetup m) {
   return SharePlus.instance.share(ShareParams(text: 'Kommst du mit? $what · $when\nAuf dale: ${meetupLink(m)}'));
 }
 
-
 /// Zeit und Ort als kleine Symbol-Zeile: (Uhr) Sa 10:00  (Pin) Vits Kaffee.
 Widget _metaIcons(BuildContext context, LoclMeetup m, bool showSpot, Color c) {
   final store = context.store;
@@ -906,7 +961,6 @@ Widget _metaIcons(BuildContext context, LoclMeetup m, bool showSpot, Color c) {
   ]);
 }
 
-
 /// Bildfläche der Aktivitätskarte (Entwurf): Foto oder großes Symbol,
 /// oben links wer startet, oben rechts wann (schwarz, Großbuchstaben).
 class _ActHero extends StatelessWidget {
@@ -924,7 +978,11 @@ class _ActHero extends StatelessWidget {
     final spot = m.spotId == null ? null : store.spot(m.spotId!);
     final img = m.imageUrl ?? (spot == null ? null : store.coverFor(spot));
     if (img == null && spot != null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([spot]));
-    final who = mine ? 'Du' : friend ? '${m.host.firstName} · Freund:in' : m.host.firstName;
+    final who = mine
+        ? 'Du'
+        : friend
+            ? '${m.host.firstName} · Freund:in'
+            : m.host.firstName;
     final t = m.startsAt;
     String when;
     if (t == null) {
@@ -950,7 +1008,9 @@ class _ActHero extends StatelessWidget {
           // Platzhalter-Bild (Belal 13.12.): eigenes Foto, sonst das Foto des Orts.
           if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
           if (img != null)
-            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.center, colors: [Color(0x40000000), Color(0x00000000)]))),
+            const DecoratedBox(
+                decoration:
+                    BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.center, colors: [Color(0x40000000), Color(0x00000000)]))),
           Positioned(
             left: 10,
             top: 10,

@@ -114,8 +114,10 @@ class FilterPill extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final bool glass;
+
   /// Symbol vor dem Text (Belal 13.12.: mehr Symbole als Text).
   final IconData? icon;
+
   /// Nur das Symbol zeigen (Karte), ausgewählt kommt der Text dazu.
   final bool iconOnly;
 
@@ -150,7 +152,8 @@ class FilterPill extends StatelessWidget {
                 child: text,
               )
             : GlassBox(
-                radius: 17, child: SizedBox(height: 34, child: Padding(padding: EdgeInsets.symmetric(horizontal: showText ? 13 : 9), child: Center(child: text)))),
+                radius: 17,
+                child: SizedBox(height: 34, child: Padding(padding: EdgeInsets.symmetric(horizontal: showText ? 13 : 9), child: Center(child: text)))),
       ),
     );
   }
@@ -159,12 +162,15 @@ class FilterPill extends StatelessWidget {
 /// Ein Eintrag im Live-Ticker.
 class TickerItem {
   const TickerItem(this.text, {this.ago = '', this.onTap, this.person, this.name, this.image, this.icon});
+
   /// Was passiert (ohne Namen, wenn [name] gesetzt ist).
   final String text;
   final String ago;
   final VoidCallback? onTap;
+
   /// Wer (Profilbild vorne), sonst Ortsbild [image] oder Symbol [icon].
   final LoclPerson? person;
+
   /// Fett vor dem Text, z. B. "Paul".
   final String? name;
   final String? image;
@@ -193,7 +199,8 @@ class _TickerFace extends StatelessWidget {
       child: url != null
           ? null
           : p != null
-              ? Text(p.name.isEmpty ? '?' : p.name.characters.first.toUpperCase(), style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111)))
+              ? Text(p.name.isEmpty ? '?' : p.name.characters.first.toUpperCase(),
+                  style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111)))
               : DaleIcon(it.icon ?? DaleIcons.live, size: 16, color: LoclColors.pink),
     );
     return SizedBox(
@@ -323,7 +330,16 @@ class _LiveTickerState extends State<LiveTicker> {
 /// Ort-Karte (überall gleich): Farbkachel mit Symbol und schwarzer Zahl
 /// (offene Aktivitäten), Art, Name, ein Grund, Gesichter + Zahl.
 class PlaceCard extends StatelessWidget {
-  const PlaceCard({super.key, required this.spot, required this.live, required this.onTap, this.reason, this.width = 270, this.index, this.selected = false, this.nameLines = 1});
+  const PlaceCard(
+      {super.key,
+      required this.spot,
+      required this.live,
+      required this.onTap,
+      this.reason,
+      this.width = 270,
+      this.index,
+      this.selected = false,
+      this.nameLines = 1});
   final LoclSpot spot;
 
   /// Name darf umbrechen (Feed, wie im Entwurf), auf der Karte eine Zeile.
@@ -395,8 +411,8 @@ class PlaceCard extends StatelessWidget {
                     height: 22,
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     alignment: Alignment.center,
-                    decoration:
-                        BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(11), border: Border.all(color: Colors.white, width: 2)),
+                    decoration: BoxDecoration(
+                        color: const Color(0xFF111111), borderRadius: BorderRadius.circular(11), border: Border.all(color: Colors.white, width: 2)),
                     child: Text('$acts', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
                   ),
                 ),
@@ -404,24 +420,26 @@ class PlaceCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                if (index != null || tag.isNotEmpty) Row(children: [
-                  if (index != null) ...[
-                    Container(
-                      width: 16,
-                      height: 16,
-                      alignment: Alignment.center,
-                      decoration: const BoxDecoration(color: Color(0xFF111111), shape: BoxShape.circle),
-                      child: Text('$index', style: LoclType.meta.copyWith(fontSize: 9, fontWeight: FontWeight.w800, color: Colors.white)),
+                if (index != null || tag.isNotEmpty)
+                  Row(children: [
+                    if (index != null) ...[
+                      Container(
+                        width: 16,
+                        height: 16,
+                        alignment: Alignment.center,
+                        decoration: const BoxDecoration(color: Color(0xFF111111), shape: BoxShape.circle),
+                        child: Text('$index', style: LoclType.meta.copyWith(fontSize: 9, fontWeight: FontWeight.w800, color: Colors.white)),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Expanded(
+                      child: Text(tag,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: LoclType.meta
+                              .copyWith(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: crowd != null ? const Color(0xFFB4501E) : fg)),
                     ),
-                    const SizedBox(width: 6),
-                  ],
-                  Expanded(
-                    child: Text(tag,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: crowd != null ? const Color(0xFFB4501E) : fg)),
-                  ),
-                ]),
+                  ]),
                 const SizedBox(height: 2),
                 Text(spot.name, maxLines: nameLines, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 17, height: 1.15)),
                 const SizedBox(height: 3),
@@ -432,7 +450,11 @@ class PlaceCard extends StatelessWidget {
                   Row(children: [
                     LoclAvatarStack(avatars: [for (final p in faces.take(3)) personAvatarOf(p, size: 22)], size: 22),
                     const SizedBox(width: 6),
-                    Flexible(child: Text(people, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink))),
+                    Flexible(
+                        child: Text(people,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink))),
                   ]),
                 ],
               ]),
@@ -469,7 +491,11 @@ String? placePeopleText(LiveNow live, String spotId) {
   if (n == 0) return null;
   // Belal 13.12.: nicht "1 Person da · 1 Freund". Sind nur Freunde da, Namen.
   if (fr > 0 && n <= fr) {
-    return fr == 1 ? '${friends[0].firstName} ist da' : fr == 2 ? '${friends[0].firstName} und ${friends[1].firstName} sind da' : '${friends[0].firstName} und ${fr - 1} Freunde sind da';
+    return fr == 1
+        ? '${friends[0].firstName} ist da'
+        : fr == 2
+            ? '${friends[0].firstName} und ${friends[1].firstName} sind da'
+            : '${friends[0].firstName} und ${fr - 1} Freunde sind da';
   }
   if (n < 3 && fr == 0) return n == 1 ? 'Jemand ist da' : '2 Leute da';
   final who = n == 1 ? '1 Person da' : '$n Leute da';
@@ -481,10 +507,12 @@ String? placePeopleText(LiveNow live, String spotId) {
 /// "Ganze Seite" oder selbst etwas starten.
 Future<void> showPlaceSheet(BuildContext context, LoclSpot spot, {required VoidCallback onOpen}) => showGlassSheet<void>(
       context,
-      builder: (c) => PlaceSheet(spot: spot, onOpen: () {
-        Navigator.of(c).pop();
-        onOpen();
-      }),
+      builder: (c) => PlaceSheet(
+          spot: spot,
+          onOpen: () {
+            Navigator.of(c).pop();
+            onOpen();
+          }),
     );
 
 class PlaceSheet extends StatelessWidget {
@@ -521,7 +549,13 @@ class PlaceSheet extends StatelessWidget {
     ].join(' · ').toUpperCase();
     final rows = <(Color, String, String)>[
       if (friends.isNotEmpty)
-        (const Color(0xFF3B82C4), 'Freunde', friends.length == 1 ? '${friends[0].firstName} ist hier' : '${friends.take(2).map((p) => p.firstName).join(' und ')}${friends.length > 2 ? ' und ${friends.length - 2} weitere' : ''} sind hier'),
+        (
+          const Color(0xFF3B82C4),
+          'Freunde',
+          friends.length == 1
+              ? '${friends[0].firstName} ist hier'
+              : '${friends.take(2).map((p) => p.firstName).join(' und ')}${friends.length > 2 ? ' und ${friends.length - 2} weitere' : ''} sind hier'
+        ),
       // Andrang nur, wenn es wirklich voll wird (Personen stehen schon in der Gesichter-Zeile).
       if (crowd != null) (const Color(0xFFF0783C), 'Andrang', crowd),
       for (final e in events.take(1)) (const Color(0xFF111111), 'Event', '★ ${e.title} · ${e.isLive(now) ? 'läuft gerade' : e.timeTextOn(now)}'),
@@ -534,7 +568,9 @@ class PlaceSheet extends StatelessWidget {
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(tag, maxLines: 1, overflow: TextOverflow.ellipsis,
+                Text(tag,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: crowd != null ? const Color(0xFFB4501E) : fg)),
                 Text(spot.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 20)),
               ]),
@@ -583,7 +619,8 @@ class PlaceSheet extends StatelessWidget {
                         padding: const EdgeInsets.all(2),
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(14),
-                          gradient: const LinearGradient(colors: [Color(0xFFF5A524), Color(0xFFE8175D), Color(0xFF7B5CFF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
+                          gradient: const LinearGradient(
+                              colors: [Color(0xFFF5A524), Color(0xFFE8175D), Color(0xFF7B5CFF)], begin: Alignment.topLeft, end: Alignment.bottomRight),
                         ),
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(12),
@@ -597,7 +634,8 @@ class PlaceSheet extends StatelessWidget {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
                                 decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(6)),
-                                child: Text(m.agoText(now), style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w700, color: const Color(0xFF111111))),
+                                child: Text(m.agoText(now),
+                                    style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w700, color: const Color(0xFF111111))),
                               ),
                             ),
                           ]),
@@ -618,7 +656,18 @@ class PlaceSheet extends StatelessWidget {
                   const SizedBox(width: 10),
                   Text(k, style: LoclType.textStrong.copyWith(fontSize: 13)),
                   const SizedBox(width: 10),
-                  Expanded(child: Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 13, color: const Color(0xFF444444)))),
+                  Expanded(
+                      child:
+                          Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 13, color: const Color(0xFF444444)))),
+                  // Event antippbar: öffnet die Veranstaltung (Belal 13.12.).
+                  if (k == 'Event' && events.isNotEmpty)
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        LoclRoutes.event(context, events.first);
+                      },
+                      child: Icon(Icons.chevron_right_rounded, size: 20, color: LoclColors.ink),
+                    ),
                 ]),
               ),
           ],
@@ -645,15 +694,16 @@ class PlaceSheet extends StatelessWidget {
             ]),
           ] else ...[
             for (final m in acts.take(3)) _ActRow(m: m),
-            if (acts.length > 1) Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(
-                onPressed: onOpen,
-                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 2), minimumSize: const Size(0, 32), foregroundColor: LoclColors.ink),
-                child: Text('Alle ${acts.length} Aktivitäten',
-                    style: LoclType.textStrong.copyWith(fontSize: 13, decoration: TextDecoration.underline)),
+            if (acts.length > 1)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  onPressed: onOpen,
+                  style:
+                      TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 2), minimumSize: const Size(0, 32), foregroundColor: LoclColors.ink),
+                  child: Text('Alle ${acts.length} Aktivitäten', style: LoclType.textStrong.copyWith(fontSize: 13, decoration: TextDecoration.underline)),
+                ),
               ),
-            ),
           ],
           const SizedBox(height: 10),
           Row(children: [
@@ -661,9 +711,20 @@ class PlaceSheet extends StatelessWidget {
               child: SizedBox(
                 height: 44,
                 child: FilledButton(
-                  onPressed: onOpen,
-                  style: FilledButton.styleFrom(backgroundColor: const Color(0xFF111111), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                  child: Text('Details', style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white)),
+                  // Ist das Event der Grund für den Pin (keine Freunde, kein
+                  // Andrang, keine Aktivität), zeigt "Details" die Veranstaltung.
+                  onPressed: events.isNotEmpty && acts.isEmpty && friends.isEmpty && crowd == null
+                      ? () {
+                          Navigator.of(context).pop();
+                          LoclRoutes.event(context, events.first);
+                        }
+                      : onOpen,
+                  style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF111111),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                  child: Text(events.isNotEmpty && acts.isEmpty && friends.isEmpty && crowd == null ? 'Event ansehen' : 'Details',
+                      style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white)),
                 ),
               ),
             ),
@@ -740,6 +801,7 @@ class StartPlusButton extends StatelessWidget {
   const StartPlusButton({super.key, this.spot, this.size = 40, this.soft = false});
   final LoclSpot? spot;
   final double size;
+
   /// Leise Variante für Listen mit vielen Zeilen (Belal 13.12.: ruhiger).
   final bool soft;
 
@@ -784,6 +846,7 @@ class PersonFigure extends StatelessWidget {
   const PersonFigure({super.key, required this.person, this.size = 44, this.figure, this.label});
   final LoclPerson person;
   final double size;
+
   /// Überschreibt die Figur der Person (Vorschau in der Auswahl).
   final int? figure;
   final String? label;
@@ -830,10 +893,12 @@ class FigureBodyPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final p = body(size);
     canvas.drawPath(p, Paint()..color = color);
-    canvas.drawPath(p, Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2);
+    canvas.drawPath(
+        p,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2);
   }
 
   @override
@@ -868,7 +933,9 @@ class ActivityJoinCard extends StatelessWidget {
           child: Row(children: [
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(meetupText(context, m), maxLines: 2, overflow: TextOverflow.ellipsis,
+                Text(meetupText(context, m),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: LoclType.textStrong.copyWith(fontSize: 16, height: 1.25, color: const Color(0xFF111111))),
                 const SizedBox(height: 4),
                 Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
@@ -894,12 +961,13 @@ class ActivityJoinCard extends StatelessWidget {
   }
 }
 
-
 /// Thema einer Gruppe als Pin-Kategorie (Farbe + Symbol wie bei Orten).
 String groupTheme(LoclGroup g) {
   final text = '${g.category ?? ''} ${g.name} ${g.about ?? ''}'.toLowerCase();
   bool any(List<String> ks) => ks.any(text.contains);
-  if (g.category == 'Sport' || any(['lauf', 'run', 'sport', 'yoga', 'fußball', 'fussball', 'rad', 'bike', 'klettern', 'bouldern', 'fitness', 'tennis', 'schwimm', 'volley'])) return 'sport';
+  if (g.category == 'Sport' ||
+      any(['lauf', 'run', 'sport', 'yoga', 'fußball', 'fussball', 'rad', 'bike', 'klettern', 'bouldern', 'fitness', 'tennis', 'schwimm', 'volley']))
+    return 'sport';
   if (g.category == 'Draußen' || any(['park', 'see', 'isar', 'wandern', 'natur', 'draußen', 'picknick', 'berg'])) return 'outdoor';
   if (g.category == 'Ausgehen' || any(['bar', 'party', 'club', 'feier', 'afterwork', 'nacht', 'techno', 'tanz'])) return 'bar';
   if (g.category == 'Essen & Trinken' || any(['kaffee', 'coffee', 'brunch', 'essen', 'food', 'wein', 'bier', 'koch', 'dinner', 'frühstück'])) return 'cafe';

@@ -24,5 +24,6 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     'PlusJakartaSans-Bold.ttf', 'PlusJakartaSans-ExtraBold.ttf',
   ]);
   HomeScreen.askHere = false;
+  HomeScreen.autoplay = false;
   await testMain();
 }
