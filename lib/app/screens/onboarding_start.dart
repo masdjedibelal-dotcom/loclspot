@@ -33,82 +33,146 @@ class PermissionsScreen extends StatefulWidget {
 
 class _PermissionsScreenState extends State<PermissionsScreen> {
   bool? _loc, _push;
+  /// Gerade wird gefragt bzw. die Umgebung geladen (Belal 13.12.: kurzer Lade-Zustand).
+  bool _locBusy = false, _pushBusy = false;
 
   Future<void> _askLocation() async {
+    setState(() => _locBusy = true);
     final ok = await context.store.relocate();
-    if (mounted) setState(() => _loc = ok);
+    if (mounted) setState(() {
+      _loc = ok;
+      _locBusy = false;
+    });
   }
 
   Future<void> _askPush() async {
+    setState(() => _pushBusy = true);
     final ok = await PushService.requestNow();
-    if (mounted) setState(() => _push = ok);
+    // Kurz stehen lassen, damit man sieht, dass etwas passiert ist.
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (mounted) setState(() {
+      _push = ok;
+      _pushBusy = false;
+    });
   }
 
-  Widget _card({required IconData icon, required String title, required String why, required bool? state, required VoidCallback onTap}) =>
-      Container(
-        margin: const EdgeInsets.only(bottom: 14),
+  Widget _card({required IconData icon, required Color tint, required Color iconColor, required String title, required String why,
+          required bool? state, required bool busy, required String busyText, required VoidCallback onTap}) =>
+      AnimatedContainer(
+        duration: const Duration(milliseconds: 250),
+        margin: const EdgeInsets.only(bottom: 12),
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(20)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(icon, color: LoclColors.pink, size: 26),
-            const SizedBox(width: 10),
-            Expanded(child: Text(title, style: LoclType.textStrong.copyWith(fontSize: 17))),
-            if (state == true) Icon(Icons.check_circle_rounded, color: LoclColors.mint),
-          ]),
-          const SizedBox(height: 8),
-          Text(why, style: LoclType.text.copyWith(color: LoclColors.grey)),
-          const SizedBox(height: 12),
-          if (state == null)
-            LoclButton(label: 'Erlauben', expand: true, onPressed: onTap)
-          else
-            Text(state ? 'Erlaubt' : 'Nicht erlaubt. Du kannst das später in den iOS-Einstellungen ändern.',
-                style: LoclType.meta.copyWith(fontSize: 14)),
+        decoration: BoxDecoration(
+          color: LoclColors.white,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: state == true ? LoclColors.mint : Colors.transparent, width: 2),
+        ),
+        child: Row(children: [
+          Container(
+            width: 52,
+            height: 52,
+            decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(16)),
+            child: Icon(icon, color: iconColor, size: 26),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(title, style: LoclType.textStrong.copyWith(fontSize: 17)),
+              const SizedBox(height: 3),
+              Text(
+                busy
+                    ? busyText
+                    : state == false
+                        ? 'Geht später in den iOS-Einstellungen.'
+                        : why,
+                style: LoclType.meta.copyWith(fontSize: 13.5, height: 1.3),
+              ),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 92,
+            height: 40,
+            child: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 200),
+              child: busy
+                  ? const Center(key: ValueKey('busy'), child: SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.6, color: LoclColors.pink)))
+                  : state == true
+                      ? const Center(key: ValueKey('ok'), child: Icon(Icons.check_circle_rounded, color: LoclColors.mint, size: 30))
+                      : state == false
+                          ? Center(key: const ValueKey('no'), child: Icon(Icons.remove_circle_outline_rounded, color: LoclColors.grey, size: 28))
+                          : Material(
+                              key: const ValueKey('ask'),
+                              color: LoclColors.pink,
+                              shape: const StadiumBorder(),
+                              child: InkWell(
+                                customBorder: const StadiumBorder(),
+                                onTap: onTap,
+                                child: Center(child: Text('Erlauben', style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white))),
+                              ),
+                            ),
+            ),
+          ),
         ]),
       );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: LoclColors.cream,
-        body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _progress(context, 0.66, '2 von 3', widget.onBack),
-              const SizedBox(height: 18),
-              Text('Damit dale weiß, was um dich los ist', style: LoclType.title),
-              const SizedBox(height: 18),
-              Expanded(
-                child: ListView(children: [
-                  _card(
-                    icon: Icons.near_me_rounded,
-                    title: 'Standort',
-                    why: 'Wir zeigen dir, was gerade in deiner Nähe passiert. Andere sehen deinen genauen Standort nie, nur Freunde, wenn du es einschaltest.',
-                    state: _loc,
-                    onTap: _askLocation,
-                  ),
-                  _card(
-                    icon: Icons.notifications_active_outlined,
-                    title: 'Mitteilungen',
-                    why: 'Wenn jemand bei deiner Aktivität mitmacht, dir schreibt oder Freunde in der Nähe sind. Ruhezeiten stellst du selbst ein.',
-                    state: _push,
-                    onTap: _askPush,
-                  ),
-                ]),
-              ),
-              LoclButton(
-                label: _loc == null && _push == null ? 'Später' : 'Weiter',
-                expand: true,
-                variant: _loc == null && _push == null ? LoclButtonVariant.soft : LoclButtonVariant.primary,
-                onPressed: () {
-                  if (_loc == null) context.store.deferLocation = false;
-                  widget.onDone();
-                },
-              ),
-            ]),
-          ),
+  Widget build(BuildContext context) {
+    final busy = _locBusy || _pushBusy;
+    return Scaffold(
+      backgroundColor: LoclColors.cream,
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _progress(context, 0.66, '2 von 3', widget.onBack),
+            const SizedBox(height: 18),
+            Text('Damit dale weiß, was um dich los ist', style: LoclType.title),
+            const SizedBox(height: 8),
+            Text('Zwei Tipps, dann geht’s los.', style: LoclType.text.copyWith(color: LoclColors.grey)),
+            const SizedBox(height: 22),
+            Expanded(
+              child: ListView(children: [
+                _card(
+                  icon: Icons.near_me_rounded,
+                  tint: LoclColors.ice,
+                  iconColor: const Color(0xFF1F5E96),
+                  title: 'Standort',
+                  why: 'Was gerade in deiner Nähe los ist. Dein genauer Ort bleibt privat.',
+                  state: _loc,
+                  busy: _locBusy,
+                  busyText: 'Suche, was um dich los ist …',
+                  onTap: _askLocation,
+                ),
+                _card(
+                  icon: Icons.notifications_active_rounded,
+                  tint: LoclColors.blush,
+                  iconColor: LoclColors.pink,
+                  title: 'Mitteilungen',
+                  why: 'Wenn jemand mitmacht, dir schreibt oder Freunde in der Nähe sind.',
+                  state: _push,
+                  busy: _pushBusy,
+                  busyText: 'Einen Moment …',
+                  onTap: _askPush,
+                ),
+              ]),
+            ),
+            LoclButton(
+              label: _loc == null && _push == null ? 'Später' : 'Weiter',
+              expand: true,
+              variant: _loc == null && _push == null ? LoclButtonVariant.soft : LoclButtonVariant.primary,
+              onPressed: busy
+                  ? null
+                  : () {
+                      if (_loc == null) context.store.deferLocation = false;
+                      widget.onDone();
+                    },
+            ),
+          ]),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Schritt 3: sofort etwas zum Mitmachen. 3 passende Aktivitäten dieser
@@ -143,6 +207,71 @@ class _StarterScreenState extends State<StarterScreen> {
     if (mounted) setState(() => _groups = groups.take(2).toList());
   }
 
+  Future<void> _join(LoclGroup g) async {
+    HapticFeedback.lightImpact();
+    try {
+      await context.store.toggleMember(g);
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) showLoclSnack(context, errorText(e));
+    }
+  }
+
+  /// Gruppe als Bildkarte (wie in Community).
+  Widget _groupCard(LoclGroup g) {
+    final member = context.store.isMember(g.id);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(22),
+      child: SizedBox(
+        height: textScaled(context, 120),
+        child: Stack(fit: StackFit.expand, children: [
+          Container(color: g.color),
+          if (g.coverUrl != null)
+            Image.network(g.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())
+          else
+            Align(alignment: const Alignment(0.85, -0.6), child: Icon(Icons.groups_rounded, size: 64, color: Colors.white.withValues(alpha: 0.5))),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xB3000000)]),
+            ),
+          ),
+          Positioned(
+            left: 14,
+            right: 14,
+            bottom: 12,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 17, color: Colors.white)),
+                  const SizedBox(height: 2),
+                  Row(children: [
+                    const Icon(Icons.person_rounded, size: 14, color: Colors.white70),
+                    const SizedBox(width: 4),
+                    Text('${g.memberCount}', style: LoclType.meta.copyWith(fontSize: 13, color: Colors.white70)),
+                  ]),
+                ]),
+              ),
+              Material(
+                color: member ? LoclColors.mint : Colors.white,
+                shape: const StadiumBorder(),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: member ? null : () => _join(g),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                    child: member
+                        ? const Icon(Icons.check_rounded, size: 18, color: Colors.white)
+                        : Text('Beitreten', style: LoclType.textStrong.copyWith(fontSize: 14, color: const Color(0xFF111111))),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -167,44 +296,31 @@ class _StarterScreenState extends State<StarterScreen> {
             const SizedBox(height: 16),
             Expanded(
               child: ListView(children: [
-                Text('Aktivitäten diese Woche', style: LoclType.textStrong),
+                Row(children: [
+                  const Icon(Icons.local_fire_department_rounded, size: 18, color: LoclColors.pink),
+                  const SizedBox(width: 6),
+                  Text('Diese Woche', style: LoclType.textStrong.copyWith(fontSize: 16)),
+                ]),
                 const SizedBox(height: 10),
                 if (acts.isEmpty)
                   const EmptyLine('Gerade keine Aktivitäten in deiner Nähe')
                 else
-                  SizedBox(
-                    height: textScaled(context, 240),
-                    child: ListView(scrollDirection: Axis.horizontal, children: [
-                      for (final m in acts.take(3))
-                        Padding(padding: const EdgeInsets.only(right: 10), child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m))),
-                    ]),
-                  ),
-                const SizedBox(height: 20),
-                Text('Gruppen für dich', style: LoclType.textStrong),
-                const SizedBox(height: 6),
-                for (final g in _groups)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(backgroundColor: g.color, child: const Icon(Icons.groups_rounded, color: Colors.white)),
-                    title: Text(g.name, style: LoclType.textStrong, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(g.about ?? membersText(g.memberCount), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
-                    trailing: store.isMember(g.id)
-                        ? Icon(Icons.check_circle_rounded, color: LoclColors.mint)
-                        : TextButton(
-                            onPressed: () async {
-                              HapticFeedback.lightImpact();
-                              try {
-                                await store.toggleMember(g);
-                                if (mounted) setState(() {});
-                              } catch (e) {
-                                if (context.mounted) showLoclSnack(context, errorText(e));
-                              }
-                            },
-                            child: const Text('Beitreten'),
-                          ),
-                  ),
+                  // Belal 13.12.: Empfehlungen schöner – große Karten mit Bild.
+                  for (final m in acts.take(3))
+                    Padding(padding: const EdgeInsets.only(bottom: 12), child: MeetupCard(meetup: m, width: null)),
+                const SizedBox(height: 12),
+                if (_groups.isNotEmpty) ...[
+                  Row(children: [
+                    const Icon(Icons.groups_rounded, size: 18, color: LoclColors.pink),
+                    const SizedBox(width: 6),
+                    Text('Gruppen für dich', style: LoclType.textStrong.copyWith(fontSize: 16)),
+                  ]),
+                  const SizedBox(height: 10),
+                  for (final g in _groups) Padding(padding: const EdgeInsets.only(bottom: 12), child: _groupCard(g)),
+                ],
               ]),
             ),
+            const SizedBox(height: 8),
             LoclButton(label: 'Los geht\'s', expand: true, onPressed: widget.onDone),
           ]),
         ),

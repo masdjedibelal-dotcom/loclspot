@@ -59,8 +59,12 @@ void main() {
     expect(find.text('Mach gleich mit'), findsOneWidget);
     await tester.tap(find.text('Los geht\'s'));
     await settle(tester);
-    expect(find.text('So funktioniert dale'), findsOneWidget);
-    await tester.tap(find.text('Verstanden'));
+    // Einführung in 3 großen Schritten statt Erklärkarte.
+    expect(find.text('Sieh, was gerade los ist'), findsOneWidget);
+    await tester.tap(find.text('Weiter'));
+    await settle(tester);
+    expect(find.text('Mach mit oder starte was'), findsOneWidget);
+    await tester.tap(find.text('Überspringen'));
     await settle(tester);
     expect(find.byType(DaleWordmark), findsWidgets);
     expect(find.text('Café Frischhut'), findsWidgets);

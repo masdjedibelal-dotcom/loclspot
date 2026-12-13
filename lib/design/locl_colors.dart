@@ -14,6 +14,13 @@ class LoclColors {
   static const mint = Color(0xFF3FB993); // Natur, Märkte, bestätigt
   static const sky = Color(0xFF4FA6E0); // Sport, Wasser
 
+  /// dale-Verlauf (Punkt im Logo, Live-Punkt, Story-Ringe).
+  static const gradient = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFFF2A65A), Color(0xFFE07A9A), Color(0xFFC8466E), Color(0xFF7564D8)],
+  );
+
   /// Dunkelmodus an/aus (Einstellungen). Neutrale Farben drehen sich um,
   /// die Stimmungsfarben bleiben gleich.
   static bool dark = false;

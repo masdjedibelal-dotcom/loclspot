@@ -9,6 +9,7 @@ import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/onboarding_start.dart';
 import 'screens/shell_screen.dart';
+import 'screens/tour_screen.dart';
 import 'widgets/common.dart';
 
 /// Die neue locl-App: Login → Interessen → Tabs.
@@ -64,7 +65,7 @@ void _rebuildAll(BuildContext context) {
   if (context is Element && context.mounted) context.visitChildren(mark);
 }
 
-enum _Step { loading, login, interests, permissions, starter, app }
+enum _Step { loading, login, interests, permissions, starter, tour, app }
 
 class _Gate extends StatefulWidget {
   const _Gate({required this.skipIntro});
@@ -139,8 +140,10 @@ class _GateState extends State<_Gate> {
         _Step.starter => StarterScreen(
             key: const ValueKey('start'),
             onBack: () => setState(() => _step = _Step.permissions),
-            onDone: _finishIntro,
+            onDone: () => setState(() => _step = _Step.tour),
           ),
+        // Einführung in 3 großen Schritten (Belal 13.12.), dann die App.
+        _Step.tour => TourScreen(key: const ValueKey('tour'), onDone: _finishIntro),
         _Step.app => const ShellScreen(key: ValueKey('app')),
       },
       ),

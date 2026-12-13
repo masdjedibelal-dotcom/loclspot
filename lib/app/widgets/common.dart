@@ -261,9 +261,11 @@ class DemoBadge extends StatelessWidget {
 /// Grüner Live-Punkt mit "3 gerade hier".
 /// Pulsierender grüner Punkt: hier passiert gerade etwas.
 class LiveDot extends StatefulWidget {
-  const LiveDot({super.key, this.size = 9, this.color = LoclColors.mint});
+  const LiveDot({super.key, this.size = 9, this.color = LoclColors.mint, this.gradient = false});
   final double size;
   final Color color;
+  /// dale-Verlauf statt einer Farbe (Belal 13.12.: Weiß sieht man nicht).
+  final bool gradient;
   @override
   State<LiveDot> createState() => _LiveDotState();
 }
@@ -290,7 +292,10 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) => FadeTransition(
         opacity: Tween(begin: 1.0, end: 0.35).animate(_c),
-        child: Container(width: widget.size, height: widget.size, decoration: BoxDecoration(color: widget.color, shape: BoxShape.circle)),
+        child: Container(
+            width: widget.size,
+            height: widget.size,
+            decoration: BoxDecoration(color: widget.gradient ? null : widget.color, gradient: widget.gradient ? LoclColors.gradient : null, shape: BoxShape.circle)),
       );
 }
 

@@ -38,7 +38,7 @@ class SpotPinData {
   final String? badge;
   final bool badgeLive;
   bool get notable => live ?? moment || friends.isNotEmpty || people.isNotEmpty || count > 0 || badge != null || acts > 0;
-  String get key => '${moment ? image ?? '' : ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|$acts|${line ?? ''}';
+  String get key => '${image ?? ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|$acts|${line ?? ''}';
 
   /// Wie stark der Pin pulsiert: Freunde > Aktivitäten > Leute.
   int get pulse => (count + acts * 2 + friends.length * 3).clamp(0, 15);
@@ -331,7 +331,7 @@ class _SpotMapState extends State<SpotMap> {
   static const _h = 10 + _tileH + 12 + _stem;
 
   /// Bild-Pin, wenn ein aktueller Moment ein Foto hat.
-  static bool _isPhoto(SpotPinData d) => d.moment && d.image != null;
+  static bool _isPhoto(SpotPinData d) => d.image != null;
 
   /// Wie hoch die Mitte des Pins über der Spitze liegt (für den Puls).
   static double _centerUp(SpotPinData d) => !d.notable ? _stem + 16 : (_isPhoto(d) || (d.line == null && d.friends.isEmpty)) ? _stem + 12 + _tileH / 2 : _stem + _pillH / 2;
@@ -362,7 +362,8 @@ class _SpotMapState extends State<SpotMap> {
   Future<gm.BitmapDescriptor> _spotIcon(LoclSpot s, SpotPinData d, {bool focused = false}) async {
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec)..scale(_pr);
-    final img = _isPhoto(d) ? await _load(d.image!) : null;
+    // Belal 13.12.: Fotos statt Symbole. Moment-Foto, sonst Titelbild des Orts.
+    final img = d.image != null ? await _load(d.image!) : null;
     final (bg, fg) = placeColors(s.category);
     final text = _pinText(s, d);
     final (lbg, lfg) = _pinColors(text);
@@ -375,12 +376,20 @@ class _SpotMapState extends State<SpotMap> {
       canvas.drawCircle(c.translate(0, 3), 16, Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
       canvas.drawCircle(c, 16, Paint()..color = Colors.white);
       canvas.drawCircle(c, 13.5, Paint()..color = bg);
-      final icon = categoryIcon(s.category);
-      final ip = TextPainter(
-        text: TextSpan(text: String.fromCharCode(icon.codePoint), style: TextStyle(fontSize: 15, fontFamily: icon.fontFamily, package: icon.fontPackage, color: fg)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      ip.paint(canvas, c - Offset(ip.width / 2, ip.height / 2));
+      if (img != null) {
+        // Ruhiger Ort mit Titelbild: rundes Foto statt Symbol.
+        canvas.save();
+        canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: 13.5)));
+        _drawCover(canvas, img, Rect.fromCircle(center: c, radius: 13.5));
+        canvas.restore();
+      } else {
+        final icon = categoryIcon(s.category);
+        final ip = TextPainter(
+          text: TextSpan(text: String.fromCharCode(icon.codePoint), style: TextStyle(fontSize: 15, fontFamily: icon.fontFamily, package: icon.fontPackage, color: fg)),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        ip.paint(canvas, c - Offset(ip.width / 2, ip.height / 2));
+      }
     } else if (img != null || (d.line == null && d.friends.isEmpty)) {
       // Kachel (Entwurf): Foto vom Moment, sonst Farbe + Symbol, mit Story-Rand.
       final tile = RRect.fromRectAndRadius(Rect.fromLTWH((_w - _tileW) / 2, 10, _tileW, _tileH), const Radius.circular(16));
@@ -714,6 +723,16 @@ class _SpotMapState extends State<SpotMap> {
               (o.lat! - s.lat!).abs() < dLat * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * math.max(fx(o), fx(s))) ||
           (me != null && (me.$1 - s.lat!).abs() < dLat * 0.8 && (me.$2 - s.lng!).abs() < dLng * 0.6 * fx(s));
       if (!clash) out.add(s);
+    }
+    // Belal 13.12.: immer 8-12 Sachen. Reicht es nicht, rücken ruhige
+    // Punkte enger zusammen (sie sind klein und überdecken kaum etwas).
+    if (out.length < math.min(8, limit)) {
+      for (final s in ordered) {
+        if (out.length >= math.min(10, limit)) break;
+        if (out.contains(s) || live(s)) continue;
+        final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat * 0.45 && (o.lng! - s.lng!).abs() < dLng * 0.22);
+        if (!clash) out.add(s);
+      }
     }
     // Der hervorgehobene Spot ist immer zu sehen, auch wenn er sonst wegfiele.
     final hl = widget._hl;

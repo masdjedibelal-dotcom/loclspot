@@ -83,26 +83,27 @@ class _InterestsScreenState extends State<InterestsScreen> {
   }
 }
 
-/// Interessen zur Auswahl beim Start.
+/// Interessen zur Auswahl beim Start. Belal 13.12.: ausgewählt muss
+/// man es sehen, deshalb nur kräftige Farben (keine hellen Pastelltöne).
 final loclInterests = [
   ('Kaffee', LoclColors.sun),
-  ('Brunch', LoclColors.blush),
+  ('Brunch', LoclColors.hotPink),
   ('Natur', LoclColors.mint),
   ('Drinks', LoclColors.violet),
-  ('Essen gehen', LoclColors.hotPink),
+  ('Essen gehen', LoclColors.pink),
   ('Kultur', LoclColors.sky),
-  ('Sport', LoclColors.ice),
-  ('Neue Leute', LoclColors.lilac),
+  ('Sport', LoclColors.mint),
+  ('Neue Leute', LoclColors.pink),
   ('Musik', LoclColors.sun),
   ('Flohmarkt', LoclColors.mint),
   ('Laufen', LoclColors.sky),
   ('Rooftops', LoclColors.violet),
   ('Tennis', LoclColors.mint),
-  ('Fitness', LoclColors.ice),
-  ('Yoga', LoclColors.blush),
-  ('Tanzen', LoclColors.hotPink),
+  ('Fitness', LoclColors.sky),
+  ('Yoga', LoclColors.hotPink),
+  ('Tanzen', LoclColors.pink),
   ('Bouldern', LoclColors.sun),
-  ('Brettspiele', LoclColors.lilac),
+  ('Brettspiele', LoclColors.violet),
   ('Fotografie', LoclColors.sky),
   ('Konzerte', LoclColors.violet),
 ];

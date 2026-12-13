@@ -46,7 +46,6 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Umkreis des Jetzt-Feeds (km), änderbar im Abschnittskopf.
   double _radius = feedRadiusKm;
   bool _pushDenied = false;
-  bool _explain = false;
 
   @override
   void initState() {
@@ -66,7 +65,6 @@ class _HomeScreenState extends State<HomeScreen> {
               : _radius <= 3
                   ? 1.6
                   : 12;
-        _explain = !(prefs.getBool('explain_seen') ?? false);
         _pushDenied = denied;
       });
       _loadReach();
@@ -83,7 +81,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _setFeed(bool f) {
-    setState(() => _feed = f);
+    setState(() {
+      _feed = f;
+      if (!f && _filter == HomeFilter.myGroups) _filter = HomeFilter.forYou;
+    });
     homeMapOpen.value = !f;
   }
 
@@ -156,11 +157,14 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 14),
           children: [
             for (final f in HomeFilter.values)
-              if (f != HomeFilter.myGroups || context.store.myGroups.isNotEmpty)
+              // Belal 13.12.: "Meine Gruppen" ergibt auf der Karte keinen Sinn.
+              if (f != HomeFilter.myGroups || (!glass && context.store.myGroups.isNotEmpty))
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: FilterPill(
                     label: f.label,
+                    icon: f.icon,
+                    iconOnly: glass,
                     glass: glass,
                     selected: _filter == f,
                     onTap: () => setState(() {
@@ -220,7 +224,9 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
     final best = <String>{};
-    if (list.length < 6 && _filter == HomeFilter.forYou) {
+    // Belal 13.12.: immer 8-12 Orte. Fehlen welche, füllen die besten
+    // (eigene Bewertung, offen, keine Ketten) in Reichweite auf.
+    if (list.length < 10 && (_filter == HomeFilter.forYou || _filter == HomeFilter.alone)) {
       final hour = context.store.now.hour;
       double fit(LoclSpot s) {
         // Uhrzeit: abends Bars, tagsüber Cafés und Draußen.
@@ -232,6 +238,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
       final extra = pool.where((s) => !list.contains(s) && !s.isVenue && d(s) <= (_radius < 1.6 ? 1.6 : _radius) && s.info?.openNow != false).toList()
         ..sort((a, b) => (spotQuality(b) + fit(b) + context.store.daleScore(b) * 0.3).compareTo(spotQuality(a) + fit(a) + context.store.daleScore(a) * 0.3));
+      // Zu wenig offen in Reichweite: bis 3 km und auch gerade geschlossene.
+      if (extra.length < 10 - list.length) {
+        final more = pool.where((s) => !list.contains(s) && !extra.contains(s) && !s.isVenue && d(s) <= 3).toList()
+          ..sort((a, b) => (spotQuality(b) - d(b) * 0.5).compareTo(spotQuality(a) - d(a) * 0.5));
+        extra.addAll(more);
+      }
       for (final s in extra.take(10 - list.length)) {
         best.add(s.id);
       }
@@ -285,11 +297,16 @@ class _HomeScreenState extends State<HomeScreen> {
       if (now.difference(m.createdAt).inMinutes > 120 || !seen.add(m.author.id)) continue;
       final s = store.spot(m.spotId);
       if (s == null || !s.hasName) continue;
-      final friend = store.following.contains(m.author.id);
+      // Belal 13.12.: Profilbild + "chillt gerade bei …" statt "Neuer Moment".
+      const verbs = ['ist gerade bei', 'chillt gerade bei', 'hat eingecheckt bei'];
+      final verb = s.category == 'cafe'
+          ? 'trinkt Kaffee bei'
+          : s.category == 'sport'
+              ? 'ist beim Sport bei'
+              : verbs[m.id.hashCode.abs() % verbs.length];
       out.add((
         m.createdAt,
-        TickerItem(friend ? '${m.author.firstName} ist gerade bei ${s.name}' : 'Neuer Moment bei ${s.name}',
-            ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
+        TickerItem('$verb ${s.name}', name: m.author.firstName, person: m.author, ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
       ));
     }
     for (final m in store.meetups) {
@@ -299,17 +316,19 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mins < 0 || mins > 90) continue;
       out.add((
         now.subtract(Duration(minutes: 90 - mins)),
-        TickerItem('${m.activity ?? 'Aktivität'} startet in $mins Min.${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
-            onTap: () => showMeetup(context, m))
+        TickerItem('startet ${m.activity ?? 'was'} in $mins Min.${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
+            name: m.host.firstName, person: m.host, onTap: () => showMeetup(context, m))
       ));
     }
     for (final e in store.events) {
       if (!e.isLive(now)) continue;
-      out.add((e.start, TickerItem('Läuft gerade: ${e.title}', onTap: () => LoclRoutes.event(context, e))));
+      out.add((e.start, TickerItem('Läuft gerade: ${e.title}', icon: Icons.star_rounded, onTap: () => LoclRoutes.event(context, e))));
     }
     for (final s in store.located) {
       final w = crowdWord(live.present(s.id));
-      if (w != null && s.hasName) out.add((now.subtract(const Duration(minutes: 30)), TickerItem('${s.name}: $w', onTap: () => LoclRoutes.spot(context, s))));
+      if (w != null && s.hasName) {
+        out.add((now.subtract(const Duration(minutes: 30)), TickerItem(w, name: s.name, image: store.coverFor(s), icon: categoryIcon(s.category), onTap: () => LoclRoutes.spot(context, s))));
+      }
     }
     out.sort((a, b) => b.$1.compareTo(a.$1));
     return [for (final x in out.take(12)) x.$2];
@@ -634,11 +653,6 @@ class _HomeScreenState extends State<HomeScreen> {
           if (store.loading && store.located.isEmpty) ...[
             const _FeedSkeleton(),
           ] else ...[
-            if (_explain)
-              _ExplainCard(onDone: () async {
-                setState(() => _explain = false);
-                (await SharedPreferences.getInstance()).setBool('explain_seen', true);
-              }),
             if (_pushDenied)
               _PushBanner(onClose: () async {
                 setState(() => _pushDenied = false);
@@ -1148,37 +1162,6 @@ class _HereCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Einmalige Erklärung oben im Feed: dale in drei Zeilen.
-class _ExplainCard extends StatelessWidget {
-  const _ExplainCard({required this.onDone});
-  final VoidCallback onDone;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-        padding: const EdgeInsets.fromLTRB(16, 14, 8, 10),
-        decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(20)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('So funktioniert dale', style: LoclType.textStrong.copyWith(fontSize: 17)),
-          const SizedBox(height: 8),
-          for (final (i, t) in const [
-            (Icons.bolt_rounded, 'Sieh, was gerade um dich los ist: Freunde, Momente, Andrang.'),
-            (Icons.directions_walk_rounded, 'Mach bei Aktivitäten mit oder starte selbst eine.'),
-            (Icons.photo_camera_outlined, 'Poste Momente direkt vor Ort, 24 Stunden sichtbar.'),
-          ])
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(children: [
-                Icon(i, size: 18, color: LoclColors.pink),
-                const SizedBox(width: 8),
-                Expanded(child: Text(t, style: LoclType.text)),
-              ]),
-            ),
-          Align(alignment: Alignment.centerRight, child: TextButton(onPressed: onDone, child: const Text('Verstanden'))),
-        ]),
-      );
 }
 
 /// Hinweis, wenn Mitteilungen abgelehnt wurden: ohne sie verpasst man Zusagen.

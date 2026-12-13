@@ -24,14 +24,15 @@ import '../routes.dart';
 
 /// Die eine Filterzeile für Home und Karte.
 enum HomeFilter {
-  forYou('Für dich'),
-  myGroups('Meine Gruppen'),
-  withFriends('Mit Freunden'),
-  today('Heute'),
-  alone('Allein hin');
+  forYou('Für dich', Icons.auto_awesome_rounded),
+  myGroups('Gruppen', Icons.groups_rounded),
+  withFriends('Freunde', Icons.people_alt_rounded),
+  today('Heute', Icons.today_rounded),
+  alone('Allein hin', Icons.directions_walk_rounded);
 
-  const HomeFilter(this.label);
+  const HomeFilter(this.label, this.icon);
   final String label;
+  final IconData icon;
 }
 
 /// Kleiner Schalter Feed | Karte, nur Symbole (Belal 13.12.): aktive Hälfte
@@ -104,15 +105,27 @@ class GlassBox extends StatelessWidget {
 
 /// Filter-Chip (ein Stil für Home und Karte).
 class FilterPill extends StatelessWidget {
-  const FilterPill({super.key, required this.label, required this.selected, required this.onTap, this.glass = false});
+  const FilterPill({super.key, required this.label, required this.selected, required this.onTap, this.glass = false, this.icon, this.iconOnly = false});
   final String label;
   final bool selected;
   final VoidCallback onTap;
   final bool glass;
+  /// Symbol vor dem Text (Belal 13.12.: mehr Symbole als Text).
+  final IconData? icon;
+  /// Nur das Symbol zeigen (Karte), ausgewählt kommt der Text dazu.
+  final bool iconOnly;
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: selected ? Colors.white : LoclColors.ink));
+    final fg = selected ? Colors.white : LoclColors.ink;
+    final showText = !iconOnly || selected || icon == null;
+    final label0 = Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: fg));
+    final text = icon == null
+        ? label0
+        : Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 17, color: selected ? Colors.white : LoclColors.pink),
+            if (showText) ...[const SizedBox(width: 6), label0],
+          ]);
     return Semantics(
       button: true,
       selected: selected,
@@ -123,7 +136,7 @@ class FilterPill extends StatelessWidget {
         child: selected || !glass
             ? Container(
                 height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: EdgeInsets.symmetric(horizontal: showText ? 13 : 9),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: selected ? const Color(0xFF111111) : LoclColors.white,
@@ -133,7 +146,7 @@ class FilterPill extends StatelessWidget {
                 child: text,
               )
             : GlassBox(
-                radius: 17, child: SizedBox(height: 34, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Center(child: text)))),
+                radius: 17, child: SizedBox(height: 34, child: Padding(padding: EdgeInsets.symmetric(horizontal: showText ? 13 : 9), child: Center(child: text)))),
       ),
     );
   }
@@ -141,10 +154,65 @@ class FilterPill extends StatelessWidget {
 
 /// Ein Eintrag im Live-Ticker.
 class TickerItem {
-  const TickerItem(this.text, {this.ago = '', this.onTap});
+  const TickerItem(this.text, {this.ago = '', this.onTap, this.person, this.name, this.image, this.icon});
+  /// Was passiert (ohne Namen, wenn [name] gesetzt ist).
   final String text;
   final String ago;
   final VoidCallback? onTap;
+  /// Wer (Profilbild vorne), sonst Ortsbild [image] oder Symbol [icon].
+  final LoclPerson? person;
+  /// Fett vor dem Text, z. B. "Paul".
+  final String? name;
+  final String? image;
+  final IconData? icon;
+  String get full => name == null ? text : '$name $text';
+}
+
+/// Rundes Bild vorne im Ticker: Profilbild mit dale-Verlauf als Ring,
+/// sonst Ortsfoto oder Symbol; unten rechts der pulsierende Live-Punkt.
+class _TickerFace extends StatelessWidget {
+  const _TickerFace(this.it);
+  final TickerItem it;
+  @override
+  Widget build(BuildContext context) {
+    final p = it.person;
+    final url = p?.avatarUrl ?? it.image;
+    final core = Container(
+      width: 30,
+      height: 30,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: LoclColors.blush,
+        image: url == null ? null : DecorationImage(image: NetworkImage(url), fit: BoxFit.cover),
+      ),
+      alignment: Alignment.center,
+      child: url != null
+          ? null
+          : p != null
+              ? Text(p.name.isEmpty ? '?' : p.name.characters.first.toUpperCase(), style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111)))
+              : Icon(it.icon ?? Icons.bolt_rounded, size: 16, color: LoclColors.pink),
+    );
+    return SizedBox(
+      width: 36,
+      height: 36,
+      child: Stack(clipBehavior: Clip.none, children: [
+        Container(
+          padding: const EdgeInsets.all(2),
+          decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LoclColors.gradient),
+          child: Container(padding: const EdgeInsets.all(1), decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white), child: core),
+        ),
+        Positioned(
+          right: -1,
+          bottom: -1,
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: const BoxDecoration(shape: BoxShape.circle, color: Colors.white),
+            child: const LiveDot(size: 8, gradient: true),
+          ),
+        ),
+      ]),
+    );
+  }
 }
 
 /// Live-Ticker: eine Zeile, wechselt alle 4 Sekunden. Tipp öffnet das Blatt
@@ -156,6 +224,15 @@ class LiveTicker extends StatefulWidget {
   @override
   State<LiveTicker> createState() => _LiveTickerState();
 }
+
+Widget _tickerText(TickerItem it, double size) => Text.rich(
+      TextSpan(children: [
+        if (it.name != null) TextSpan(text: '${it.name} ', style: LoclType.textStrong.copyWith(fontSize: size, fontWeight: FontWeight.w800)),
+        TextSpan(text: it.text, style: LoclType.text.copyWith(fontSize: size, color: LoclColors.ink)),
+      ]),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
 
 class _LiveTickerState extends State<LiveTicker> {
   int _i = 0;
@@ -188,9 +265,9 @@ class _LiveTickerState extends State<LiveTicker> {
                   for (final it in widget.items)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const LiveDot(size: 8),
-                      minLeadingWidth: 12,
-                      title: Text(it.text, style: LoclType.textStrong),
+                      leading: _TickerFace(it),
+                      minLeadingWidth: 36,
+                      title: _tickerText(it, 15),
                       subtitle: it.ago.isEmpty ? null : Text(it.ago, style: LoclType.meta),
                       onTap: it.onTap == null
                           ? null
@@ -210,39 +287,28 @@ class _LiveTickerState extends State<LiveTicker> {
   Widget build(BuildContext context) {
     if (widget.items.isEmpty) return const SizedBox.shrink();
     final it = widget.items[_i % widget.items.length];
-    final row = Row(children: [
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(8)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const LiveDot(size: 6, color: Colors.white),
-          const SizedBox(width: 4),
-          Text('LIVE', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 0.6)),
-        ]),
-      ),
-      const SizedBox(width: 9),
-      Expanded(
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 350),
-          transitionBuilder: (c, a) =>
-              FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(a), child: c)),
-          child: Text(it.text,
-              key: ValueKey(_i % widget.items.length), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13.5)),
-        ),
-      ),
-      if (it.ago.isNotEmpty) ...[const SizedBox(width: 6), Text(it.ago, style: LoclType.meta.copyWith(fontSize: 12))],
-    ]);
+    final row = AnimatedSwitcher(
+      duration: const Duration(milliseconds: 350),
+      transitionBuilder: (c, a) =>
+          FadeTransition(opacity: a, child: SlideTransition(position: Tween(begin: const Offset(0, 0.4), end: Offset.zero).animate(a), child: c)),
+      child: Row(key: ValueKey(_i % widget.items.length), children: [
+        _TickerFace(it),
+        const SizedBox(width: 10),
+        Expanded(child: _tickerText(it, 13.5)),
+        if (it.ago.isNotEmpty) ...[const SizedBox(width: 6), Text(it.ago, style: LoclType.meta.copyWith(fontSize: 12))],
+      ]),
+    );
     return Semantics(
       button: true,
-      label: 'Gerade passiert: ${it.text}',
+      label: 'Gerade passiert: ${it.full}',
       excludeSemantics: true,
       child: Pressable(
         onTap: _open,
         child: widget.glass
-            ? GlassBox(radius: 18, padding: const EdgeInsets.fromLTRB(8, 8, 12, 8), child: row)
+            ? GlassBox(radius: 24, padding: const EdgeInsets.fromLTRB(6, 6, 14, 6), child: row)
             : Container(
-                padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
-                decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(18)),
+                padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+                decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(24)),
                 child: row,
               ),
       ),

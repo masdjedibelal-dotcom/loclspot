@@ -244,7 +244,9 @@ class LoclStore extends ChangeNotifier {
         s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
         _remember(s);
       }
-      await ensureInfo(spots.take(20).toList());
+      // Genug Namen laden, damit die Karte 8-12 Orte zeigen kann.
+      spots.sort((a, b) => distanceKm(la, ln, a.lat ?? la, a.lng ?? ln).compareTo(distanceKm(la, ln, b.lat ?? la, b.lng ?? ln)));
+      await ensureInfo(spots.take(40).toList());
       notifyListeners();
     } catch (e) {
       debugPrint('LoclStore.exploreArea: $e');
@@ -424,6 +426,41 @@ class LoclStore extends ChangeNotifier {
   /// Im Onboarding erst nach der Erklärung nach dem Standort fragen.
   bool deferLocation = false;
 
+  /// Eigener Standort live (Belal 13.12.: hing ein paar km daneben).
+  /// Solange die App offen ist, folgt die Position dem GPS; nach ~400 m
+  /// wird die Umgebung neu geladen.
+  StreamSubscription<Position>? _posSub;
+  (double, double)? _loadedAt;
+  DateTime _lastReload = DateTime(2000);
+
+  void startTracking() {
+    // Nur mit echtem GPS (Tests geben einen eigenen Locator mit).
+    if (_posSub != null || !identical(_locator, deviceLocation)) return;
+    _loadedAt ??= (lat, lng);
+    try {
+      _posSub = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 30),
+      ).listen(_onPosition, onError: (_) {});
+    } catch (_) {}
+  }
+
+  void _onPosition(Position p) {
+    lat = p.latitude;
+    lng = p.longitude;
+    hasLocation = true;
+    for (final s in _spots.values) {
+      if (s.lat != null) s.distanceKm = distanceKm(lat, lng, s.lat!, s.lng!);
+    }
+    final from = _loadedAt;
+    final t = DateTime.now();
+    if (from == null || (distanceKm(from.$1, from.$2, lat, lng) > 0.4 && t.difference(_lastReload).inSeconds > 60)) {
+      _loadedAt = (lat, lng);
+      _lastReload = t;
+      unawaited(refreshNearby().catchError((_) {}));
+    }
+    notifyListeners();
+  }
+
   /// Standort (erneut) holen und die Umgebung neu laden.
   Future<bool> relocate() async {
     deferLocation = false;
@@ -432,9 +469,11 @@ class LoclStore extends ChangeNotifier {
     lat = loc.$1;
     lng = loc.$2;
     hasLocation = true;
+    _loadedAt = (lat, lng);
     try {
       await refreshNearby();
     } catch (_) {}
+    startTracking();
     notifyListeners();
     return true;
   }
@@ -451,6 +490,8 @@ class LoclStore extends ChangeNotifier {
       lat = loc.$1;
       lng = loc.$2;
       hasLocation = true;
+      _loadedAt = (lat, lng);
+      startTracking();
     }
     try {
       await refreshNearby();
@@ -471,7 +512,7 @@ class LoclStore extends ChangeNotifier {
     }
     spots.sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
     _nearbyIds = [for (final s in spots) s.id];
-    await ensureInfo(spots.take(20).toList());
+    await ensureInfo(spots.take(40).toList());
     await Future.wait([_loadMoments(), _loadEvents(), _loadLive(), loadMeetups()]);
     unawaited(loadCityTop());
     notifyListeners();
@@ -1014,6 +1055,7 @@ class LoclStore extends ChangeNotifier {
   @override
   void dispose() {
     _authSub?.cancel();
+    _posSub?.cancel();
     super.dispose();
   }
 }
