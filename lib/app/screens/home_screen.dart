@@ -315,7 +315,8 @@ class _HomeScreenState extends State<HomeScreen> {
       // (im Blatt "Gerade passiert" steht der Name davor).
       out.add((
         m.createdAt,
-        TickerItem('${tickerVibe(s.category, now.hour)} · ${s.name}', name: m.author.firstName, nameInSheetOnly: true, person: m.author, ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
+        TickerItem('${tickerVibe(s.category, now.hour)} · ${s.name}',
+            name: m.author.firstName, nameInSheetOnly: true, person: m.author, ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
       ));
     }
     for (final m in store.meetups) {
@@ -404,42 +405,48 @@ class _HomeScreenState extends State<HomeScreen> {
       score += p.length;
     }
     score += store.moments.where((m) => store.now.difference(m.createdAt).inMinutes < 60).length;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 6, 12, 6),
-      child: Row(children: [
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Text(vibeLine(score), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
-              Text(district ?? 'deiner Nähe',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 24, height: 1.1)),
-            ]),
+    // Belal 14.12.: Logo bleibt oben, darunter (vor dem Ticker) wie viel los ist und wo.
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+        child: Row(children: [
+          const DaleGlyph(size: 28),
+          const SizedBox(width: 4),
+          const Expanded(child: DaleWordmark(size: 26)),
+          _iconBadge(
+            icon: DaleIcons.bell,
+            label: 'Mitteilungen',
+            count: store.newActivity,
+            onTap: () async {
+              if (!await ensureSignedIn(context)) return;
+              if (mounted) LoclRoutes.bell(context);
+            },
           ),
+          const SizedBox(width: 6),
+          _iconBadge(
+            icon: DaleIcons.chat,
+            label: 'Postfach',
+            count: 0,
+            onTap: () async {
+              if (!await ensureSignedIn(context)) return;
+              if (mounted) LoclRoutes.inbox(context);
+            },
+          ),
+          const SizedBox(width: 8),
+          ViewSwitch(feed: _feed, onChanged: _setFeed),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+        child: Semantics(
+          header: true,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(vibeLine(score), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
+            Text(district ?? 'deiner Nähe', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 24, height: 1.1)),
+          ]),
         ),
-        _iconBadge(
-          icon: DaleIcons.bell,
-          label: 'Mitteilungen',
-          count: store.newActivity,
-          onTap: () async {
-            if (!await ensureSignedIn(context)) return;
-            if (mounted) LoclRoutes.bell(context);
-          },
-        ),
-        const SizedBox(width: 6),
-        _iconBadge(
-          icon: DaleIcons.chat,
-          label: 'Postfach',
-          count: 0,
-          onTap: () async {
-            if (!await ensureSignedIn(context)) return;
-            if (mounted) LoclRoutes.inbox(context);
-          },
-        ),
-        const SizedBox(width: 8),
-        ViewSwitch(feed: _feed, onChanged: _setFeed),
-      ]),
-    );
+      ),
+    ]);
   }
 
   // ---------------------------------------------------------------- Karte
