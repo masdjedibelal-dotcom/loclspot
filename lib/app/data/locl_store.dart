@@ -373,8 +373,10 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> createMeetup({String? spotId, DateTime? at, String? note, String? activity, String? groupId, String? eventId}) async {
-    await api.createMeetup(spotId: spotId, startsAt: at, note: note, activity: activity, groupId: groupId, eventId: eventId, lat: lat, lng: lng);
+  Future<void> createMeetup({String? spotId, DateTime? at, String? note, String? activity, String? groupId, String? eventId, int? spotsNeeded, List<int>? image}) async {
+    final imageUrl = image == null ? null : await api.uploadListMedia(image, 'image/jpeg');
+    await api.createMeetup(spotId: spotId, startsAt: at, note: note, activity: activity, groupId: groupId, eventId: eventId, lat: lat, lng: lng,
+        spotsNeeded: spotsNeeded, imageUrl: imageUrl);
     await loadMeetups();
   }
 

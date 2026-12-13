@@ -684,7 +684,17 @@ class LoclMeetup {
     this.areaLng,
     this.joiners = const [],
     this.interested = const [],
+    this.spotsNeeded,
+    this.imageUrl,
   });
+  /// Wie viele Leute gesucht werden (null = egal).
+  final int? spotsNeeded;
+  /// Optionales Foto zur Aktivität.
+  final String? imageUrl;
+
+  /// Noch freie Plätze (null = keine Grenze).
+  int? get spotsLeft => spotsNeeded == null ? null : (spotsNeeded! - joiners.length).clamp(0, 99);
+  bool get isFull => spotsLeft == 0;
   final double? areaLat;
   final double? areaLng;
 

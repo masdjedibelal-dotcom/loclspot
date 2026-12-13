@@ -620,6 +620,7 @@ String errorText(Object e) {
   if (m.contains('limit_dm_requests')) return 'Du hast heute schon viele neue Leute angeschrieben. Morgen geht es weiter.';
   if (m.contains('limit_')) return 'Für heute ist das Limit erreicht. Morgen geht es weiter.';
   if (m.contains('event_full')) return 'Das Event ist schon voll.';
+  if (m.contains('meetup_full')) return 'Alle Plätze sind schon vergeben.';
   if (m.contains('bad_url')) return 'Dieses Bild geht leider nicht. Lade es direkt hoch.';
   if (m.contains('name_reserved')) return 'Dieser Name ist reserviert. Nimm bitte einen anderen.';
   if (m.contains('Tageslimit')) return 'Tageslimit erreicht. Morgen geht es weiter.';
@@ -698,4 +699,41 @@ class FilterDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Container(width: 1, height: 20, margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), color: LoclColors.line);
+}
+
+/// Zeitfilter für Aktivitäten und Events (Belal 13.12.).
+const whenFilters = ['Jederzeit', 'Heute', 'Morgen', 'Wochenende'];
+
+/// Passt [t] in den Zeitfilter [when]? Ohne Zeit nur bei "Jederzeit".
+bool fitsWhen(DateTime? t, String when, DateTime now) {
+  if (when == 'Jederzeit') return true;
+  if (t == null) return false;
+  final today = DateTime(now.year, now.month, now.day);
+  final day = DateTime(t.year, t.month, t.day).difference(today).inDays;
+  return switch (when) {
+    'Heute' => day == 0,
+    'Morgen' => day == 1,
+    // Das kommende (oder laufende) Wochenende: Freitag bis Sonntag.
+    'Wochenende' => day >= 0 && day < 7 && t.weekday >= DateTime.friday,
+    _ => true,
+  };
+}
+
+/// Auswahl-Pille für den Zeitfilter.
+class WhenPill extends StatelessWidget {
+  const WhenPill({super.key, required this.value, required this.onChanged});
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) => SelectPill(
+        icon: Icons.schedule_rounded,
+        label: value,
+        onTap: (b) async {
+          final w = await showGlassMenu<String>(b, [
+            for (final w in whenFilters) GlassMenuItem(w, w == 'Jederzeit' ? Icons.all_inclusive_rounded : Icons.event_outlined, w, selected: w == value),
+          ]);
+          if (w != null) onChanged(w);
+        },
+      );
 }

@@ -14,6 +14,8 @@ import 'package:share_plus/share_plus.dart';
 import '../../config/app_config.dart';
 import '../screens/meetup_chat_screen.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'dart:typed_data';
 
 String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
@@ -128,36 +130,51 @@ class _ActCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text('${m.activity ?? 'Aktivität'} · $when', maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: ink.withValues(alpha: 0.7))),
-            SizedBox(
-              height: 18,
-              child: Text('“', style: LoclType.heading.copyWith(fontSize: 40, height: 1, color: ink.withValues(alpha: 0.25))),
-            ),
-            SizedBox(
-              height: wide ? null : textScaled(context, fs * 1.25 * lines + 2),
-              child: Text(text.isNotEmpty ? text : 'Wer kommt mit?',
-                  maxLines: wide ? 4 : lines, overflow: TextOverflow.ellipsis,
-                  style: LoclType.heading.copyWith(fontSize: fs, height: 1.25, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: ink)),
-            ),
-            const SizedBox(height: 10),
+            // Kopf: Ersteller klein links, daneben Aktivität und Zeit/Ort.
             Row(children: [
-              personAvatarOf(m.host, size: 26),
-              const SizedBox(width: 8),
+              personAvatarOf(m.host, size: 22),
+              const SizedBox(width: 6),
+              Text(mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 13, color: ink)),
+              const SizedBox(width: 6),
               Expanded(
-                child: Text(mine ? 'Du' : m.host.firstName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: LoclType.textStrong.copyWith(fontSize: 14, color: ink)),
+                child: Text('${m.activity ?? 'Aktivität'} · $when', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: ink.withValues(alpha: 0.6))),
               ),
             ]),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: wide ? null : textScaled(context, fs * 1.25 * lines + 2),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Text(text.isNotEmpty ? text : 'Wer kommt mit?',
+                      maxLines: wide ? 4 : lines, overflow: TextOverflow.ellipsis,
+                      style: LoclType.heading.copyWith(fontSize: fs, height: 1.25, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: ink)),
+                ),
+                if (m.imageUrl != null) ...[
+                  const SizedBox(width: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(width: 56, height: 56, child: NetImage(m.imageUrl!, fit: BoxFit.cover)),
+                  ),
+                ],
+              ]),
+            ),
+            if (m.spotsLeft != null) ...[
+              const SizedBox(height: 8),
+              Text(m.isFull ? 'Voll' : m.spotsLeft == 1 ? 'Noch 1 Platz frei' : 'Noch ${m.spotsLeft} Plätze frei',
+                  style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: ink.withValues(alpha: m.isFull ? 0.45 : 0.75))),
+            ],
             const SizedBox(height: 10),
             Row(children: [
               Expanded(
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: AvatarStack(people: people, total: people.length, size: 24, max: 4, suffix: 'dabei', textColor: ink),
+                  child: AvatarStack(people: people, total: people.length, size: 24, max: 3, suffix: 'dabei', textColor: ink),
                 ),
               ),
-              if (!mine)
+              if (!mine && m.isFull && !joined)
+                Text('Voll', style: LoclType.button.copyWith(fontSize: 14, color: ink.withValues(alpha: 0.45)))
+              else if (!mine)
                 Material(
                   color: joined ? ink.withValues(alpha: 0.08) : LoclColors.pureWhite,
                   shape: const StadiumBorder(),
@@ -238,7 +255,8 @@ Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group
   ));
   if (r == null || !context.mounted) return false;
   try {
-    await context.store.createMeetup(spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id);
+    await context.store.createMeetup(spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id,
+        spotsNeeded: r.spotsNeeded, image: r.image);
     if (context.mounted) showLoclSnack(context, 'Deine Aktivität ist online. Wir sagen dir, wer mitmacht.');
     return true;
   } catch (e) {
@@ -248,7 +266,9 @@ Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group
 }
 
 class _Gesuch {
-  const _Gesuch({this.activity, this.note, this.spot, this.at, this.group});
+  const _Gesuch({this.activity, this.note, this.spot, this.at, this.group, this.spotsNeeded, this.image});
+  final int? spotsNeeded;
+  final List<int>? image;
   final String? activity;
   final String? note;
   final LoclSpot? spot;
@@ -271,6 +291,18 @@ class _GesuchSheetState extends State<_GesuchSheet> {
   LoclSpot? _spot;
   LoclGroup? _group;
   String _when = 'Offen';
+  int? _need;
+  Uint8List? _image;
+
+  static const _needs = <(String, int?)>[('Egal', null), ('1', 1), ('2', 2), ('3', 3), ('4', 4), ('5+', 6), ('10+', 10)];
+
+  Future<void> _pickImage() async {
+    final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1400, imageQuality: 82);
+    if (f == null) return;
+    final b = await f.readAsBytes();
+    if (b.length > 8 * 1024 * 1024) return;
+    if (mounted) setState(() => _image = b);
+  }
 
   static const _whens = ['Offen', 'Jetzt', 'In 1 Std', 'Heute Abend', 'Morgen', 'Wochenende'];
 
@@ -426,14 +458,32 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           ),
           _label('2. Was hast du vor?'),
           TextField(controller: _note, maxLength: 140, maxLines: 5, minLines: 3, keyboardType: TextInputType.multiline, decoration: loclInput('Beschreibung', hint: 'z. B. Suche Tennispartner, mittleres Niveau')),
-          _label('3. Wo?', 'Optional'),
+          _label('3. Wie viele suchst du?', 'Wenn alle Plätze weg sind, ist die Aktivität voll'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final n in _needs) LoclChip(label: n.$1, height: 34, selected: _need == n.$2, onTap: () => setState(() => _need = n.$2)),
+          ]),
+          _label('4. Foto', 'Optional'),
+          if (_image == null)
+            _row(Icons.add_photo_alternate_outlined, 'Foto', 'Hinzufügen', _pickImage)
+          else
+            Stack(children: [
+              ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(_image!, height: 160, width: double.infinity, fit: BoxFit.cover)),
+              Positioned(
+                top: 8, right: 8,
+                child: GestureDetector(
+                  onTap: () => setState(() => _image = null),
+                  child: const CircleAvatar(radius: 15, backgroundColor: Colors.black54, child: Icon(Icons.close_rounded, size: 18, color: Colors.white)),
+                ),
+              ),
+            ]),
+          _label('5. Wo?', 'Optional'),
           _row(Icons.place_outlined, 'Ort', _spot?.name ?? 'Offen', _pickSpot, onClear: _spot == null ? null : () => setState(() => _spot = null)),
-          _label('4. Wann?', 'Optional'),
+          _label('6. Wann?', 'Optional'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final w in [if (widget.event != null) 'Zum Event', ..._whens]) LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
           ]),
           if (groups.isNotEmpty) ...[
-            _label('5. In einer Gruppe zeigen?', 'Optional'),
+            _label('7. In einer Gruppe zeigen?', 'Optional'),
             _row(Icons.groups_outlined, 'Gruppe', _group?.name ?? 'Keine', () => _pickGroup(groups.take(20).toList()),
                 onClear: _group == null ? null : () => setState(() => _group = null)),
           ],
@@ -453,7 +503,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           expand: true,
           onPressed: () => Navigator.pop(
             context,
-            _Gesuch(activity: _activity, note: _note.text, spot: _spot, at: _at(), group: _group),
+            _Gesuch(activity: _activity, note: _note.text, spot: _spot, at: _at(), group: _group, spotsNeeded: _need, image: _image),
           ),
         ),
       ),
@@ -501,6 +551,13 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                     padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
                     decoration: BoxDecoration(border: Border(left: BorderSide(color: LoclColors.ink, width: 3))),
                     child: Text('„${m.note!}“', style: LoclType.text.copyWith(fontSize: 17, fontWeight: FontWeight.w600, color: LoclColors.ink)),
+                  ),
+                ],
+                if (m.imageUrl != null) ...[
+                  const SizedBox(height: 14),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: SizedBox(height: 200, width: double.infinity, child: NetImage(m.imageUrl!, fit: BoxFit.cover)),
                   ),
                 ],
                 if (spot != null && spot.lat != null && spot.lng != null) ...[
@@ -555,7 +612,11 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                   ),
                 ],
                 const SizedBox(height: 14),
-                Text(m.joiners.isEmpty ? 'Noch niemand dabei. Mach den Anfang.' : '${m.joiners.length} kommen mit',
+                Text(
+                    [
+                      m.joiners.isEmpty ? 'Noch niemand dabei' : '${m.joiners.length} kommen mit',
+                      if (m.spotsLeft != null) m.isFull ? 'Voll' : m.spotsLeft == 1 ? 'noch 1 Platz frei' : 'noch ${m.spotsLeft} Plätze frei',
+                    ].join(' · '),
                     style: LoclType.textStrong),
                 if (m.interested.isNotEmpty)
                   Text('${m.interested.length} interessiert', style: LoclType.meta),
@@ -659,9 +720,9 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showGlassSheet(
                     const SizedBox(width: 10),
                     Expanded(
                       child: LoclButton(
-                        label: joined ? 'Bin dabei ✓' : 'Bin dabei', expand: true,
+                        label: joined ? 'Bin dabei ✓' : m.isFull ? 'Voll' : 'Bin dabei', expand: true,
                         variant: joined ? LoclButtonVariant.success : LoclButtonVariant.primary,
-                        onPressed: () async {
+                        onPressed: !joined && m.isFull ? null : () async {
                           if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
                           if (!joined && context.mounted && !await ensureTrustProfile(context)) return;
                           HapticFeedback.lightImpact();

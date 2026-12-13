@@ -34,6 +34,7 @@ class MeetupsList extends StatefulWidget {
 class _MeetupsListState extends State<MeetupsList> {
   String _area = 'Nähe';
   String? _activity;
+  String _when = 'Jederzeit';
 
   static const _areas = {'Nähe': 3.0, 'Stadt': 30.0, 'Überall': 99999.0};
 
@@ -50,6 +51,7 @@ class _MeetupsListState extends State<MeetupsList> {
     final max = _areas[_area]!;
     final all = (store.allMeetups.isEmpty ? store.meetups : store.allMeetups).where((m) {
       if (_activity != null && m.activity != _activity) return false;
+      if (!fitsWhen(m.startsAt, _when, store.now)) return false;
       if (widget.spot != null) return m.spotId == widget.spot!.id;
       final d = store.meetupDistance(m);
       if (m.host.id == store.userId) return true;
@@ -78,6 +80,8 @@ class _MeetupsListState extends State<MeetupsList> {
                 if (a != null) setState(() => _area = a);
               },
             ),
+            const SizedBox(width: 6),
+            WhenPill(value: _when, onChanged: (w) => setState(() => _when = w)),
             const FilterDivider(),
             for (final a in acts)
               Padding(

@@ -215,6 +215,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final ok = _matcher(_filter, live);
     return context.store.located
         .where((s) => s.hasName && !s.isBlocked && s.category != 'other')
+        // Freunde-Schalter: nur Spots, an denen gerade Freunde sind.
+        .where((s) => !_friendsOnly || (live.friends[s.id]?.isNotEmpty ?? false))
         .where((s) => _filter != null ? ok(s) : (live.showsUp(s) || !s.isVenue))
         .toList();
   }
@@ -456,7 +458,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final shown = _shown;
     var spots = shown != null && shown.isNotEmpty
         ? shown.map(store.spot).whereType<LoclSpot>().toList()
-        : (store.located.where((s) => s.hasName && (live.count(s.id) > 0 || live.friends.containsKey(s.id) || live.badge.containsKey(s.id))).toList()
+        : (store.located.where((s) => s.hasName && (live.count(s.id) > 0 || live.friends.containsKey(s.id))).toList()
           ..sort((a, b) => live.rank(b).compareTo(live.rank(a))));
     if (spots.isEmpty) {
       spots = store.located.where((s) => s.hasName && !s.isVenue).toList()..sort((a, b) => live.rank(b).compareTo(live.rank(a)));
@@ -492,10 +494,27 @@ class _HomeScreenState extends State<HomeScreen> {
       store.ensureInfo(next.where((s) => !s.hasName).toList());
       store.ensureCovers(next);
     });
-    final todayEvents = [
-      ...store.events.where((e) => e.isLive(store.now)),
-      ...store.eventsOn(store.now).where((e) => !e.isLive(store.now) && e.start.isAfter(store.now)),
-    ];
+    final now = store.now;
+    // Events: laufend oder in den nächsten 7 Tagen, eigene Reihe.
+    final upcomingEvents = [
+      for (final e in store.events)
+        if (e.isLive(now) || (e.start.isAfter(now) && e.start.difference(now).inDays < 7)) e
+    ]..sort((a, b) => live.rankEvent(b).compareTo(live.rankEvent(a)));
+    // Aktivitäten: nur Aktivitäten, volle (ohne mich) nicht mehr vorne.
+    final acts = [
+      for (final m in store.meetups)
+        if (!m.isFull || store.joinedMeetup(m)) m
+    ]..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
+    // Deine Pläne: selbst gestartet oder zugesagt, dazu Events mit Zusage.
+    final plans = <Object>[
+      for (final m in store.allMeetups)
+        if (store.joinedMeetup(m) && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 3))))) m,
+      for (final e in store.events)
+        if (store.isGoing(e.id) && (e.isLive(now) || e.start.isAfter(now))) e,
+    ]..sort((a, b) {
+        DateTime t(Object x) => x is LoclMeetup ? (x.startsAt ?? now.add(const Duration(days: 30))) : (x as LoclEvent).start;
+        return t(a).compareTo(t(b));
+      });
     return RefreshIndicator(
       color: LoclColors.pink,
       onRefresh: () => store.refreshNearby(),
@@ -519,12 +538,23 @@ class _HomeScreenState extends State<HomeScreen> {
               }),
             if (_hereSpot() case final here?) _HereCard(spot: here, onDone: () => setState(() => _hereAsked.add(here.id))),
             _PeopleStories(live: live),
+            if (plans.isNotEmpty) ...[
+              _SectionTitle(title: 'Deine Pläne'),
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  children: [for (final x in plans) Padding(padding: const EdgeInsets.only(right: 8), child: _PlanPill(item: x))],
+                ),
+              ),
+            ],
             _SectionTitle(
               title: 'Aktivitäten',
               action: 'Alle',
               onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
             ),
-            if (store.meetups.isEmpty && todayEvents.isEmpty)
+            if (acts.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: EmptyCard(
@@ -540,28 +570,24 @@ class _HomeScreenState extends State<HomeScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   children: [
-                    // Aktivitäten und Events gemischt, nach demselben Ranking.
-                    for (final x in live.mixed(store.meetups, todayEvents.take(6)))
+                    for (final m in acts.take(10))
                       Padding(
                         padding: const EdgeInsets.only(right: 10),
-                        child: x is LoclMeetup ? Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: x)) : _EventMini(event: x as LoclEvent),
+                        child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m)),
                       ),
                   ],
                 ),
               ),
-            if (live.weekend() case final we when we.isNotEmpty) ...[
-              _SectionTitle(title: 'Dein Wochenende'),
+            if (upcomingEvents.isNotEmpty) ...[
+              _SectionTitle(title: 'Events', action: 'Alle', onAction: () => LoclRoutes.events(context)),
               SizedBox(
-                height: textScaled(context, 240),
+                height: textScaled(context, 236),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   children: [
-                    for (final x in we)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 10),
-                        child: x is LoclMeetup ? Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: x)) : _EventMini(event: x as LoclEvent),
-                      ),
+                    for (final e in upcomingEvents.take(10))
+                      Padding(padding: const EdgeInsets.only(right: 10), child: Align(alignment: Alignment.topLeft, child: _EventMini(event: e))),
                   ],
                 ),
               ),
@@ -857,7 +883,6 @@ class _PeopleStories extends StatelessWidget {
             ]),
             const SizedBox(height: 5),
             Text('Du', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
-            Text('Moment posten', maxLines: 1, style: LoclType.meta.copyWith(fontSize: 10)),
           ]),
         ),
       ),
@@ -989,38 +1014,98 @@ class _EventMini extends StatelessWidget {
   const _EventMini({required this.event});
   final LoclEvent event;
 
+  static const _days = ['MO', 'DI', 'MI', 'DO', 'FR', 'SA', 'SO'];
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final s = store.spot(event.spotId);
     final now = store.now;
+    final img = event.imageUrl ?? (s == null ? null : store.coverFor(s));
+    final liveNow = event.isLive(now);
     return SizedBox(
-      width: 230,
-      child: SoftCard(
-        padding: EdgeInsets.zero,
+      width: 200,
+      child: GestureDetector(
         onTap: () => LoclRoutes.event(context, event),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Container(
-            height: 62,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: const BoxDecoration(color: Color(0xFF111111), borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-            child: Row(children: [
-              Text(event.isLive(now) ? 'LÄUFT' : 'EVENT',
-                  style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: LoclColors.pureWhite)),
-              const Spacer(),
-              Text(hm(event.start), style: LoclType.heading.copyWith(fontSize: 22, color: LoclColors.pureWhite)),
-            ]),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          // Bild oben, Datum als Block links oben (wie ein Kalenderblatt).
+          ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: SizedBox(
+              height: 150,
+              width: 200,
+              child: Stack(fit: StackFit.expand, children: [
+                if (img != null)
+                  NetImage(img, fit: BoxFit.cover)
+                else
+                  Container(color: spotTileColor, child: Icon(Icons.event_outlined, size: 34, color: LoclColors.grey)),
+                Positioned(
+                  left: 8,
+                  top: 8,
+                  child: Container(
+                    width: 44,
+                    padding: const EdgeInsets.symmetric(vertical: 5),
+                    decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(10)),
+                    child: Column(children: [
+                      Text(liveNow ? 'JETZT' : _days[event.start.weekday - 1],
+                          style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: liveNow ? LoclColors.pink : const Color(0xFF111111))),
+                      Text(liveNow ? hm(event.start) : '${event.start.day}',
+                          style: LoclType.heading.copyWith(fontSize: liveNow ? 13 : 18, height: 1.1, color: const Color(0xFF111111))),
+                    ]),
+                  ),
+                ),
+              ]),
+            ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(event.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong),
-              Text([if (s != null && s.hasName) s.name, if (s != null) s.distanceText].where((e) => e.isNotEmpty).join(' · '),
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
-              if (event.going > 0) Text('${event.going} gehen hin', style: LoclType.meta.copyWith(fontWeight: FontWeight.w700)),
-            ]),
+          const SizedBox(height: 8),
+          Text(event.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15)),
+          Text(
+            [hm(event.start), if (s != null && s.hasName) s.name, if (s != null) s.distanceText].where((e) => e.isNotEmpty).join(' · '),
+            maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta,
           ),
         ]),
+      ),
+    );
+  }
+}
+
+/// Ein Plan als kleine Pille: Aktivität oder Event mit Zeit.
+class _PlanPill extends StatelessWidget {
+  const _PlanPill({required this.item});
+  final Object item;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final x = item;
+    final String label;
+    final IconData icon;
+    if (x is LoclMeetup) {
+      label = '${x.activity ?? 'Aktivität'} · ${meetupWhen(x, store.now)}';
+      icon = x.activity == null ? Icons.groups_outlined : activityIcon(x.activity!);
+    } else {
+      final e = x as LoclEvent;
+      label = '${e.title} · ${e.isLive(store.now) ? 'Jetzt' : '${_EventMini._days[e.start.weekday - 1][0]}${_EventMini._days[e.start.weekday - 1][1].toLowerCase()} ${hm(e.start)}'}';
+      icon = Icons.event_outlined;
+    }
+    return Material(
+      color: LoclColors.cream,
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: () => x is LoclMeetup ? showMeetup(context, x) : LoclRoutes.event(context, x as LoclEvent),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          alignment: Alignment.center,
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(icon, size: 16, color: LoclColors.ink),
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 220),
+              child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13)),
+            ),
+          ]),
+        ),
       ),
     );
   }
@@ -1041,7 +1126,6 @@ class _LiveSpotCard extends StatelessWidget {
     final cover = store.coverFor(spot);
     final count = live.count(spot.id);
     final fr = live.friends[spot.id] ?? const <LoclPerson>[];
-    final badge = live.badge[spot.id];
 
     Widget tile(String? url, double h, {int more = 0}) => ClipRRect(
           borderRadius: BorderRadius.circular(14),
@@ -1097,7 +1181,6 @@ class _LiveSpotCard extends StatelessWidget {
               top: 8,
               child: Row(children: [
                 if (count > 0) _Pill(dot: true, text: '$count gerade da'),
-                if (badge != null) ...[const SizedBox(width: 6), _Pill(text: badge, dark: true)],
               ]),
             ),
             if (moments.isNotEmpty)

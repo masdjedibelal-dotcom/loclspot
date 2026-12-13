@@ -111,7 +111,7 @@ abstract class LoclApi {
   Future<List<(String, int)>> groupSpots(String groupId);
   /// Communities, deren Mitglieder oft an diesem Spot sind.
   Future<List<(String, int)>> spotGroups(String spotId);
-  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng});
+  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng, int? spotsNeeded, String? imageUrl});
   Future<List<LoclPerson>> groupMembers(String groupId);
   /// Ids der Admins (Rolle host) einer Gruppe.
   Future<Set<String>> groupHosts(String groupId);
@@ -1013,7 +1013,7 @@ class SupabaseLoclApi implements LoclApi {
   Future<List<LoclMeetup>> meetups() async {
     final now = DateTime.now().toUtc().toIso8601String();
     final data = await _db.from('meetups')
-        .select('id, spot_id, starts_at, note, activity, group_id, event_id, area_lat, area_lng, host:profiles!meetups_host_id_fkey($_personCols), '
+        .select('id, spot_id, starts_at, note, activity, group_id, event_id, area_lat, area_lng, spots_needed, image_url, host:profiles!meetups_host_id_fkey($_personCols), '
             'joins:meetup_joins(status, user:profiles!meetup_joins_user_id_fkey($_personCols))')
         .gt('expires_at', now).order('starts_at', nullsFirst: false).limit(60);
     return [
@@ -1029,6 +1029,8 @@ class SupabaseLoclApi implements LoclApi {
             eventId: r['event_id'] == null ? null : '${r['event_id']}',
             areaLat: (r['area_lat'] as num?)?.toDouble(),
             areaLng: (r['area_lng'] as num?)?.toDouble(),
+            spotsNeeded: (r['spots_needed'] as num?)?.toInt(),
+            imageUrl: r['image_url'] as String?,
             host: LoclPerson.fromJson(Map<String, dynamic>.from(r['host'] as Map)),
             joiners: [
               for (final j in (r['joins'] as List? ?? const []))
@@ -1043,7 +1045,7 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng}) async {
+  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng, int? spotsNeeded, String? imageUrl}) async {
     // Ohne Ort nur grob die Gegend speichern (auf ca. 1 km gerundet).
     double round(double v) => (v * 100).round() / 100;
     await _db.from('meetups').insert({
@@ -1054,6 +1056,8 @@ class SupabaseLoclApi implements LoclApi {
       if (activity != null) 'activity': activity,
       if (groupId != null) 'group_id': groupId,
       if (eventId != null) 'event_id': eventId,
+      if (spotsNeeded != null) 'spots_needed': spotsNeeded,
+      if (imageUrl != null) 'image_url': imageUrl,
       if (spotId == null && lat != null && lng != null) ...{'area_lat': round(lat), 'area_lng': round(lng)},
     });
   }

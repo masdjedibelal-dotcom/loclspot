@@ -206,7 +206,8 @@ class LiveNow {
     final unseen = (store.momentsBySpot[s.id] ?? const <LoclMoment>[]).where((m) => !store.isSeen(m.id)).length;
     return Ranking.score(
       friends: friends[s.id]?.length ?? 0,
-      busy: present(s.id) * 2 + momentsToday(s.id) + (badge.containsKey(s.id) ? 2 : 0) + (eventPrio[s.id] ?? 0) * 2,
+      // Events/Aktivitäten am Spot heben den Spot nicht mehr nach vorne (eigene Reihen).
+      busy: present(s.id) * 2 + momentsToday(s.id),
       km: s.distanceKm,
       freshMinutes: freshMin,
       personal: (store.isSaved(s.id) ? 1 : 0) + (store.interestScore(spotInterests(s)) > 0 ? 2 : 0),

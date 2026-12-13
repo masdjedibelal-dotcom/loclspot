@@ -19,55 +19,23 @@ class EventsScreen extends StatefulWidget {
 }
 
 class _EventsScreenState extends State<EventsScreen> {
-  String _filter = 'Alle';
+  String _when = 'Jederzeit';
+  bool _mine = false;
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final now = store.now;
-    final today = DateTime(now.year, now.month, now.day);
-    bool weekend(LoclEvent e) {
-      final d = DateTime(e.start.year, e.start.month, e.start.day);
-      final diff = d.difference(today).inDays;
-      return diff >= 0 && diff < 8 && (e.start.weekday >= 5);
-    }
-
-    final myGroupIds = store.myGroups.map((g) => g.id).toSet();
-    bool sameDay(DateTime a) => a.year == now.year && a.month == now.month && a.day == now.day;
-    // Aktivität "läuft", wenn sie vor bis zu 2 h begonnen hat oder in der nächsten Stunde startet.
-    bool meetupLive(LoclMeetup m) {
-      final t = m.startsAt;
-      if (t == null) return false;
-      final d = t.difference(now).inMinutes;
-      return d > -120 && d <= 60;
-    }
-
-    bool eventOk(LoclEvent e) => switch (_filter) {
-          'Läuft jetzt' => e.isLive(now),
-          'Heute' => store.eventsOn(now).contains(e) || e.isLive(now),
-          'Wochenende' => weekend(e),
-          'Meine Gruppen' => e.groupId != null && myGroupIds.contains(e.groupId),
-          'Meine' => store.isGoing(e.id) || store.isInterested(e.id),
-          _ => true,
-        };
-    bool meetupOk(LoclMeetup m) => switch (_filter) {
-          'Läuft jetzt' => meetupLive(m),
-          'Heute' => m.startsAt != null && sameDay(m.startsAt!),
-          'Wochenende' => m.startsAt != null && m.startsAt!.difference(today).inDays < 8 && m.startsAt!.weekday >= 5,
-          'Meine Gruppen' => m.groupId != null && myGroupIds.contains(m.groupId),
-          'Meine' => store.joinedMeetup(m) || store.interestedMeetup(m),
-          _ => true,
-        };
-
-    final filtered = store.events.where(eventOk).toList();
-    final meetups = store.meetups.where(meetupOk).toList();
+    // Nur Events (Aktivitäten stehen in der Community), nach Zeit gefiltert.
+    final filtered = store.events
+        .where((e) => (e.isLive(now) && _when != 'Morgen') || (e.start.isAfter(now) && fitsWhen(e.start, _when, now)))
+        .where((e) => !_mine || store.isGoing(e.id) || store.isInterested(e.id))
+        .toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
     final live = filtered.where((e) => e.isLive(now)).toList();
     final todayList = filtered.where((e) => !e.isLive(now) && store.eventsOn(now).contains(e)).toList();
     final later = filtered.where((e) => !e.isLive(now) && !store.eventsOn(now).contains(e)).toList();
-    final liveM = meetups.where(meetupLive).toList();
-    final todayM = meetups.where((m) => !meetupLive(m) && m.startsAt != null && sameDay(m.startsAt!)).toList();
-    final laterM = meetups.where((m) => !meetupLive(m) && (m.startsAt == null || !sameDay(m.startsAt!))).toList();
-    final empty = filtered.isEmpty && meetups.isEmpty;
+    final empty = filtered.isEmpty;
     final bySpot = store.momentsBySpot;
 
     Widget card(LoclEvent e) => Padding(
@@ -76,11 +44,6 @@ class _EventsScreenState extends State<EventsScreen> {
             event: e, spot: store.spot(e.spotId), live: e.isLive(now),
             liveMoments: bySpot[e.spotId]?.length ?? 0, going: store.isGoing(e.id),
           ),
-        );
-
-    Widget mcard(LoclMeetup m) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: MeetupCard(meetup: m, width: null),
         );
 
     return Scaffold(
@@ -104,50 +67,36 @@ class _EventsScreenState extends State<EventsScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 children: [
-                  for (final f in ['Alle', 'Läuft jetzt', 'Heute', 'Wochenende', 'Meine', 'Meine Gruppen'])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: LoclChip(label: f, selected: _filter == f, onTap: () => setState(() => _filter = f)),
-                    ),
+                  WhenPill(value: _when, onChanged: (w) => setState(() => _when = w)),
+                  const FilterDivider(),
+                  SmallChip(label: 'Meine', selected: _mine, onTap: () => setState(() => _mine = !_mine)),
                 ],
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (empty && _filter == 'Läuft jetzt')
-                  EmptyCard(
-                    icon: Icons.schedule_rounded,
-                    title: 'Gerade läuft nichts in deiner Nähe',
-                    action: 'Aktivität starten',
-                    onAction: () => startMeetupAnywhere(context),
-                  )
-                else if (empty)
+                if (empty)
                   EmptyCard(
                     icon: Icons.event_outlined,
-                    title: 'Noch keine Events hier',
-                    action: 'Spot suchen',
-                    onAction: () => LoclRoutes.search(context),
+                    title: _when == 'Jederzeit' && !_mine ? 'Gerade keine Events in deiner Nähe' : 'Nichts gefunden',
                   ),
-                if (live.isNotEmpty || liveM.isNotEmpty) ...[
+                if (live.isNotEmpty) ...[
                   const LoclSectionLabel('Läuft gerade'),
                   const SizedBox(height: 8),
                   for (final e in live) card(e),
-                  for (final m in liveM) mcard(m),
                 ],
-                if (todayList.isNotEmpty || todayM.isNotEmpty) ...[
+                if (todayList.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   const LoclSectionLabel('Heute in deiner Nähe'),
                   const SizedBox(height: 8),
                   for (final e in todayList) card(e),
-                  for (final m in todayM) mcard(m),
                 ],
-                if (later.isNotEmpty || laterM.isNotEmpty) ...[
+                if (later.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   const LoclSectionLabel('Demnächst'),
                   const SizedBox(height: 8),
                   for (final e in later) card(e),
-                  for (final m in laterM) mcard(m),
                 ],
               ]),
             ),
