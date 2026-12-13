@@ -65,12 +65,16 @@ class _ListsScreenState extends State<ListsScreen> {
     final now = store.now;
     final today = DateTime(now.year, now.month, now.day);
     bool fits(LoclEvent e) {
-      if (!(e.isLive(now) || e.start.isAfter(now))) return false;
-      final d = DateTime(e.start.year, e.start.month, e.start.day).difference(today).inDays;
-      if (d > 7) return false;
+      final running = e.isLive(now) || (e.isMultiDay && e.runsOn(now));
+      if (!(running || e.start.isAfter(now))) return false;
+      final d = running ? 0 : DateTime(e.start.year, e.start.month, e.start.day).difference(today).inDays;
+      // Belal 13.12.: Zeitraum wählbar statt nur "diese Woche".
       return switch (_week) {
         'Heute' => d <= 0,
-        'Wochenende' => e.start.weekday >= DateTime.friday && d <= 6,
+        'Wochenende' => (running && now.weekday >= DateTime.friday) || (e.start.weekday >= DateTime.friday && d <= 6) || (e.isMultiDay && d <= 6),
+        'Diese Woche' => d <= 7,
+        'Diesen Monat' => d <= 31,
+        'Dieses Jahr' => e.start.year == now.year || d <= 365,
         _ => true,
       };
     }
@@ -156,12 +160,16 @@ class _ListsScreenState extends State<ListsScreen> {
                 ]),
               ),
             ),
-            // Diese Woche
-            title('Diese Woche',
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  for (final t in ['Heute', 'Wochenende', 'Alle'])
-                    Padding(padding: const EdgeInsets.only(left: 6), child: SmallChip(label: t, selected: _week == t, onTap: () => setState(() => _week = t))),
-                ])),
+            // Events mit Zeitraum (Belal 13.12.)
+            title('Events'),
+            SizedBox(
+              height: 36,
+              child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(16, 0, 16, 0), children: [
+                for (final t in const ['Heute', 'Wochenende', 'Diese Woche', 'Diesen Monat', 'Dieses Jahr', 'Alle'])
+                  Padding(padding: const EdgeInsets.only(right: 6), child: SmallChip(label: t, selected: _week == t, onTap: () => setState(() => _week = t))),
+              ]),
+            ),
+            const SizedBox(height: 10),
             if (week.isEmpty && store.loading)
               const _RowSkeleton(height: 236, width: 200)
             else if (week.isEmpty)

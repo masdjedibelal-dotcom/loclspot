@@ -496,7 +496,7 @@ class SupabaseLoclApi implements LoclApi {
         .gte('spot.lat', lat - b.dLat).lte('spot.lat', lat + b.dLat)
         .gte('spot.lng', lng - b.dLng).lte('spot.lng', lng + b.dLng)
         .order('starts_at')
-        .limit(100);
+        .limit(300);
     return [for (final r in _rows(data)) LoclEvent.fromJson(r)];
   }
 

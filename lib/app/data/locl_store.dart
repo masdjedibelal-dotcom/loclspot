@@ -250,8 +250,11 @@ class LoclStore extends ChangeNotifier {
   /// Alle bekannten Spots mit Ort (für die Karte).
   List<LoclSpot> get located {
     final chains = chainLike;
+    // Orte mit Event zählen immer (Belal 13.12.: Events gehören auf die Karte),
+    // auch wenn Google sie keiner unserer Arten zuordnet (Plätze, Hallen).
+    final eventSpots = {for (final e in events) e.spotId};
     return _spots.values
-        .where((s) => s.lat != null && s.category != 'other' && !s.isBlocked && !s.isJunk && !chains.contains(s.info?.name.toLowerCase()))
+        .where((s) => s.lat != null && (s.category != 'other' || eventSpots.contains(s.id)) && !s.isBlocked && !s.isJunk && !chains.contains(s.info?.name.toLowerCase()))
         .toList();
   }
 
