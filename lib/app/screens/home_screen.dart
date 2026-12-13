@@ -315,7 +315,7 @@ class _HomeScreenState extends State<HomeScreen> {
       // (im Blatt "Gerade passiert" steht der Name davor).
       out.add((
         m.createdAt,
-        TickerItem(s.name, name: m.author.firstName, nameInSheetOnly: true, person: m.author, ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
+        TickerItem('${tickerVibe(s.category, now.hour)} · ${s.name}', name: m.author.firstName, nameInSheetOnly: true, person: m.author, ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
       ));
     }
     for (final m in store.meetups) {
@@ -332,20 +332,20 @@ class _HomeScreenState extends State<HomeScreen> {
       final at = whenText(t, now);
       out.add((
         now.subtract(Duration(minutes: (180 - mins) ~/ 2)),
-        TickerItem('startet $what $at${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
+        TickerItem('startet ${activityEmoji(what)} $what $at${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
             name: m.host.firstName, person: m.host, onTap: () => showMeetup(context, m))
       ));
     }
     for (final e in store.events) {
       if (!e.isLive(now)) continue;
-      out.add((e.start, TickerItem('Läuft gerade: ${e.title}', icon: DaleIcons.event, onTap: () => LoclRoutes.event(context, e))));
+      out.add((e.start, TickerItem('🎉 Läuft gerade: ${e.title}', icon: DaleIcons.event, onTap: () => LoclRoutes.event(context, e))));
     }
     for (final s in store.located) {
       final w = crowdWord(live.present(s.id), growing: live.growing(s.id));
       if (w != null && s.hasName) {
         out.add((
           now.subtract(const Duration(minutes: 30)),
-          TickerItem(w, name: s.name, image: store.coverFor(s), icon: categoryIcon(s.category), onTap: () => LoclRoutes.spot(context, s))
+          TickerItem('🔥 ${w.toLowerCase()}', name: s.name, image: store.coverFor(s), icon: categoryIcon(s.category), onTap: () => LoclRoutes.spot(context, s))
         ));
       }
     }

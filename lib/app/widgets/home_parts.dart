@@ -843,6 +843,38 @@ class _ActRow extends StatelessWidget {
 
 /// Ruhige Andrang-Wörter (Belal: ehrlich, nur ab Schwelle).
 /// "Wird voll" nur, wenn gerade wirklich Leute dazukommen (Belal 13.12.).
+/// Ticker (Belal 14.12.): je Ort ein Emoji und 2–3 Wörter, was man da macht.
+String tickerVibe(String category, int hour) => switch (category) {
+      'cafe' => hour < 11 ? '☕ beim Frühstück' : '☕ auf einen Kaffee',
+      'food' => hour < 15 ? '🍝 beim Mittagessen' : '🍜 beim Essen',
+      'bar' => '🍻 auf ein Bier',
+      'nightlife' => '🪩 am Feiern',
+      'outdoor' => hour >= 17 ? '🌇 draußen chillen' : '🌳 draußen unterwegs',
+      'culture' => '🎨 schaut sich was an',
+      'sport' => '💪 beim Sport',
+      'shopping' => '🛍️ am Bummeln',
+      _ => '📍 unterwegs',
+    };
+
+/// Emoji zu einer Aktivität (Stichwörter, sonst 🙌).
+String activityEmoji(String what) {
+  final w = what.toLowerCase();
+  const map = {
+    'kaffee': '☕', 'brunch': '🥐', 'frühstück': '🥐', 'essen': '🍜', 'pizza': '🍕', 'ramen': '🍜', 'sushi': '🍣',
+    'bier': '🍻', 'drink': '🍸', 'wein': '🍷', 'bar': '🍸', 'party': '🪩', 'techno': '🪩', 'feiern': '🪩', 'tanzen': '💃',
+    'laufen': '🏃', 'joggen': '🏃', 'lauf': '🏃', 'radl': '🚲', 'rad': '🚲', 'wandern': '🥾', 'spazier': '🚶',
+    'boulder': '🧗', 'klettern': '🧗', 'yoga': '🧘', 'tennis': '🎾', 'padel': '🎾', 'fußball': '⚽', 'kicken': '⚽',
+    'volleyball': '🏐', 'basketball': '🏀', 'schwimm': '🏊', 'surf': '🏄', 'sauna': '🧖', 'fitness': '💪', 'gym': '💪',
+    'spiel': '🎲', 'karten': '🃏', 'quiz': '🧠', 'kino': '🎬', 'film': '🎬', 'konzert': '🎶', 'musik': '🎶',
+    'museum': '🖼️', 'ausstellung': '🖼️', 'theater': '🎭', 'comedy': '😂', 'flohmarkt': '🛍️', 'shopping': '🛍️',
+    'picknick': '🧺', 'grillen': '🔥', 'see': '🌊', 'baden': '🌊', 'foto': '📸', 'lesen': '📚', 'lernen': '📚', 'kochen': '🍳',
+  };
+  for (final e in map.entries) {
+    if (w.contains(e.key)) return e.value;
+  }
+  return '🙌';
+}
+
 String? crowdWord(int present, {bool growing = false}) => present >= 12
     ? 'Richtig voll'
     : present >= 6 && growing
