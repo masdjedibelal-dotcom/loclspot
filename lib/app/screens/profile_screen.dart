@@ -70,7 +70,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final store = context.store;
     if (!store.signedIn) return _guest(context);
     final me = store.me;
-    final myMeetups = [for (final m in store.meetups) if (m.host.id == store.userId) m];
+    // Eigene und zugesagte Aktivitäten (Belal 13.12.).
+    final myMeetups = [for (final m in store.allMeetups) if (store.joinedMeetup(m)) m];
     final friends = _friends;
     return Scaffold(
       backgroundColor: LoclColors.white,
