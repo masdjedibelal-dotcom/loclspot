@@ -32,8 +32,8 @@ class _ListsScreenState extends State<ListsScreen> {
   String _tab = 'Neu';
   String _week = 'Heute';
   String _mood = 'cafe';
-  bool _nearOnly = false;
-  double get _maxKm => _nearOnly ? 4 : 25;
+  double _km = 1.6;
+  double get _maxKm => _km;
 
   Future<void> _newList() => createNewList(context);
 
@@ -180,7 +180,13 @@ class _ListsScreenState extends State<ListsScreen> {
             // ihre 5 besten Orte; Umgebung / Ganze Stadt; "Alle" = alle Listen.
             title('Top-Listen',
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  NearCityToggle(near: _nearOnly, onChanged: (n) => setState(() => _nearOnly = n)),
+                  ReachSelect(km: _km, onChanged: (v) async {
+                    setState(() => _km = v);
+                    final store = context.store;
+                    if (v > 2) await store.loadArea(v);
+                    await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= v).take(60).toList());
+                    if (mounted) setState(() {});
+                  }),
                   TextButton(
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TopListsScreen(maxKm: _maxKm))),
                     style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
@@ -228,7 +234,7 @@ class _ListsScreenState extends State<ListsScreen> {
                   child: TextButton(
                     onPressed: () {
                       final l = systemLists.firstWhere((x) => x.$3 == _mood);
-                      LoclRoutes.cityList(context, title: _nearOnly ? '${l.$2} in der Nähe' : l.$2, category: l.$3, color: l.$4, maxKm: _maxKm);
+                      LoclRoutes.cityList(context, title: l.$2, category: l.$3, color: l.$4, maxKm: _maxKm);
                     },
                     style: TextButton.styleFrom(foregroundColor: LoclColors.ink, padding: EdgeInsets.zero),
                     child: Text('Ganze Liste ansehen', style: LoclType.textStrong.copyWith(fontSize: 14, decoration: TextDecoration.underline)),

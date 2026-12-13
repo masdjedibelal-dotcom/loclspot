@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
+import '../data/live_now.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
@@ -7,46 +8,44 @@ import '../widgets/common.dart';
 
 /// System-Listen von dale (eigene Bewertung, ohne Ketten): Chip-Name, Titel,
 /// Kategorie, Farbe, Symbol. Dieselben Kategorien wie die Pin-Farben.
-/// Umschalter Nähe | Stadt mit klar markiertem aktivem Teil (schwarz),
-/// überall gleich: Entdecken, alle Top-Listen, einzelne Liste.
-class NearCityToggle extends StatelessWidget {
-  const NearCityToggle({super.key, required this.near, required this.onChanged});
-  final bool near;
-  final ValueChanged<bool> onChanged;
+/// Erreichbarkeit wie im Feed (Belal 13.12.): 10/20 Min. zu Fuß, 30 Min. /
+/// 1 Std. Auto. Kleine Pille mit Symbol, Tipp öffnet die Auswahl.
+class ReachSelect extends StatelessWidget {
+  const ReachSelect({super.key, required this.km, required this.onChanged});
+  final double km;
+  final ValueChanged<double> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    Widget part(bool n, IconData icon, String label) {
-      final on = near == n;
-      return Semantics(
+    final label = reachLabel(km);
+    final car = label.contains('Auto');
+    final short = label.replaceAll(' zu Fuß', '').replaceAll(' mit dem Auto', '').replaceAll('Min.', 'Min').trim();
+    return Builder(
+      builder: (b) => Semantics(
         button: true,
-        selected: on,
-        label: label,
+        label: '$label, ändern',
         excludeSemantics: true,
         child: GestureDetector(
-          onTap: () => onChanged(n),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(color: on ? const Color(0xFF111111) : Colors.transparent, borderRadius: BorderRadius.circular(999)),
+          onTap: () async {
+            final v = await showGlassMenu<double>(b, [
+              for (final r in reachOptions)
+                GlassMenuItem(r.$1, r.$3 == 'walk' ? Icons.directions_walk_rounded : Icons.directions_car_rounded, r.$2, selected: label == r.$2),
+            ]);
+            if (v != null) onChanged(v);
+          },
+          child: Container(
+            height: 34,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(999)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icon, size: 15, color: on ? Colors.white : const Color(0xFF666666)),
+              Icon(car ? Icons.directions_car_rounded : Icons.directions_walk_rounded, size: 16, color: Colors.white),
               const SizedBox(width: 4),
-              Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: on ? Colors.white : const Color(0xFF666666))),
+              Text(short, style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
+              const Icon(Icons.expand_more_rounded, size: 18, color: Colors.white),
             ]),
           ),
         ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: const Color(0xFFF0F0F0), borderRadius: BorderRadius.circular(999)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        part(true, Icons.near_me_rounded, 'Nähe'),
-        part(false, Icons.location_city_rounded, 'Stadt'),
-      ]),
+      ),
     );
   }
 }
@@ -91,7 +90,11 @@ class _TopListsScreenState extends State<TopListsScreen> {
               const BackButtonRound(),
               const SizedBox(width: 10),
               Expanded(child: Text('Top-Listen', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 26))),
-              NearCityToggle(near: maxKm < 25, onChanged: (n) => setState(() => maxKm = n ? 4 : 25)),
+              ReachSelect(km: maxKm, onChanged: (v) async {
+                setState(() => maxKm = v);
+                if (v > 2) await store.loadArea(v);
+                if (mounted) setState(() {});
+              }),
             ]),
           ),
           Padding(

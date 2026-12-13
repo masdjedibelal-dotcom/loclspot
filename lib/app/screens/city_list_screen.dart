@@ -3,7 +3,7 @@ import '../../design/locl_design.dart';
 import '../routes.dart';
 import '../widgets/common.dart';
 import '../widgets/spot_map.dart' show categoryIcon;
-import 'all_lists_screen.dart' show NearCityToggle;
+import 'all_lists_screen.dart' show ReachSelect;
 
 /// Automatische Stadt-Liste, z. B. "Top Kaffee in deiner Stadt".
 class CityListScreen extends StatefulWidget {
@@ -37,10 +37,13 @@ class _CityListScreenState extends State<CityListScreen> {
     setState(() => _order = null);
     // Breiter Kandidatenkreis, damit gute Orte nicht fehlen, nur weil ihre
     // Bewertung noch nicht geladen war.
+    // Größere Reichweite: Orte bis dorthin aus der Datenbank holen.
+    if (_maxKm > 2) await store.loadArea(_maxKm);
+    if (!mounted || run != _run) return;
     final cand = store.cityList(widget.category, n: 60, maxKm: _maxKm);
     await store.ensureInfo(cand);
     if (!mounted || run != _run) return;
-    final top = store.cityList(widget.category, n: 20, maxKm: _maxKm).where((s) => s.hasName).toList();
+    final top = store.cityList(widget.category, n: 10, maxKm: _maxKm).where((s) => s.hasName).toList();
     await Future.wait([
       for (var i = 0; i < top.length; i += 12) store.ensureCovers(top.sublist(i, i + 12 > top.length ? top.length : i + 12)),
     ]);
@@ -74,7 +77,7 @@ class _CityListScreenState extends State<CityListScreen> {
                     gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x33000000), Color(0x00000000), Color(0xB0000000)], stops: [0, 0.35, 1]),
                   ),
                 ),
-                const Positioned(left: 10, top: 10, child: BackButtonRound()),
+                const Positioned(left: 10, top: 10, child: BackButtonRound(glass: true)),
                 Positioned(
                   left: 18,
                   right: 18,
@@ -93,10 +96,10 @@ class _CityListScreenState extends State<CityListScreen> {
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,
-            child: NearCityToggle(
-              near: _maxKm < 25,
-              onChanged: (n) {
-                setState(() => _maxKm = n ? 4 : 25);
+            child: ReachSelect(
+              km: _maxKm,
+              onChanged: (v) {
+                setState(() => _maxKm = v);
                 _load();
               },
             ),

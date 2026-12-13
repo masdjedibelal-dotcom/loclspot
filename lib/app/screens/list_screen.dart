@@ -248,17 +248,23 @@ class _ListScreenState extends State<ListScreen> {
       body: Stack(children: [ListView(padding: EdgeInsets.zero, children: [
         // Kopf (Belal 13.12.): erst Titel, dann Beschreibung, dann die
         // Bilder als Bento. Text auf Weiß, damit er gut lesbar ist.
-        Padding(
-          padding: EdgeInsets.fromLTRB(20, top + 68, 20, 0),
+        // Farbiger Kopf (Belal 13.12.: "Header war andere Farbe"): helle
+        // Farbe je Liste, Titel und Beschreibung darauf, Bento darunter.
+        Container(
+          decoration: BoxDecoration(
+            color: const [LoclColors.lavender, LoclColors.butter, LoclColors.ice, LoclColors.mintLight, LoclColors.blush][_list.id.hashCode.abs() % 5],
+            borderRadius: const BorderRadius.vertical(bottom: Radius.circular(28)),
+          ),
+          padding: EdgeInsets.fromLTRB(20, top + 68, 20, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Liste · ${plural(_list.spotIds.length, 'Spot', 'Spots')}',
-                style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.grey)),
+                style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: const Color(0xFF555555))),
             const SizedBox(height: 6),
             Text(_list.title,
-                style: LoclType.title.copyWith(fontSize: _list.title.length > 28 ? 28 : 34, color: LoclColors.ink, height: 1.08)),
+                style: LoclType.title.copyWith(fontSize: _list.title.length > 28 ? 28 : 34, color: const Color(0xFF111111), height: 1.08)),
             if (desc.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Text(desc, style: LoclType.text.copyWith(fontSize: 16, height: 1.45, color: LoclColors.ink)),
+              Text(desc, style: LoclType.text.copyWith(fontSize: 16, height: 1.45, color: const Color(0xFF111111))),
             ],
             const SizedBox(height: 16),
             _coverBento(cover),
