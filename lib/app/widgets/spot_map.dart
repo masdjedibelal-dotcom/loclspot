@@ -274,9 +274,7 @@ class _SpotMapState extends State<SpotMap> {
     final f = widget.focus;
     if (f != null && f != old.focus) {
       final s = widget.spots.where((x) => x.id == f && x.lat != null).firstOrNull;
-      // Steht der Pin schon frei im Bild (Karussell = sichtbare Pins), nur
-      // hervorheben und die Karte NICHT bewegen: kein Springen durch die Stadt.
-      if (s != null && _inSafeArea(s.lat!, s.lng!)) return;
+      // Belal 13.12. abends: die Karte fährt beim Wischen im Karussell mit.
       // Während der Nutzer selbst schiebt, nie die Kamera übernehmen.
       if (_userMoving) return;
       if (s != null) {
@@ -511,37 +509,24 @@ class _SpotMapState extends State<SpotMap> {
     return gm.BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), imagePixelRatio: _pr);
   }
 
-  /// Figur (Belal 13.12.): Shirt in der gewählten Farbe, Kopf = Profilbild,
-  /// darunter ein Namensschild. Für "Du" und Freunde gleich.
+  /// Person auf der Karte (Belal 13.12. abends): nur das runde Profilbild
+  /// mit Rand, darunter ein Namensschild. Kein schwarzer Figur-Körper mehr.
   Future<gm.BitmapDescriptor> _figure(LoclPerson? p, String label, {required bool me}) async {
     const w = 80.0, h = 84.0;
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec)..scale(_pr);
-    // Körper
-    const bodySize = Size(36, 26);
-    canvas.save();
-    canvas.translate(w / 2 - bodySize.width / 2, 30);
-    final path = FigureBodyPainter.body(bodySize);
-    canvas.drawPath(
-        path.shift(const Offset(0, 2)),
+    const c = Offset(w / 2, 34);
+    canvas.drawCircle(
+        c.translate(0, 2),
+        21,
         Paint()
           ..color = const Color(0x40000000)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
-    canvas.drawPath(path, Paint()..color = figureColor(p?.figure ?? 0));
-    canvas.drawPath(
-        path,
-        Paint()
-          ..color = Colors.white
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2);
-    canvas.restore();
-    // Kopf
-    const c = Offset(w / 2, 22);
     if (p != null) {
-      await _avatar(canvas, p, c, 14, ring: me ? const Color(0xFF111111) : LoclColors.pink, ringW: 2.5);
+      await _avatar(canvas, p, c, 18, ring: me ? const Color(0xFF111111) : LoclColors.pink, ringW: 3);
     } else {
-      canvas.drawCircle(c, 16, Paint()..color = Colors.white);
-      canvas.drawCircle(c, 14, Paint()..color = LoclColors.pink);
+      canvas.drawCircle(c, 21, Paint()..color = Colors.white);
+      canvas.drawCircle(c, 18, Paint()..color = LoclColors.pink);
     }
     final tp = TextPainter(
       text: TextSpan(
@@ -1033,7 +1018,7 @@ class _SpotMapState extends State<SpotMap> {
     return Stack(children: [
       Positioned.fill(child: map),
       Positioned(
-        top: widget.padding.top + 6,
+        top: widget.padding.top + 44, // unter Filter und Ticker
         left: 0,
         right: 0,
         child: Center(

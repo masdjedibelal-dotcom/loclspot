@@ -186,8 +186,8 @@ void main() {
     await settle(tester);
     expect(find.text('Boulderwelt'), findsWidgets);
     expect(find.text('Bin dabei'), findsOneWidget);
-    expect(find.text('Ganze Seite'), findsOneWidget);
-    await tester.tap(find.text('Ganze Seite'));
+    expect(find.text('Details'), findsOneWidget);
+    await tester.tap(find.text('Details'));
     await settle(tester);
     expect(opened, isTrue);
     expect(tester.takeException(), isNull);

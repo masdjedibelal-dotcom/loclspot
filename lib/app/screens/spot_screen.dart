@@ -333,7 +333,7 @@ class _SpotScreenState extends State<SpotScreen> {
                     width: 36.0 + 26 * ((named.take(3).length - 1) + (extra > 0 ? 1 : 0)),
                     child: Stack(children: [
                       for (final (i, p) in named.take(3).indexed)
-                        Positioned(left: i * 26.0, child: personAvatarOf(p, size: 36, ring: true)),
+                        Positioned(left: i * 26.0, child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)), child: personAvatarOf(p, size: 36))),
                       if (extra > 0)
                         Positioned(
                           left: named.take(3).length * 26.0,

@@ -36,6 +36,7 @@ final homeMapOpen = ValueNotifier<bool>(false);
 class _HomeScreenState extends State<HomeScreen> {
   bool _feed = true;
   HomeFilter _filter = HomeFilter.forYou;
+  bool _newArea = false;
   String? _focus;
 
   /// Karussell wird gerade an die sichtbaren Pins angepasst (kein Wisch).
@@ -185,9 +186,9 @@ class _HomeScreenState extends State<HomeScreen> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 14),
           children: [
-            for (final f in HomeFilter.values)
-              // Belal 13.12.: "Meine Gruppen" ergibt auf der Karte keinen Sinn.
-              if (f != HomeFilter.myGroups || (!glass && context.store.myGroups.isNotEmpty))
+            // Belal 13.12. abends: nur Für dich, Freunde, Heute. "Gruppen" und
+            // "Allein hin" ergeben bei "jetzt und in der Nähe" keinen Sinn.
+            for (final f in const [HomeFilter.forYou, HomeFilter.withFriends, HomeFilter.today])
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
                   child: FilterPill(
@@ -476,7 +477,12 @@ class _HomeScreenState extends State<HomeScreen> {
       searchButton: !mini,
       onSpotTap: (s) => mini ? _setFeed(false) : _pickSpot(s),
       rank: live.rank,
-      onAreaChanged: mini ? null : (la, ln) => store.exploreArea(la, ln),
+      onAreaChanged: mini
+          ? null
+          : (la, ln) {
+              _newArea = true;
+              store.exploreArea(la, ln);
+            },
       onVisible: mini
           ? null
           : (v) {
@@ -484,10 +490,13 @@ class _HomeScreenState extends State<HomeScreen> {
               store.ensureCovers(v);
               // Karussell = genau die sichtbaren Pins.
               final ids = v.map((s) => s.id).toList();
-              if (_shown?.join(',') == ids.join(',')) return;
+              final reset = _newArea;
+              _newArea = false;
+              if (_shown?.join(',') == ids.join(',') && !reset) return;
               setState(() {
                 _shown = ids;
-                if (_focus != null && !ids.contains(_focus)) _focus = null;
+                // Neue Gegend ("Hier schauen"): Karussell zurück auf den ersten Ort.
+                if (reset || (_focus != null && !ids.contains(_focus))) _focus = null;
               });
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!mounted || !_pages.hasClients) return;
@@ -607,7 +616,6 @@ class _HomeScreenState extends State<HomeScreen> {
                         spot: cards[i],
                         live: live,
                         width: double.infinity,
-                        index: i + 1,
                         selected: cards[i].id == (_focus ?? cards.first.id),
                         onTap: () => _pickSpot(cards[i]),
                       ),
@@ -763,13 +771,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
                   children: [
-                    for (final (i, s) in places.indexed)
+                    for (final s in places)
                       Padding(
                         padding: const EdgeInsets.only(right: 10),
                         child: PlaceCard(
                           spot: s,
                           live: live,
-                          index: i + 1,
                           nameLines: 2,
                           reason: best.contains(s.id) ? 'Beliebt · Starte hier was' : null,
                           onTap: () => showPlaceSheet(context, s, onOpen: () => LoclRoutes.spot(context, s)),

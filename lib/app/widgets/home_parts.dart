@@ -440,6 +440,17 @@ class PlaceCard extends StatelessWidget {
   }
 }
 
+/// Ideen für eine erste Aktivität, passend zur Art des Orts.
+List<String> placeIdeas(String category) => switch (category) {
+      'cafe' => const ['Kaffee trinken', 'Quatschen', 'Zusammen arbeiten'],
+      'bar' || 'nightlife' => const ['Auf einen Drink', 'Feierabend', 'Tanzen gehen'],
+      'food' => const ['Zusammen essen', 'Mittagspause', 'Neues probieren'],
+      'outdoor' => const ['Spazieren', 'Picknick', 'Joggen'],
+      'sport' => const ['Zusammen trainieren', 'Mitspieler finden'],
+      'culture' => const ['Zusammen hingehen', 'Danach was trinken'],
+      _ => const ['Treffen', 'Zusammen hingehen'],
+    };
+
 /// Gesichter an einem Ort: Freunde zuerst, dann andere, die gerade da sind.
 List<LoclPerson> placeFaces(LiveNow live, String spotId) => [
       ...?live.friends[spotId],
@@ -448,9 +459,15 @@ List<LoclPerson> placeFaces(LiveNow live, String spotId) => [
 
 /// "16 Leute da · 2 Freunde" (Belal 13.12.), null wenn niemand da ist.
 String? placePeopleText(LiveNow live, String spotId) {
-  final fr = live.friends[spotId]?.length ?? 0;
+  final friends = live.friends[spotId] ?? const <LoclPerson>[];
+  final fr = friends.length;
   final n = math.max(live.count(spotId), placeFaces(live, spotId).length);
   if (n == 0) return null;
+  // Belal 13.12.: nicht "1 Person da · 1 Freund". Sind nur Freunde da, Namen.
+  if (fr > 0 && n <= fr) {
+    return fr == 1 ? '${friends[0].firstName} ist da' : fr == 2 ? '${friends[0].firstName} und ${friends[1].firstName} sind da' : '${friends[0].firstName} und ${fr - 1} Freunde sind da';
+  }
+  if (n < 3 && fr == 0) return n == 1 ? 'Jemand ist da' : '2 Leute da';
   final who = n == 1 ? '1 Person da' : '$n Leute da';
   return fr == 0 ? who : '$who · $fr ${fr == 1 ? 'Freund' : 'Freunde'}';
 }
@@ -602,20 +619,34 @@ class PlaceSheet extends StatelessWidget {
               ),
           ],
           const SizedBox(height: 8),
-          if (acts.isEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              decoration: BoxDecoration(color: const Color(0xFFFFD6E4), borderRadius: BorderRadius.circular(12)),
-              child: Text('Noch keine Aktivität hier. Sei die erste Person.', style: LoclType.textStrong.copyWith(fontSize: 13, fontWeight: FontWeight.w600)),
-            )
-          else ...[
+          if (acts.isEmpty) ...[
+            // Belal 13.12.: statt "Noch keine Aktivität" gleich Ideen, die
+            // zum Ort passen. Ein Tipp startet die Aktivität mit dem Text.
+            Text('Was hier gut passt', style: LoclType.textStrong.copyWith(fontSize: 14)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final idea in placeIdeas(spot.category))
+                Pressable(
+                  onTap: () => startMeetup(context, spot, note: idea),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(color: placeColors(spot.category).$1, borderRadius: BorderRadius.circular(999)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.add_rounded, size: 16, color: fg),
+                      const SizedBox(width: 4),
+                      Text(idea, style: LoclType.textStrong.copyWith(fontSize: 13, color: fg)),
+                    ]),
+                  ),
+                ),
+            ]),
+          ] else ...[
             for (final m in acts.take(3)) _ActRow(m: m),
-            Align(
+            if (acts.length > 1) Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
                 onPressed: onOpen,
                 style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 2), minimumSize: const Size(0, 32), foregroundColor: LoclColors.ink),
-                child: Text(acts.length == 1 ? 'Zum Ort' : 'Alle ${acts.length} Aktivitäten',
+                child: Text('Alle ${acts.length} Aktivitäten',
                     style: LoclType.textStrong.copyWith(fontSize: 13, decoration: TextDecoration.underline)),
               ),
             ),
@@ -628,7 +659,7 @@ class PlaceSheet extends StatelessWidget {
                 child: FilledButton(
                   onPressed: onOpen,
                   style: FilledButton.styleFrom(backgroundColor: const Color(0xFF111111), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-                  child: Text('Ganze Seite', style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white)),
+                  child: Text('Details', style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white)),
                 ),
               ),
             ),
