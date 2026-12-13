@@ -22,6 +22,8 @@
 		BDDF710901B2D242C6A3CBBF /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CC4F5CC7265A80CBC191FE28 /* Pods_Runner.framework */; };
 		DC7598C1C4797AABBB5ADDE5 /* DaleWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = ED0E1862EB0288D4DFEE2669 /* DaleWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E13BB7C81F213B4C4B1EB369 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 04A497CCF041CA89B6469AE4 /* Pods_RunnerTests.framework */; };
+		99452514BEF1CEE636BE66FA /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2E0613543F9C2DEECE296C8 /* ShareViewController.swift */; };
+		D4C728307097BC647086C3AB /* DaleShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 750CCE4F79A674E30739AB92 /* DaleShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -38,6 +40,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
+		};
+		3E588F2261F52B3CA19119FB /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2EC77282A501606EB012FA96;
+			remoteInfo = DaleShare;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -59,6 +68,7 @@
 			dstSubfolderSpec = 13;
 			files = (
 				DC7598C1C4797AABBB5ADDE5 /* DaleWidget.appex in Embed Foundation Extensions */,
+				D4C728307097BC647086C3AB /* DaleShare.appex in Embed Foundation Extensions */,
 			);
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
@@ -97,6 +107,10 @@
 		ECD7A12FA1B49D1005494BB2 /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
 		ED0E1862EB0288D4DFEE2669 /* DaleWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DaleWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		EF966C2FA04FF253C0D46028 /* DaleWidget.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = DaleWidget.entitlements; sourceTree = "<group>"; };
+		C2E0613543F9C2DEECE296C8 /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
+		527BD1F5057535552626B14C /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		750CCE4F79A674E30739AB92 /* DaleShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DaleShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		CD83A0E99EA0685634571A15 /* DaleShare.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = DaleShare.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -123,6 +137,13 @@
 			buildActionMask = 2147483647;
 			files = (
 				E13BB7C81F213B4C4B1EB369 /* Pods_RunnerTests.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DEB1487D6E5C75B3055BF503 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -191,6 +212,7 @@
 				0E7B1BB01A2342563E779C17 /* Pods */,
 				CFD1A136DDA7FFAEC6E028DA /* Frameworks */,
 				8795000D24E2D1F3E2557215 /* DaleWidget */,
+				BFA7A6D9355CEF7F91422977 /* DaleShare */,
 			);
 			sourceTree = "<group>";
 		};
@@ -200,6 +222,7 @@
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 				ED0E1862EB0288D4DFEE2669 /* DaleWidget.appex */,
+				750CCE4F79A674E30739AB92 /* DaleShare.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -230,6 +253,17 @@
 				87B7FAA47DFE9DFB519EF994 /* SwiftUI.framework */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		BFA7A6D9355CEF7F91422977 /* DaleShare */ = {
+			isa = PBXGroup;
+			children = (
+				C2E0613543F9C2DEECE296C8 /* ShareViewController.swift */,
+				527BD1F5057535552626B14C /* Info.plist */,
+				CD83A0E99EA0685634571A15 /* DaleShare.entitlements */,
+			);
+			name = DaleShare;
+			path = DaleShare;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -290,11 +324,29 @@
 			);
 			dependencies = (
 				9E5D8446B7185D0F0B215718 /* PBXTargetDependency */,
+				500D91A76A5501D4C3B88A45 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
+		};
+		2EC77282A501606EB012FA96 /* DaleShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 890E7DE69DAE630371F27C38 /* Build configuration list for PBXNativeTarget "DaleShare" */;
+			buildPhases = (
+				CA90DBA607CA113D948816A2 /* Sources */,
+				DEB1487D6E5C75B3055BF503 /* Frameworks */,
+				0BAE082ECDA4CC3900FF0DE4 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = DaleShare;
+			productName = DaleShare;
+			productReference = 750CCE4F79A674E30739AB92 /* DaleShare.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -332,6 +384,7 @@
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
 				926519767F75FD7C38821FE1 /* DaleWidget */,
+				2EC77282A501606EB012FA96 /* DaleShare */,
 			);
 		};
 /* End PBXProject section */
@@ -359,6 +412,13 @@
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0BAE082ECDA4CC3900FF0DE4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -503,6 +563,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		CA90DBA607CA113D948816A2 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				99452514BEF1CEE636BE66FA /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -516,6 +584,12 @@
 			name = DaleWidget;
 			target = 926519767F75FD7C38821FE1 /* DaleWidget */;
 			targetProxy = 2FA1B1E62D7256A7DBB434C2 /* PBXContainerItemProxy */;
+		};
+		500D91A76A5501D4C3B88A45 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = DaleShare;
+			target = 2EC77282A501606EB012FA96 /* DaleShare */;
+			targetProxy = 3E588F2261F52B3CA19119FB /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -899,6 +973,89 @@
 			};
 			name = Profile;
 		};
+		EBE59A82D75899EF7774919C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = NO;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = DaleShare/DaleShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = DaleShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.masdjedi.locl.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		412308B46610F29E90E841BC /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = NO;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = DaleShare/DaleShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = DaleShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.masdjedi.locl.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		247B30EFD6ECED36605820F7 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = NO;
+				CLANG_ENABLE_OBJC_WEAK = NO;
+				CODE_SIGN_ENTITLEMENTS = DaleShare/DaleShare.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = DaleShare/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.masdjedi.locl.share;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Profile;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -938,6 +1095,16 @@
 				97C147061CF9000F007C117D /* Debug */,
 				97C147071CF9000F007C117D /* Release */,
 				249021D4217E4FDB00AE95B9 /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		890E7DE69DAE630371F27C38 /* Build configuration list for PBXNativeTarget "DaleShare" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				412308B46610F29E90E841BC /* Release */,
+				EBE59A82D75899EF7774919C /* Debug */,
+				247B30EFD6ECED36605820F7 /* Profile */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

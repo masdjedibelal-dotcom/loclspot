@@ -108,6 +108,14 @@ String? meetupWhy(BuildContext context, LoclMeetup m) {
   return null;
 }
 
+/// Text für eine Aktivität aus einem geteilten Link/Text: "Wer kommt mit?"
+/// plus der Link, höchstens 140 Zeichen (Länge der Beschreibung).
+String sharedNote(String shared) {
+  final t = shared.trim();
+  final note = 'Wer kommt mit? $t';
+  return note.length > 140 ? note.substring(0, 140) : note;
+}
+
 /// Helle Farbe je Aktivität (immer dieselbe für dieselbe Aktivität).
 Color activityColor(String? activity) {
   const colors = [LoclColors.lavender, LoclColors.butter, LoclColors.mintLight, LoclColors.ice, LoclColors.blush];
@@ -272,13 +280,13 @@ Future<bool> startMeetupAnywhere(BuildContext context, {LoclGroup? group}) => st
 
 /// Legt ein Gesuch an: Aktivität, Text, optional Ort, Zeit und Gruppe.
 /// true, wenn es angelegt wurde.
-Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group, LoclEvent? event}) async {
+Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group, LoclEvent? event, String? note}) async {
   if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Aktivität zu starten.')) return false;
   if (!context.mounted || !await ensureTrustProfile(context)) return false;
   if (!context.mounted) return false;
   final r = await Navigator.of(context).push<_Gesuch>(MaterialPageRoute(
     fullscreenDialog: true,
-    builder: (c) => _GesuchSheet(spot: spot, group: group, event: event),
+    builder: (c) => _GesuchSheet(spot: spot, group: group, event: event, note: note),
   ));
   if (r == null || !context.mounted) return false;
   try {
@@ -304,7 +312,9 @@ class _Gesuch {
 }
 
 class _GesuchSheet extends StatefulWidget {
-  const _GesuchSheet({this.spot, this.group, this.event});
+  const _GesuchSheet({this.spot, this.group, this.event, this.note});
+  /// Vorbelegter Text (z. B. aus "Teilen in dale").
+  final String? note;
   final LoclSpot? spot;
   final LoclGroup? group;
   final LoclEvent? event;
@@ -313,7 +323,7 @@ class _GesuchSheet extends StatefulWidget {
 }
 
 class _GesuchSheetState extends State<_GesuchSheet> {
-  final _note = TextEditingController();
+  late final _note = TextEditingController(text: widget.note ?? '');
   String? _activity;
   LoclSpot? _spot;
   LoclGroup? _group;

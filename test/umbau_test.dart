@@ -6,6 +6,7 @@ import 'package:mingalive/app/data/locl_store.dart';
 import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:mingalive/app/widgets/home_parts.dart';
+import 'package:mingalive/app/widgets/meetup_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_api.dart';
 
@@ -147,5 +148,11 @@ void main() {
     expect(ShareLinks.targetOf(Uri.parse('dale://a/xyz'), base: base), {'type': 'meetup', 'id': 'xyz'});
     expect(ShareLinks.targetOf(Uri.parse('https://example.com/a/abc'), base: base), isNull);
     expect(ShareLinks.targetOf(Uri.parse('https://dale.app/datenschutz'), base: base), isNull);
+    expect(ShareLinks.targetOf(Uri.parse('com.masdjedi.loclspots://share'), base: base), {'type': 'shared'});
+  });
+
+  test('Geteilter Link wird zur Aktivitäts-Beschreibung (max. 140 Zeichen)', () {
+    expect(sharedNote('https://vm.tiktok.com/abc'), 'Wer kommt mit? https://vm.tiktok.com/abc');
+    expect(sharedNote('x' * 500).length, 140);
   });
 }

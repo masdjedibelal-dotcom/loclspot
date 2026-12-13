@@ -120,6 +120,10 @@ class PushService {
         final hits = await store.api.searchPeople(name);
         final p = hits.where((p) => p.username?.toLowerCase() == name).firstOrNull;
         if (p != null && ctx.mounted) LoclRoutes.person(ctx, p);
+      case 'shared':
+        // Geteilter Link (TikTok, Instagram, Maps …): daraus eine Aktivität machen.
+        final text = data['text'] ?? '';
+        if (text.isNotEmpty && ctx.mounted) unawaited(startMeetup(ctx, null, note: sharedNote(text)));
       case 'weekend':
         if (ctx.mounted) ShellScreen.goTo(ctx, ShellTab.home);
     }
