@@ -304,11 +304,10 @@ class LiveNow {
           ),
       };
 
-  /// Kurze Zeile am Pin (Umbau 13.12.): Freunde > Aktivität bald > Event
-  /// heute > Andrang. Nur Echtes, sonst nichts.
+  /// Kurze Zeile am Pin (Umbau 13.12.): Aktivität bald > Event heute >
+  /// Andrang. Nur Echtes, sonst nichts.
   String? pinLine(LoclSpot s) {
-    final fr = friends[s.id] ?? const <LoclPerson>[];
-    if (fr.isNotEmpty) return fr.length == 1 ? '${fr[0].firstName} ist da' : '${fr[0].firstName} +${fr.length - 1}';
+    // Freunde stehen als Figur mit Namen neben dem Pin (Entwurf), nicht als Text.
     final now = store.now;
     final soon = [
       for (final m in store.meetups)
@@ -322,7 +321,10 @@ class LiveNow {
     }
     for (final e in store.events.where((e) => e.spotId == s.id)) {
       if (e.isLive(now)) return '★ ${e.title}';
-      if (e.start.isAfter(now) && e.start.difference(now).inHours < 12) return '★ ${hm(e.start)}';
+      if (e.start.isAfter(now) && e.start.difference(now).inHours < 12) {
+        final t = e.title.length > 14 ? '${e.title.substring(0, 13)}…' : e.title;
+        return '★ $t ${hm(e.start)}';
+      }
     }
     final p = present(s.id);
     if (p >= 12) return 'Richtig voll';

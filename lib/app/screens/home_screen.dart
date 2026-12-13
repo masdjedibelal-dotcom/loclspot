@@ -435,6 +435,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (!store.moments.any((m) => m.author.id == f.person.id && store.now.difference(m.createdAt).inMinutes < 120)) f,
       ],
       onFriendTap: (p) => LoclRoutes.person(context, p),
+      onMissingImages: (v) => store.ensureCovers(v),
       center: (store.lat, store.lng),
       me: store.me,
       myPosition: store.hasLocation ? (store.lat, store.lng) : null,
@@ -488,7 +489,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(children: [
-        if (friends > 0) chip(const DaleIcon(DaleIcons.friends, size: 15, color: Color(0xFF111111)), friends == 1 ? '1 Freund' : '$friends Freunde'),
+        if (friends > 0) chip(dot(const Color(0xFF3D7BE0)), friends == 1 ? '1 Freund' : '$friends Freunde'),
         if (full > 0) chip(dot(const Color(0xFFF0783C)), '$full sehr voll'),
         if (acts > 0) chip(dot(const Color(0xFF2E9E6A)), acts == 1 ? '1 Aktivität' : '$acts Aktivitäten'),
       ]),
@@ -725,17 +726,19 @@ class _HomeScreenState extends State<HomeScreen> {
               )
             else
               SizedBox(
-                height: textScaled(context, 126),
+                height: textScaled(context, 146),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
                   children: [
-                    for (final s in places)
+                    for (final (i, s) in places.indexed)
                       Padding(
                         padding: const EdgeInsets.only(right: 10),
                         child: PlaceCard(
                           spot: s,
                           live: live,
+                          index: i + 1,
+                          nameLines: 2,
                           reason: best.contains(s.id) ? 'Beliebt · Starte hier was' : null,
                           onTap: () => showPlaceSheet(context, s, onOpen: () => LoclRoutes.spot(context, s)),
                         ),

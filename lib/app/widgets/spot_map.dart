@@ -13,7 +13,18 @@ import 'home_parts.dart';
 /// Was ein Spot-Pin zeigt: Bild des letzten Moments, Freunde dort,
 /// wie viel los ist (Puls) und ein Uhr-Badge für Events/Treffen.
 class SpotPinData {
-  const SpotPinData({this.image, this.friends = const [], this.people = const [], this.count = 0, this.badge, this.badgeLive = false, this.title, this.moment = false, this.live, this.acts = 0, this.line});
+  const SpotPinData(
+      {this.image,
+      this.friends = const [],
+      this.people = const [],
+      this.count = 0,
+      this.badge,
+      this.badgeLive = false,
+      this.title,
+      this.moment = false,
+      this.live,
+      this.acts = 0,
+      this.line});
 
   /// Offene Aktivitäten dort (schwarze Zahl am Pin).
   final int acts;
@@ -61,21 +72,45 @@ class MapBubble {
 
 class SpotMap extends StatefulWidget {
   const SpotMap({
-    super.key, required this.spots, required this.onSpotTap, this.center, this.pins = const {}, this.heat = const {},
-    this.padding = const EdgeInsets.only(top: 130, bottom: 300), this.rank, this.maxPins = 12, this.onAreaChanged, this.onVisible,
-    this.searchButton = false, this.me, this.myPosition, this.focus, this.highlight, this.bubbles = const [],
-    this.friends = const [], this.onFriendTap,
+    super.key,
+    required this.spots,
+    required this.onSpotTap,
+    this.center,
+    this.pins = const {},
+    this.heat = const {},
+    this.padding = const EdgeInsets.only(top: 130, bottom: 300),
+    this.rank,
+    this.maxPins = 12,
+    this.onAreaChanged,
+    this.onVisible,
+    this.searchButton = false,
+    this.me,
+    this.myPosition,
+    this.focus,
+    this.highlight,
+    this.bubbles = const [],
+    this.friends = const [],
+    this.onFriendTap,
+    this.onMissingImages,
   });
+
+  /// Ruhige Orte ohne Foto erscheinen nicht als Pin (Belal 13.12.: keine
+  /// Reihe gleicher Besteck-Symbole). Die Karte meldet sie, damit ihr
+  /// Titelbild geladen wird; danach erscheinen sie als runder Foto-Punkt.
+  final ValueChanged<List<LoclSpot>>? onMissingImages;
   final List<MapBubble> bubbles;
+
   /// Freunde, die ihren Standort freiwillig teilen (ungefähr, ~1 km).
   final List<FriendLocation> friends;
   final ValueChanged<LoclPerson>? onFriendTap;
+
   /// Pins nur neu laden, wenn man nach dem Verschieben auf "In diesem Bereich suchen" tippt.
   final bool searchButton;
   final Map<String, SpotPinData> pins;
   final List<LoclSpot> spots;
   final ValueChanged<LoclSpot> onSpotTap;
   final (double, double)? center;
+
   /// Aktivität pro Spot (Check-ins + Momente), zeichnet die Heatmap.
   final Map<String, int> heat;
   final EdgeInsets padding;
@@ -83,9 +118,11 @@ class SpotMap extends StatefulWidget {
   final int maxPins;
   final void Function(double lat, double lng)? onAreaChanged;
   final ValueChanged<List<LoclSpot>>? onVisible;
+
   /// Eigener Avatar statt des blauen Punkts.
   final LoclPerson? me;
   final (double, double)? myPosition;
+
   /// Spot, zu dem die Karte schwenken soll (z. B. aus den Wischkarten).
   final String? focus;
 
@@ -189,6 +226,7 @@ class _SpotMapState extends State<SpotMap> {
       });
     }
   }
+
   gm.LatLngBounds? _bounds;
   final Map<String, gm.BitmapDescriptor> _dots = {};
   final Map<String, gm.BitmapDescriptor> _pinIcons = {};
@@ -204,6 +242,7 @@ class _SpotMapState extends State<SpotMap> {
   final Set<String> _bubbleAsked = {};
   final Map<String, gm.BitmapDescriptor> _friendIcons = {};
   final Set<String> _friendAsked = {};
+
   /// Neue Momente ploppen kurz auf: Spot -> bis wann der Pin größer pulsiert.
   final Map<String, int> _lastCount = {};
   final Map<String, DateTime> _popUntil = {};
@@ -268,7 +307,7 @@ class _SpotMapState extends State<SpotMap> {
   bool _inSafeArea(double lat, double lng) {
     final b = _bounds;
     if (b == null || !mounted) return false;
-    final size = MediaQuery.sizeOf(context);
+    final size = _size;
     final pad = widget.padding;
     final latSpan = (b.northeast.latitude - b.southwest.latitude).abs();
     final north = b.northeast.latitude - latSpan * ((pad.top + 90) / size.height);
@@ -334,21 +373,29 @@ class _SpotMapState extends State<SpotMap> {
   static bool _isPhoto(SpotPinData d) => d.image != null;
 
   /// Wie hoch die Mitte des Pins über der Spitze liegt (für den Puls).
-  static double _centerUp(SpotPinData d) => !d.notable ? _stem + 16 : (_isPhoto(d) || (d.line == null && d.friends.isEmpty)) ? _stem + 12 + _tileH / 2 : _stem + _pillH / 2;
+  static double _centerUp(SpotPinData d) => !d.notable
+      ? _stem + 16
+      : (_isPhoto(d) || d.line == null)
+          ? _stem + 12 + _tileH / 2
+          : _stem + _pillH / 2;
 
-  /// Text am Pin (wie im Entwurf): Freunde, Aktivität bald, Event, Andrang,
-  /// sonst Zahl der Aktivitäten / Leute, sonst der Name des Orts.
-  static String _pinText(LoclSpot s, SpotPinData d) {
+  /// Text-Pille statt Kachel (breiter, braucht seitlich mehr Platz).
+  static bool _isPill(SpotPinData? d) => d != null && d.notable && d.image == null && d.line != null;
+
+  /// Text am Pin (wie im Entwurf, Belal 13.12. abends): Aktivität bald,
+  /// Event, Andrang, sonst Zahl der Aktivitäten, ab 3 Leuten "N Leute da".
+  /// Sonst keine Zeile (kein "1 da"); Freunde stehen als Figur daneben.
+  static String? _pinText(LoclSpot s, SpotPinData d) {
     if (d.line != null) return d.line!;
     if (d.acts > 0) return d.acts == 1 ? '1 Aktivität' : '${d.acts} Aktivitäten';
-    final total = math.max(d.count, math.max(d.friends.length, d.people.length));
-    if (total > 0) return '$total da';
-    final n = s.hasName ? s.name : s.categoryLabel;
-    return n.length > 22 ? '${n.substring(0, 21)}…' : n;
+    final total = math.max(d.count, d.people.length);
+    if (total >= 3) return '$total Leute da';
+    return null;
   }
 
   /// Farbe der Text-Zeile: Event schwarz, Andrang orange, sonst weiß.
-  static (Color, Color) _pinColors(String text) {
+  static (Color, Color) _pinColors(String? text) {
+    if (text == null) return (Colors.white, const Color(0xFF111111));
     if (text.startsWith('★')) return (const Color(0xFF111111), Colors.white);
     if (text == 'Wird voll' || text == 'Richtig voll') return (const Color(0xFFF0783C), Colors.white);
     return (Colors.white, const Color(0xFF111111));
@@ -373,7 +420,12 @@ class _SpotMapState extends State<SpotMap> {
     if (!d.notable && !focused) {
       // Ruhiger Ort (Belal 13.12.: weniger Text): nur ein runder Farbpunkt mit Symbol.
       final c = Offset(_w / 2, _h - _stem - 16);
-      canvas.drawCircle(c.translate(0, 3), 16, Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+      canvas.drawCircle(
+          c.translate(0, 3),
+          16,
+          Paint()
+            ..color = shadow
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
       canvas.drawCircle(c, 16, Paint()..color = Colors.white);
       canvas.drawCircle(c, 13.5, Paint()..color = bg);
       if (img != null) {
@@ -386,10 +438,14 @@ class _SpotMapState extends State<SpotMap> {
         final icon = categoryIcon(s.category);
         paintDaleIcon(canvas, icon, c, 15, fg);
       }
-    } else if (img != null || (d.line == null && d.friends.isEmpty)) {
+    } else if (img != null || d.line == null) {
       // Kachel (Entwurf): Foto vom Moment, sonst Farbe + Symbol, mit Story-Rand.
       final tile = RRect.fromRectAndRadius(Rect.fromLTWH((_w - _tileW) / 2, 10, _tileW, _tileH), const Radius.circular(16));
-      canvas.drawRRect(tile.shift(const Offset(0, 4)), Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+      canvas.drawRRect(
+          tile.shift(const Offset(0, 4)),
+          Paint()
+            ..color = shadow
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
       // Belal 13.12.: kein Instagram-Verlauf, schlichter weißer Rahmen;
       // ausgewählt = Rahmen in dale-Pink.
       canvas.drawRRect(tile, Paint()..color = focused ? LoclColors.pink : Colors.white);
@@ -407,44 +463,42 @@ class _SpotMapState extends State<SpotMap> {
       }
       canvas.restore();
       // Zeile unter dem Bild (überlappt die Kachel leicht)
-      final tp = TextPainter(
-        text: TextSpan(text: text, style: TextStyle(fontFamily: LoclType.body, fontSize: 11, fontWeight: FontWeight.w800, color: lfg)),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-        ellipsis: '…',
-      )..layout(maxWidth: _w - 24);
-      final lw = tp.width + 16;
-      final lr = RRect.fromRectAndRadius(Rect.fromLTWH(_w / 2 - lw / 2, tile.bottom - 10, lw, 22), const Radius.circular(11));
-      canvas.drawRRect(lr.shift(const Offset(0, 2)), Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
-      canvas.drawRRect(lr, Paint()..color = lbg);
-      tp.paint(canvas, Offset(lr.left + 8, lr.center.dy - tp.height / 2));
+      if (text != null) {
+        final tp = TextPainter(
+          text: TextSpan(text: text, style: TextStyle(fontFamily: LoclType.body, fontSize: 11, fontWeight: FontWeight.w800, color: lfg)),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+          ellipsis: '…',
+        )..layout(maxWidth: _w - 24);
+        final lw = tp.width + 16;
+        final lr = RRect.fromRectAndRadius(Rect.fromLTWH(_w / 2 - lw / 2, tile.bottom - 10, lw, 22), const Radius.circular(11));
+        canvas.drawRRect(
+            lr.shift(const Offset(0, 2)),
+            Paint()
+              ..color = shadow
+              ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+        canvas.drawRRect(lr, Paint()..color = lbg);
+        tp.paint(canvas, Offset(lr.left + 8, lr.center.dy - tp.height / 2));
+      }
     } else {
       // Text-Pille: kleiner Farbkreis mit Symbol + Text
       final tp = TextPainter(
-        text: TextSpan(text: text, style: TextStyle(fontFamily: LoclType.body, fontSize: 12, fontWeight: FontWeight.w800, color: lfg)),
+        text: TextSpan(text: text ?? '', style: TextStyle(fontFamily: LoclType.body, fontSize: 12, fontWeight: FontWeight.w800, color: lfg)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
         ellipsis: '…',
       )..layout(maxWidth: _w - 50);
       final pw = 5 + 24 + 6 + tp.width + 11;
       final pill = RRect.fromRectAndRadius(Rect.fromLTWH(_w / 2 - pw / 2, _h - _stem - _pillH, pw, _pillH), const Radius.circular(_pillH / 2));
-      canvas.drawRRect(pill.shift(const Offset(0, 4)), Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+      canvas.drawRRect(
+          pill.shift(const Offset(0, 4)),
+          Paint()
+            ..color = shadow
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
       canvas.drawRRect(pill, Paint()..color = lbg);
-      if (d.friends.isNotEmpty) {
-        canvas.drawRRect(pill.inflate(1), Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2
-          ..color = LoclColors.pink);
-      }
       final c = Offset(pill.left + 5 + 12, pill.center.dy);
-      final friend = d.friends.firstOrNull;
-      if (friend != null) {
-        await _avatar(canvas, friend, c, 12, ring: Colors.white, ringW: 0);
-      } else {
-        canvas.drawCircle(c, 12, Paint()..color = bg);
-        final icon = categoryIcon(s.category);
-        paintDaleIcon(canvas, icon, c, 14, fg);
-      }
+      canvas.drawCircle(c, 12, Paint()..color = bg);
+      paintDaleIcon(canvas, categoryIcon(s.category), c, 14, fg);
       tp.paint(canvas, Offset(c.dx + 12 + 6, pill.center.dy - tp.height / 2));
     }
     final out = await rec.endRecording().toImage((_w * _pr).toInt(), (_h * _pr).toInt());
@@ -463,12 +517,18 @@ class _SpotMapState extends State<SpotMap> {
     canvas.save();
     canvas.translate(w / 2 - bodySize.width / 2, 30);
     final path = FigureBodyPainter.body(bodySize);
-    canvas.drawPath(path.shift(const Offset(0, 2)), Paint()..color = const Color(0x40000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+    canvas.drawPath(
+        path.shift(const Offset(0, 2)),
+        Paint()
+          ..color = const Color(0x40000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
     canvas.drawPath(path, Paint()..color = figureColor(p?.figure ?? 0));
-    canvas.drawPath(path, Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2);
+    canvas.drawPath(
+        path,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2);
     canvas.restore();
     // Kopf
     const c = Offset(w / 2, 22);
@@ -479,7 +539,9 @@ class _SpotMapState extends State<SpotMap> {
       canvas.drawCircle(c, 14, Paint()..color = LoclColors.pink);
     }
     final tp = TextPainter(
-      text: TextSpan(text: label, style: TextStyle(fontFamily: LoclType.body, fontSize: 10, fontWeight: FontWeight.w800, color: me ? Colors.white : const Color(0xFF111111))),
+      text: TextSpan(
+          text: label,
+          style: TextStyle(fontFamily: LoclType.body, fontSize: 10, fontWeight: FontWeight.w800, color: me ? Colors.white : const Color(0xFF111111))),
       textDirection: TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
@@ -509,20 +571,34 @@ class _SpotMapState extends State<SpotMap> {
     )..layout(maxWidth: 140);
     final w = tp.width + 20, h = 26.0;
     final r = RRect.fromRectAndRadius(Rect.fromLTWH(2, 2, w, h), const Radius.circular(13));
-    canvas.drawRRect(r.shift(const Offset(0, 1.5)), Paint()..color = Colors.black.withValues(alpha: 0.18)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
+    canvas.drawRRect(
+        r.shift(const Offset(0, 1.5)),
+        Paint()
+          ..color = Colors.black.withValues(alpha: 0.18)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3));
     canvas.drawRRect(r, Paint()..color = LoclColors.violet);
-    canvas.drawRRect(r, Paint()..color = Colors.white..style = PaintingStyle.stroke..strokeWidth = 2);
+    canvas.drawRRect(
+        r,
+        Paint()
+          ..color = Colors.white
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2);
     tp.paint(canvas, Offset(12, 2 + (h - tp.height) / 2));
     final img = await rec.endRecording().toImage(((w + 4) * _pr).ceil(), ((h + 6) * _pr).ceil());
     final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
     return gm.BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), imagePixelRatio: _pr);
   }
 
+  static String _fk(LoclPerson p) => '${p.id}|${p.avatarUrl}|${p.figure}';
+
+  /// Freunde an einem Ort stehen als Figur neben dem Pin (Entwurf), max. 2.
+  List<LoclPerson> _spotFriends(LoclSpot s) => (widget.pins[s.id]?.friends ?? const <LoclPerson>[]).take(2).toList();
+
   void _ensureIcons(List<LoclSpot> shown) {
-    for (final f in widget.friends) {
-      final k = '${f.person.id}|${f.person.avatarUrl}|${f.person.figure}';
+    for (final p in [for (final f in widget.friends) f.person, for (final s in shown) ..._spotFriends(s)]) {
+      final k = _fk(p);
       if (_friendAsked.add(k)) {
-        _buildFriend(f.person).then((i) {
+        _buildFriend(p).then((i) {
           if (mounted) setState(() => _friendIcons[k] = i);
         });
       }
@@ -571,7 +647,12 @@ class _SpotMapState extends State<SpotMap> {
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec)..scale(_pr);
     const center = Offset(size / 2, size / 2);
-    canvas.drawCircle(center.translate(0, 1.5), 7, Paint()..color = const Color(0x33000000)..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2));
+    canvas.drawCircle(
+        center.translate(0, 1.5),
+        7,
+        Paint()
+          ..color = const Color(0x33000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2));
     canvas.drawCircle(center, 7, Paint()..color = Colors.white);
     canvas.drawCircle(center, 4.5, Paint()..color = c);
     final img = await rec.endRecording().toImage((size * _pr).toInt(), (size * _pr).toInt());
@@ -584,6 +665,7 @@ class _SpotMapState extends State<SpotMap> {
   DateTime _frozenUntil = DateTime(2000);
   bool _userMoving = false;
   double _zoom = 14.5;
+
   /// Meter pro Bildschirmpunkt beim aktuellen Zoom.
   double _mPerPx(double lat) => 156543.03392 * math.cos(lat * math.pi / 180) / math.pow(2, _zoom);
 
@@ -658,22 +740,22 @@ class _SpotMapState extends State<SpotMap> {
     final b = _bounds;
     // Nur Spots im freien Bereich: nicht unter Kopfzeile/Filtern oben und
     // nicht unter den Karten unten (Pin ragt ~90 pt nach oben).
-    final size = MediaQuery.sizeOf(context);
+    // Echte Größe der Karte (Kartenausschnitt im Feed ist viel kleiner als
+    // der Bildschirm): sonst rechnet der Abstand falsch und Pins überlappen.
+    final size = _size;
     final pad = widget.padding;
     List<LoclSpot> inView;
     if (b == null) {
       inView = located.toList();
     } else {
       final latSpan = (b.northeast.latitude - b.southwest.latitude).abs();
-      final north = b.northeast.latitude - latSpan * ((pad.top + 90) / size.height);
+      final north = b.northeast.latitude - latSpan * ((pad.top + 80) / size.height);
       final south = b.southwest.latitude + latSpan * (pad.bottom / size.height);
       // Links/rechts Rand frei lassen, damit Text-Pins nicht abgeschnitten werden.
       final lngSpan = (b.northeast.longitude - b.southwest.longitude).abs();
       final west = b.southwest.longitude + lngSpan * (70 / size.width);
       final east = b.northeast.longitude - lngSpan * (70 / size.width);
-      inView = located
-          .where((s) => b.contains(gm.LatLng(s.lat!, s.lng!)) && s.lat! <= north && s.lat! >= south && s.lng! >= west && s.lng! <= east)
-          .toList();
+      inView = located.where((s) => b.contains(gm.LatLng(s.lat!, s.lng!)) && s.lat! <= north && s.lat! >= south && s.lng! >= west && s.lng! <= east).toList();
     }
     final rank = widget.rank;
     if (rank != null) inView.sort((x, y) => rank(y).compareTo(rank(x)));
@@ -696,17 +778,32 @@ class _SpotMapState extends State<SpotMap> {
     final dLat = b == null ? 0.0006 : (b.northeast.latitude - b.southwest.latitude).abs() * (70 / size.height);
     // Text-Pillen sind bis ~200 pt breit: seitlich mehr Abstand, sonst stapeln sie sich.
     final dLng = b == null ? 0.0018 : (b.northeast.longitude - b.southwest.longitude).abs() * (170 / size.width);
+    final missing = <LoclSpot>[];
+    bool noPhoto(LoclSpot x) {
+      if (live(x) || x.id == widget._hl || widget.pins[x.id]?.image != null) return false;
+      if (missing.length < 12) missing.add(x);
+      return true;
+    }
+
     for (final s in ordered) {
       if (out.length >= limit) break;
+      if (noPhoto(s)) continue;
       // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich
       // Kacheln in keiner Zoomstufe (Kachel ~50x60 pt auf ~400 pt Karte).
       // Punkt-Pins sind klein (~36 pt): brauchen weniger Abstand als Text-Pillen.
       bool big(LoclSpot x) => live(x) || x.id == widget._hl;
-      double fx(LoclSpot x) => big(x) ? 1.0 : 0.3;
+      // Breite: Text-Pille ~170 pt, Kachel mit Zeile ~100 pt, Punkt ~40 pt;
+      // Freunde-Figuren daneben machen den Pin breiter.
+      double fx(LoclSpot x) {
+        if (!big(x)) return 0.3;
+        final w = _isPill(widget.pins[x.id]) ? 1.0 : 0.6;
+        return _spotFriends(x).isEmpty ? w : w + 0.5;
+      }
+
       double fy(LoclSpot x) => big(x) ? 1.0 : 0.6;
-      final clash = out.any((o) =>
-              (o.lat! - s.lat!).abs() < dLat * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * math.max(fx(o), fx(s))) ||
-          (me != null && (me.$1 - s.lat!).abs() < dLat * 0.8 && (me.$2 - s.lng!).abs() < dLng * 0.6 * fx(s));
+      final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * math.max(fx(o), fx(s))) ||
+          // Nie über der eigenen Figur ("Du").
+          (me != null && (me.$1 - s.lat!).abs() < dLat * fy(s) && (me.$2 - s.lng!).abs() < dLng * 0.5 * math.max(fx(s), 0.4));
       if (!clash) out.add(s);
     }
     // Belal 13.12.: immer 8-12 Sachen. Reicht es nicht, rücken ruhige
@@ -714,10 +811,18 @@ class _SpotMapState extends State<SpotMap> {
     if (out.length < math.min(8, limit)) {
       for (final s in ordered) {
         if (out.length >= math.min(10, limit)) break;
-        if (out.contains(s) || live(s)) continue;
-        final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat * 0.45 && (o.lng! - s.lng!).abs() < dLng * 0.22);
+        if (out.contains(s) || live(s) || missing.contains(s) || noPhoto(s)) continue;
+        final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat * 0.45 && (o.lng! - s.lng!).abs() < dLng * 0.22) ||
+            (me != null && (me.$1 - s.lat!).abs() < dLat * 0.6 && (me.$2 - s.lng!).abs() < dLng * 0.2);
         if (!clash) out.add(s);
       }
+    }
+    final mk = missing.map((x) => x.id).join(',');
+    if (mk.isNotEmpty && mk != _missingKey && widget.onMissingImages != null) {
+      _missingKey = mk;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onMissingImages!(missing);
+      });
     }
     // Der hervorgehobene Spot ist immer zu sehen, auch wenn er sonst wegfiele.
     final hl = widget._hl;
@@ -731,8 +836,17 @@ class _SpotMapState extends State<SpotMap> {
     return out;
   }
 
+  Size? _viewSize;
+  String _missingKey = '';
+  Size get _size => _viewSize ?? MediaQuery.sizeOf(context);
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        if (c.hasBoundedWidth && c.hasBoundedHeight) _viewSize = c.biggest;
+        return _build(context);
+      });
+
+  Widget _build(BuildContext context) {
     final located = widget.spots.where((s) => s.lat != null && s.lng != null).toList();
     if (!SpotMap.useGoogle || located.isEmpty) {
       return _DrawnMap(spots: located.isEmpty ? widget.spots : located, onSpotTap: widget.onSpotTap);
@@ -849,18 +963,19 @@ class _SpotMapState extends State<SpotMap> {
       markers: {
         for (final s in shown)
           if (_readyToShow(s))
-          // Fehlt das Symbol im neuen Zustand noch, das alte zeigen (kein Aufblitzen).
-          if (_pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id == widget._hl}'] ??
-                  _pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id != widget._hl}']
-              case final icon?)
-            gm.Marker(
-              markerId: gm.MarkerId(s.id),
-              position: gm.LatLng(s.lat!, s.lng!),
-              icon: icon,
-              anchor: const Offset(0.5, 1),
-              zIndexInt: s.id == widget._hl ? 9 : 2 + ((widget.pins[s.id]?.friends.isNotEmpty ?? false) ? 2 : 0) + ((widget.pins[s.id]?.count ?? 0) > 0 ? 1 : 0),
-              onTap: () => widget.onSpotTap(s),
-            ),
+            // Fehlt das Symbol im neuen Zustand noch, das alte zeigen (kein Aufblitzen).
+            if (_pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id == widget._hl}'] ??
+                    _pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id != widget._hl}']
+                case final icon?)
+              gm.Marker(
+                markerId: gm.MarkerId(s.id),
+                position: gm.LatLng(s.lat!, s.lng!),
+                icon: icon,
+                anchor: const Offset(0.5, 1),
+                zIndexInt:
+                    s.id == widget._hl ? 9 : 2 + ((widget.pins[s.id]?.friends.isNotEmpty ?? false) ? 2 : 0) + ((widget.pins[s.id]?.count ?? 0) > 0 ? 1 : 0),
+                onTap: () => widget.onSpotTap(s),
+              ),
         for (final b in widget.bubbles)
           if (_bubbleIcons[b.label] case final icon?)
             gm.Marker(
@@ -871,8 +986,22 @@ class _SpotMapState extends State<SpotMap> {
               zIndexInt: 1,
               onTap: b.onTap,
             ),
+        // Freunde am Ort: Figur links (und rechts) neben dem Pin, wie im Entwurf.
+        for (final s in shown)
+          if (_readyToShow(s))
+            for (final (i, p) in _spotFriends(s).indexed)
+              if (_friendIcons[_fk(p)] case final icon?)
+                gm.Marker(
+                  markerId: gm.MarkerId('sf_${s.id}_${p.id}'),
+                  position: gm.LatLng(s.lat!,
+                      s.lng! + (i == 0 ? -1 : 1) * _mPerPx(s.lat!) * (_isPill(widget.pins[s.id]) ? 80 : 44) / (111320 * math.cos(s.lat! * math.pi / 180))),
+                  icon: icon,
+                  anchor: const Offset(0.5, 1),
+                  zIndexInt: 7,
+                  onTap: widget.onFriendTap == null ? null : () => widget.onFriendTap!(p),
+                ),
         for (final f in widget.friends)
-          if (_friendIcons['${f.person.id}|${f.person.avatarUrl}|${f.person.figure}'] case final icon?)
+          if (_friendIcons[_fk(f.person)] case final icon?)
             gm.Marker(
               markerId: gm.MarkerId('f_${f.person.id}'),
               position: gm.LatLng(f.lat, f.lng),
@@ -899,21 +1028,26 @@ class _SpotMapState extends State<SpotMap> {
     return Stack(children: [
       Positioned.fill(child: map),
       Positioned(
-        top: widget.padding.top + 6, left: 0, right: 0,
+        top: widget.padding.top + 6,
+        left: 0,
+        right: 0,
         child: Center(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
             child: _pending == null
                 ? const SizedBox.shrink()
                 : Semantics(
-                    button: true, label: 'Hier schauen', excludeSemantics: true,
+                    button: true,
+                    label: 'Hier schauen',
+                    excludeSemantics: true,
                     child: Pressable(
                       onTap: _searchHere,
                       child: Container(
                         height: 40,
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         decoration: BoxDecoration(
-                          color: LoclColors.ink, borderRadius: BorderRadius.circular(999),
+                          color: LoclColors.ink,
+                          borderRadius: BorderRadius.circular(999),
                           boxShadow: const [BoxShadow(color: Color(0x33111111), blurRadius: 14, offset: Offset(0, 6))],
                         ),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -948,6 +1082,7 @@ class _DrawnMap extends StatelessWidget {
         final lo = lngs.reduce((a, b) => a < b ? a : b), hi = lngs.reduce((a, b) => a > b ? a : b);
         return hi == lo ? 0.5 : 0.12 + 0.76 * (s.lng! - lo) / (hi - lo);
       }
+
       double ny(LoclSpot s, int i) {
         if (s.lat == null || lats.length < 2) return 0.3 + (i * 0.17) % 0.4;
         final lo = lats.reduce((a, b) => a < b ? a : b), hi = lats.reduce((a, b) => a > b ? a : b);
@@ -983,16 +1118,16 @@ class _Pin extends StatelessWidget {
         onTap: onTap,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
-                  width: highlight ? 46 : 26,
-                  height: highlight ? 46 : 26,
-                  decoration: BoxDecoration(
-                    color: spot.mood.color,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: LoclColors.white, width: 3),
-                    boxShadow: const [BoxShadow(color: Color(0x40111111), blurRadius: 12, offset: Offset(0, 4))],
-                  ),
-                  child: highlight ? DaleIcon(DaleIcons.place, size: 20, color: spot.mood.onColor) : null,
-                ),
+            width: highlight ? 46 : 26,
+            height: highlight ? 46 : 26,
+            decoration: BoxDecoration(
+              color: spot.mood.color,
+              shape: BoxShape.circle,
+              border: Border.all(color: LoclColors.white, width: 3),
+              boxShadow: const [BoxShadow(color: Color(0x40111111), blurRadius: 12, offset: Offset(0, 4))],
+            ),
+            child: highlight ? DaleIcon(DaleIcons.place, size: 20, color: spot.mood.onColor) : null,
+          ),
           if (highlight) ...[
             const SizedBox(height: 4),
             Container(

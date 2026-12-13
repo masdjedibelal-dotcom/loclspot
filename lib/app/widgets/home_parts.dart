@@ -319,8 +319,11 @@ class _LiveTickerState extends State<LiveTicker> {
 /// Ort-Karte (überall gleich): Farbkachel mit Symbol und schwarzer Zahl
 /// (offene Aktivitäten), Art, Name, ein Grund, Gesichter + Zahl.
 class PlaceCard extends StatelessWidget {
-  const PlaceCard({super.key, required this.spot, required this.live, required this.onTap, this.reason, this.width = 270, this.index, this.selected = false});
+  const PlaceCard({super.key, required this.spot, required this.live, required this.onTap, this.reason, this.width = 270, this.index, this.selected = false, this.nameLines = 1});
   final LoclSpot spot;
+
+  /// Name darf umbrechen (Feed, wie im Entwurf), auf der Karte eine Zeile.
+  final int nameLines;
   final LiveNow live;
   final VoidCallback onTap;
   final String? reason;
@@ -338,15 +341,21 @@ class PlaceCard extends StatelessWidget {
     final acts = live.openActs(spot.id);
     final faces = placeFaces(live, spot.id);
     final crowd = crowdWord(live.count(spot.id));
-    // Weniger Text (Belal 13.12.): Kategorie zeigt das Foto/Symbol, oben nur noch der Andrang.
-    final tag = crowd?.toUpperCase() ?? '';
+    // Entwurf: Status · Art in der Farbe der Art ("WIRD VOLL ↑ · PARK").
+    final tag = [if (crowd != null) '${crowd.toUpperCase()} ↑', spot.categoryLabel.toUpperCase()].join(' · ');
     final people = placePeopleText(live, spot.id);
     final store = context.store;
     final photo = live.pins[spot.id]?.image ?? store.coverFor(spot);
     if (photo == null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([spot]));
     // Keine doppelte Zeile: geht der Grund nur um Leute vor Ort, reicht die Gesichter-Zeile.
     final why = reason ?? live.reason(spot);
-    final showWhy = !(people != null && faces.isNotEmpty && RegExp(r'(Person|Leute|Freund).*(da|hier)').hasMatch(why));
+    final aboutPeople = people != null && faces.isNotEmpty && RegExp(r'(ist|sind|Person|Leute).*(da|hier)').hasMatch(why);
+    // Infozeile wie im Entwurf: "14 Aktivitäten · Event um 20:00", sonst Weg.
+    final info = [
+      if (acts > 0) acts == 1 ? '1 Aktivität' : '$acts Aktivitäten',
+      if (!aboutPeople && !(acts > 0 && why.startsWith('Aktivität')) && why != walkText(spot.distanceKm)) why,
+      if (spot.distanceKm != null) walkText(spot.distanceKm),
+    ].take(2).join(' · ');
     return SizedBox(
       width: width,
       child: SoftCard(
@@ -406,14 +415,14 @@ class PlaceCard extends StatelessWidget {
                     child: Text(tag,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: crowd != null ? const Color(0xFFB4501E) : fg)),
+                        style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.3, color: crowd != null ? const Color(0xFFB4501E) : fg)),
                   ),
                 ]),
                 const SizedBox(height: 2),
-                Text(spot.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 16)),
-                const SizedBox(height: 2),
-                if (showWhy)
-                  Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                Text(spot.name, maxLines: nameLines, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 17, height: 1.15)),
+                const SizedBox(height: 3),
+                if (info.isNotEmpty)
+                  Text(info, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF555555))),
                 if (faces.isNotEmpty && people != null) ...[
                   const SizedBox(height: 4),
                   Row(children: [
