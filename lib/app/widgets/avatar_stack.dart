@@ -8,7 +8,7 @@ import 'common.dart';
 /// Wer dabei ist: die ersten Profilbilder überlappend, dahinter angedeutete
 /// Kreise und "+N". Bei 400 Leuten: 5 Bilder und "+395".
 class AvatarStack extends StatelessWidget {
-  const AvatarStack({super.key, required this.people, int? total, this.size = 28, this.max = 5, this.onTap, this.suffix})
+  const AvatarStack({super.key, required this.people, int? total, this.size = 28, this.max = 5, this.onTap, this.suffix, this.textColor})
       : total = total ?? people.length;
   final List<LoclPerson> people;
   final int total;
@@ -17,6 +17,8 @@ class AvatarStack extends StatelessWidget {
   final VoidCallback? onTap;
   /// Text hinter der Zahl, z. B. "dabei".
   final String? suffix;
+  /// Textfarbe für Zahl/Suffix (z. B. dunkel auf farbiger Karte).
+  final Color? textColor;
 
   @override
   Widget build(BuildContext context) {
@@ -61,7 +63,7 @@ class AvatarStack extends StatelessWidget {
         const SizedBox(width: 6),
         Text(
           [if (rest > 0) '+$rest', if (suffix != null) suffix!].join(' '),
-          style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w600),
+          style: LoclType.meta.copyWith(color: textColor ?? LoclColors.ink, fontWeight: FontWeight.w600),
         ),
       ],
     ]);

@@ -87,12 +87,26 @@ Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async 
   }
 }
 
-/// Karte für ein "Wer kommt mit?"-Treffen.
-class MeetupCard extends StatelessWidget {
-  const MeetupCard({super.key, required this.meetup, this.showSpot = true, this.width = 260});
+/// Helle Farbe je Aktivität (immer dieselbe für dieselbe Aktivität).
+Color activityColor(String? activity) {
+  const colors = [LoclColors.lavender, LoclColors.butter, LoclColors.mintLight, LoclColors.ice, LoclColors.blush];
+  final key = activity ?? 'Aktivität';
+  var h = 0;
+  for (final c in key.codeUnits) {
+    h = (h * 31 + c) & 0x7fffffff;
+  }
+  return colors[h % colors.length];
+}
+
+/// Aktivitätskarte (Variante B, Belal 13.12.): helle Farbe je Aktivität,
+/// oben klein Aktivität · Zeit, der Text groß wie ein Zitat, darunter wer,
+/// wer dabei ist und "Bin dabei". Gleicher Aufbau im Karussell und breit.
+class _ActCard extends StatelessWidget {
+  const _ActCard({required this.meetup, required this.wide, required this.lines, this.showSpot = true});
   final LoclMeetup meetup;
+  final bool wide;
+  final int lines;
   final bool showSpot;
-  final double? width;
 
   @override
   Widget build(BuildContext context) {
@@ -101,122 +115,95 @@ class MeetupCard extends StatelessWidget {
     final mine = m.host.id == store.userId;
     final joined = m.joiners.any((p) => p.id == store.userId);
     final people = [m.host, ...m.joiners];
-    return SizedBox(
-      width: width,
-      child: SoftCard(
-        padding: const EdgeInsets.all(14),
+    final text = meetupText(context, m);
+    final when = meetupWhenWhere(context, m, showSpot: showSpot);
+    final fs = wide ? 20.0 : 17.0;
+    const ink = Color(0xFF111111);
+    return Material(
+      color: activityColor(m.activity),
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
         onTap: () => showMeetup(context, m),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          // 1. Wer, darunter klein Aktivität · Zeit · Ort
-          Row(children: [
-            personAvatarOf(m.host, size: 36),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(mine ? 'Deine Aktivität' : m.host.firstName,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15)),
-                Text([m.activity ?? 'Aktivität', meetupWhenWhere(context, m, showSpot: showSpot)].join(' · '),
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.grey)),
-              ]),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text('${m.activity ?? 'Aktivität'} · $when', maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: ink.withValues(alpha: 0.7))),
+            SizedBox(
+              height: 18,
+              child: Text('“', style: LoclType.heading.copyWith(fontSize: 40, height: 1, color: ink.withValues(alpha: 0.25))),
             ),
-          ]),
-          // 2. Der Text ist das Wichtigste
-          if (meetupText(context, m).isNotEmpty) ...[
+            SizedBox(
+              height: wide ? null : textScaled(context, fs * 1.25 * lines + 2),
+              child: Text(text.isNotEmpty ? text : 'Wer kommt mit?',
+                  maxLines: wide ? 4 : lines, overflow: TextOverflow.ellipsis,
+                  style: LoclType.heading.copyWith(fontSize: fs, height: 1.25, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: ink)),
+            ),
             const SizedBox(height: 10),
-            Text(meetupText(context, m), style: LoclType.text.copyWith(fontSize: 16, height: 1.35), maxLines: 4, overflow: TextOverflow.ellipsis),
-          ],
-          // 3. Wer dabei ist + Bin dabei
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: AvatarStack(people: people, size: 26, suffix: 'dabei'),
+            Row(children: [
+              personAvatarOf(m.host, size: 26),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(mine ? 'Du' : m.host.firstName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: LoclType.textStrong.copyWith(fontSize: 14, color: ink)),
               ),
-            ),
-            if (!mine)
-              LoclButton(
-                label: joined ? 'Dabei ✓' : 'Bin dabei',
-                height: 34,
-                variant: joined ? LoclButtonVariant.soft : LoclButtonVariant.dark,
-                onPressed: () => _toggleJoin(context, m, joined),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: AvatarStack(people: people, total: people.length, size: 24, max: 4, suffix: 'dabei', textColor: ink),
+                ),
               ),
+              if (!mine)
+                Material(
+                  color: joined ? ink.withValues(alpha: 0.08) : LoclColors.pureWhite,
+                  shape: const StadiumBorder(),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: () => _toggleJoin(context, m, joined),
+                    child: Container(
+                      height: 34,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      alignment: Alignment.center,
+                      child: Text(joined ? 'Dabei ✓' : 'Bin dabei', style: LoclType.button.copyWith(fontSize: 14, color: ink)),
+                    ),
+                  ),
+                ),
+            ]),
           ]),
-        ]),
+        ),
       ),
     );
   }
 }
 
-/// Kompakte Gesuch-Karte für die Feed-Reihe: pinker Kopf (wie Events schwarz).
+/// Breite Aktivitätskarte (Community, Spot-Seite).
+class MeetupCard extends StatelessWidget {
+  const MeetupCard({super.key, required this.meetup, this.showSpot = true, this.width = 260});
+  final LoclMeetup meetup;
+  final bool showSpot;
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: width,
+        child: _ActCard(meetup: meetup, wide: width == null, lines: 3, showSpot: showSpot),
+      );
+}
+
+/// Kompakte Aktivitätskarte für Karussells.
 class MeetupMini extends StatelessWidget {
   const MeetupMini({super.key, required this.meetup, this.width = 240, this.lines = 3});
-  final LoclMeetup meetup;
   /// Zeilen für den Text (im Profil kompakt 1).
   final int lines;
+  final LoclMeetup meetup;
   final double width;
 
   @override
-  Widget build(BuildContext context) {
-    final store = context.store;
-    final m = meetup;
-    final mine = m.host.id == store.userId;
-    final joined = m.joiners.any((p) => p.id == store.userId);
-    final count = 1 + m.joiners.length;
-    return SizedBox(
-      width: width,
-      child: SoftCard(
-        padding: EdgeInsets.zero,
-        onTap: () => showMeetup(context, m),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Container(
-            constraints: const BoxConstraints(minHeight: 56),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: const BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-            child: Row(children: [
-              Expanded(
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('AKTIVITÄT', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite.withValues(alpha: 0.85))),
-                  Text(m.activity ?? 'Aktivität', maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.pureWhite)),
-                ]),
-              ),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Row(children: [
-                personAvatarOf(m.host, size: 24),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(mine ? 'Deine Aktivität' : m.host.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14)),
-                ),
-              ]),
-              const SizedBox(height: 4),
-              // Der Text ist das Wichtigste: drei Zeilen, gut lesbar.
-              SizedBox(
-                height: textScaled(context, 20.0 * lines),
-                child: Text(meetupText(context, m).isNotEmpty ? meetupText(context, m) : (m.activity ?? 'Wer kommt mit?'),
-                    maxLines: lines, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 14, height: 1.3)),
-              ),
-              const SizedBox(height: 8),
-              Row(children: [
-                Expanded(child: Align(alignment: Alignment.centerLeft, child: AvatarStack(people: [m.host, ...m.joiners], total: count, size: 24, max: 4))),
-                if (!mine)
-                  LoclButton(
-                    label: joined ? 'Dabei ✓' : 'Bin dabei',
-                    height: 32,
-                    variant: joined ? LoclButtonVariant.soft : LoclButtonVariant.dark,
-                    onPressed: () => _toggleJoin(context, m, joined),
-                  ),
-              ]),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => SizedBox(width: width, child: _ActCard(meetup: meetup, wide: false, lines: lines));
 }
 
 /// Nach einer Zusage: passende Community vorschlagen (gleiches Interesse).
