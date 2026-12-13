@@ -520,6 +520,7 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
           n++;
         }
       }
+      log.push(`crowd: Bots gesamt ${people.length}, mit Plan-Ort ${people.filter((p) => where.get(p.user_id)).length}, aktiv eingecheckt ${busyBot.size}, frei übrig ${free.length}`);
       log.push(`crowd: ${order.slice(0, nFull + nFew).map((x: any) => `${x.name} ${role.get(x.spot.id)}`).join(", ")}`);
     }
     return n;
