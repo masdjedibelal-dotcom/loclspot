@@ -121,6 +121,7 @@ export async function faces(db: any, max = 8) {
       }
       await new Promise((ok) => setTimeout(ok, 400));
     }
+    const n1 = imgs.length;
     // Zweite Quelle: this-person-does-not-exist.com (StyleGAN, Geschlecht/Alter wählbar)
     const BROWSER = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", "Accept": "*/*" };
     const isJpeg = (b: ArrayBuffer) => { const u = new Uint8Array(b); return u.length > 20000 && u[0] === 0xff && u[1] === 0xd8; };
@@ -139,6 +140,7 @@ export async function faces(db: any, max = 8) {
         else if (round === 0 && k === 0) log.push(`tpdne2 Bild: HTTP ${ir.status} ${buf.byteLength}`);
       } catch (e) { if (round === 0 && k === 0) log.push(`tpdne2: ${e}`); break; }
     }
+    const n2 = imgs.length - n1;
     // Ersatz: KI-generierte Gesichter auf Wikimedia Commons (gemeinfrei, keine echten Personen)
     while (imgs.length < 5 && pool.length) {
       const url = pool.shift()!;
@@ -151,6 +153,7 @@ export async function faces(db: any, max = 8) {
       ...imgs.map((im) => ({ type: "image", source: { type: "base64", media_type: im.type, data: b64(im.buf) } })),
       { type: "text", text: `Das sind ${imgs.length} KI-generierte Porträts (Index 0 bis ${imgs.length - 1}, in Reihenfolge) für Test-Profile. Schätze je Geschlecht und Alter. ${RULE}` },
     ], faceSchema);
+    log.push(`Runde ${round}: tpdne ${n1}, tpdne2 ${n2}, commons ${imgs.length - n1 - n2}, ok ${(c.faces ?? []).filter((f: any) => f.usable).map((f: any) => `${f.i}:${f.gender}${f.age}`).join(" ")}`);
     for (const f of c.faces ?? []) {
       const im = imgs[f.i];
       if (!im || !f.usable || done >= max) continue;
