@@ -777,9 +777,26 @@ class LoclStore extends ChangeNotifier {
   }
 
   /// Holt Name und Art von Google für Spots, die noch keinen haben.
+  /// Jeder Ort wird pro Sitzung nur einmal bei Google abgefragt (13.12.:
+  /// wiederholte Abfragen für dieselben Orte rissen das Tageslimit). Nach
+  /// einem Fehler 5 Minuten Pause, dann erneut.
+  final Set<String> _infoAsked = {};
+  DateTime? _infoPauseUntil;
+
   Future<void> ensureInfo(List<LoclSpot> spots) async {
-    final missing = spots.where((s) => s.info == null).map((s) => s.placeId).toSet().toList();
+    if (_infoPauseUntil != null && DateTime.now().isBefore(_infoPauseUntil!)) return;
+    final missing = spots
+        .where((s) => s.info == null && _info[s.placeId] == null)
+        .map((s) => s.placeId)
+        .where((id) => !_infoAsked.contains(id))
+        .toSet()
+        .take(80)
+        .toList();
+    for (final s in spots) {
+      if (s.info == null && _info[s.placeId] != null) s.info = _info[s.placeId];
+    }
     if (missing.isEmpty) return;
+    _infoAsked.addAll(missing);
     try {
       final cards = await api.placeCards(missing);
       _info.addAll(cards);
@@ -788,6 +805,8 @@ class LoclStore extends ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
+      _infoAsked.removeAll(missing);
+      _infoPauseUntil = DateTime.now().add(const Duration(minutes: 5));
       debugPrint('LoclStore.ensureInfo: $e');
     }
   }

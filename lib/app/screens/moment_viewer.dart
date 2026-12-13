@@ -167,7 +167,8 @@ class _MomentViewerState extends State<MomentViewer> {
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (m.credit != null)
-            ListTile(leading: const Icon(Icons.info_outline_rounded), title: const Text('Bildnachweis'), subtitle: Text(m.credit!), onTap: () => Navigator.pop(c)),
+            ListTile(
+                leading: const Icon(Icons.info_outline_rounded), title: const Text('Bildnachweis'), subtitle: Text(m.credit!), onTap: () => Navigator.pop(c)),
           ListTile(leading: const Icon(Icons.flag_outlined), title: const Text('Moment melden'), onTap: () => Navigator.pop(c, 'report')),
           ListTile(leading: const Icon(Icons.block_rounded), title: Text('${m.author.firstName} blockieren'), onTap: () => Navigator.pop(c, 'block')),
         ]),
@@ -195,9 +196,11 @@ class _MomentViewerState extends State<MomentViewer> {
     if (spot == null || list.isEmpty) {
       return Scaffold(
         backgroundColor: const Color(0xFF111111),
-        body: Center(child: TextButton(onPressed: () => Navigator.pop(context), child: Text('Keine Momente mehr', style: TextStyle(color: LoclColors.pureWhite)))),
+        body: Center(
+            child: TextButton(onPressed: () => Navigator.pop(context), child: Text('Keine Momente mehr', style: TextStyle(color: LoclColors.pureWhite)))),
       );
     }
+    if (!spot.hasName) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureInfo([spot]));
     final m = list[_i.clamp(0, list.length - 1)];
     final hasPhoto = m.mediaUrl != null && !m.isVideo;
     final fg = m.mediaUrl != null ? LoclColors.pureWhite : spot.mood.onColor;
@@ -210,10 +213,12 @@ class _MomentViewerState extends State<MomentViewer> {
         Container(color: m.mediaUrl != null ? const Color(0xFF1B1B1F) : spot.mood.color),
         if (hasPhoto)
           Image.network(
-            m.mediaUrl!, key: ValueKey(m.id), fit: BoxFit.cover, gaplessPlayback: true,
-            frameBuilder: (_, child, frame, sync) => sync
-                ? child
-                : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 160), child: child),
+            m.mediaUrl!,
+            key: ValueKey(m.id),
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            frameBuilder: (_, child, frame, sync) =>
+                sync ? child : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 160), child: child),
             errorBuilder: (_, __, ___) => const SizedBox(),
           ),
         if (m.isVideo && _video?.value.isInitialized == true)
@@ -229,15 +234,25 @@ class _MomentViewerState extends State<MomentViewer> {
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              begin: Alignment.topCenter, end: Alignment.bottomCenter,
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
               colors: [Color(0x80111111), Color(0x00111111), Color(0x00111111), Color(0xCC111111)],
               stops: [0, 0.22, 0.55, 1],
             ),
           ),
         ),
         Row(children: [
-          Expanded(flex: 35, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _prev, child: Semantics(button: true, label: 'Vorheriger Moment', child: const SizedBox.expand()))),
-          Expanded(flex: 65, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _next, onDoubleTap: () => _react(m, '🔥'), child: Semantics(button: true, label: 'Nächster Moment', child: const SizedBox.expand()))),
+          Expanded(
+              flex: 35,
+              child: GestureDetector(
+                  behavior: HitTestBehavior.opaque, onTap: _prev, child: Semantics(button: true, label: 'Vorheriger Moment', child: const SizedBox.expand()))),
+          Expanded(
+              flex: 65,
+              child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _next,
+                  onDoubleTap: () => _react(m, '🔥'),
+                  child: Semantics(button: true, label: 'Nächster Moment', child: const SizedBox.expand()))),
         ]),
         for (final b in _bursts)
           Positioned.fill(
@@ -253,7 +268,8 @@ class _MomentViewerState extends State<MomentViewer> {
                     opacity: t < 0.7 ? 1 : (1 - t) / 0.3,
                     child: Transform.rotate(
                       angle: (b.$1.isEven ? 1 : -1) * 0.25 * t,
-                      child: Transform.scale(scale: 0.6 + 1.4 * Curves.elasticOut.transform(t.clamp(0, 1)), child: Text(b.$2, style: const TextStyle(fontSize: 64))),
+                      child: Transform.scale(
+                          scale: 0.6 + 1.4 * Curves.elasticOut.transform(t.clamp(0, 1)), child: Text(b.$2, style: const TextStyle(fontSize: 64))),
                     ),
                   ),
                 ),
@@ -261,7 +277,9 @@ class _MomentViewerState extends State<MomentViewer> {
             ),
           ),
         Positioned(
-          left: 14, right: 14, top: top + 8,
+          left: 14,
+          right: 14,
+          top: top + 8,
           child: Column(children: [
             Row(children: [
               for (var k = 0; k < list.length; k++) ...[
@@ -287,8 +305,9 @@ class _MomentViewerState extends State<MomentViewer> {
                   GestureDetector(
                     onTap: () => LoclRoutes.person(context, m.author),
                     child: Row(children: [
-                      Flexible(child: Text(m.author.firstName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 15))),
+                      Flexible(
+                          child: Text(m.author.firstName,
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 15))),
                       const SizedBox(width: 6),
                       Text(m.agoText(store.now), style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.8), fontSize: 13)),
                       const SizedBox(width: 6),
@@ -297,7 +316,9 @@ class _MomentViewerState extends State<MomentViewer> {
                   ),
                   GestureDetector(
                     onTap: () => LoclRoutes.spot(context, spot),
-                    child: Text('📍 ${spot.name}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    child: Text(spot.hasName ? '📍 ${spot.name}' : '📍 Ort ansehen',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontSize: 13, fontWeight: FontWeight.w600)),
                   ),
                 ]),
@@ -315,53 +336,18 @@ class _MomentViewerState extends State<MomentViewer> {
             ]),
           ]),
         ),
-        // Reaktionen als Leiste rechts (wie TikTok), Zahl darunter.
-        Positioned(
-          right: 10, bottom: MediaQuery.paddingOf(context).bottom + 96,
-          child: Builder(builder: (_) {
-            _loadReactions(m.id);
-            final r = _reactions[m.id];
-            return Column(mainAxisSize: MainAxisSize.min, children: [
-              for (final e in _emojis)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Semantics(
-                    button: true, label: 'Reagieren mit $e',
-                    child: GestureDetector(
-                      onTap: () => _react(m, e),
-                      child: AnimatedScale(
-                        scale: r?.$2 == e ? 1.15 : 1,
-                        duration: const Duration(milliseconds: 260),
-                        curve: Curves.elasticOut,
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 180),
-                            width: 44, height: 44,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: r?.$2 == e ? LoclColors.pink : const Color(0x33FFFFFF),
-                            ),
-                            child: Text(e, style: const TextStyle(fontSize: 22)),
-                          ),
-                          if ((r?.$1[e] ?? 0) > 0)
-                            Text('${r!.$1[e]}', style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontSize: 12, fontWeight: FontWeight.w800)),
-                        ]),
-                      ),
-                    ),
-                  ),
-                ),
-            ]);
-          }),
-        ),
         // Text direkt aufs Bild, darunter der Ort zum Hingehen.
         Positioned(
-          left: 16, right: 76, bottom: MediaQuery.paddingOf(context).bottom + 18,
+          left: 16,
+          right: 16,
+          bottom: MediaQuery.paddingOf(context).bottom + 12,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (m.caption != null && m.caption!.trim().isNotEmpty)
               Text(m.caption!,
                   style: LoclType.textStrong.copyWith(
-                    color: LoclColors.pureWhite, fontSize: 18, height: 1.3,
+                    color: LoclColors.pureWhite,
+                    fontSize: 18,
+                    height: 1.3,
                     shadows: const [Shadow(color: Color(0x99000000), blurRadius: 8)],
                   )),
             // Bildnachweis (CC-Lizenz) nur als kleines "i", Text auf Antippen.
@@ -379,11 +365,52 @@ class _MomentViewerState extends State<MomentViewer> {
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   DaleIcon(DaleIcons.place, size: 18, color: LoclColors.pink),
                   const SizedBox(width: 6),
-                  Flexible(child: Text('Zum Spot · ${spot.name}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: LoclType.textStrong.copyWith(color: const Color(0xFF111111), fontSize: 14))),
+                  Flexible(
+                      child: Text(spot.hasName ? 'Zum Spot · ${spot.name}' : 'Zum Spot',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: const Color(0xFF111111), fontSize: 14))),
                 ]),
               ),
             ),
+            // Reaktionen unten in einer Reihe wie bei Instagram (Belal 13.12.):
+            // rechts tippt und wischt man zum nächsten Moment.
+            const SizedBox(height: 14),
+            Builder(builder: (_) {
+              _loadReactions(m.id);
+              final r = _reactions[m.id];
+              return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                for (final e in _emojis)
+                  Semantics(
+                    button: true,
+                    label: 'Reagieren mit $e',
+                    child: GestureDetector(
+                      onTap: () => _react(m, e),
+                      child: AnimatedScale(
+                        scale: r?.$2 == e ? 1.15 : 1,
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.elasticOut,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          height: 42,
+                          constraints: const BoxConstraints(minWidth: 42),
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            color: r?.$2 == e ? LoclColors.pink : const Color(0x33FFFFFF),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text(e, style: const TextStyle(fontSize: 20)),
+                            if ((r?.$1[e] ?? 0) > 0) ...[
+                              const SizedBox(width: 3),
+                              Text('${r!.$1[e]}', style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontSize: 12, fontWeight: FontWeight.w800)),
+                            ],
+                          ]),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]);
+            }),
           ]),
         ),
       ]),
