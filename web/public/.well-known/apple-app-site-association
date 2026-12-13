@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["C2J6T7FN33.com.masdjedi.locl"],
+        "components": [
+          { "/": "/a/*", "comment": "Aktivität" },
+          { "/": "/@*", "comment": "Profil" }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": ["C2J6T7FN33.com.masdjedi.locl"]
+  }
+}
