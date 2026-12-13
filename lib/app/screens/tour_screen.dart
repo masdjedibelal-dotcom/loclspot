@@ -24,7 +24,7 @@ class _TourScreenState extends State<TourScreen> {
   final _pages = PageController();
   int _i = 0;
 
-  static const _steps = [
+  static final _steps = [
     _TourStep(LoclColors.lavender, 'Sieh, was gerade los ist', 'Freunde, Momente und volle Orte in deiner Nähe. Live.', _MapVisual()),
     _TourStep(LoclColors.butter, 'Mach mit oder starte was', 'Tennis, Kaffee, Flohmarkt: ein Tipp und du bist dabei.', _ActsVisual()),
     _TourStep(LoclColors.blush, 'Zeig, wo du bist', 'Poste Momente direkt vor Ort. Nach 24 Stunden sind sie weg.', _MomentVisual()),

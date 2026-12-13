@@ -52,7 +52,7 @@ const _photos = [
 
 /// Rundes Foto mit dale-Verlauf als Ring (wie eine Story).
 class _PhotoBubble extends StatelessWidget {
-  const _PhotoBubble(this.url, {this.size = 56, this.color = LoclColors.blush});
+  const _PhotoBubble(this.url, {this.size = 56, this.color = const Color(0xFFFFD6E4)});
   final String url;
   final double size;
   final Color color;

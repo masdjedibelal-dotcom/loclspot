@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import '../../design/locl_colors.dart';
 
 /// Farben für Avatare ohne Bild, fest pro Person.
-const _avatarColors = [
+List<Color> get _avatarColors => [
   LoclColors.blush, LoclColors.butter, LoclColors.ice, LoclColors.mintLight, LoclColors.lavender,
 ];
 Color avatarColorFor(String id) => _avatarColors[id.hashCode.abs() % _avatarColors.length];
@@ -195,6 +195,18 @@ double spotQuality(LoclSpot s) {
   final stars = ((bayes - 3.9) / 0.9).clamp(0.0, 1.0) * 6;
   final fame = (math.log(v + 1) / math.log(2001)).clamp(0.0, 1.0) * 2;
   return stars + fame;
+}
+
+/// Rang für Top-Listen (Belal 13.12.): Anzahl der Bewertungen zuerst
+/// (voll ab 5.000), dann Sterne; unter 4,2 Sternen deutlich abgewertet.
+/// Ketten und Fast Food sind vorher schon raus.
+double topScore(LoclSpot s) {
+  final r = s.info?.rating;
+  final v = s.info?.ratingCount ?? 0;
+  if (r == null || v == 0) return 0;
+  final count = (math.log(v + 1) / math.log(5001)).clamp(0.0, 1.0) * 6;
+  final stars = ((r - 4.0) / 0.9).clamp(0.0, 1.0) * 4;
+  return count + stars - (r < 4.2 ? 3 : 0);
 }
 
 /// Google-Typen, die nie in Feed, Karte oder Listen stehen (Belal 13.12.:

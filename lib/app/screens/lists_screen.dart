@@ -30,7 +30,7 @@ class ListsScreen extends StatefulWidget {
 
 class _ListsScreenState extends State<ListsScreen> {
   String _tab = 'Neu';
-  String _week = 'Heute';
+  String _week = 'Diese Woche';
   String _mood = 'cafe';
   double _km = 1.6;
   double get _maxKm => _km;
@@ -99,6 +99,9 @@ class _ListsScreenState extends State<ListsScreen> {
     final live = LiveNow(store);
     final week = _weekEvents();
     final best = store.cityList(_mood, n: 5, maxKm: _maxKm);
+    if (best.length < 5 && !store.loading) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => store.loadTopList(_mood, _km));
+    }
     const pad = EdgeInsets.symmetric(horizontal: 16);
     Widget title(String t, {Widget? trailing}) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 24, 12, 10),
@@ -139,25 +142,33 @@ class _ListsScreenState extends State<ListsScreen> {
             // Plan mir den Tag
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              child: SoftCard(
-                color: LoclColors.lilac,
-                padding: const EdgeInsets.all(14),
-                onTap: () => LoclRoutes.trip(context),
-                child: Row(children: [
-                  Container(
-                    width: 40,
-                    height: 40,
-                    decoration: const BoxDecoration(color: Color(0xFF111111), shape: BoxShape.circle),
-                    child: const DaleIcon(DaleIcons.foryou, color: Colors.white, size: 20),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Plan mir den Tag', style: LoclType.textStrong.copyWith(fontSize: 15, color: const Color(0xFF111111))),
-                      Text('Sag, worauf du Lust hast, dale baut dir einen Plan', style: LoclType.meta.copyWith(color: const Color(0xFF444444))),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => LoclRoutes.trip(context),
+                  child: Ink(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(gradient: LoclColors.gradient, borderRadius: BorderRadius.circular(20)),
+                    child: Row(children: [
+                      Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), shape: BoxShape.circle),
+                        child: const DaleIcon(DaleIcons.foryou, color: Colors.white, size: 22),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('Plan mir den Tag', style: LoclType.textStrong.copyWith(fontSize: 16, color: Colors.white)),
+                          Text('Sag, worauf du Lust hast, dale baut dir einen Plan',
+                              style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.88))),
+                        ]),
+                      ),
+                      const Icon(Icons.arrow_forward_rounded, color: Colors.white),
                     ]),
                   ),
-                ]),
+                ),
               ),
             ),
             // Events mit Zeitraum (Belal 13.12.)
@@ -173,8 +184,7 @@ class _ListsScreenState extends State<ListsScreen> {
             if (week.isEmpty && store.loading)
               const _RowSkeleton(height: 236, width: 200)
             else if (week.isEmpty)
-              Padding(
-                  padding: pad, child: EmptyLine(_week == 'Heute' ? 'Heute keine Events in deiner Stadt' : 'Gerade keine Events', icon: DaleIcons.today))
+              Padding(padding: pad, child: EmptyLine(_week == 'Heute' ? 'Heute keine Events in deiner Stadt' : 'Gerade keine Events', icon: DaleIcons.today))
             else
               SizedBox(
                 height: textScaled(context, 236),
@@ -190,13 +200,16 @@ class _ListsScreenState extends State<ListsScreen> {
             // ihre 5 besten Orte; Umgebung / Ganze Stadt; "Alle" = alle Listen.
             title('Top-Listen',
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  ReachSelect(km: _km, onChanged: (v) async {
-                    setState(() => _km = v);
-                    final store = context.store;
-                    if (v > 2) await store.loadArea(v);
-                    await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= v).take(60).toList());
-                    if (mounted) setState(() {});
-                  }),
+                  ReachSelect(
+                      km: _km,
+                      onChanged: (v) async {
+                        setState(() => _km = v);
+                        final store = context.store;
+                        if (v > 2) await store.loadArea(v);
+                        await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= v).take(60).toList());
+                        await store.loadTopList(_mood, v);
+                        if (mounted) setState(() {});
+                      }),
                   TextButton(
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TopListsScreen(maxKm: _maxKm))),
                     style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
@@ -212,7 +225,14 @@ class _ListsScreenState extends State<ListsScreen> {
                   for (final (label, _, cat, _, _) in systemLists)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
-                      child: _MoodChip(label: label, category: cat, selected: _mood == cat, onTap: () => setState(() => _mood = cat)),
+                      child: _MoodChip(
+                          label: label,
+                          category: cat,
+                          selected: _mood == cat,
+                          onTap: () {
+                            setState(() => _mood = cat);
+                            context.store.loadTopList(cat, _km);
+                          }),
                     ),
                 ],
               ),
@@ -286,7 +306,6 @@ class _ListsScreenState extends State<ListsScreen> {
       ),
     );
   }
-
 }
 
 /// Lade-Platzhalter in Form einer Kartenreihe.
@@ -300,7 +319,9 @@ class _RowSkeleton extends StatelessWidget {
           scrollDirection: Axis.horizontal,
           physics: const NeverScrollableScrollPhysics(),
           padding: const EdgeInsets.symmetric(horizontal: 14),
-          children: [for (var i = 0; i < 3; i++) Padding(padding: const EdgeInsets.only(right: 10), child: SkeletonBox(width: width, height: height, radius: 20))],
+          children: [
+            for (var i = 0; i < 3; i++) Padding(padding: const EdgeInsets.only(right: 10), child: SkeletonBox(width: width, height: height, radius: 20))
+          ],
         ),
       );
 }

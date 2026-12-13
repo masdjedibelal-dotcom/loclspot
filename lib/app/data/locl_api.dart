@@ -19,7 +19,7 @@ abstract class LoclApi {
   /// Titelbild-URL pro Google-Place-ID (für Spot-Kacheln).
   Future<Map<String, String>> placeCovers(List<String> placeIds);
   Future<PlaceInfo?> placeFull(String placeId);
-  Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng);
+  Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng, {double? radiusKm});
 
   // KI
   Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots});
@@ -377,8 +377,8 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng) async {
-    final res = await _db.functions.invoke('places-search', body: {'q': q, 'lat': lat, 'lng': lng});
+  Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng, {double? radiusKm}) async {
+    final res = await _db.functions.invoke('places-search', body: {'q': q, 'lat': lat, 'lng': lng, if (radiusKm != null) 'radiusKm': radiusKm});
     final data = res.data;
     if (data is! Map || data['results'] is! List) return [];
     return [

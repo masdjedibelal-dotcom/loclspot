@@ -34,12 +34,20 @@ class LoclColors {
   /// Immer weiß, z. B. Text auf Pink.
   static const pureWhite = Color(0xFFFFFFFF);
 
-  // Helle Avatar-Hintergründe
-  static const blush = Color(0xFFFFD6E4);
-  static const butter = Color(0xFFFFF0C2);
-  static const ice = Color(0xFFCFEFFF);
-  static const mintLight = Color(0xFFD9F7EC);
-  static const lavender = Color(0xFFE6DEFF);
+  // Helle Avatar-Hintergründe. Im Dunkelmodus gedämpft (Belal 13.12.:
+  // sonst zu großer Kontrast zum schwarzen Hintergrund).
+  static Color get blush => soft(const Color(0xFFFFD6E4));
+  static Color get butter => soft(const Color(0xFFFFF0C2));
+  static Color get ice => soft(const Color(0xFFCFEFFF));
+  static Color get mintLight => soft(const Color(0xFFD9F7EC));
+  static Color get lavender => soft(const Color(0xFFE6DEFF));
+
+  /// Helle Fläche: im Dunkelmodus etwas abgedunkelt, Text bleibt dunkel.
+  static Color soft(Color c) => dark ? Color.lerp(c, const Color(0xFF000000), 0.3)! : c;
+
+  /// Weiße Fläche auf Bildern oder Farbe (Pillen, Knöpfe): im Dunkelmodus
+  /// hellgrau statt grellweiß.
+  static Color get chip => dark ? const Color(0xFFD9D9D9) : const Color(0xFFFFFFFF);
 
   /// Passende Textfarbe für eine Kategorie-Fläche.
   static Color onColor(Color background) =>

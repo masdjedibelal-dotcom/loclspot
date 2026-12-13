@@ -2,6 +2,7 @@
 // 1) Text Search nur mit IDs (kostenlose Stufe), 2) Details für die Treffer (Name, Art, Adresse, Ort),
 // 3) Treffer als Spots speichern (nur place_id + Koordinaten), damit man Momente/Events/Listen anhängen kann.
 // Body: {"q": "Brunch", "lat": 48.15, "lng": 11.58}
+// Top-Listen (13.12.): optional "radiusKm" = nur Treffer in diesem Umkreis (bis 20 statt 10).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
@@ -26,7 +27,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const key = Deno.env.get("GOOGLE_PLACES_KEY");
   if (!key) return Response.json({ error: "GOOGLE_PLACES_KEY fehlt" }, { status: 500, headers: cors });
-  let q = "", lat = 48.137, lng = 11.575;
+  let q = "", lat = 48.137, lng = 11.575, radiusKm = 0;
   try {
     const b = await req.json();
     q = String(b.q ?? "").trim().slice(0, 80);
@@ -34,6 +35,7 @@ Deno.serve(async (req) => {
       lat = Number(b.lat);
       lng = Number(b.lng);
     }
+    if (Number.isFinite(Number(b.radiusKm))) radiusKm = Math.min(30, Math.max(0, Number(b.radiusKm)));
   } catch { /* leer */ }
   if (q.length < 2) return Response.json({ results: [] }, { headers: cors });
 
@@ -48,8 +50,17 @@ Deno.serve(async (req) => {
       textQuery: q,
       languageCode: "de",
       regionCode: "DE",
-      pageSize: 10,
-      locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 20000 } },
+      pageSize: radiusKm > 0 ? 20 : 10,
+      ...(radiusKm > 0
+        ? {
+          locationRestriction: {
+            rectangle: {
+              low: { latitude: lat - radiusKm / 111, longitude: lng - radiusKm / (111 * Math.cos(lat * Math.PI / 180)) },
+              high: { latitude: lat + radiusKm / 111, longitude: lng + radiusKm / (111 * Math.cos(lat * Math.PI / 180)) },
+            },
+          },
+        }
+        : { locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 20000 } } }),
     }),
   });
   if (!res.ok) return Response.json({ error: `Google ${res.status}` }, { status: 502, headers: cors });

@@ -40,6 +40,8 @@ class _CityListScreenState extends State<CityListScreen> {
     // Größere Reichweite: Orte bis dorthin aus der Datenbank holen.
     if (_maxKm > 2) await store.loadArea(_maxKm);
     if (!mounted || run != _run) return;
+    await store.loadTopList(widget.category, _maxKm);
+    if (!mounted || run != _run) return;
     final cand = store.cityList(widget.category, n: 60, maxKm: _maxKm);
     await store.ensureInfo(cand);
     if (!mounted || run != _run) return;

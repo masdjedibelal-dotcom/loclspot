@@ -122,7 +122,7 @@ String sharedNote(String shared) {
 
 /// Helle Farbe je Aktivität (immer dieselbe für dieselbe Aktivität).
 Color activityColor(String? activity) {
-  const colors = [LoclColors.lavender, LoclColors.butter, LoclColors.mintLight, LoclColors.ice, LoclColors.blush];
+  final colors = [LoclColors.lavender, LoclColors.butter, LoclColors.mintLight, LoclColors.ice, LoclColors.blush];
   final key = activity ?? 'Aktivität';
   var h = 0;
   for (final c in key.codeUnits) {
@@ -223,7 +223,7 @@ class _ActCard extends StatelessWidget {
                 Text('Voll', style: LoclType.button.copyWith(fontSize: 14, color: ink.withValues(alpha: 0.45)))
               else if (!mine)
                 Material(
-                  color: joined ? ink.withValues(alpha: 0.08) : LoclColors.pureWhite,
+                  color: joined ? ink.withValues(alpha: 0.08) : LoclColors.chip,
                   shape: const StadiumBorder(),
                   child: InkWell(
                     customBorder: const StadiumBorder(),
@@ -785,7 +785,7 @@ class MeetupPage extends StatelessWidget {
         ),
         // Unten fest: Bin dabei (2/3) + Freunde fragen (1/3).
         Container(
-          decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFEAEAEA)))),
+          decoration: BoxDecoration(color: LoclColors.white, border: Border(top: BorderSide(color: LoclColors.line))),
           padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + MediaQuery.paddingOf(context).bottom),
           child: Row(children: [
             Expanded(
@@ -956,7 +956,7 @@ class _ActHero extends StatelessWidget {
             top: 10,
             child: Container(
               padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
+              decoration: BoxDecoration(color: LoclColors.chip, borderRadius: BorderRadius.circular(999)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 personAvatarOf(m.host, size: 24),
                 const SizedBox(width: 6),

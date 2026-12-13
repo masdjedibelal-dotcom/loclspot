@@ -14,13 +14,17 @@ import '../routes.dart';
 /// Farbe je Art (Belal 13.12., "Ort überall gleich"): Draußen Blau, Sport
 /// Mint, Trinken/Essen Gelb, Kultur Flieder, Plätze Rosa. Gleich auf Pin,
 /// Ort-Karte, Kachel und Stimmungs-Chip.
-(Color, Color) placeColors(String category) => switch (category) {
-      'outdoor' => (const Color(0xFFCFEFFF), const Color(0xFF1F5E96)),
-      'sport' => (const Color(0xFFD9F7EC), const Color(0xFF2F6B4F)),
-      'cafe' || 'bar' || 'nightlife' || 'food' => (const Color(0xFFFFF0C2), const Color(0xFF8A6510)),
-      'culture' => (const Color(0xFFE6DEFF), const Color(0xFF5B3FB0)),
-      _ => (const Color(0xFFFFD6E4), const Color(0xFFA0365A)),
-    };
+(Color, Color) placeColors(String category) {
+  final (bg, fg) = switch (category) {
+    'outdoor' => (const Color(0xFFCFEFFF), const Color(0xFF1F5E96)),
+    'sport' => (const Color(0xFFD9F7EC), const Color(0xFF2F6B4F)),
+    'cafe' || 'bar' || 'nightlife' || 'food' => (const Color(0xFFFFF0C2), const Color(0xFF8A6510)),
+    'culture' => (const Color(0xFFE6DEFF), const Color(0xFF5B3FB0)),
+    _ => (const Color(0xFFFFD6E4), const Color(0xFFA0365A)),
+  };
+  // Dunkelmodus: Fläche gedämpft, Schrift dunkler für genug Kontrast.
+  return LoclColors.dark ? (LoclColors.soft(bg), Color.lerp(fg, const Color(0xFF000000), 0.35)!) : (bg, fg);
+}
 
 /// Die eine Filterzeile für Home und Karte.
 enum HomeFilter {

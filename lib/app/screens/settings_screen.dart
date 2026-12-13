@@ -21,8 +21,14 @@ Future<void> changeAvatar(BuildContext context) async {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const DaleIcon(DaleIcons.camera), title: Text('Foto aufnehmen', style: LoclType.textStrong), onTap: () => Navigator.pop(c, ImageSource.camera)),
-          ListTile(leading: const Icon(Icons.photo_library_outlined), title: Text('Aus Mediathek wählen', style: LoclType.textStrong), onTap: () => Navigator.pop(c, ImageSource.gallery)),
+          ListTile(
+              leading: const DaleIcon(DaleIcons.camera),
+              title: Text('Foto aufnehmen', style: LoclType.textStrong),
+              onTap: () => Navigator.pop(c, ImageSource.camera)),
+          ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: Text('Aus Mediathek wählen', style: LoclType.textStrong),
+              onTap: () => Navigator.pop(c, ImageSource.gallery)),
         ]),
       ),
     ),
@@ -126,7 +132,11 @@ Future<void> editProfile(BuildContext context) async {
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: [
             for (final (n, _) in loclInterests)
-              LoclChip(label: n, height: 32, selected: interests.contains(n), onTap: () => set(() => interests.contains(n) ? interests.remove(n) : interests.add(n))),
+              LoclChip(
+                  label: n,
+                  height: 32,
+                  selected: interests.contains(n),
+                  onTap: () => set(() => interests.contains(n) ? interests.remove(n) : interests.add(n))),
           ]),
           const SizedBox(height: 18),
           LoclButton(label: 'Speichern', expand: true, onPressed: userOk && name.text.trim().isNotEmpty ? () => Navigator.pop(c, true) : null),
@@ -198,24 +208,37 @@ class SettingsScreen extends StatelessWidget {
             onTap: () => editProfile(context),
           ),
         ]),
-        _Section('Mitteilungen', [const _HereTile(), const _PrefTiles(push: true)]),
+        // Belal 13.12.: wie Darstellung/Hilfe nur ein Eintrag, Tipp öffnet die Auswahl.
+        _Section('Mitteilungen', [
+          _Tile(Icons.notifications_none_rounded, 'Mitteilungen', 'Push, Ankommen, Erinnerungen',
+              () => _SubPage.open(context, 'Mitteilungen', (_) => [const _HereTile(), const _PrefTiles(push: true)])),
+        ]),
         _Section('Privatsphäre', [
-          SwitchListTile(
-            secondary: const Icon(Icons.share_location_outlined),
-            title: Text('Standort mit Freunden teilen', style: LoclType.textStrong),
-            subtitle: Text('Ungefähre Gegend (ca. 1 km), verschwindet nach 3 Std. Nur für Freunde.', style: LoclType.meta),
-            value: store.sharingLocation,
-            activeTrackColor: LoclColors.ink,
-            onChanged: (v) => store.setSharingLocation(v).catchError((_) {
-              if (context.mounted) showLoclSnack(context, 'Das klappt gerade nicht.');
-            }),
-          ),
-          const _PrefTiles(push: false),
-          _Tile(Icons.block_rounded, 'Blockierte Personen', 'Sie können dir nicht schreiben', () {
-            Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _BlockedScreen()));
-          }),
-          _Tile(Icons.settings_outlined, 'Standort, Kamera, Mitteilungen', 'In den iPhone-Einstellungen',
-              () => launchUrl(Uri.parse('app-settings:'))),
+          _Tile(
+              Icons.lock_outline_rounded,
+              'Privatsphäre',
+              'Standort, Sichtbarkeit, Blockiert',
+              () => _SubPage.open(context, 'Privatsphäre', (context) {
+                    final store = context.store;
+                    return [
+                      SwitchListTile(
+                        secondary: const Icon(Icons.share_location_outlined),
+                        title: Text('Standort mit Freunden teilen', style: LoclType.textStrong),
+                        subtitle: Text('Ungefähre Gegend (ca. 1 km), verschwindet nach 3 Std. Nur für Freunde.', style: LoclType.meta),
+                        value: store.sharingLocation,
+                        activeTrackColor: LoclColors.ink,
+                        onChanged: (v) => store.setSharingLocation(v).catchError((_) {
+                          if (context.mounted) showLoclSnack(context, 'Das klappt gerade nicht.');
+                        }),
+                      ),
+                      const _PrefTiles(push: false),
+                      _Tile(Icons.block_rounded, 'Blockierte Personen', 'Sie können dir nicht schreiben', () {
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _BlockedScreen()));
+                      }),
+                      _Tile(Icons.settings_outlined, 'Standort, Kamera, Mitteilungen', 'In den iPhone-Einstellungen',
+                          () => launchUrl(Uri.parse('app-settings:'))),
+                    ];
+                  })),
         ]),
         _Section('Darstellung', [
           ValueListenableBuilder<bool>(
@@ -263,8 +286,8 @@ class SettingsScreen extends StatelessWidget {
 
   Future<void> _delete(BuildContext context) async {
     final store = context.store;
-    final ok = await showGlassConfirm(context, title: 'Konto löschen?',
-        text: 'Dein Konto, deine Momente, Listen, Nachrichten und Gruppen werden dauerhaft gelöscht.', action: 'Löschen');
+    final ok = await showGlassConfirm(context,
+        title: 'Konto löschen?', text: 'Dein Konto, deine Momente, Listen, Nachrichten und Gruppen werden dauerhaft gelöscht.', action: 'Löschen');
     if (ok != true || !context.mounted) return;
     try {
       Navigator.of(context).pop();
@@ -273,6 +296,34 @@ class SettingsScreen extends StatelessWidget {
       if (context.mounted) showLoclSnack(context, 'Löschen hat nicht geklappt. Versuch es nochmal.');
     }
   }
+}
+
+/// Unterseite der Einstellungen (Mitteilungen, Privatsphäre).
+class _SubPage extends StatelessWidget {
+  const _SubPage(this.title, this.build_);
+  final String title;
+  final List<Widget> Function(BuildContext) build_;
+
+  static Future<void> open(BuildContext context, String title, List<Widget> Function(BuildContext) b) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => _SubPage(title, b)));
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: context.store,
+        builder: (context, _) => Scaffold(
+          backgroundColor: LoclColors.white,
+          appBar: loclAppBar(title),
+          body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 40), children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Container(
+                decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(20)),
+                child: Column(children: build_(context)),
+              ),
+            ),
+          ]),
+        ),
+      );
 }
 
 class _Section extends StatelessWidget {
@@ -415,7 +466,6 @@ class _HereTileState extends State<_HereTile> {
       );
 }
 
-
 /// Schalter aus user_settings: Push-Kategorien oder "Wer darf mir schreiben".
 class _PrefTiles extends StatefulWidget {
   const _PrefTiles({required this.push});
@@ -459,13 +509,17 @@ class _PrefTilesState extends State<_PrefTiles> {
         builder: (b) => OutlinedButton(
           style: OutlinedButton.styleFrom(shape: const StadiumBorder(), side: BorderSide(color: LoclColors.line)),
           onPressed: () async {
-            final h = await showGlassSheet<int>(b, builder: (c) => SizedBox(
-                  height: 320,
-                  child: ListView(children: [
-                    for (var i = 0; i < 24; i++)
-                      ListTile(title: Text('$i Uhr', style: LoclType.textStrong), trailing: i == value ? const Icon(Icons.check_rounded) : null, onTap: () => Navigator.pop(c, i)),
-                  ]),
-                ));
+            final h = await showGlassSheet<int>(b,
+                builder: (c) => SizedBox(
+                      height: 320,
+                      child: ListView(children: [
+                        for (var i = 0; i < 24; i++)
+                          ListTile(
+                              title: Text('$i Uhr', style: LoclType.textStrong),
+                              trailing: i == value ? const Icon(Icons.check_rounded) : null,
+                              onTap: () => Navigator.pop(c, i)),
+                      ]),
+                    ));
             if (h != null) onPick(h);
           },
           child: Text('$label $value Uhr', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.ink)),
@@ -525,21 +579,21 @@ class _PrefTilesState extends State<_PrefTiles> {
       ),
       const _GenderTile(),
       Builder(
-      builder: (b) => ListTile(
-        leading: const Icon(Icons.mark_chat_unread_outlined),
-        title: Text('Wer darf dir schreiben?', style: LoclType.textStrong),
-        subtitle: Text(s?.dmFrom == 'friends' ? 'Nur Freunde' : 'Alle (Fremde nur als Anfrage)', style: LoclType.meta),
-        trailing: const Icon(Icons.unfold_more_rounded),
-        onTap: s == null
-            ? null
-            : () async {
-                final v = await showGlassMenu<String>(b, [
-                  GlassMenuItem('all', Icons.public_rounded, 'Alle', selected: s.dmFrom == 'all'),
-                  GlassMenuItem('friends', DaleIcons.friends, 'Nur Freunde', selected: s.dmFrom == 'friends'),
-                ]);
-                if (v != null && v != s.dmFrom) await _save(s.copyWith(dmFrom: v));
-              },
-      ),
+        builder: (b) => ListTile(
+          leading: const Icon(Icons.mark_chat_unread_outlined),
+          title: Text('Wer darf dir schreiben?', style: LoclType.textStrong),
+          subtitle: Text(s?.dmFrom == 'friends' ? 'Nur Freunde' : 'Alle (Fremde nur als Anfrage)', style: LoclType.meta),
+          trailing: const Icon(Icons.unfold_more_rounded),
+          onTap: s == null
+              ? null
+              : () async {
+                  final v = await showGlassMenu<String>(b, [
+                    GlassMenuItem('all', Icons.public_rounded, 'Alle', selected: s.dmFrom == 'all'),
+                    GlassMenuItem('friends', DaleIcons.friends, 'Nur Freunde', selected: s.dmFrom == 'friends'),
+                  ]);
+                  if (v != null && v != s.dmFrom) await _save(s.copyWith(dmFrom: v));
+                },
+        ),
       ),
     ]);
   }
@@ -598,7 +652,8 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       showLoclSnack(context, 'Danke! Wir haben deine Nachricht bekommen.');
       Navigator.pop(context);
     } catch (e) {
-      if (mounted) showLoclSnack(context, '$e'.contains('feedback_limit') ? 'Heute hast du uns schon oft geschrieben. Morgen wieder.' : 'Senden hat nicht geklappt.');
+      if (mounted)
+        showLoclSnack(context, '$e'.contains('feedback_limit') ? 'Heute hast du uns schon oft geschrieben. Morgen wieder.' : 'Senden hat nicht geklappt.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -629,7 +684,6 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
         ]),
       );
 }
-
 
 /// Geschlecht (privat, nur für "Nur für Frauen"-Gruppen). Nie öffentlich.
 class _GenderTile extends StatefulWidget {

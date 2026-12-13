@@ -352,19 +352,55 @@ class LoclStore extends ChangeNotifier {
             (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm && !s.isVenue && !s.isJunk && s.hasName)
         .toList()
       // Umgebung: Nähe zählt stark (jeder km kostet deutlich), Stadt: gar nicht.
+      // Belal 13.12.: Anzahl der Bewertungen zählt am meisten, dann Sterne,
+      // dazu etwas Leben bei dale. Entfernung nur leicht.
       ..sort((a, b) {
-        // Qualität (Bewertung + Anzahl) zählt am meisten, dazu Leben bei dale.
-        final w = maxKm < 25 ? 0.6 : 0.0;
-        double sc(LoclSpot s) => spotQuality(s) * 3 + daleScore(s) - (s.distanceKm ?? maxKm) * w;
+        final w = maxKm <= 2 ? 0.8 : 0.05;
+        double sc(LoclSpot s) => topScore(s) + daleScore(s) * 0.3 - (s.distanceKm ?? maxKm) * w;
         return sc(b).compareTo(sc(a));
       });
-    if (maxKm >= 25) {
-      // Ganze Stadt: höchstens 3 Spots aus der eigenen Umgebung, damit sich
-      // die Liste spürbar von "In deiner Umgebung" unterscheidet.
-      final near = pool.where((s) => (s.distanceKm ?? 99) <= 4).take(3).toSet();
-      return [...pool.where((s) => near.contains(s) || (s.distanceKm ?? 99) > 4)].take(n).toList();
+    if (maxKm > 2) {
+      // Mit dem Auto: höchstens 2 Orte, die man auch zu Fuß erreicht, damit
+      // sich die Listen spürbar unterscheiden (Belal 13.12.).
+      final near = pool.where((s) => (s.distanceKm ?? 99) <= 1.6).take(2).toSet();
+      return [...pool.where((s) => near.contains(s) || (s.distanceKm ?? 99) > 1.6)].take(n).toList();
     }
     return pool.take(n).toList();
+  }
+
+  /// Top-Listen immer voll (Belal: "immer 10"): fehlen Orte, holt dale per
+  /// Google-Textsuche gute Orte der Kategorie im gewählten Umkreis nach.
+  final Set<String> _topAsked = {};
+  static const _topQueries = {
+    'cafe': ['Café', 'Specialty Coffee'],
+    'outdoor': ['Park', 'Biergarten'],
+    'sport': ['Bouldern', 'Sportplatz'],
+    'bar': ['Bar', 'Cocktailbar'],
+    'food': ['Restaurant', 'Brunch'],
+    'culture': ['Museum', 'Galerie'],
+    'nightlife': ['Club', 'Livemusik'],
+  };
+
+  Future<void> loadTopList(String category, double km) async {
+    if (!hasLocation || cityList(category, maxKm: km).length >= 10) return;
+    if (!_topAsked.add('$category:${km.round()}')) return;
+    final found = <LoclSpot>[];
+    for (final q in _topQueries[category] ?? const <String>[]) {
+      try {
+        final res = await api.searchPlaces(q, lat, lng, radiusKm: km);
+        for (final s in res) {
+          // Ohne Kurz-Info merken, damit ensureInfo die Bewertung nachlädt.
+          s.info = null;
+          if (!_spots.containsKey(s.id)) _remember(s);
+          found.add(_spots[s.id]!);
+        }
+      } catch (e) {
+        debugPrint('LoclStore.loadTopList: $e');
+      }
+      if (cityList(category, maxKm: km).length >= 10) break;
+    }
+    await ensureInfo(found);
+    notifyListeners();
   }
 
   /// Offene "Wer kommt mit?"-Treffen in der Nähe (bis 3 km).

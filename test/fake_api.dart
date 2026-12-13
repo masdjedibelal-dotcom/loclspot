@@ -58,7 +58,7 @@ class FakeLoclApi implements LoclApi {
   Future<PlaceInfo?> placeFull(String placeId) async =>
       PlaceInfo(name: names[placeId] ?? '?', typeLabel: 'Café', shortAddress: 'Altstadt, München', rating: 4.6, ratingCount: 820, openNow: true);
   @override
-  Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng) async =>
+  Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng, {double? radiusKm}) async =>
       spots.where((s) => names[s.placeId]!.toLowerCase().contains(q.toLowerCase())).toList();
   @override
   Future<void> checkIn(String spotId) async {}
