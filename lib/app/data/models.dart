@@ -378,12 +378,7 @@ class LoclSpot {
         _ => 'Spot',
       };
 
-  String get distanceText {
-    final d = distanceKm;
-    if (d == null) return '';
-    if (d < 1) return '${((d * 1000) / 10).round() * 10} m';
-    return '${d.toStringAsFixed(1).replaceAll('.', ',')} km';
-  }
+  String get distanceText => reachText(distanceKm);
 
   String get meta => [categoryLabel, info?.area ?? '', distanceText].where((e) => e.isNotEmpty).join(' · ');
 
@@ -1025,4 +1020,15 @@ String niceSpotName(String raw) {
     n = n.toLowerCase().split(' ').map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
   }
   return n;
+}
+
+/// K24: Wege in Minuten statt km. Bis 30 Min. zu Fuß, dann Rad, ab 30 Min. Rad Auto.
+String reachText(double? km) {
+  if (km == null) return '';
+  final walk = (km * 1000 / 80).ceil();
+  if (walk <= 30) return '${walk.clamp(1, 30)} Min. zu Fuß';
+  final bike = (km * 4).ceil();
+  if (bike <= 30) return '$bike Min. mit dem Rad';
+  final car = (km * 2 + 5).ceil();
+  return car >= 90 ? '${(car / 60).round()} Std. mit dem Auto' : '$car Min. mit dem Auto';
 }

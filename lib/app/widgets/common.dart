@@ -195,17 +195,33 @@ class EmptyCard extends StatelessWidget {
   final VoidCallback? onAction;
   final IconData icon;
 
+  // K27: Sticker + ein Satz + ein Knopf, mittig. Lädt zum Selbermachen ein.
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
         decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(20)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          EmptyLine(title, icon: icon),
+        child: Column(children: [
+          EmptySticker(icon),
+          const SizedBox(height: 10),
+          Text(title, textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(fontSize: 15)),
           if (action != null) ...[
             const SizedBox(height: 12),
             LoclButton(label: action!, height: 40, variant: LoclButtonVariant.dark, onPressed: onAction),
           ],
         ]),
+      );
+}
+
+/// Schräger dale-Sticker für Leer-Zustände (fremde Symbole → Aktivitäts-Sticker).
+class EmptySticker extends StatelessWidget {
+  const EmptySticker(this.icon, {super.key, this.size = 40});
+  final IconData icon;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+        angle: -0.12,
+        child: DaleIcon(icon.fontFamily == 'DaleIcons' ? icon : DaleIcons.activity, size: size, color: LoclColors.pink),
       );
 }
 
@@ -235,7 +251,16 @@ class EmptyCenter extends StatelessWidget {
   final IconData icon;
   @override
   Widget build(BuildContext context) =>
-      Padding(padding: const EdgeInsets.all(32), child: Center(child: EmptyLine(text, icon: icon, center: true)));
+      Padding(
+        padding: const EdgeInsets.all(32),
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            EmptySticker(icon, size: 52),
+            const SizedBox(height: 12),
+            Text(text, textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(fontSize: 15, color: LoclColors.grey)),
+          ]),
+        ),
+      );
 }
 
 /// Kleines Hinweisfeld „Daten von Google“ (Pflicht bei Places-Daten ohne Karte).

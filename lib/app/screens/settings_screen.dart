@@ -362,17 +362,33 @@ class _Tile extends StatelessWidget {
       );
 }
 
+/// K21: Symbol + kurzer Satz, Details zum Aufklappen.
 class _Explain extends StatelessWidget {
-  const _Explain(this.icon, this.title, this.text);
+  const _Explain(this.icon, this.title, this.text, {this.short});
   final IconData icon;
   final String title;
   final String text;
+  final String? short;
   @override
-  Widget build(BuildContext context) => ListTile(
+  Widget build(BuildContext context) {
+    if (short == null) {
+      return ListTile(
         leading: DaleIcon(icon, color: LoclColors.ink),
         title: Text(title, style: LoclType.textStrong),
         subtitle: Text(text, style: LoclType.meta.copyWith(height: 1.35)),
       );
+    }
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        leading: DaleIcon(icon, color: LoclColors.ink),
+        title: Text(short!, style: LoclType.textStrong),
+        childrenPadding: const EdgeInsets.fromLTRB(72, 0, 16, 12),
+        expandedAlignment: Alignment.centerLeft,
+        children: [Text(text, style: LoclType.meta.copyWith(height: 1.35))],
+      ),
+    );
+  }
 }
 
 class _BlockedScreen extends StatefulWidget {
@@ -608,15 +624,15 @@ class _PrivacyExplained extends StatelessWidget {
         appBar: loclAppBar('So schützt dale dich'),
         body: ListView(padding: const EdgeInsets.fromLTRB(8, 4, 8, 40), children: const [
           _Explain(Icons.public_rounded, 'Dein Profil',
-              'Name, Nutzername, Profilbild und Kurzbeschreibung sieht jeder bei dale. Deine Listen sind öffentlich, wenn du sie teilst.'),
+              'Name, Nutzername, Profilbild und Kurzbeschreibung sieht jeder bei dale. Deine Listen sind öffentlich, wenn du sie teilst.', short: 'Name und Profilbild sieht jeder.'),
           _Explain(DaleIcons.camera, 'Deine Momente',
-              'Foto oder Video sehen alle Leute in der Nähe, oder nur deine Freunde, wenn du das unter Privatsphäre einstellst. Momente verschwinden nach 24 Stunden von selbst, du kannst sie vorher löschen.'),
+              'Foto oder Video sehen alle Leute in der Nähe, oder nur deine Freunde, wenn du das unter Privatsphäre einstellst. Momente verschwinden nach 24 Stunden von selbst, du kannst sie vorher löschen.', short: 'Momente verschwinden nach 24 Stunden.'),
           _Explain(Icons.location_on_outlined, 'Dein Standort',
-              'Wir nutzen ihn, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Deine genaue Position sieht niemand. Teilst du deinen Standort mit Freunden, sehen nur sie ungefähr, in welcher Gegend du bist.'),
+              'Wir nutzen ihn, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Deine genaue Position sieht niemand. Teilst du deinen Standort mit Freunden, sehen nur sie ungefähr, in welcher Gegend du bist.', short: 'Deine genaue Position sieht niemand.'),
           _Explain(Icons.groups_2_outlined, 'Wer wo ist',
-              'Andere sehen an einem Spot nur, wie viele Leute gerade da sind. Namen und Check-ins sehen nur Freunde, also Leute, mit denen ihr euch gegenseitig folgt.'),
+              'Andere sehen an einem Spot nur, wie viele Leute gerade da sind. Namen und Check-ins sehen nur Freunde, also Leute, mit denen ihr euch gegenseitig folgt.', short: 'Namen am Spot sehen nur Freunde.'),
           _Explain(DaleIcons.chat, 'Nachrichten',
-              'Direktnachrichten sehen nur du und die andere Person. Wer dir nicht folgt, kann dir nur eine Anfrage schicken. Gruppen-Chats sehen nur Mitglieder.'),
+              'Direktnachrichten sehen nur du und die andere Person. Wer dir nicht folgt, kann dir nur eine Anfrage schicken. Gruppen-Chats sehen nur Mitglieder.', short: 'Nachrichten sehen nur ihr beide.'),
         ]),
       );
 }

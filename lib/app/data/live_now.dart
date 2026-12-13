@@ -5,11 +5,7 @@ import 'models.dart';
 import 'start_areas.dart';
 
 /// "6 Min. zu Fuß" (bis 2 km), sonst "3,4 km".
-String walkText(double? km) {
-  if (km == null) return '';
-  if (km <= 2) return '${(km * 1000 / 80).ceil().clamp(1, 99)} Min. zu Fuß';
-  return '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
-}
+String walkText(double? km) => reachText(km);
 
 /// Umkreis des Jetzt-Feeds: ca. 20 Minuten zu Fuß.
 const feedRadiusKm = 1.6;

@@ -317,7 +317,7 @@ class _SpotScreenState extends State<SpotScreen> {
             chip(categoryIcon(s.category), s.categoryLabel, color: fg),
             if (facts.length > 1)
               chip((s.distanceKm ?? 99) < 3 ? DaleIcons.walk : DaleIcons.near,
-                  (s.distanceKm ?? 99) < 3 ? walkText(s.distanceKm).replaceAll(' zu Fuß', '') : s.distanceText),
+                  s.distanceText),
             if (status != null)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
