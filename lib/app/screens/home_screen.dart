@@ -702,7 +702,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: SizedBox(
                       height: 230,
                       child: Stack(children: [
-                        Positioned.fill(child: RepaintBoundary(child: IgnorePointer(child: _map(live, mini: true)))),
+                        // Belal 14.12.: beim schnellen Hochscrollen hing es kurz, weil die
+                        // Karte (Plattform-Ansicht) neu erzeugt wurde. Jetzt bleibt sie bestehen.
+                        Positioned.fill(child: _KeepMapAlive(child: RepaintBoundary(child: IgnorePointer(child: _map(live, mini: true))))),
                         Positioned(
                           right: 10,
                           top: 10,
@@ -1403,4 +1405,22 @@ class _DashedRect extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DashedRect old) => old.color != color;
+}
+
+/// Hält die Mini-Karte im Feed am Leben, auch wenn sie aus dem Bild scrollt.
+class _KeepMapAlive extends StatefulWidget {
+  const _KeepMapAlive({required this.child});
+  final Widget child;
+  @override
+  State<_KeepMapAlive> createState() => _KeepMapAliveState();
+}
+
+class _KeepMapAliveState extends State<_KeepMapAlive> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }
