@@ -3,6 +3,9 @@
 // Ersatzquelle: gemeinfreie KI-Gesichter auf Wikimedia Commons. Nur für Tests, vor dem Launch mit den Bots entfernen.
 // Claude prüft jedes Bild (Geschlecht, Alter, Bildfehler) und ordnet es einem passenden Bot zu.
 import Anthropic from "npm:@anthropic-ai/sdk";
+import { crypto as stdCrypto } from "jsr:@std/crypto@1";
+
+const md5 = async (b: ArrayBuffer) => Array.from(new Uint8Array(await stdCrypto.subtle.digest("MD5", b))).map((x) => x.toString(16).padStart(2, "0")).join("");
 
 const hash = (s: string) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967295; };
 
@@ -99,6 +102,10 @@ export async function faces(db: any, max = 8) {
   const log: string[] = [];
   const pool = await commonsFaces(db);
   log.push(`Commons-KI-Gesichter: ${pool.length}`);
+  // Schon vorhandene Gesichter (eTag = MD5 des Inhalts), damit kein Gesicht doppelt vorkommt
+  const seen = new Set<string>();
+  const { data: files } = await db.storage.from("avatars").list("demo-faces", { limit: 1000 });
+  for (const f of files ?? []) { const e = String(f.metadata?.eTag ?? "").replace(/"/g, ""); if (e) seen.add(e); }
   let done = 0;
   for (let round = 0; round < 8 && done < max; round++) {
     // 5 frische Gesichter holen und von Claude prüfen lassen
@@ -119,7 +126,7 @@ export async function faces(db: any, max = 8) {
         }
         break;
       }
-      await new Promise((ok) => setTimeout(ok, 400));
+      await new Promise((ok) => setTimeout(ok, 1500));
     }
     const n1 = imgs.length;
     // Zweite Quelle: this-person-does-not-exist.com (StyleGAN, Geschlecht/Alter wählbar)
@@ -148,7 +155,11 @@ export async function faces(db: any, max = 8) {
       const type = (r.headers.get("content-type") ?? "").split(";")[0];
       if (r.ok && /^image\/(jpeg|png|webp)$/.test(type)) imgs.push({ buf: await r.arrayBuffer(), type, src: url });
     }
-    if (!imgs.length) { log.push("keine Bilder geladen"); break; }
+    for (let i = imgs.length - 1; i >= 0; i--) {
+      const h = await md5(imgs[i].buf);
+      if (seen.has(h)) imgs.splice(i, 1); else seen.add(h);
+    }
+    if (!imgs.length) { log.push(`Runde ${round}: nur doppelte Bilder`); await new Promise((ok) => setTimeout(ok, 2500)); continue; }
     const c = await ask([
       ...imgs.map((im) => ({ type: "image", source: { type: "base64", media_type: im.type, data: b64(im.buf) } })),
       { type: "text", text: `Das sind ${imgs.length} KI-generierte Porträts (Index 0 bis ${imgs.length - 1}, in Reihenfolge) für Test-Profile. Schätze je Geschlecht und Alter. ${RULE}` },
