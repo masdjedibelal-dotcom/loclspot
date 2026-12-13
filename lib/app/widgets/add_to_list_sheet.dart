@@ -95,14 +95,7 @@ class _AddToListSheetState extends State<_AddToListSheet> {
           if (lists.isEmpty)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Row(children: [
-                const Icon(Icons.bookmark_add_outlined, color: LoclColors.pink),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text('Du hast noch keine Liste. Leg deine erste an, z. B. „Sonntagsbrunch“ oder „Mit Freunden testen“.',
-                      style: LoclType.text.copyWith(fontSize: 14)),
-                ),
-              ]),
+              child: const EmptyLine('Noch keine Listen', icon: Icons.bookmark_add_outlined),
             )
           else
             Flexible(

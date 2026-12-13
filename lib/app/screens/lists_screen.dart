@@ -138,13 +138,12 @@ class _ListsScreenState extends State<ListsScreen> {
                     ),
                 ]),
                 const SizedBox(height: 14),
-                if (_tab == 'Neu') ..._grid(store.forYouLists, empty: 'Noch keine Listen von anderen. Leg die erste an und teile sie.')
+                if (_tab == 'Neu') ..._grid(store.forYouLists, empty: 'Noch keine Listen von anderen')
                 else ...[
                   if (store.myLists.isEmpty && followed.isEmpty)
                     EmptyCard(
                       icon: Icons.bookmark_border_rounded,
                       title: 'Noch keine Listen',
-                      text: 'Sammle Spots in Listen, z. B. „Bester Kaffee“ oder „Mit Besuch“. Oder folge Listen von anderen.',
                       action: 'Liste anlegen',
                       onAction: _newList,
                     ),
@@ -169,7 +168,7 @@ class _ListsScreenState extends State<ListsScreen> {
   }
 
   List<Widget> _grid(List<LoclList> lists, {bool mine = false, String? empty}) {
-    if (lists.isEmpty && empty != null) return [Text(empty, style: LoclType.meta)];
+    if (lists.isEmpty && empty != null) return [EmptyLine(empty)];
     final rows = <Widget>[];
     for (var i = 0; i < lists.length; i += 2) {
       rows.add(Padding(

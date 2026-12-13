@@ -165,7 +165,7 @@ class _MapScreenState extends State<MapScreen> {
               : named.isEmpty
               ? Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: EmptyCard(title: 'Hier ist gerade nichts', text: 'Probier einen anderen Filter.', icon: Icons.map_outlined),
+                  child: EmptyCard(title: 'Gerade nichts in diesem Filter', icon: Icons.map_outlined),
                 )
               : SpotCarousel(key: ValueKey(named.first.id), spots: named),
         ),

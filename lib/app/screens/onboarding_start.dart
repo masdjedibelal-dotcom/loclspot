@@ -170,7 +170,7 @@ class _StarterScreenState extends State<StarterScreen> {
                 Text('Aktivitäten diese Woche', style: LoclType.textStrong),
                 const SizedBox(height: 10),
                 if (acts.isEmpty)
-                  Text('Gerade noch keine in deiner Nähe. Starte die erste, sobald du drin bist.', style: LoclType.meta.copyWith(fontSize: 14))
+                  const EmptyLine('Gerade keine Aktivitäten in deiner Nähe')
                 else
                   SizedBox(
                     height: textScaled(context, 240),

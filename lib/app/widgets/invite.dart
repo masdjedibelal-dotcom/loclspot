@@ -550,10 +550,7 @@ class _SpotPickSheetState extends State<_SpotPickSheet> {
                     ),
                   for (final s in list) _row(s),
                   if (_results != null && _results!.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text('Nichts gefunden.', textAlign: TextAlign.center, style: LoclType.meta),
-                    ),
+                    const EmptyCenter('Nichts gefunden', icon: Icons.search_off_rounded),
                 ]),
               ),
               if (widget.withTime && _picked != null) ...[

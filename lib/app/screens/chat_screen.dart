@@ -569,13 +569,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(32),
-                        child: Text(
-                            isGroup
-                                ? 'Noch keine Nachrichten. Sag hallo!'
-                                : 'Schreib die erste Nachricht.',
-                            textAlign: TextAlign.center,
-                            style:
-                                LoclType.text.copyWith(color: LoclColors.grey)),
+                        child: EmptyLine('Noch keine Nachrichten', icon: Icons.chat_bubble_outline_rounded, center: true),
                       ),
                     )
                   : ListView.builder(
@@ -1090,8 +1084,7 @@ class _InboxScreenState extends State<InboxScreen> {
         return ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, tabBarSpace(context)), children: [
           EmptyCard(
             icon: Icons.forum_outlined,
-            title: 'Deine Chats',
-            text: 'Melde dich an, um Nachrichten mit Freunden zu schreiben.',
+            title: 'Melde dich an, um zu schreiben',
             action: 'Anmelden',
             onAction: () async {
               if (await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu sehen.')) _load();
@@ -1214,13 +1207,7 @@ class _InboxScreenState extends State<InboxScreen> {
                   ? ListView(padding: EdgeInsets.only(bottom: bottom), children: [
                       Padding(
                         padding: const EdgeInsets.all(32),
-                        child: Text(
-                            _requests
-                                ? 'Keine offenen Anfragen. Nachrichten von Leuten, denen du nicht folgst, landen hier.'
-                                : 'Noch keine Nachrichten. Öffne ein Profil und tipp auf „Nachricht“.',
-                            textAlign: TextAlign.center,
-                            style:
-                                LoclType.text.copyWith(color: LoclColors.grey)),
+                        child: EmptyLine(_requests ? 'Keine offenen Anfragen' : 'Noch keine Nachrichten', icon: Icons.chat_bubble_outline_rounded, center: true),
                       ),
                     ])
                   : ListView.separated(

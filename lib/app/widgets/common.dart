@@ -187,29 +187,55 @@ InputDecoration loclInput(String label, {String? hint}) => InputDecoration(
 
 /// Hinweis-Kachel, wenn es noch nichts zu zeigen gibt.
 class EmptyCard extends StatelessWidget {
-  const EmptyCard({super.key, required this.title, required this.text, this.action, this.onAction, this.icon = Icons.auto_awesome_rounded});
+  const EmptyCard({super.key, required this.title, this.action, this.onAction, this.icon = Icons.info_outline_rounded});
+  /// Ein Satz, ohne Punkt: "Noch keine …" (selbst anlegen) oder
+  /// "Gerade keine … in deiner Nähe" (live). Keine Erklärtexte.
   final String title;
-  final String text;
   final String? action;
   final VoidCallback? onAction;
   final IconData icon;
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(24)),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(20)),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, color: LoclColors.pink),
-          const SizedBox(height: 8),
-          Text(title, style: LoclType.card),
-          const SizedBox(height: 4),
-          Text(text, style: LoclType.meta.copyWith(fontSize: 14, height: 1.4)),
+          EmptyLine(title, icon: icon),
           if (action != null) ...[
             const SizedBox(height: 12),
-            LoclButton(label: action!, height: 44, onPressed: onAction),
+            LoclButton(label: action!, height: 40, variant: LoclButtonVariant.dark, onPressed: onAction),
           ],
         ]),
       );
+}
+
+/// Leer-Zustand ohne Karte: graues Symbol + ein Satz. Überall gleich.
+class EmptyLine extends StatelessWidget {
+  const EmptyLine(this.text, {super.key, this.icon = Icons.info_outline_rounded, this.center = false});
+  final String text;
+  final IconData icon;
+  final bool center;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: center ? MainAxisSize.min : MainAxisSize.max,
+        mainAxisAlignment: center ? MainAxisAlignment.center : MainAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: LoclColors.grey),
+          const SizedBox(width: 10),
+          Flexible(child: Text(text, style: LoclType.textStrong.copyWith(fontSize: 15, color: LoclColors.grey))),
+        ],
+      );
+}
+
+/// Leer-Zustand mittig auf einer leeren Seite/Liste.
+class EmptyCenter extends StatelessWidget {
+  const EmptyCenter(this.text, {super.key, this.icon = Icons.info_outline_rounded});
+  final String text;
+  final IconData icon;
+  @override
+  Widget build(BuildContext context) =>
+      Padding(padding: const EdgeInsets.all(32), child: Center(child: EmptyLine(text, icon: icon, center: true)));
 }
 
 /// Kleines Hinweisfeld „Daten von Google“ (Pflicht bei Places-Daten ohne Karte).

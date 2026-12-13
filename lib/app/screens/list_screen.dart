@@ -305,8 +305,7 @@ class _ListScreenState extends State<ListScreen> {
               mine
                   ? EmptyCard(
                       icon: Icons.add_location_alt_outlined,
-                      title: 'Noch keine Spots',
-                      text: 'Such nach Orten oder nimm welche aus Gespeichert und War hier.',
+                      title: 'Noch keine Spots in dieser Liste',
                       action: 'Spot hinzufügen',
                       onAction: _addSpots,
                     )

@@ -81,11 +81,7 @@ class _ActivityListState extends State<ActivityList> {
     final items = store.activity;
     if (items.isEmpty) {
       return ListView(children: [
-        Padding(
-          padding: const EdgeInsets.all(32),
-          child: Text('Noch keine Mitteilungen. Hier landen neue Follower, Zusagen und Reaktionen.',
-              textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey)),
-        ),
+        const EmptyCenter('Noch keine Mitteilungen', icon: Icons.notifications_none_rounded),
       ]);
     }
     return RefreshIndicator(

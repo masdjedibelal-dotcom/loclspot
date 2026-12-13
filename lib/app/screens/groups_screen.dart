@@ -169,12 +169,11 @@ class _GroupsScreenState extends State<GroupsScreen> {
                 EmptyCard(
                   icon: Icons.groups_outlined,
                   title: tab == 'Eigene' ? 'Noch keine eigene Gruppe' : 'Noch in keiner Gruppe',
-                  text: tab == 'Eigene' ? 'Gründe eine für dein Thema, wir zeigen sie Leuten in der Nähe.' : 'Tritt einer bei oder gründe deine eigene.',
                   action: 'Gruppe gründen',
                   onAction: () => create(context),
                 )
               else if (mineShown.isEmpty)
-                Text('Keine deiner Gruppen passt zu „$_filter“.', style: LoclType.meta),
+                EmptyLine('Keine deiner Gruppen passt zu „$_filter“'),
               for (final g in mineShown)
                 if (tab == 'Meine' || g.ownerId == store.userId)
                 Padding(
@@ -188,7 +187,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                   child: GroupCard(group: g, subtitle: g.ownerId == store.userId ? 'Von dir · ${membersText(g.memberCount)}' : 'Du bist dabei · ${membersText(g.memberCount)}'),
                 ),
               if (discoverShown.isEmpty && mineShown.isEmpty)
-                Text(discover.isEmpty ? 'Noch keine weiteren Gruppen. Gründ doch die erste.' : 'Gerade keine Gruppe zu „$_filter“. Gründe doch eine.', style: LoclType.meta),
+                EmptyCard(title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Gerade keine Gruppen zu „$_filter“', action: 'Gruppe gründen', onAction: () => create(context)),
               for (final g in discoverShown)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),

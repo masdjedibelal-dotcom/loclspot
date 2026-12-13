@@ -202,7 +202,7 @@ class _PersonScreenState extends State<PersonScreen> {
           const SizedBox(height: 12),
           if (_tab == 'Listen')
             if (_lists.isEmpty)
-              Padding(padding: const EdgeInsets.all(24), child: Center(child: Text('Noch keine öffentlichen Listen.', style: LoclType.meta.copyWith(fontSize: 14))))
+              const EmptyCenter('Noch keine öffentlichen Listen')
             else
               GridView.count(
                 crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
@@ -211,7 +211,7 @@ class _PersonScreenState extends State<PersonScreen> {
               ),
           if (_tab == 'War hier')
             if (_visited.isEmpty)
-              Padding(padding: const EdgeInsets.all(24), child: Center(child: Text('Noch keine Spots markiert.', style: LoclType.meta.copyWith(fontSize: 14))))
+              const EmptyCenter('Noch keine Orte besucht')
             else
               GridView.count(
                 crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),

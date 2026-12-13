@@ -506,8 +506,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: EmptyCard(
-                  title: 'Noch keine Aktivitäten',
-                  text: 'Starte was: Tennis, Laufen, Tanzen oder ein Bier. Ort und Zeit kannst du offen lassen.',
+                  title: 'Gerade keine Aktivitäten in deiner Nähe',
                   action: 'Aktivität starten',
                   onAction: () => startMeetupAnywhere(context),
                 ),
@@ -564,14 +563,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
                 child: _filter == null
                     ? EmptyCard(
-                        title: 'Gerade ist hier nichts los',
-                        text: 'Im Umkreis von ${_km(_radius)}. Vergrößer den Umkreis oder schau unter Ideen.',
+                        title: 'Gerade ist im Umkreis von ${_km(_radius)} nichts los',
                         action: 'Ideen ansehen',
                         onAction: () => ShellScreen.goTo(context, ShellTab.discover),
                       )
                     : EmptyCard(
                         title: 'Gerade nichts in diesem Filter',
-                        text: 'Probier einen anderen Filter oder schau auf die Karte.',
                         action: 'Alles zeigen',
                         onAction: () => setState(() => _filter = null),
                       ),
@@ -845,24 +842,14 @@ class _PeopleStories extends StatelessWidget {
     );
 
     if (order.isEmpty) {
-      // Stufe 3: niemand hat in der Nähe gepostet.
+      // Niemand hat in der Nähe gepostet: nur "Du" und ein Satz.
       return Padding(
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-        child: SoftCard(
-          padding: const EdgeInsets.all(12),
-          child: Row(children: [
-            me,
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Gerade keine Momente in deiner Nähe', style: LoclType.textStrong),
-                Text('Sobald jemand an einem Spot postet, steht er hier.', style: LoclType.meta),
-                const SizedBox(height: 8),
-                LoclButton(label: 'Freunde einladen', height: 36, variant: LoclButtonVariant.soft, onPressed: invite),
-              ]),
-            ),
-          ]),
-        ),
+        child: Row(children: [
+          me,
+          const SizedBox(width: 12),
+          const Expanded(child: EmptyLine('Gerade keine Momente in deiner Nähe', icon: Icons.photo_camera_outlined)),
+        ]),
       );
     }
 

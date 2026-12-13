@@ -89,10 +89,7 @@ class _MeetupsListState extends State<MeetupsList> {
         const SizedBox(height: 8),
         if (all.isEmpty)
           EmptyCard(
-            title: 'Gerade keine Aktivitäten hier',
-            text: widget.spot != null
-                ? 'Starte die erste hier, z. B. auf ein Bier oder eine Runde Tischtennis.'
-                : _area == 'Nähe' ? 'Schau in der ganzen Stadt oder starte selbst was.' : 'Starte selbst was, z. B. Tennis, Laufen oder ein Konzert.',
+            title: widget.spot != null ? 'Gerade keine Aktivitäten hier' : 'Gerade keine Aktivitäten in deiner Nähe',
             action: 'Aktivität starten',
             onAction: () => widget.spot == null ? startMeetupAnywhere(context) : startMeetup(context, widget.spot),
           ),

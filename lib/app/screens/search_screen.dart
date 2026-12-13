@@ -166,7 +166,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
                   )
                 : results.isEmpty && !_busy
-                    ? Padding(padding: const EdgeInsets.all(20), child: Text('Nichts gefunden.', style: LoclType.meta.copyWith(fontSize: 14)))
+                    ? const EmptyCenter('Nichts gefunden', icon: Icons.search_off_rounded)
                     : ListView(
                         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),

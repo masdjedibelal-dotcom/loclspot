@@ -118,8 +118,7 @@ class _EventsScreenState extends State<EventsScreen> {
                 if (empty && _filter == 'Läuft jetzt')
                   EmptyCard(
                     icon: Icons.schedule_rounded,
-                    title: 'Gerade läuft nichts',
-                    text: 'Starte selbst was. Leute in der Nähe sehen es sofort.',
+                    title: 'Gerade läuft nichts in deiner Nähe',
                     action: 'Aktivität starten',
                     onAction: () => startMeetupAnywhere(context),
                   )
@@ -127,7 +126,6 @@ class _EventsScreenState extends State<EventsScreen> {
                   EmptyCard(
                     icon: Icons.event_outlined,
                     title: 'Noch keine Events hier',
-                    text: 'Events gehören immer zu einem Spot. Such dir einen Ort aus und plan was, allein oder mit deiner Gruppe.',
                     action: 'Spot suchen',
                     onAction: () => LoclRoutes.search(context),
                   ),

@@ -92,11 +92,7 @@ class _VisitedScreenState extends State<VisitedScreen> {
         if (_loading && _items.isEmpty)
           const Padding(padding: EdgeInsets.all(30), child: Center(child: CircularProgressIndicator(color: LoclColors.pink)))
         else if (shown.isEmpty)
-          Padding(
-            padding: const EdgeInsets.all(30),
-            child: Text(_saved ? 'Noch nichts gespeichert.' : 'Check an Spots ein oder poste einen Moment vor Ort, dann füllt sich deine Zeitachse.',
-                textAlign: TextAlign.center, style: LoclType.text.copyWith(color: LoclColors.grey)),
-          ),
+          EmptyCenter(_saved ? 'Noch nichts gespeichert' : 'Noch keine Orte besucht'),
         for (final g in groups.entries) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),

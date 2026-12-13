@@ -545,12 +545,11 @@ class _GroupScreenState extends State<GroupScreen> {
           if (meetups.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: member
-                  ? GestureDetector(
-                      onTap: () => startMeetupAnywhere(context, group: _group),
-                      child: Text('Noch nichts geplant. Starte die erste Aktivität.', style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w600)),
-                    )
-                  : Text('Gerade nichts geplant.', style: LoclType.meta),
+              child: EmptyCard(
+                title: 'Gerade nichts geplant',
+                action: member ? 'Aktivität starten' : null,
+                onAction: () => startMeetupAnywhere(context, group: _group),
+              ),
             )
           else
             SizedBox(

@@ -199,21 +199,13 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
                           if (_results != null) ...[
                             for (final s in _results!) _row(s),
                             if (_results!.isEmpty)
-                              Padding(
-                                padding: const EdgeInsets.all(24),
-                                child: Text('Nichts gefunden. Probier einen anderen Namen.', textAlign: TextAlign.center, style: LoclType.meta),
-                              ),
+                              const EmptyCenter('Nichts gefunden', icon: Icons.search_off_rounded),
                           ] else ...[
                             for (final s in suggestions) _row(s),
                             if (suggestions.isEmpty)
                               Padding(
                                 padding: const EdgeInsets.all(24),
-                                child: Text(
-                                    _tab == 'saved'
-                                        ? 'Noch nichts gespeichert. Such oben nach einem Ort.'
-                                        : 'Hier erscheinen Spots, an denen du warst. Such oben nach einem Ort.',
-                                    textAlign: TextAlign.center,
-                                    style: LoclType.meta),
+                                child: EmptyLine(_tab == 'saved' ? 'Noch nichts gespeichert' : 'Noch keine Orte besucht', center: true),
                               ),
                           ],
                           const GoogleAttribution(),
