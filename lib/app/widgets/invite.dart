@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
@@ -586,4 +587,16 @@ class _SpotPickSheetState extends State<_SpotPickSheet> {
       ),
     );
   }
+}
+
+
+/// Freunde zu dale einladen (Onboarding + Freunde-Seite, Belal 13.12.:
+/// ohne Freunde kommt man nicht wieder).
+Future<void> inviteToDale(BuildContext context) {
+  final me = context.store.me;
+  final handle = (me?.username?.isNotEmpty ?? false) ? ' Such mich dort: @${me!.username}' : '';
+  return SharePlus.instance.share(ShareParams(
+    text: 'Ich bin auf dale. Da siehst du, was gerade um dich los ist, und wer mitkommt.$handle\nhttps://apps.apple.com/app/id6845815702',
+    subject: 'Komm zu dale',
+  ));
 }

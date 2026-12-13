@@ -7,6 +7,7 @@ import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
+import '../widgets/report_sheet.dart';
 
 /// Mini-Chat einer Aktivität: alle, die zugesagt haben, plus Ersteller.
 /// Lädt alle paar Sekunden nach, solange er offen ist.
@@ -77,7 +78,13 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
     final people = [m.host, ...m.joiners];
     return Scaffold(
       backgroundColor: LoclColors.white,
-      appBar: loclAppBar(m.activity ?? 'Aktivität'),
+      appBar: loclAppBar(m.activity ?? 'Aktivität', actions: [
+        RoundIconButton(
+          icon: Icons.flag_outlined,
+          label: 'Aktivität melden',
+          onPressed: () => reportContent(context, type: 'meetup', id: m.id, what: 'Aktivität'),
+        ),
+      ]),
       body: Column(children: [
         // Kopf: wann, wer kommt
         Padding(

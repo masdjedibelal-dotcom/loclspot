@@ -52,6 +52,9 @@ class LoclPerson {
   String get firstName => displayName.split(' ').first;
   String get initials => displayName.characters.first.toUpperCase();
   String get handle => username == null ? '' : '@$username';
+  /// Häkchen "Echtes Profil" (Go-live-Liste Punkt 6): Foto, Nutzername und
+  /// mind. 3 Interessen. Ehrlich benannt, keine Ausweis-Prüfung.
+  bool get complete => (avatarUrl?.isNotEmpty ?? false) && (username?.isNotEmpty ?? false) && interests.length >= 3;
 
   factory LoclPerson.fromJson(Map<String, dynamic> j) => LoclPerson(
         id: '${j['id']}',

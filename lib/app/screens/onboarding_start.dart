@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../data/push.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
+import '../widgets/invite.dart' show inviteToDale;
 
 Widget _progress(BuildContext context, double value, String label, VoidCallback? onBack) => Row(children: [
       if (onBack != null) RoundIconButton(icon: Icons.arrow_back_ios_new_rounded, label: 'Zurück', onPressed: onBack),
@@ -308,7 +309,34 @@ class _StarterScreenState extends State<StarterScreen> {
                   // Belal 13.12.: Empfehlungen schöner – große Karten mit Bild.
                   for (final m in acts.take(3))
                     Padding(padding: const EdgeInsets.only(bottom: 12), child: MeetupCard(meetup: m, width: null)),
-                const SizedBox(height: 12),
+                const SizedBox(height: 4),
+                // Go-live-Liste Punkt 3: gleich Freunde holen.
+                Container(
+                  padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                  decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(22)),
+                  child: Row(children: [
+                    const DaleIcon(DaleIcons.friends, size: 26, color: Colors.white),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text('Mit Freunden macht\'s mehr Spaß. Hol dir 3 dazu.',
+                          style: LoclType.textStrong.copyWith(fontSize: 15, color: Colors.white)),
+                    ),
+                    const SizedBox(width: 8),
+                    Material(
+                      color: LoclColors.pink,
+                      shape: const StadiumBorder(),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: () => inviteToDale(context),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          child: Text('Einladen', style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white)),
+                        ),
+                      ),
+                    ),
+                  ]),
+                ),
+                const SizedBox(height: 16),
                 if (_groups.isNotEmpty) ...[
                   Row(children: [
                     const DaleIcon(DaleIcons.groups, size: 18, color: LoclColors.pink),

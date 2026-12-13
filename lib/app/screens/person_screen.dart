@@ -134,6 +134,7 @@ class _PersonScreenState extends State<PersonScreen> {
           const SizedBox(height: 12),
           Row(children: [
             Flexible(child: Text(_p.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 19))),
+            ProfileCheck(person: _p, size: 18),
             const SizedBox(width: 8),
             LevelBadge(person: _p),
           ]),
@@ -218,6 +219,25 @@ class _PersonScreenState extends State<PersonScreen> {
                 mainAxisSpacing: 4, crossAxisSpacing: 4,
                 children: [for (final s in _visited.take(_visitedShown)) _SpotTile(spot: s)],
               ),
+          // Go-live-Liste Punkt 6: Melden/Blockieren sichtbar, nicht nur im Menü.
+          if (!me) ...[
+            const SizedBox(height: 28),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              TextButton.icon(
+                onPressed: () => reportContent(context, type: 'profile', id: _p.id, what: 'Profil'),
+                icon: Icon(Icons.flag_outlined, size: 16, color: LoclColors.grey),
+                label: Text('Melden', style: LoclType.meta.copyWith(fontSize: 13)),
+              ),
+              Text('·', style: LoclType.meta),
+              TextButton.icon(
+                onPressed: () async {
+                  if (await blockPerson(context, id: _p.id, name: _p.displayName) && context.mounted) Navigator.maybePop(context);
+                },
+                icon: Icon(Icons.block_rounded, size: 16, color: LoclColors.grey),
+                label: Text('Blockieren', style: LoclType.meta.copyWith(fontSize: 13)),
+              ),
+            ]),
+          ],
         ]),
       ),
     );

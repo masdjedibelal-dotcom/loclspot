@@ -11,7 +11,7 @@ import 'common.dart';
 import 'trust_gate.dart';
 import 'report_sheet.dart';
 import 'invite.dart';
-import 'package:share_plus/share_plus.dart';
+import 'meetup_share.dart';
 import '../../config/app_config.dart';
 import '../screens/meetup_chat_screen.dart';
 import 'package:flutter/services.dart';
@@ -670,6 +670,7 @@ class MeetupPage extends StatelessWidget {
                       child: Text.rich(
                         TextSpan(children: [
                           TextSpan(text: mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 13)),
+                          if (!mine && m.host.complete) WidgetSpan(alignment: PlaceholderAlignment.middle, child: ProfileCheck(person: m.host, size: 14)),
                           TextSpan(
                               text: ' ${mine ? 'hast' : 'hat'} gestartet${friend ? ' · ihr folgt euch' : ''}', style: LoclType.text.copyWith(fontSize: 13)),
                         ]),
@@ -936,11 +937,7 @@ bool _arrivalWindow(LoclMeetup m, DateTime now) {
 String meetupLink(LoclMeetup m) => '${AppConfig.legalBaseUrl}/a/${m.id}';
 
 /// Aktivität teilen (WhatsApp, iMessage, Instagram ...).
-Future<void> shareMeetup(BuildContext context, LoclMeetup m) {
-  final what = m.activity ?? 'eine Aktivität';
-  final when = meetupWhenWhere(context, m);
-  return SharePlus.instance.share(ShareParams(text: 'Kommst du mit? $what · $when\nAuf dale: ${meetupLink(m)}'));
-}
+Future<void> shareMeetup(BuildContext context, LoclMeetup m) => shareMeetupCard(context, m);
 
 /// Zeit und Ort als kleine Symbol-Zeile: (Uhr) Sa 10:00  (Pin) Vits Kaffee.
 Widget _metaIcons(BuildContext context, LoclMeetup m, bool showSpot, Color c) {

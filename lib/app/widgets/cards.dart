@@ -424,3 +424,23 @@ class TabHeader extends StatelessWidget {
         ]),
       );
 }
+
+
+/// Kleines Häkchen neben dem Namen für vollständige Profile.
+class ProfileCheck extends StatelessWidget {
+  const ProfileCheck({super.key, required this.person, this.size = 16});
+  final LoclPerson person;
+  final double size;
+  @override
+  Widget build(BuildContext context) {
+    if (!person.complete) return const SizedBox.shrink();
+    return Tooltip(
+      message: 'Profil mit Foto und Interessen',
+      triggerMode: TooltipTriggerMode.tap,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 4),
+        child: Icon(Icons.verified_rounded, size: size, color: LoclColors.pink),
+      ),
+    );
+  }
+}
