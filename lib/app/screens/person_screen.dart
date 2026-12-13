@@ -5,7 +5,6 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
-import '../widgets/badges_view.dart';
 import '../widgets/report_sheet.dart';
 
 /// Profil einer anderen Person: folgen, Listen, besuchte Spots.
@@ -135,8 +134,6 @@ class _PersonScreenState extends State<PersonScreen> {
           Row(children: [
             Flexible(child: Text(_p.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 19))),
             ProfileCheck(person: _p, size: 18),
-            const SizedBox(width: 8),
-            LevelBadge(person: _p),
           ]),
           if (_p.bio != null && _p.bio!.trim().isNotEmpty)
             Padding(
@@ -163,7 +160,7 @@ class _PersonScreenState extends State<PersonScreen> {
             Row(children: [
               Expanded(
                 child: LoclButton(
-                  label: following ? 'Folge ich' : 'Folgen',
+                  label: following ? 'Folgst du' : 'Folgen',
                   height: 40,
                   variant: following ? LoclButtonVariant.soft : LoclButtonVariant.primary,
                   expand: true,
@@ -212,7 +209,7 @@ class _PersonScreenState extends State<PersonScreen> {
               ),
           if (_tab == 'War hier')
             if (_visited.isEmpty)
-              const EmptyCenter('Noch keine Orte besucht')
+              const EmptyCenter('Noch keine Spots besucht')
             else
               GridView.count(
                 crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),

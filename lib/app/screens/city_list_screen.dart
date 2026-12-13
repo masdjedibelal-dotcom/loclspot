@@ -115,7 +115,7 @@ class _CityListScreenState extends State<CityListScreen> {
           if (_order == null)
             const SkeletonList(square: true, count: 6)
           else if (spots.isEmpty)
-            const EmptyCenter('Noch keine Orte in dieser Liste')
+            const EmptyCenter('Noch keine Spots in dieser Liste')
           else
             for (var i = 0; i < spots.length; i++)
               Padding(

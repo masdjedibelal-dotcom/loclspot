@@ -155,7 +155,7 @@ Future<void> editProfile(BuildContext context) async {
       );
       store.setInterests(interests);
     } catch (e) {
-      if (context.mounted) showLoclSnack(context, '$e'.contains('username') || '$e'.contains('23505') ? usernameErrorText(e) : 'Speichern hat nicht geklappt.');
+      if (context.mounted) showLoclSnack(context, '$e'.contains('username') || '$e'.contains('23505') ? usernameErrorText(e) : 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
   name.dispose();
@@ -228,7 +228,7 @@ class SettingsScreen extends StatelessWidget {
                         value: store.sharingLocation,
                         activeTrackColor: LoclColors.ink,
                         onChanged: (v) => store.setSharingLocation(v).catchError((_) {
-                          if (context.mounted) showLoclSnack(context, 'Das klappt gerade nicht.');
+                          if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
                         }),
                       ),
                       const _PrefTiles(push: false),
@@ -293,7 +293,7 @@ class SettingsScreen extends StatelessWidget {
       Navigator.of(context).pop();
       await store.deleteAccount();
     } catch (_) {
-      if (context.mounted) showLoclSnack(context, 'Löschen hat nicht geklappt. Versuch es nochmal.');
+      if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
 }
@@ -501,7 +501,7 @@ class _PrefTilesState extends State<_PrefTiles> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _s = old);
-      showLoclSnack(context, 'Speichern hat nicht geklappt.');
+      showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
 
@@ -653,7 +653,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       Navigator.pop(context);
     } catch (e) {
       if (mounted)
-        showLoclSnack(context, '$e'.contains('feedback_limit') ? 'Heute hast du uns schon oft geschrieben. Morgen wieder.' : 'Senden hat nicht geklappt.');
+        showLoclSnack(context, '$e'.contains('feedback_limit') ? 'Heute hast du uns schon oft geschrieben. Morgen wieder.' : 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }

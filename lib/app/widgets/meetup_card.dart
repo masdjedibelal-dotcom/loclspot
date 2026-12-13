@@ -240,7 +240,7 @@ class _ActCard extends StatelessWidget {
                       height: 34,
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       alignment: Alignment.center,
-                      child: Text(joined ? 'Dabei 🙌' : 'Bin dabei', style: LoclType.button.copyWith(fontSize: 14, color: ink)),
+                      child: Text(joined ? 'Dabei ✓' : 'Bin dabei', style: LoclType.button.copyWith(fontSize: 14, color: ink)),
                     ),
                   ),
                 ),
@@ -286,12 +286,12 @@ void afterJoin(BuildContext context, LoclMeetup m) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   if (g == null || store.isMember(g.id)) {
-    showLoclSnack(context, 'Du bist dabei 🙌 ${m.host.firstName} sieht, dass du kommst.');
+    showLoclSnack(context, 'Du bist dabei. ${m.host.firstName} sieht, dass du kommst.');
     return;
   }
   messenger.showSnackBar(SnackBar(
     duration: const Duration(seconds: 6),
-    content: Text('Du bist dabei 🙌 Lust auf die Gruppe „${g.name}“?'),
+    content: Text('Du bist dabei. Lust auf die Gruppe „${g.name}“?'),
     action: SnackBarAction(label: 'Ansehen', onPressed: () => LoclRoutes.group(context, g)),
   ));
 }
@@ -299,21 +299,21 @@ void afterJoin(BuildContext context, LoclMeetup m) {
 /// "Leute suchen" ohne vorher gewählten Spot (z. B. "+ Leute suchen" im Feed).
 Future<bool> startMeetupAnywhere(BuildContext context, {LoclGroup? group}) => startMeetup(context, null, group: group);
 
-/// Legt ein Gesuch an: Aktivität, Text, optional Ort, Zeit und Gruppe.
+/// Startet eine Aktivität: Aktivität, Text, optional Ort, Zeit und Gruppe.
 /// true, wenn es angelegt wurde.
-Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group, LoclEvent? event, String? note}) async {
+Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group, LoclEvent? event, String? note, String? activity}) async {
   if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Aktivität zu starten.')) return false;
   if (!context.mounted || !await ensureTrustProfile(context)) return false;
   if (!context.mounted) return false;
   final r = await Navigator.of(context).push<_Gesuch>(MaterialPageRoute(
     fullscreenDialog: true,
-    builder: (c) => _GesuchSheet(spot: spot, group: group, event: event, note: note),
+    builder: (c) => _GesuchSheet(spot: spot, group: group, event: event, note: note, activity: activity),
   ));
   if (r == null || !context.mounted) return false;
   try {
     await context.store.createMeetup(
         spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id, spotsNeeded: r.spotsNeeded, image: r.image);
-    if (context.mounted) showLoclSnack(context, 'Deine Aktivität ist online. Wir sagen dir, wer mitmacht.');
+    if (context.mounted) showLoclSnack(context, 'Deine Aktivität steht. Wir sagen dir, wer mitkommt.');
     return true;
   } catch (e) {
     if (context.mounted) showLoclSnack(context, errorText(e));
@@ -333,7 +333,10 @@ class _Gesuch {
 }
 
 class _GesuchSheet extends StatefulWidget {
-  const _GesuchSheet({this.spot, this.group, this.event, this.note});
+  const _GesuchSheet({this.spot, this.group, this.event, this.note, this.activity});
+
+  /// Vorbelegte Aktivität (z. B. "Nochmal treffen").
+  final String? activity;
 
   /// Vorbelegter Text (z. B. aus "Teilen in dale").
   final String? note;
@@ -370,6 +373,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     super.initState();
     _spot = widget.spot;
     _group = widget.group;
+    _activity = widget.activity;
     final e = widget.event;
     if (e != null) {
       _spot = context.store.spot(e.spotId) ?? _spot;
@@ -408,7 +412,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
       builder: (c) => SafeArea(
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
           Text('Wo?', style: LoclType.heading),
-          if (spots.isEmpty) Text('Wir finden gerade keine Orte in deiner Nähe.', style: LoclType.text),
+          if (spots.isEmpty) Text('Gerade keine Spots in deiner Nähe.', style: LoclType.text),
           for (final s in spots)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -487,7 +491,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           Text(
             widget.event != null
                 ? 'Finde Leute für ${widget.event!.title}.'
-                : 'Z. B. Tennispartner, Laufgruppe oder jemand fürs Konzert. Ort und Zeit kannst du offen lassen.',
+                : 'Was wolltest du schon länger mal machen? Ort und Zeit kannst du offen lassen.',
             style: LoclType.meta.copyWith(fontSize: 14),
           ),
           _label('1. Wofür?'),
@@ -529,8 +533,8 @@ class _GesuchSheetState extends State<_GesuchSheet> {
               maxLines: 5,
               minLines: 3,
               keyboardType: TextInputType.multiline,
-              decoration: loclInput('Beschreibung', hint: 'z. B. Suche Tennispartner, mittleres Niveau')),
-          _label('3. Wie viele suchst du?', 'Wenn alle Plätze weg sind, ist die Aktivität voll'),
+              decoration: loclInput('Beschreibung', hint: 'z. B. Endlich mal wieder Tennis, mittleres Niveau')),
+          _label('3. Wie viele können mit?', 'Wenn alle Plätze weg sind, ist die Aktivität voll'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final n in _needs) LoclChip(label: n.$1, height: 34, selected: _need == n.$2, onTap: () => setState(() => _need = n.$2)),
           ]),
@@ -550,7 +554,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
               ),
             ]),
           _label('5. Wo?', 'Optional'),
-          _row(DaleIcons.place, 'Ort', _spot?.name ?? 'Offen', _pickSpot, onClear: _spot == null ? null : () => setState(() => _spot = null)),
+          _row(DaleIcons.place, 'Spot', _spot?.name ?? 'Offen', _pickSpot, onClear: _spot == null ? null : () => setState(() => _spot = null)),
           _label('6. Wann?', 'Optional'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final w in [if (widget.event != null) 'Zum Event', ..._whens])
@@ -565,7 +569,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           Text(
             _spot != null
                 ? 'Erscheint auf der Karte bei ${_spot!.name}.'
-                : 'Ohne Ort erscheint es im Feed in deiner Gegend${_group != null ? ' und in ${_group!.name}' : ' und in passenden Gruppen'}.',
+                : 'Ohne Spot erscheint es im Feed in deiner Gegend${_group != null ? ' und in ${_group!.name}' : ' und in passenden Gruppen'}.',
             style: LoclType.meta,
           ),
         ],
@@ -573,7 +577,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
       bottomNavigationBar: Padding(
         padding: EdgeInsets.fromLTRB(20, 8, 20, bottom + 12),
         child: LoclButton(
-          label: 'Aktivität posten',
+          label: 'Aktivität starten',
           expand: true,
           onPressed: () => Navigator.pop(
             context,
@@ -851,7 +855,7 @@ class MeetupPage extends StatelessWidget {
                         mine
                             ? 'Teilen'
                             : joined
-                                ? 'Du bist dabei'
+                                ? 'Dabei ✓'
                                 : m.isFull
                                     ? 'Voll'
                                     : 'Bin dabei',

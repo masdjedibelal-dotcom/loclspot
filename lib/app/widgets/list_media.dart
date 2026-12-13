@@ -358,7 +358,7 @@ class _EntrySheetState extends State<_EntrySheet> {
       final r = await pickAndUploadMany(context, remaining: ListEntry.maxMedia - _media.length);
       if (mounted) setState(() => _media.addAll(r));
     } catch (_) {
-      _snack(context, 'Hochladen hat nicht geklappt.');
+      _snack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -372,7 +372,7 @@ class _EntrySheetState extends State<_EntrySheet> {
     } catch (_) {
       if (mounted) {
         setState(() => _busy = false);
-        _snack(context, 'Speichern hat nicht geklappt.');
+        _snack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
       }
     }
   }

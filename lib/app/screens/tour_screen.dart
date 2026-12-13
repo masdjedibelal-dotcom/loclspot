@@ -25,9 +25,9 @@ class _TourScreenState extends State<TourScreen> {
   int _i = 0;
 
   static final _steps = [
-    _TourStep(LoclColors.lavender, 'Sieh, was gerade los ist', 'Freunde, Momente und volle Orte in deiner Nähe. Live.', _MapVisual()),
-    _TourStep(LoclColors.butter, 'Mach mit oder starte was', 'Tennis, Kaffee, Flohmarkt: ein Tipp und du bist dabei.', _ActsVisual()),
-    _TourStep(LoclColors.blush, 'Zeig, wo du bist', 'Poste Momente direkt vor Ort. Nach 24 Stunden sind sie weg.', _MomentVisual()),
+    _TourStep(LoclColors.lavender, 'Sieh, was um dich los ist', 'Aktivitäten, Spots und Freunde in deiner Nähe.', _MapVisual()),
+    _TourStep(LoclColors.butter, 'Mach mit oder starte was', 'Tennis, Kaffee, Flohmarkt: Ein Tipp, und aus der Idee wird ein Plan.', _ActsVisual()),
+    _TourStep(LoclColors.blush, 'Finde deine Leute', 'In Gruppen triffst du die gleichen Leute wieder. So wächst dein Kreis.', _GroupVisual()),
   ];
 
   @override
@@ -245,62 +245,54 @@ class _ActsVisual extends StatelessWidget {
   }
 }
 
-/// Schritt 3: Story-Kachel mit Verlaufsrand und Kamera.
-class _MomentVisual extends StatelessWidget {
-  const _MomentVisual();
+/// Schritt 3: Gruppenkarte mit Mitgliedern und Chat-Ausschnitt.
+class _GroupVisual extends StatelessWidget {
+  const _GroupVisual();
   @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 380,
-        child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-          Transform.rotate(
-            angle: -0.06,
-            child: Container(
-              width: 210,
-              height: 320,
-              padding: const EdgeInsets.all(4),
-              decoration: BoxDecoration(gradient: LoclColors.gradient, borderRadius: BorderRadius.circular(30), boxShadow: _shadow),
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(26),
-                  gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFD08A), Color(0xFFE07A9A), Color(0xFF7564D8)]),
-                ),
-                child: Stack(children: [
-                  const Positioned(left: 12, top: 12, child: _MiniHead()),
-                  Positioned(
-                    left: 14,
-                    right: 14,
-                    bottom: 16,
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Sonnenuntergang am Flaucher', style: LoclType.heading.copyWith(fontSize: 19, color: Colors.white)),
-                      const SizedBox(height: 4),
-                      Text('vor 5 Min.', style: LoclType.meta.copyWith(fontSize: 13, color: Colors.white70)),
-                    ]),
-                  ),
-                ]),
-              ),
+  Widget build(BuildContext context) {
+    Widget bubble(String name, String text, Color c, String l, {bool right = false}) => Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Row(mainAxisAlignment: right ? MainAxisAlignment.end : MainAxisAlignment.start, children: [
+            if (!right) ...[_face(c, l, size: 30), const SizedBox(width: 8)],
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(color: right ? const Color(0xFF111111) : Colors.white, borderRadius: BorderRadius.circular(16)),
+              child: Text(right ? text : '$name: $text',
+                  style: LoclType.text.copyWith(fontSize: 14, color: right ? Colors.white : const Color(0xFF111111))),
             ),
+          ]),
+        );
+    return SizedBox(
+      height: 400,
+      child: Center(
+        child: Transform.rotate(
+          angle: -0.04,
+          child: Container(
+            width: 290,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: LoclColors.mintLight, borderRadius: BorderRadius.circular(30), boxShadow: _shadow),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Row(children: [
+                const DaleIcon(DaleIcons.sport, size: 22, color: Color(0xFF111111)),
+                const SizedBox(width: 6),
+                Text('Gruppe · 60 Mitglieder', style: LoclType.meta.copyWith(fontSize: 13, color: const Color(0xFF333333), fontWeight: FontWeight.w700)),
+              ]),
+              const SizedBox(height: 8),
+              Text('Isar Sport', style: LoclType.heading.copyWith(fontSize: 24, color: const Color(0xFF111111))),
+              const SizedBox(height: 12),
+              Row(children: [
+                for (final (c, l) in [(LoclColors.butter, 'M'), (LoclColors.ice, 'R'), (LoclColors.blush, 'A'), (LoclColors.lavender, 'J')])
+                  Padding(padding: const EdgeInsets.only(right: 2), child: _face(c, l, size: 34)),
+              ]),
+              const SizedBox(height: 6),
+              bubble('Mia', 'Volleyball am Sonntag wieder?', LoclColors.butter, 'M'),
+              bubble('Ravi', 'Bin dabei, ich bring den Ball', LoclColors.ice, 'R'),
+              bubble('', 'Ich auch!', LoclColors.blush, 'A', right: true),
+            ]),
           ),
-          Positioned(
-            right: 8,
-            bottom: 18,
-            child: Container(
-              width: 76,
-              height: 76,
-              decoration: BoxDecoration(color: const Color(0xFF111111), shape: BoxShape.circle, boxShadow: _shadow, border: Border.all(color: Colors.white, width: 4)),
-              child: const DaleIcon(DaleIcons.camera, color: Colors.white, size: 32),
-            ),
-          ),
-          Positioned(right: 0, top: 8, child: _pill('24 Std.', icon: Icons.timer_outlined, iconBg: LoclColors.blush, fg: LoclColors.pink)),
-        ]),
-      );
+        ),
+      ),
+    );
+  }
 }
 
-class _MiniHead extends StatelessWidget {
-  const _MiniHead();
-  @override
-  Widget build(BuildContext context) => Row(children: [
-        _face(LoclColors.ice, 'P', size: 34),
-        const SizedBox(width: 6),
-        Text('Paul', style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white)),
-      ]);
-}

@@ -110,7 +110,7 @@ class HereService {
             const SizedBox(height: 8),
             Text(
               'Kommst du am Ort deiner Aktivität an oder dort, wo gerade Freunde sind, fragt dich dale nach ein paar Minuten: '
-              '„Bist du gerade hier?“ Ein Tipp, und du bist eingecheckt.\n\n'
+              '„Bist du gerade hier?“ Ein Tipp, und deine Freunde sehen, dass du da bist.\n\n'
               'Dafür braucht dale den Standort „Immer“. iOS überwacht dann nur diese wenigen Orte direkt auf deinem iPhone. '
               'dale verfolgt deinen Weg nicht, und dein Standort geht dafür nicht an unseren Server. Höchstens 3 Hinweise am Tag.',
               style: LoclType.text.copyWith(fontSize: 15),

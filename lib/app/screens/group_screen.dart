@@ -114,7 +114,7 @@ class _GroupScreenState extends State<GroupScreen> {
       if (mounted) {
         showLoclSnack(context, _group.womenOnly
             ? 'Diese Gruppe ist nur für Frauen. Du kannst dein Geschlecht privat unter Einstellungen › Privatsphäre angeben.'
-            : 'Beitreten hat nicht geklappt.');
+            : 'Das hat nicht geklappt. Versuch es gleich nochmal.');
       }
     }
     await _load();
@@ -169,7 +169,7 @@ class _GroupScreenState extends State<GroupScreen> {
             unawaited(context.store.refreshGroups());
             Navigator.pop(context);
           } catch (_) {
-            if (mounted) showLoclSnack(context, 'Löschen hat nicht geklappt.');
+            if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
           }
         }
     }
@@ -242,7 +242,7 @@ class _GroupScreenState extends State<GroupScreen> {
         await _load();
         if (mounted) unawaited(context.store.refreshGroups());
       } catch (_) {
-        if (mounted) showLoclSnack(context, 'Speichern hat nicht geklappt.');
+        if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
       }
     }
     name.dispose();
@@ -469,8 +469,22 @@ class _GroupScreenState extends State<GroupScreen> {
       if (member)
         for (final m in recent) bubble(m.sender.firstName, plainMessageForGroup(m.body), m.sender)
       else ...[
-        bubble('…', 'Wer ist heute Abend dabei?', null),
-        bubble('…', 'Ich bring noch zwei Leute mit 🙌', null),
+        // Keine erfundenen Sätze (Texte-Review 13.12.): nur neutrale Balken unter der Unschärfe.
+        for (final w in const [0.62, 0.45])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(children: [
+              CircleAvatar(radius: 14, backgroundColor: LoclColors.ink.withValues(alpha: 0.1)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: w,
+                  child: Container(height: 40, decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(16))),
+                ),
+              ),
+            ]),
+          ),
       ],
       if (member && recent.isEmpty)
         Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Schreib die erste Nachricht.', style: LoclType.meta)),
@@ -513,7 +527,7 @@ class _GroupScreenState extends State<GroupScreen> {
         builder: (c) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Orte der Gruppe · ${_places.length}', style: LoclType.pageTitle),
+            Text('Spots der Gruppe · ${_places.length}', style: LoclType.pageTitle),
             const SizedBox(height: 6),
             for (final (sp, n) in _places)
               ListTile(
@@ -618,7 +632,7 @@ class _GroupScreenState extends State<GroupScreen> {
             ),
           ],
           if (_places.isNotEmpty) ...[
-            _heading('Orte der Gruppe', onAll: _places.length > 10 ? _allPlaces : null),
+            _heading('Spots der Gruppe', onAll: _places.length > 10 ? _allPlaces : null),
             SizedBox(
               height: 150,
               child: ListView(

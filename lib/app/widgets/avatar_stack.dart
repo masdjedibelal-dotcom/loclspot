@@ -116,7 +116,7 @@ class _PeopleSheetState extends State<_PeopleSheet> {
                   contentPadding: EdgeInsets.zero,
                   leading: personAvatarOf(p, size: 42),
                   title: Text(p.id == store.userId ? '${p.name} (du)' : p.name, style: LoclType.textStrong),
-                  subtitle: store.isFollowing(p.id) ? Text('Du folgst', style: LoclType.meta) : null,
+                  subtitle: store.isFollowing(p.id) ? Text('Folgst du', style: LoclType.meta) : null,
                   onTap: () {
                     Navigator.pop(context);
                     LoclRoutes.person(context, p);

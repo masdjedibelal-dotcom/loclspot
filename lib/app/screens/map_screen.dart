@@ -28,8 +28,8 @@ class _MapScreenState extends State<MapScreen> {
   static const _filters = {
     'Alle': null,
     'Freunde': 'friends',
-    'Live jetzt': 'live',
-    'Heute los': 'events',
+    'Jetzt': 'live',
+    'Heute': 'events',
     'Kaffee': 'cafe',
     'Essen': 'food',
     'Bars': 'bar',
@@ -125,7 +125,7 @@ class _MapScreenState extends State<MapScreen> {
                       child: Row(children: [
                         Icon(Icons.search_rounded, color: LoclColors.ink),
                         const SizedBox(width: 10),
-                        Text('Spots, Leute, Listen', style: LoclType.meta.copyWith(fontSize: 15)),
+                        Flexible(child: Text('Spots, Leute, Gruppen, Listen', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 15))),
                       ]),
                     ),
                   ),
@@ -138,7 +138,7 @@ class _MapScreenState extends State<MapScreen> {
                   scrollDirection: Axis.horizontal,
                   children: [
                     for (final name in _filters.keys)
-                      if ((name != 'Heute los' || eventSpots.isNotEmpty) && (name != 'Freunde' || friendAt.isNotEmpty))
+                      if ((name != 'Heute' || eventSpots.isNotEmpty) && (name != 'Freunde' || friendAt.isNotEmpty))
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: LoclChip(label: name, height: 38, selected: _filter == name, onTap: () => setState(() {

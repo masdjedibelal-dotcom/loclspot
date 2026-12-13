@@ -25,7 +25,7 @@ class _LoginOptionsState extends State<LoginOptions> {
     } catch (_) {
       if (mounted)
         showLoclSnack(
-            context, 'Anmeldung hat nicht geklappt. Versuch es nochmal.');
+            context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

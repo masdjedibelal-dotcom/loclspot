@@ -24,9 +24,9 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Row(children: [DaleGlyph(size: 34), SizedBox(width: 6), DaleWordmark(size: 26)]),
               const SizedBox(height: 10),
-              Text('Sieh, was jetzt um dich los ist. Und geh hin.', style: LoclType.hero),
+              Text('Aus ‚wir müssten mal‘ wird heute Abend.', style: LoclType.hero),
               const SizedBox(height: 12),
-              Text('Hier posten nur Leute, die gerade vor Ort sind. Keine Werbung.',
+              Text('Wieder öfter raus. Mit Freunden und mit neuen.',
                   style: LoclType.text.copyWith(color: LoclColors.grey)),
               const SizedBox(height: 20),
               LoginOptions(onDone: widget.onDone),

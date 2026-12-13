@@ -630,7 +630,7 @@ String errorText(Object e) {
   if (m.contains('bad_url')) return 'Dieses Bild geht leider nicht. Lade es direkt hoch.';
   if (m.contains('name_reserved')) return 'Dieser Name ist reserviert. Nimm bitte einen anderen.';
   if (m.contains('Tageslimit')) return 'Tageslimit erreicht. Morgen geht es weiter.';
-  return 'Das hat nicht geklappt.';
+  return 'Das hat nicht geklappt. Versuch es gleich nochmal.';
 }
 
 

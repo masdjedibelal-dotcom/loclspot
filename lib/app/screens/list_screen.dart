@@ -72,7 +72,7 @@ class _ListScreenState extends State<ListScreen> {
     try {
       await context.store.api.removeFromList(_list.id, s.id);
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Entfernen hat nicht geklappt.');
+      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
     await _load();
   }
@@ -104,7 +104,7 @@ class _ListScreenState extends State<ListScreen> {
       unawaited(context.store.refreshMyLists());
       Navigator.pop(context);
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Löschen hat nicht geklappt.');
+      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
 
@@ -164,7 +164,7 @@ class _ListScreenState extends State<ListScreen> {
         await _load();
         if (mounted) unawaited(context.store.refreshMyLists());
       } catch (_) {
-        if (mounted) showLoclSnack(context, 'Speichern hat nicht geklappt.');
+        if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
       }
     }
     title.dispose();
@@ -303,7 +303,7 @@ class _ListScreenState extends State<ListScreen> {
                         imageUrl: _list.coverUrl ?? (named.isEmpty ? null : context.store.coverFor(named.first)),
                         kicker: 'Liste von ${_list.owner.firstName}',
                         title: _list.title,
-                        subtitle: plural(named.length, 'Ort', 'Orte'),
+                        subtitle: plural(named.length, 'Spot', 'Spots'),
                         lines: [for (final s in named.take(4)) s.name],
                       ),
                     );

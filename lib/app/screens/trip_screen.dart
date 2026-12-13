@@ -117,7 +117,7 @@ class _TripScreenState extends State<TripScreen> {
                         final l = await context.store.saveTripAsList(plan);
                         if (context.mounted) LoclRoutes.list(context, l);
                       } catch (_) {
-                        if (context.mounted) showLoclSnack(context, 'Speichern hat nicht geklappt.');
+                        if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
                       }
                     },
                   ),

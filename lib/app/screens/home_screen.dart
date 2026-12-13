@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/push.dart';
 import '../data/start_areas.dart';
@@ -12,6 +11,7 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/invite.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/home_parts.dart';
 import '../widgets/spot_map.dart';
@@ -260,7 +260,7 @@ class _HomeScreenState extends State<HomeScreen> {
         best.add(s.id);
       }
       list = [...list, ...extra.take(10 - list.length)];
-      if (list.length == best.length && list.isNotEmpty) note = 'Grad ruhig hier. Diese Orte sind beliebt und jetzt offen.';
+      if (list.length == best.length && list.isNotEmpty) note = 'Gerade ruhig, aber diese Spots haben offen.';
     }
     return (list.take(12).toList(), note, best);
   }
@@ -310,13 +310,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (now.difference(m.createdAt).inMinutes > 360 || !seen.add(m.author.id)) continue;
       final s = store.spot(m.spotId);
       if (s == null || !s.hasName) continue;
-      // Belal 13.12.: Profilbild + "chillt gerade bei …" statt "Neuer Moment".
-      const verbs = ['ist gerade bei', 'chillt gerade bei', 'hat eingecheckt bei'];
-      final verb = s.category == 'cafe'
-          ? 'trinkt Kaffee bei'
-          : s.category == 'sport'
-              ? 'ist beim Sport bei'
-              : verbs[m.id.hashCode.abs() % verbs.length];
+      // Texte-Review 13.12.: ein ruhiges Verb statt wechselnder ("chillt", "hat eingecheckt").
+      const verb = 'ist gerade bei';
       out.add((
         m.createdAt,
         TickerItem('$verb ${s.name}', name: m.author.firstName, person: m.author, ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
@@ -564,7 +559,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: cards.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: EmptyCard(title: 'Grad ruhig hier. Starte du was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
+                    child: EmptyCard(title: 'Gerade ruhig hier. Starte du was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
                   )
                 : PageView.builder(
                     controller: _pages,
@@ -676,7 +671,7 @@ class _HomeScreenState extends State<HomeScreen> {
             // ------------------------------------------- Was geht gerade?
             // Belal 13.12.: im Feed ohne Umkreis-Auswahl und Filter; die gibt
             // es auf der großen Karte.
-            const _SectionTitle(title: 'Was geht gerade?'),
+            const _SectionTitle(title: 'Wo ist was los?'),
             if (friendsLine != null) friendsLine,
             if (note != null)
               Padding(
@@ -720,7 +715,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
                 child: _filter == HomeFilter.forYou
-                    ? EmptyCard(title: 'Grad ruhig hier. Starte du was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context))
+                    ? EmptyCard(title: 'Gerade ruhig hier. Starte du was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context))
                     : EmptyCard(title: 'Gerade nichts in diesem Filter', action: 'Alles zeigen', onAction: () => setState(() => _filter = HomeFilter.forYou)),
               )
             else
@@ -748,7 +743,7 @@ class _HomeScreenState extends State<HomeScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 24, 14, 10),
               child: Row(children: [
-                Expanded(child: Text('Mach mit', style: LoclType.heading.copyWith(fontSize: 20))),
+                Expanded(child: Text('Was kannst du machen?', style: LoclType.heading.copyWith(fontSize: 20))),
                 TextButton(
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
                   child: Text('Alle', style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14)),
@@ -761,7 +756,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: EmptyCard(
-                  title: district != null ? 'Starte die erste Aktivität in $district' : 'Grad ruhig hier. Starte du was.',
+                  title: district != null ? 'Starte die erste Aktivität in $district' : 'Gerade ruhig hier. Starte du was.',
                   action: 'Was starten',
                   onAction: () => startMeetupAnywhere(context),
                 ),
@@ -891,10 +886,7 @@ class _PeopleStories extends StatelessWidget {
       if (!spotOrder.contains(m.spotId)) spotOrder.add(m.spotId);
     }
 
-    void invite() => SharePlus.instance.share(ShareParams(
-          text: 'Ich bin auf dale. Da siehst du, was gerade um dich los ist, und gehst einfach hin.\nhttps://apps.apple.com/app/id6845815702',
-          subject: 'Komm zu dale',
-        ));
+    void invite() => inviteToDale(context);
 
     // Hohe Story-Kacheln wie im Entwurf (Belal 13.12.).
     const cw = 104.0, ch = 156.0;
@@ -1292,7 +1284,7 @@ class _HereSheet extends StatelessWidget {
                     Navigator.of(context).pop();
                     try {
                       await store.checkInHere(spot);
-                      messenger?.showSnackBar(const SnackBar(content: Text('Eingecheckt. Deine Freunde sehen 2 Stunden, dass du hier bist.')));
+                      messenger?.showSnackBar(const SnackBar(content: Text('Du bist da. Deine Freunde sehen es 2 Stunden lang.')));
                     } catch (e) {
                       messenger?.showSnackBar(SnackBar(content: Text(errorText(e))));
                     }

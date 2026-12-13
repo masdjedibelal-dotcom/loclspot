@@ -37,7 +37,7 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
     // Ohne Konto: nur Login, kein Umschauen als Gast.
-    expect(find.text('Sieh, was jetzt um dich los ist. Und geh hin.'), findsOneWidget);
+    expect(find.text('Aus ‚wir müssten mal‘ wird heute Abend.'), findsOneWidget);
     expect(find.text('Erst mal umschauen'), findsNothing);
 
     // Angemeldet: weiter zu den Interessen.
@@ -60,7 +60,7 @@ void main() {
     await tester.tap(find.text('Los geht\'s'));
     await settle(tester);
     // Einführung in 3 großen Schritten statt Erklärkarte.
-    expect(find.text('Sieh, was gerade los ist'), findsOneWidget);
+    expect(find.text('Sieh, was um dich los ist'), findsOneWidget);
     await tester.tap(find.text('Weiter'));
     await settle(tester);
     expect(find.text('Mach mit oder starte was'), findsOneWidget);
@@ -124,10 +124,10 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Feierabend-Drinks').first);
     await settle(tester);
-    await tester.tap(find.text('Ich gehe hin'));
+    await tester.tap(find.text('Bin dabei').last);
     await settle(tester);
     expect(api.going.contains('e1'), isTrue);
-    expect(find.text('Ich gehe hin ✓'), findsOneWidget);
+    expect(find.text('Dabei ✓'), findsWidgets);
     await tester.tap(find.bySemanticsLabel('Zurück').last);
     await settle(tester);
 

@@ -8,7 +8,6 @@ import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/list_media.dart' show MediaCredit;
-import '../widgets/badges_view.dart';
 import '../widgets/report_sheet.dart';
 
 /// Vollbild-Ansicht der Momente, Spot für Spot. Antippen rechts = weiter,
@@ -310,13 +309,11 @@ class _MomentViewerState extends State<MomentViewer> {
                               maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 15))),
                       const SizedBox(width: 6),
                       Text(m.agoText(store.now), style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.8), fontSize: 13)),
-                      const SizedBox(width: 6),
-                      LevelBadge(person: m.author),
                     ]),
                   ),
                   GestureDetector(
                     onTap: () => LoclRoutes.spot(context, spot),
-                    child: Text(spot.hasName ? '📍 ${spot.name}' : '📍 Ort ansehen',
+                    child: Text(spot.hasName ? '📍 ${spot.name}' : '📍 Spot ansehen',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontSize: 13, fontWeight: FontWeight.w600)),

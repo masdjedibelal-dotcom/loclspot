@@ -67,7 +67,7 @@ class _AddToListSheetState extends State<_AddToListSheet> {
       Navigator.of(context).pop();
       showLoclSnack(widget.parent, '${widget.spot.name} ist jetzt in „${l.title}“');
     } catch (e) {
-      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es nochmal.');
+      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

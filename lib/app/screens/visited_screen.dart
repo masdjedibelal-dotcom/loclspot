@@ -40,7 +40,7 @@ class _VisitedScreenState extends State<VisitedScreen> {
       await store.ensureCovers(spots);
       if (mounted) setState(() {});
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Laden hat nicht geklappt.');
+      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -60,7 +60,7 @@ class _VisitedScreenState extends State<VisitedScreen> {
     }
     return Scaffold(
       backgroundColor: LoclColors.white,
-      appBar: loclAppBar('Meine Orte'),
+      appBar: loclAppBar('Meine Spots'),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 40), children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -92,7 +92,7 @@ class _VisitedScreenState extends State<VisitedScreen> {
         if (_loading && _items.isEmpty)
           const SkeletonList(square: true)
         else if (shown.isEmpty)
-          EmptyCenter(_saved ? 'Noch nichts gespeichert' : 'Noch keine Orte besucht'),
+          EmptyCenter(_saved ? 'Noch nichts gespeichert' : 'Noch keine Spots besucht'),
         for (final g in groups.entries) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),

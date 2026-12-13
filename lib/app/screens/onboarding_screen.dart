@@ -48,7 +48,7 @@ class _InterestsScreenState extends State<InterestsScreen> {
             const SizedBox(height: 18),
             Text('Worauf hast du Lust?', style: LoclType.title),
             const SizedBox(height: 10),
-            Text('Wähl mindestens drei. Danach schlagen wir dir Spots, Aktivitäten und Gruppen vor.',
+            Text('Wähl mindestens drei. Danach zeigen wir dir Aktivitäten und Gruppen, die passen.',
                 style: LoclType.text.copyWith(color: LoclColors.grey)),
             const SizedBox(height: 18),
             Expanded(

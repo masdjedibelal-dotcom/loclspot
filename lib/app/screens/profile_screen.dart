@@ -6,7 +6,6 @@ import '../routes.dart';
 import 'bell_screen.dart' show MyPlans;
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
-import '../widgets/badges_view.dart';
 import '../widgets/login_options.dart';
 import '../widgets/spot_map.dart';
 import 'settings_screen.dart';
@@ -115,7 +114,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   showPeopleSheet(context, title: 'Freunde', people: friends);
                 }
               }),
-              _stat('${store.visited.length}', store.visited.length == 1 ? 'Ort' : 'Orte',
+              _stat('${store.visited.length}', store.visited.length == 1 ? 'Spot' : 'Spots',
                   () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
               _stat('${store.myLists.length}', store.myLists.length == 1 ? 'Liste' : 'Listen', () => LoclRoutes.lists(context)),
             ]),
@@ -126,7 +125,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Flexible(child: Text(me?.name ?? '', style: LoclType.card.copyWith(fontSize: 20), overflow: TextOverflow.ellipsis)),
-                  if (me != null) ...[const SizedBox(width: 8), LevelBadge(person: me)],
                   const SizedBox(width: 6),
                   Icon(Icons.edit_outlined, size: 17, color: LoclColors.grey),
                 ]),
@@ -160,7 +158,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Padding(padding: const EdgeInsets.only(left: 10), child: SizedBox(width: 150, child: ListCard(list: l, mine: true, height: 168))),
               ]),
             ),
-            _heading('Wo ich war', action: store.visited.isEmpty ? null : 'Alle ansehen',
+            _heading('War hier', action: store.visited.isEmpty ? null : 'Alle ansehen',
                 onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
             _WhereIWas(store: store),
           ]),
@@ -176,7 +174,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: ListView(padding: EdgeInsets.fromLTRB(20, 30, 20, tabBarSpace(context)), children: [
             Text('Mach mit', style: LoclType.title),
             const SizedBox(height: 10),
-            Text('Mit Konto kannst du Momente vor Ort posten, Listen anlegen, Gruppen beitreten und Freunden folgen.',
+            Text('Mit Konto machst du bei Aktivitäten mit, trittst Gruppen bei und folgst Freunden.',
                 style: LoclType.text),
             const SizedBox(height: 20),
             LoginOptions(onDone: () {}),
@@ -231,7 +229,7 @@ class _WhereIWasState extends State<_WhereIWas> {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
-                    child: Text('Deine Karte füllt sich, sobald du an Spots eincheckst oder Momente postest.',
+                    child: Text('Noch keine Spots besucht.',
                         textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 14)),
                   ),
                 )

@@ -175,7 +175,7 @@ class _SpotScreenState extends State<SpotScreen> {
       await context.store.checkInHere(widget.spot);
       if (!mounted) return;
       setState(() { _checkedIn = true; _live += 1; });
-      showLoclSnack(context, 'Eingecheckt. Deine Freunde sehen, dass du hier bist.');
+      showLoclSnack(context, 'Du bist da. Deine Freunde sehen es 2 Stunden lang.');
       unawaited(HereService.offerAfterCheckIn(context, context.store));
     } catch (e) {
       if (mounted) showLoclSnack(context, errorText(e));

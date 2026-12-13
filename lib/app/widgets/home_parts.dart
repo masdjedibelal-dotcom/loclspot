@@ -33,7 +33,7 @@ enum HomeFilter {
   myGroups('Gruppen', DaleIcons.groups),
   withFriends('Freunde', DaleIcons.friends),
   today('Heute', DaleIcons.today),
-  alone('Allein hin', DaleIcons.walk);
+  alone('Neue Leute', DaleIcons.walk);
 
   const HomeFilter(this.label, this.icon);
   final String label;
@@ -818,7 +818,7 @@ class _ActRow extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(color: joined ? const Color(0xFF111111) : Colors.white, borderRadius: BorderRadius.circular(13)),
-                    child: Text(joined ? 'Dabei' : 'Bin dabei',
+                    child: Text(joined ? 'Dabei ✓' : 'Bin dabei',
                         style: LoclType.textStrong.copyWith(fontSize: 12, color: joined ? Colors.white : const Color(0xFF111111))),
                   ),
                 ),
@@ -992,7 +992,7 @@ class ActivityJoinCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: joined ? const Color(0xFF111111) : Colors.white, borderRadius: BorderRadius.circular(18)),
-                  child: Text(joined ? 'Dabei' : 'Bin dabei',
+                  child: Text(joined ? 'Dabei ✓' : 'Bin dabei',
                       style: LoclType.textStrong.copyWith(fontSize: 13, color: joined ? Colors.white : const Color(0xFF111111))),
                 ),
               ),

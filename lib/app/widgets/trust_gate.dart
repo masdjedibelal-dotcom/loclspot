@@ -21,7 +21,7 @@ Future<bool> ensureTrustProfile(BuildContext context) async {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Kurz dein Profil fertig machen', style: LoclType.title),
             const SizedBox(height: 6),
-            Text('Wer sich mit anderen trifft, zeigt ein echtes Foto und was ihn interessiert. Das schafft Vertrauen auf beiden Seiten.',
+            Text('Mit echtem Foto und Interessen wissen alle, mit wem sie sich treffen.',
                 style: LoclType.text),
             const SizedBox(height: 14),
             _Step(

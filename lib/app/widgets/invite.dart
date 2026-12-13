@@ -103,7 +103,7 @@ class InviteBubble extends StatelessWidget {
         if (!mine && !share) ...[
           const SizedBox(height: 8),
           Row(children: [
-            _Quick(label: 'Bin dabei 🙌', onTap: () => _reply(context, 'Bin dabei 🙌')),
+            _Quick(label: 'Bin dabei', onTap: () => _reply(context, 'Bin dabei!')),
             const SizedBox(width: 6),
             _Quick(label: 'Heute nicht', onTap: () => _reply(context, 'Heute klappt es leider nicht.')),
           ]),
@@ -234,7 +234,7 @@ class _InviteSheetState extends State<_InviteSheet> {
     } catch (_) {
       if (mounted) {
         setState(() => _busy = false);
-        showLoclSnack(context, 'Das hat nicht geklappt.');
+        showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
       }
     }
   }
@@ -596,7 +596,7 @@ Future<void> inviteToDale(BuildContext context) {
   final me = context.store.me;
   final handle = (me?.username?.isNotEmpty ?? false) ? ' Such mich dort: @${me!.username}' : '';
   return SharePlus.instance.share(ShareParams(
-    text: 'Ich bin auf dale. Da siehst du, was gerade um dich los ist, und wer mitkommt.$handle\nhttps://apps.apple.com/app/id6845815702',
+    text: 'Wir müssten mal wieder was machen. Jetzt echt: Auf dale sehen wir, was um uns los ist. Komm dazu!$handle\nhttps://apps.apple.com/app/id6845815702',
     subject: 'Komm zu dale',
   ));
 }

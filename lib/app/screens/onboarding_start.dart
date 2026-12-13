@@ -128,9 +128,9 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _progress(context, 0.66, '2 von 3', widget.onBack),
             const SizedBox(height: 18),
-            Text('Damit dale weiß, was um dich los ist', style: LoclType.title),
+            Text('Damit du siehst, was um dich los ist', style: LoclType.title),
             const SizedBox(height: 8),
-            Text('Zwei Tipps, dann geht’s los.', style: LoclType.text.copyWith(color: LoclColors.grey)),
+            Text('Zwei Freigaben, dann geht’s los.', style: LoclType.text.copyWith(color: LoclColors.grey)),
             const SizedBox(height: 22),
             Expanded(
               child: ListView(children: [
@@ -318,7 +318,7 @@ class _StarterScreenState extends State<StarterScreen> {
                     const DaleIcon(DaleIcons.friends, size: 26, color: Colors.white),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text('Mit Freunden macht\'s mehr Spaß. Hol dir 3 dazu.',
+                      child: Text('Hol deine Freunde dazu.',
                           style: LoclType.textStrong.copyWith(fontSize: 15, color: Colors.white)),
                     ),
                     const SizedBox(width: 8),

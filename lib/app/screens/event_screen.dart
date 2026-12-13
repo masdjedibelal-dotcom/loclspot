@@ -223,7 +223,7 @@ class _EventScreenState extends State<EventScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: LoclButton(
-                label: going ? 'Ich gehe hin ✓' : 'Ich gehe hin',
+                label: going ? 'Dabei ✓' : 'Bin dabei',
                 variant: going ? LoclButtonVariant.success : LoclButtonVariant.primary,
                 expand: true,
                 onPressed: _busy ? null : _toggle,

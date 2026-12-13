@@ -47,7 +47,7 @@ async function apnsJwt(): Promise<string | null> {
 const CATEGORY: Record<string, string> = {
   dm: "messages", dm_request: "messages", meetup_msg: "messages",
   meetup_join: "activity", meetup_reminder: "activity", meetup_after: "activity", weekend: "activity",
-  follow: "follows", nearby: "nearby",
+  follow: "follows", nearby: "nearby", activity_nearby: "nearby",
 };
 
 // Eigene Einstellungen: Kategorie aus oder Ruhezeit -> kein Push. Fehlt die Tabelle, wird gesendet.
@@ -184,10 +184,54 @@ async function cron() {
       const p = await person(u);
       if (!p || p.is_demo) continue;
       await sendTo(u, "weekend", {
-        title: "Dein Wochenende",
-        body: "5 Ideen aus deinen Gruppen und Interessen. Schau rein, wer mitkommt.",
+        title: "Am Wochenende was vor?",
+        body: "5 Aktivitäten, die zu dir passen. Schau, wer mitkommt.",
         data: { type: "weekend" },
       });
+    }
+  }
+  // 4) Neue offene Aktivität in der Nähe, die zu deinen Interessen passt (Texte-Review 13.12.).
+  //    Höchstens einmal am Tag pro Person, nur Aktivitäten ohne Gruppe, nicht von Demo-Bots.
+  const { data: fresh } = await db.from("meetups")
+    .select("id, host_id, activity, starts_at, spot_id, area_lat, area_lng, spots_needed")
+    .is("group_id", null).gte("created_at", iso(-10)).gt("expires_at", iso(0));
+  if (fresh?.length) {
+    const since = new Date(now - 3 * 3600 * 1000).toISOString();
+    const { data: devs } = await db.from("push_devices").select("user_id, last_lat, last_lng")
+      .gte("seen_at", since).not("last_lat", "is", null);
+    for (const m of fresh) {
+      if (!m.activity) continue;
+      const host = await person(m.host_id);
+      if (!host || host.is_demo) continue;
+      let lat = m.area_lat as number | null, lng = m.area_lng as number | null;
+      if (m.spot_id) {
+        const { data: sp } = await db.from("spots").select("lat, lng").eq("id", m.spot_id).maybeSingle();
+        if (sp?.lat) { lat = sp.lat; lng = sp.lng; }
+      }
+      if (lat == null || lng == null) continue;
+      const { count: going } = await db.from("meetup_joins").select("user_id", { count: "exact", head: true })
+        .eq("meetup_id", m.id).eq("status", "going");
+      const left = m.spots_needed != null ? Math.max(0, m.spots_needed - (going ?? 0)) : null;
+      if (left === 0) continue;
+      const act = String(m.activity).toLowerCase();
+      const done = new Set<string>();
+      for (const d of devs ?? []) {
+        const u = d.user_id as string;
+        if (u === m.host_id || done.has(u)) continue;
+        if (km(d.last_lat, d.last_lng, lat, lng) > 2) continue;
+        const { data: prof } = await db.from("profiles").select("interests").eq("id", u).maybeSingle();
+        const ints = ((prof?.interests ?? []) as string[]).map((x) => x.toLowerCase());
+        if (!ints.some((i) => i.length > 2 && act.includes(i))) continue;
+        if (await recently(u, "activity_nearby", 24 * 60)) continue;
+        if (await blocked(u, m.host_id)) continue;
+        done.add(u);
+        const at = m.starts_at ? ` um ${berlin(new Date(m.starts_at), { hour: "2-digit", minute: "2-digit" })}` : "";
+        await sendTo(u, "activity_nearby", {
+          title: `${nameOf(host)} startet ${m.activity}${at}`,
+          body: left != null ? `Noch ${left} ${left === 1 ? "Platz" : "Plätze"} frei. Kommst du mit?` : "Kommst du mit?",
+          data: { type: "meetup", id: m.id },
+        }, m.id);
+      }
     }
   }
 }
@@ -232,7 +276,7 @@ async function handle(type: string, r: any) {
       const mutual = await follows(r.followee_id, r.follower_id);
       return sendTo(r.followee_id, "follow", {
         title: mutual ? `Ihr seid jetzt Freunde` : `${nameOf(p)} folgt dir jetzt`,
-        body: mutual ? `Du siehst jetzt, wo ${nameOf(p)} unterwegs ist.` : "Folg zurück, dann seht ihr, wo ihr unterwegs seid.",
+        body: mutual ? `Du siehst jetzt, was ${nameOf(p)} vorhat.` : "Folg zurück, dann seid ihr Freunde.",
         data: { type: "person", id: r.follower_id },
       }, r.follower_id);
     }

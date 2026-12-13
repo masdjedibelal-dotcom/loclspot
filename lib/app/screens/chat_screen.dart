@@ -157,7 +157,7 @@ class _ChatScreenState extends State<ChatScreen> {
           _messages.any((m) => m.sender.id == me) &&
           !_messages.any((m) => m.sender.id != me);
       if (editing != null) {
-        showLoclSnack(context, 'Bearbeiten klappt gerade nicht.');
+        showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
         return;
       }
       showLoclSnack(
@@ -273,7 +273,7 @@ class _ChatScreenState extends State<ChatScreen> {
       await _load(force: true);
     } catch (_) {
       if (mounted)
-        showLoclSnack(context, 'Das klappt gerade nicht. Versuch es gleich nochmal.');
+        showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
 
@@ -287,7 +287,7 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _messages = before);
-      showLoclSnack(context, 'Löschen hat nicht geklappt.');
+      showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
 
@@ -468,7 +468,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         p.id == store.userId
                             ? 'Du'
                             : [
-                                if (store.following.contains(p.id)) 'Du folgst',
+                                if (store.following.contains(p.id)) 'Folgst du',
                                 if (p.interests.any(store.interests.contains))
                                   '${p.interests.where(store.interests.contains).length} Gemeinsamkeiten: ${p.interests.where(store.interests.contains).take(2).join(', ')}',
                               ].join(' · ').ifEmpty('Profil ansehen'),
@@ -1000,7 +1000,7 @@ class _InboxScreenState extends State<InboxScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _prefs = {..._prefs, c.partner.id: before ?? const ChatPref()});
-      showLoclSnack(context, 'Das klappt gerade nicht.');
+      showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
 

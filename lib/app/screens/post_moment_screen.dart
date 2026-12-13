@@ -63,7 +63,20 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _start();
+      _loadAudience();
+    });
+  }
+
+  /// Hinweis unten passend zur Einstellung "Wer sieht deine Momente?".
+  bool _friendsOnly = false;
+  Future<void> _loadAudience() async {
+    if (!context.store.signedIn) return;
+    try {
+      final s = await context.store.api.mySettings();
+      if (mounted) setState(() => _friendsOnly = s.momentsFrom == 'friends');
+    } catch (_) {}
   }
 
   @override
@@ -287,7 +300,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Ort hinzufügen', style: LoclType.heading),
+            Text('Spot wählen', style: LoclType.heading),
             const SizedBox(height: 4),
             Text('Momente gehen nur direkt vor Ort, höchstens 200 m entfernt.', style: LoclType.meta.copyWith(fontSize: 13)),
             const SizedBox(height: 12),
@@ -375,7 +388,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
           ? (spot.distanceKm != null
               ? 'Du bist ${(spot.distanceKm! * 1000).round()} m von ${spot.name} weg. Momente gehen nur direkt am Spot.'
               : 'Du bist zu weit weg von ${spot.name}. Momente gehen nur direkt am Spot.')
-          : 'Posten hat nicht geklappt. Versuch es nochmal.';
+          : 'Das hat nicht geklappt. Versuch es gleich nochmal.';
       showLoclSnack(context, msg);
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -580,7 +593,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
         Flexible(
           child: Semantics(
             button: true,
-            label: spot == null ? 'Ort hinzufügen' : 'Ort: ${spot.name}',
+            label: spot == null ? 'Spot wählen' : 'Spot: ${spot.name}',
             excludeSemantics: true,
             child: GestureDetector(
               onTap: _pickPlace,
@@ -593,7 +606,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      spot == null ? 'Ort hinzufügen' : [spot.name, if (_event != null) _event!.title].join(' · '),
+                      spot == null ? 'Spot wählen' : [spot.name, if (_event != null) _event!.title].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 14),
@@ -611,7 +624,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
         ),
       ]),
       const SizedBox(height: 8),
-      Text('Sichtbar für alle bis 3 km, 24 Stunden lang.', style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 12)),
+      Text(_friendsOnly ? 'Nur für Freunde, 24 Stunden lang.' : 'Sichtbar in der Nähe, 24 Stunden lang.', style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 12)),
     ]);
   }
 }

@@ -203,10 +203,22 @@ Future<void> showMeetupAfter(BuildContext context, LoclMeetup m) => showGlassShe
                     LoclRoutes.camera(context, spot: spot);
                   },
                 ),
+                const SizedBox(height: 10),
+                // Texte-Review 13.12.: aus einem Treffen das nächste machen.
+                LoclButton(
+                  label: 'Nochmal treffen',
+                  icon: Icons.replay_rounded,
+                  variant: LoclButtonVariant.soft,
+                  expand: true,
+                  onPressed: () {
+                    Navigator.pop(c);
+                    startMeetup(context, spot, activity: m.activity);
+                  },
+                ),
                 if (others.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   Row(children: [
-                    Expanded(child: Text('Befreundet bleiben?', style: LoclType.textStrong)),
+                    Expanded(child: Text('In Kontakt bleiben?', style: LoclType.textStrong)),
                     if (open.length > 1)
                       TextButton(
                         onPressed: () async {
@@ -218,7 +230,7 @@ Future<void> showMeetupAfter(BuildContext context, LoclMeetup m) => showGlassShe
                         child: Text('Allen folgen', style: LoclType.textStrong.copyWith(fontSize: 14)),
                       ),
                   ]),
-                  Text('Folgt ihr euch gegenseitig, seid ihr Freunde und seht, wo ihr unterwegs seid.',
+                  Text('Folgt ihr euch gegenseitig, seid ihr Freunde und seht, was die anderen vorhaben.',
                       style: LoclType.meta.copyWith(fontSize: 13)),
                   const SizedBox(height: 8),
                   ConstrainedBox(

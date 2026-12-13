@@ -120,7 +120,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   onChanged: _changed,
                   onSubmitted: (_) => _run(),
                   decoration: InputDecoration(
-                    hintText: 'Spots, Leute, Listen, Gruppen',
+                    hintText: 'Spots, Leute, Gruppen, Listen',
                     prefixIcon: Icon(Icons.search_rounded, color: LoclColors.ink),
                     filled: true,
                     fillColor: LoclColors.lilac,

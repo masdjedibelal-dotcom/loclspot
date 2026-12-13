@@ -164,7 +164,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             ),
             label('Deine Gruppen'),
             if (mine.isEmpty)
-              EmptyCard(icon: DaleIcons.groups, title: 'Noch in keiner Gruppe', action: 'Gruppe gründen', onAction: () => create(context))
+              EmptyCard(icon: DaleIcons.groups, title: 'Finde Leute, die das Gleiche mögen.', action: 'Gruppe gründen', onAction: () => create(context))
             else if (mineShown.isEmpty)
               EmptyLine('Keine deiner Gruppen passt zu „$_filter“'),
             for (final g in mineShown)

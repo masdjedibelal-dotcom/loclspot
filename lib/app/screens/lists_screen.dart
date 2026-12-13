@@ -115,7 +115,7 @@ class _ListsScreenState extends State<ListsScreen> {
               // KI-Modus als kleiner Knopf statt Banner (Belal 13.12.).
               Semantics(
                 button: true,
-                label: 'Plan mir den Tag',
+                label: 'Tag planen',
                 excludeSemantics: true,
                 child: Pressable(
                   onTap: () => LoclRoutes.trip(context),
@@ -126,7 +126,7 @@ class _ListsScreenState extends State<ListsScreen> {
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       const Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.white),
                       const SizedBox(width: 5),
-                      Text('Plan mir den Tag', style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
+                      Text('Tag planen', style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
                     ]),
                   ),
                 ),
@@ -148,7 +148,7 @@ class _ListsScreenState extends State<ListsScreen> {
                     child: Row(children: [
                       Icon(Icons.search_rounded, color: LoclColors.grey, size: 20),
                       const SizedBox(width: 8),
-                      Text('Orte, Listen, Events suchen', style: LoclType.text.copyWith(color: LoclColors.grey)),
+                      Expanded(child: Text('Spots, Leute, Gruppen, Listen', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(color: LoclColors.grey))),
                     ]),
                   ),
                 ),
@@ -261,7 +261,7 @@ class _ListsScreenState extends State<ListsScreen> {
               Padding(padding: pad, child: Column(children: listGrid(editorial.take(4).toList()))),
             ],
             // ------------------------------------- Aus der Community
-            title('Aus der Community',
+            title('Listen von Leuten',
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   RoundIconButton(icon: Icons.add_rounded, label: 'Neue Liste', onPressed: _newList),
                   TextButton(
