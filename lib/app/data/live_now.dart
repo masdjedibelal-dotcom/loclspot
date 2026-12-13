@@ -211,7 +211,7 @@ class LiveNow {
   /// Läuft heute ein Event am Spot (oder in den nächsten 12 Stunden)?
   bool eventToday(String spotId) {
     final now = store.now;
-    return store.events.any((e) => e.spotId == spotId && (e.isLive(now) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12)));
+    return store.events.any((e) => e.spotId == spotId && (e.isLive(now) || (e.isMultiDay && e.runsOn(now)) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12)));
   }
 
   /// EIN Ranking für Feed, Karte, Storys (Umbau 13.12., Belal):
@@ -324,8 +324,8 @@ class LiveNow {
       return mins <= 0 ? '$a jetzt' : mins < 60 ? '$a in $mins Min.' : '$a ${hm(m.startsAt!)}';
     }
     for (final e in store.events.where((e) => e.spotId == s.id)) {
-      if (e.isLive(now)) return '★ ${e.title}';
-      if (e.start.isAfter(now) && e.start.difference(now).inHours < 12) {
+      if (e.isLive(now) || (e.isMultiDay && e.runsOn(now))) return '★ ${e.title}';
+      if (!e.timeUnknown && e.start.isAfter(now) && e.start.difference(now).inHours < 12) {
         final t = e.title.length > 14 ? '${e.title.substring(0, 13)}…' : e.title;
         return '★ $t ${hm(e.start)}';
       }

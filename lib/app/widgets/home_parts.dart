@@ -488,14 +488,14 @@ class PlaceSheet extends StatelessWidget {
     ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final events = [
       for (final e in store.events)
-        if (e.spotId == spot.id && (e.isLive(now) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12))) e
+        if (e.spotId == spot.id && (e.isLive(now) || (e.isMultiDay && e.runsOn(now)) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12))) e
     ];
     final acts = [
       for (final m in store.meetups)
         if (m.spotId == spot.id && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))) m
     ]..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
     final tag = [
-      if (crowd != null) '$crowd ↑' else if (events.isNotEmpty) 'Event · ${events.first.isLive(now) ? 'läuft' : 'heute ${hm(events.first.start)}'}',
+      if (crowd != null) '$crowd ↑' else if (events.isNotEmpty) 'Event · ${events.first.isLive(now) ? 'läuft' : events.first.shortTimeOn(now)}',
       spot.categoryLabel,
     ].join(' · ').toUpperCase();
     final rows = <(Color, String, String)>[
@@ -503,7 +503,7 @@ class PlaceSheet extends StatelessWidget {
         (const Color(0xFF3B82C4), 'Freunde', friends.length == 1 ? '${friends[0].firstName} ist hier' : '${friends.take(2).map((p) => p.firstName).join(' und ')}${friends.length > 2 ? ' und ${friends.length - 2} weitere' : ''} sind hier'),
       // Andrang nur, wenn es wirklich voll wird (Personen stehen schon in der Gesichter-Zeile).
       if (crowd != null) (const Color(0xFFF0783C), 'Andrang', crowd),
-      for (final e in events.take(1)) (const Color(0xFF111111), 'Event', '★ ${e.title} · ${e.isLive(now) ? 'läuft gerade' : hm(e.start)}'),
+      for (final e in events.take(1)) (const Color(0xFF111111), 'Event', '★ ${e.title} · ${e.isLive(now) ? 'läuft gerade' : e.timeTextOn(now)}'),
     ];
     return SafeArea(
       top: false,
