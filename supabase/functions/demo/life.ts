@@ -486,26 +486,35 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
       const at = new Map<string, any[]>();
       for (const a of act ?? []) if (spotIds.includes(a.spot_id)) at.set(a.spot_id, [...(at.get(a.spot_id) ?? []), a]);
       // Rollen: bisher volle Orte bleiben voll, sonst stabile Zufallsauswahl je 3-Std.-Block
+      const cnt = (id: string) => at.get(id)?.length ?? 0;
       const order = [...places].sort((x: any, y: any) =>
-        ((at.get(y.spot.id)?.length ?? 0) >= 5 ? 1 : 0) - ((at.get(x.spot.id)?.length ?? 0) >= 5 ? 1 : 0) ||
+        (cnt(y.spot.id) >= 5 ? cnt(y.spot.id) : 0) - (cnt(x.spot.id) >= 5 ? cnt(x.spot.id) : 0) ||
         hash(`${x.spot.id}${block}`) - hash(`${y.spot.id}${block}`));
       const nFull = 2 + (hash(`full${block}${lat}`) < 0.5 ? 1 : 0);
       const nFew = 2 + (hash(`few${block}${lat}`) < 0.5 ? 1 : 0);
       const role = new Map<string, number>(); // Ziel-Anzahl
       order.forEach((x: any, i: number) => role.set(x.spot.id,
-        i < nFull ? 6 + Math.floor(hash(`n${x.spot.id}${block}`) * 9) : i < nFull + nFew ? 1 + (hash(`n${x.spot.id}${block}`) < 0.5 ? 1 : 0) : 0));
+        i < nFull ? (cnt(x.spot.id) >= 6 && cnt(x.spot.id) <= 14 ? cnt(x.spot.id) : 6 + Math.floor(hash(`n${x.spot.id}${block}`) * 9)) : i < nFull + nFew ? 1 + (hash(`n${x.spot.id}${block}`) < 0.5 ? 1 : 0) : 0));
       const free = shuffle(people.filter((p) => !where.get(p.user_id) && !busyBot.has(p.user_id) && !used.has(p.user_id)));
+      // Erst überall Überzählige abziehen (Plan-Bots bleiben unberührt), sie werden wieder frei
       for (const x of order) {
         const sid = x.spot.id;
         const want = role.get(sid) ?? 0;
         let here = at.get(sid) ?? [];
-        // Bots ohne Tagesplan-Stop, die hier zu viel sind, gehen (Plan-Bots bleiben unberührt)
         const movable = here.filter((a: any) => !where.get(a.user_id));
         while (here.length > want && movable.length) {
           const a = movable.pop()!;
           await db.from("spot_visits").update({ checked_in_at: null }).eq("user_id", a.user_id).eq("spot_id", sid);
           here = here.filter((y: any) => y !== a);
+          const p = people.find((q) => q.user_id === a.user_id);
+          if (p && !used.has(p.user_id)) free.push(p);
         }
+        at.set(sid, here);
+      }
+      for (const x of order) {
+        const sid = x.spot.id;
+        const want = role.get(sid) ?? 0;
+        let here = at.get(sid) ?? [];
         // Volle Orte: alte Check-ins auffrischen, damit sie nicht nach 2 Std. verschwinden; etwas Wechsel
         for (const a of here) {
           const age = nowMs - Date.parse(a.checked_in_at);
