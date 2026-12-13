@@ -99,14 +99,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Glocke zeigt Deine Pläne und Mitteilungen', (tester) async {
+  testWidgets('Glocke zeigt nur Mitteilungen', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    await tester.tap(find.bySemanticsLabel('Deine Pläne und Mitteilungen'));
+    await tester.tap(find.bySemanticsLabel('Mitteilungen'));
     await settle(tester);
-    expect(find.text('Deine Pläne'), findsWidgets);
-    expect(find.text('Mitteilungen'), findsOneWidget);
+    expect(find.text('Mitteilungen'), findsWidgets);
+    expect(find.text('Deine Pläne'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -117,7 +117,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Entdecken').last);
     await settle(tester);
     expect(find.text('Plan mir den Tag'), findsOneWidget);
-    expect(find.text('Diese Woche'), findsOneWidget);
+    expect(find.text('Top Events'), findsOneWidget);
     expect(find.text('Feierabend-Drinks'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Community').last);
     await settle(tester);
@@ -212,16 +212,16 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Entdecken: Top-Listen als ein Block, Alle öffnet alle Listen', (tester) async {
+  testWidgets('Entdecken: Top Events, Top Spots, Community', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('Entdecken').last);
     await settle(tester);
-    expect(find.text('Top-Listen'), findsOneWidget);
+    expect(find.text('Top Spots'), findsOneWidget);
     expect(find.textContaining('Beste Orte'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Listen von Leuten'), 300, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Listen von Leuten'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Aus der Community'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Aus der Community'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

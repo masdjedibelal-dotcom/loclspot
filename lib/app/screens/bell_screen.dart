@@ -8,42 +8,41 @@ import '../widgets/activity_list.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 
-/// Glocke (Umbau 13.12.): "Deine Pläne" (eigene und zugesagte Aktivitäten,
-/// Events mit Zusage, nach Tagen) und "Mitteilungen". Das Postfach hat nur
-/// noch Chats. Der Handy-Kalender wird nur beschrieben, nie gelesen.
-class BellScreen extends StatefulWidget {
-  const BellScreen({super.key, this.notifications = false});
+/// Glocke (Belal 13.12. abends): nur Mitteilungen. Eigene und zugesagte
+/// Aktivitäten stehen im Profil (MyPlans), Chats im Postfach.
+class BellScreen extends StatelessWidget {
+  const BellScreen({super.key, this.notifications = true});
   final bool notifications;
   @override
-  State<BellScreen> createState() => _BellScreenState();
+  Widget build(BuildContext context) => Scaffold(
+        backgroundColor: LoclColors.white,
+        appBar: loclAppBar('Mitteilungen'),
+        body: const ActivityList(),
+      );
 }
 
-class _BellScreenState extends State<BellScreen> {
-  late bool _notes = widget.notifications;
-
+/// Meine Pläne als Spalte (fürs Profil): nach Tagen, max. [max] Einträge.
+class MyPlans extends StatelessWidget {
+  const MyPlans({super.key, this.max = 6});
+  final int max;
   @override
   Widget build(BuildContext context) {
-    final newAct = context.store.newActivity;
-    return Scaffold(
-      backgroundColor: LoclColors.white,
-      appBar: loclAppBar(_notes ? 'Mitteilungen' : 'Deine Pläne'),
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Row(children: [
-            LoclChip(label: 'Deine Pläne', height: 34, selected: !_notes, onTap: () => setState(() => _notes = false)),
-            const SizedBox(width: 8),
-            LoclChip(
-              label: newAct > 0 && !_notes ? 'Mitteilungen · $newAct' : 'Mitteilungen',
-              height: 34,
-              selected: _notes,
-              onTap: () => setState(() => _notes = true),
-            ),
-          ]),
+    final plans = PlansList.plansOf(context);
+    if (plans.isEmpty) {
+      return EmptyCard(icon: Icons.event_available_outlined, title: 'Noch keine Aktivitäten', action: 'Was starten', onAction: () => startMeetupAnywhere(context));
+    }
+    return Column(children: [
+      for (final x in plans.take(max)) Padding(padding: const EdgeInsets.only(bottom: 10), child: _PlanRow(item: x)),
+      if (plans.length > max)
+        TextButton(
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(
+                backgroundColor: LoclColors.white,
+                appBar: loclAppBar('Meine Aktivitäten'),
+                body: const PlansList(),
+              ))),
+          child: Text('Alle ${plans.length} ansehen', style: LoclType.textStrong.copyWith(fontSize: 14)),
         ),
-        Expanded(child: _notes ? const ActivityList() : const PlansList()),
-      ]),
-    );
+    ]);
   }
 }
 

@@ -32,7 +32,7 @@ class _ListsScreenState extends State<ListsScreen> {
   String _tab = 'Neu';
   String _week = 'Diese Woche';
   String _mood = 'cafe';
-  double _km = 1.6;
+  double _km = 0.8;
   double get _maxKm => _km;
 
   Future<void> _newList() => createNewList(context);
@@ -63,22 +63,7 @@ class _ListsScreenState extends State<ListsScreen> {
   List<LoclEvent> _weekEvents() {
     final store = context.store;
     final now = store.now;
-    final today = DateTime(now.year, now.month, now.day);
-    bool fits(LoclEvent e) {
-      final running = e.isLive(now) || (e.isMultiDay && e.runsOn(now));
-      if (!(running || e.start.isAfter(now))) return false;
-      final d = running ? 0 : DateTime(e.start.year, e.start.month, e.start.day).difference(today).inDays;
-      // Belal 13.12.: Zeitraum wählbar statt nur "diese Woche".
-      return switch (_week) {
-        'Heute' => d <= 0,
-        'Wochenende' => (running && now.weekday >= DateTime.friday) || (e.start.weekday >= DateTime.friday && d <= 6) || (e.isMultiDay && d <= 6),
-        'Diese Woche' => d <= 7,
-        'Diesen Monat' => d <= 31,
-        'Dieses Jahr' => e.start.year == now.year || d <= 365,
-        _ => true,
-      };
-    }
-
+    bool fits(LoclEvent e) => eventInRange(e, _week, now);
     final live = LiveNow(store);
     return store.events.where(fits).toList()..sort((a, b) => live.rankEvent(b).compareTo(live.rankEvent(a)));
   }
@@ -98,9 +83,20 @@ class _ListsScreenState extends State<ListsScreen> {
     final followed = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
     final live = LiveNow(store);
     final week = _weekEvents();
-    final best = store.cityList(_mood, n: 5, maxKm: _maxKm);
+    final minKm = topMinKm(_mood, _km);
+    final best = store.cityList(_mood, n: 5, maxKm: _maxKm, minKm: minKm);
     if (best.length < 5 && !store.loading) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => store.loadTopList(_mood, _km));
+      WidgetsBinding.instance.addPostFrameCallback((_) => store.loadTopList(_mood, _km, minKm: minKm));
+    }
+    final editorial = store.forYouLists.where((l) => l.owner.username == 'dale').toList();
+    final community = store.forYouLists.where((l) => l.owner.username != 'dale').toList();
+    // Ortsfotos für die Events (Belal 13.12.: fehlten).
+    final evSpots = [for (final e in week.take(10)) if (store.spot(e.spotId) case final sp?) sp];
+    if (evSpots.any((sp) => store.coverFor(sp) == null || !sp.hasName)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        store.ensureInfo(evSpots);
+        store.ensureCovers(evSpots);
+      });
     }
     const pad = EdgeInsets.symmetric(horizontal: 16);
     Widget title(String t, {Widget? trailing}) => Padding(
@@ -115,7 +111,27 @@ class _ListsScreenState extends State<ListsScreen> {
           color: LoclColors.pink,
           onRefresh: store.signedInChanged,
           child: ListView(padding: EdgeInsets.fromLTRB(0, 0, 0, tabBarSpace(context)), children: [
-            TabHeader(title: widget.pushed ? 'Listen' : 'Entdecken', leading: widget.pushed ? const BackButtonRound() : null),
+            TabHeader(title: widget.pushed ? 'Listen' : 'Entdecken', leading: widget.pushed ? const BackButtonRound() : null, actions: [
+              // KI-Modus als kleiner Knopf statt Banner (Belal 13.12.).
+              Semantics(
+                button: true,
+                label: 'Plan mir den Tag',
+                excludeSemantics: true,
+                child: Pressable(
+                  onTap: () => LoclRoutes.trip(context),
+                  child: Container(
+                    height: 38,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(gradient: LoclColors.gradient, borderRadius: BorderRadius.circular(999)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      const Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.white),
+                      const SizedBox(width: 5),
+                      Text('Plan mir den Tag', style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
+                    ]),
+                  ),
+                ),
+              ),
+            ]),
             // Suche
             Padding(
               padding: pad,
@@ -138,53 +154,19 @@ class _ListsScreenState extends State<ListsScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 12),
-            // Plan mir den Tag
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => LoclRoutes.trip(context),
-                  child: Ink(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(gradient: LoclColors.gradient, borderRadius: BorderRadius.circular(20)),
-                    child: Row(children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), shape: BoxShape.circle),
-                        child: const DaleIcon(DaleIcons.foryou, color: Colors.white, size: 22),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text('Plan mir den Tag', style: LoclType.textStrong.copyWith(fontSize: 16, color: Colors.white)),
-                          Text('Sag, worauf du Lust hast, dale baut dir einen Plan',
-                              style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.88))),
-                        ]),
-                      ),
-                      const Icon(Icons.arrow_forward_rounded, color: Colors.white),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-            // Events mit Zeitraum (Belal 13.12.)
-            title('Events'),
-            SizedBox(
-              height: 36,
-              child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(16, 0, 16, 0), children: [
-                for (final t in const ['Heute', 'Wochenende', 'Diese Woche', 'Diesen Monat', 'Dieses Jahr', 'Alle'])
-                  Padding(padding: const EdgeInsets.only(right: 6), child: SmallChip(label: t, selected: _week == t, onTap: () => setState(() => _week = t))),
-              ]),
-            ),
-            const SizedBox(height: 10),
+            // Belal 13.12.: Entdecken = Top Events, Top Spots, Empfehlungen
+            // (dale), Favoriten aus der Community.
+            // ------------------------------------------------ Top Events
+            title('Top Events',
+                trailing: TextButton(
+                  onPressed: () => LoclRoutes.events(context),
+                  style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
+                  child: Text('Alle', style: LoclType.textStrong.copyWith(fontSize: 14)),
+                )),
             if (week.isEmpty && store.loading)
               const _RowSkeleton(height: 236, width: 200)
             else if (week.isEmpty)
-              Padding(padding: pad, child: EmptyLine(_week == 'Heute' ? 'Heute keine Events in deiner Stadt' : 'Gerade keine Events', icon: DaleIcons.today))
+              Padding(padding: pad, child: const EmptyLine('Gerade keine Events', icon: DaleIcons.today))
             else
               SizedBox(
                 height: textScaled(context, 236),
@@ -192,30 +174,23 @@ class _ListsScreenState extends State<ListsScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: pad,
                   children: [
-                    for (final e in week.take(12)) Padding(padding: const EdgeInsets.only(right: 10), child: _WeekCard(event: e, onAsk: () => _askFriends(e))),
+                    for (final e in week.take(10)) Padding(padding: const EdgeInsets.only(right: 10), child: EventTile(event: e, onAsk: () => _askFriends(e))),
                   ],
                 ),
               ),
-            // Top-Listen (Belal 13.12.): eine System-Liste wählen, darunter
-            // ihre 5 besten Orte; Umgebung / Ganze Stadt; "Alle" = alle Listen.
-            title('Top-Listen',
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  ReachSelect(
-                      km: _km,
-                      onChanged: (v) async {
-                        setState(() => _km = v);
-                        final store = context.store;
-                        if (v > 2) await store.loadArea(v);
-                        await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= v).take(60).toList());
-                        await store.loadTopList(_mood, v);
-                        if (mounted) setState(() {});
-                      }),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TopListsScreen(maxKm: _maxKm))),
-                    style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
-                    child: Text('Alle', style: LoclType.textStrong.copyWith(fontSize: 14)),
-                  ),
-                ])),
+            // ------------------------------------------------- Top Spots
+            title('Top Spots',
+                trailing: ReachSelect(
+                    km: _km,
+                    options: topReach(_mood),
+                    onChanged: (v) async {
+                      setState(() => _km = v);
+                      final store = context.store;
+                      if (v > 2) await store.loadArea(v);
+                      await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= v).take(60).toList());
+                      await store.loadTopList(_mood, v, minKm: topMinKm(_mood, v));
+                      if (mounted) setState(() {});
+                    })),
             SizedBox(
               height: 38,
               child: ListView(
@@ -230,50 +205,63 @@ class _ListsScreenState extends State<ListsScreen> {
                           category: cat,
                           selected: _mood == cat,
                           onTap: () {
-                            setState(() => _mood = cat);
-                            context.store.loadTopList(cat, _km);
+                            final km = topReach(cat).first.$1;
+                            setState(() {
+                              _mood = cat;
+                              _km = km;
+                            });
+                            context.store.loadTopList(cat, km);
                           }),
                     ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            if (best.isEmpty)
+            const SizedBox(height: 14),
+            if (best.isEmpty && store.loading)
               const _RowSkeleton(height: 100, width: 270)
+            else if (best.isEmpty)
+              Padding(padding: pad, child: const EmptyLine('Nichts gefunden', icon: Icons.search_rounded))
             else ...[
               for (final (i, s) in best.take(5).indexed)
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
                   child: Row(children: [
                     Expanded(
                         child: PlaceCard(
                             spot: s,
                             live: live,
                             index: i + 1,
+                            nameLines: 2,
                             width: double.infinity,
-                            reason: [if (s.distanceText.isNotEmpty) s.distanceText, if (s.info?.openNow == true) 'jetzt offen'].join(' · '),
+                            blurb: editorialLine(s),
+                            reason: s.distanceText,
                             onTap: () => LoclRoutes.spot(context, s))),
                     const SizedBox(width: 8),
                     StartPlusButton(spot: s, size: 36, soft: true),
                   ]),
                 ),
+              // Deutlicher Knopf statt kleinem Link (Belal 13.12.).
               Padding(
-                padding: pad,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () {
-                      final l = systemLists.firstWhere((x) => x.$3 == _mood);
-                      LoclRoutes.cityList(context, title: l.$2, category: l.$3, color: l.$4, maxKm: _maxKm);
-                    },
-                    style: TextButton.styleFrom(foregroundColor: LoclColors.ink, padding: EdgeInsets.zero),
-                    child: Text('Ganze Liste ansehen', style: LoclType.textStrong.copyWith(fontSize: 14, decoration: TextDecoration.underline)),
-                  ),
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
+                child: LoclButton(
+                  label: 'Alle Top 10 ansehen',
+                  icon: Icons.arrow_forward_rounded,
+                  variant: LoclButtonVariant.dark,
+                  expand: true,
+                  onPressed: () {
+                    final l = systemLists.firstWhere((x) => x.$3 == _mood);
+                    LoclRoutes.cityList(context, title: l.$2, category: l.$3, color: l.$4, maxKm: _km, minKm: topMinKm(_mood, _km));
+                  },
                 ),
               ),
             ],
-            // Listen von Leuten (dale + Creator), die neuesten 4, "Alle" = alle.
-            title('Listen von Leuten',
+            // ----------------------------------------------- Empfehlungen
+            if (editorial.isNotEmpty) ...[
+              title('Empfehlungen von dale'),
+              Padding(padding: pad, child: Column(children: listGrid(editorial.take(4).toList()))),
+            ],
+            // ------------------------------------- Aus der Community
+            title('Aus der Community',
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   RoundIconButton(icon: Icons.add_rounded, label: 'Neue Liste', onPressed: _newList),
                   TextButton(
@@ -294,7 +282,7 @@ class _ListsScreenState extends State<ListsScreen> {
                 ]),
                 const SizedBox(height: 14),
                 if (_tab == 'Neu')
-                  ...listGrid(peopleLists(store.forYouLists).take(4).toList(), empty: 'Noch keine Listen von anderen')
+                  ...listGrid(community.take(4).toList(), empty: 'Noch keine Listen von anderen')
                 else if (store.myLists.isEmpty && followed.isEmpty)
                   EmptyCard(icon: Icons.bookmark_border_rounded, title: 'Noch keine Listen', action: 'Liste anlegen', onAction: _newList)
                 else
@@ -368,8 +356,11 @@ class _MoodChip extends StatelessWidget {
 
 /// Event in "Diese Woche": Bild bzw. Farbkachel, Zeit, Titel, Ort,
 /// "Freunde fragen" und das Plus (Aktivität zum Event starten).
-class _WeekCard extends StatelessWidget {
-  const _WeekCard({required this.event, required this.onAsk});
+/// Event-Karte (Top Events und Events-Seite).
+class EventTile extends StatelessWidget {
+  const EventTile({super.key, required this.event, required this.onAsk, this.width = 220, this.imageHeight = 110});
+  final double width;
+  final double imageHeight;
   final LoclEvent event;
   final VoidCallback onAsk;
 
@@ -382,7 +373,7 @@ class _WeekCard extends StatelessWidget {
     final (bg, fg) = placeColors(s?.category ?? 'culture');
     final when = event.isLive(now) ? 'JETZT' : '${event.dayShort.toUpperCase()} ${hm(event.start)}';
     return SizedBox(
-      width: 220,
+      width: width,
       child: SoftCard(
         padding: const EdgeInsets.all(8),
         radius: 22,
@@ -391,7 +382,7 @@ class _WeekCard extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(16),
             child: SizedBox(
-              height: 110,
+              height: imageHeight,
               width: double.infinity,
               child: Stack(fit: StackFit.expand, children: [
                 if (img != null) NetImage(img, fit: BoxFit.cover) else Container(color: bg, child: DaleIcon(DaleIcons.today, size: 36, color: fg)),

@@ -156,3 +156,9 @@ flutter_native_splash:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/custom-fonts/#from-packages
+
+# Belal 13.12.: Selfie-Kamera um 90° gedreht. Fehler kam mit
+# camera_avfoundation 0.11.0+2 (videoRotationAngle ab iOS 17, Flutter-Issue
+# #196204). Bis zur Behebung die Version davor nutzen.
+dependency_overrides:
+  camera_avfoundation: 0.11.0+1

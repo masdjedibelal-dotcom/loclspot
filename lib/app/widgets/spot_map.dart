@@ -87,6 +87,7 @@ class SpotMap extends StatefulWidget {
     this.rank,
     this.maxPins = 12,
     this.prefer = const [],
+    this.showAll = false,
     this.onAreaChanged,
     this.onVisible,
     this.searchButton = false,
@@ -136,6 +137,10 @@ class SpotMap extends StatefulWidget {
   /// Diese Orte kommen zuerst (z. B. die aus der Mini-Karte im Feed), damit
   /// die große Karte sie weiter zeigt und nur mehr dazukommt (Belal 13.12.).
   final List<String> prefer;
+
+  /// Alle Orte zeigen und den Ausschnitt so wählen, dass alle drauf sind
+  /// (Profil "Wo ich war").
+  final bool showAll;
   final void Function(double lat, double lng)? onAreaChanged;
   final ValueChanged<List<LoclSpot>>? onVisible;
 
@@ -715,6 +720,32 @@ class _SpotMapState extends State<SpotMap> {
   /// Zoom passt sich an, was los ist (Belal 13.12.): so weit raus, dass
   /// etwa 10 Orte (zuerst die mit Leben) zu sehen sind, zwischen ~400 m und 3 km.
   void _autoFit(gm.GoogleMapController c) {
+    if (widget.showAll) {
+      final all = widget.spots.where((x) => x.lat != null && x.lng != null).toList();
+      if (all.isEmpty) return;
+      var s = all.first.lat!, n = s, w = all.first.lng!, e = w;
+      for (final x in all) {
+        s = math.min(s, x.lat!);
+        n = math.max(n, x.lat!);
+        w = math.min(w, x.lng!);
+        e = math.max(e, x.lng!);
+      }
+      // Mindestens ~600 m, damit ein einzelner Ort nicht maximal gezoomt ist.
+      const m = 0.003;
+      if (n - s < m) {
+        s -= m;
+        n += m;
+      }
+      if (e - w < m) {
+        w -= m;
+        e += m;
+      }
+      // Etwas warten, bis die Karte ihre Größe kennt.
+      Future.delayed(const Duration(milliseconds: 300), () {
+        if (mounted) c.moveCamera(gm.CameraUpdate.newLatLngBounds(gm.LatLngBounds(southwest: gm.LatLng(s, w), northeast: gm.LatLng(n, e)), 40));
+      });
+      return;
+    }
     final ctr = widget.center ?? widget.myPosition;
     if (ctr == null || widget.focus != null) return;
     double km(LoclSpot x) {
@@ -738,6 +769,7 @@ class _SpotMapState extends State<SpotMap> {
 
   List<LoclSpot> _visible() {
     final located = widget.spots.where((s) => s.lat != null && s.lng != null);
+    if (widget.showAll) return located.take(widget.maxPins).toList();
     final b = _bounds;
     // Nur Spots im freien Bereich: nicht unter Kopfzeile/Filtern oben und
     // nicht unter den Karten unten (Pin ragt ~90 pt nach oben).

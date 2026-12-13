@@ -21,6 +21,37 @@ const reachOptions = <(double, String, String)>[
   (12.0, '30 Min. mit dem Auto', 'car'),
   (25.0, '1 Std. mit dem Auto', 'car'),
 ];
+/// Top Spots (Belal 13.12.): je Kategorie zwei sinnvolle Entfernungen.
+/// Kaffee/Bars/Essen nah zu Fuß, Parks/Sport/Kultur auch mit dem Auto.
+/// Die zweite Stufe zeigt nur Orte jenseits der ersten (andere Ergebnisse).
+List<(double, String, String)> topReach(String category) => switch (category) {
+      'cafe' || 'bar' || 'food' || 'nightlife' => const [(0.8, '10 Min. zu Fuß', 'walk'), (1.6, '20 Min. zu Fuß', 'walk')],
+      _ => const [(1.6, '20 Min. zu Fuß', 'walk'), (12.0, '30 Min. mit dem Auto', 'car')],
+    };
+
+/// Untergrenze zur gewählten Stufe: 0 für die erste, sonst die erste Stufe.
+double topMinKm(String category, double km) {
+  final o = topReach(category);
+  return km > o.first.$1 ? o.first.$1 : 0;
+}
+
+/// Zeitraum-Filter für Events (Entdecken, Events-Seite).
+const eventRanges = ['Heute', 'Wochenende', 'Diese Woche', 'Diesen Monat', 'Alle'];
+bool eventInRange(LoclEvent e, String range, DateTime now) {
+  final today = DateTime(now.year, now.month, now.day);
+  final running = e.isLive(now) || (e.isMultiDay && e.runsOn(now));
+  if (!(running || e.start.isAfter(now))) return false;
+  final d = running ? 0 : DateTime(e.start.year, e.start.month, e.start.day).difference(today).inDays;
+  return switch (range) {
+    'Heute' => d <= 0,
+    'Wochenende' => (running && now.weekday >= DateTime.friday) || (e.start.weekday >= DateTime.friday && d <= 6) || (e.isMultiDay && d <= 6),
+    'Diese Woche' => d <= 7,
+    'Diesen Monat' => d <= 31,
+    'Dieses Jahr' => e.start.year == now.year || d <= 365,
+    _ => true,
+  };
+}
+
 String reachLabel(double km) {
   for (final r in reachOptions) {
     if (km <= r.$1) return r.$2;

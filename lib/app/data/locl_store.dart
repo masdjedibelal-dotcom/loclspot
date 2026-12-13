@@ -346,10 +346,12 @@ class LoclStore extends ChangeNotifier {
 
   /// Automatische Stadt-Liste einer Kategorie ("Top Kaffee in deiner Stadt"):
   /// alle bekannten Orte bis 25 km, nach dale-Ranking, ohne Kino/Theater.
-  List<LoclSpot> cityList(String category, {int n = 10, double maxKm = 25}) {
+  List<LoclSpot> cityList(String category, {int n = 10, double maxKm = 25, double minKm = 0}) {
     final pool = _spots.values
         .where((s) => s.category == category &&
-            (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm && !s.isVenue && !s.isJunk && s.hasName)
+            (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm &&
+            (minKm <= 0 || (s.distanceKm ?? 0) > minKm) &&
+            !s.isVenue && !s.isJunk && s.hasName)
         .toList()
       // Umgebung: Nähe zählt stark (jeder km kostet deutlich), Stadt: gar nicht.
       // Belal 13.12.: Anzahl der Bewertungen zählt am meisten, dann Sterne,
@@ -359,7 +361,7 @@ class LoclStore extends ChangeNotifier {
         double sc(LoclSpot s) => topScore(s) + daleScore(s) * 0.3 - (s.distanceKm ?? maxKm) * w;
         return sc(b).compareTo(sc(a));
       });
-    if (maxKm > 2) {
+    if (maxKm > 2 && minKm <= 0) {
       // Mit dem Auto: höchstens 2 Orte, die man auch zu Fuß erreicht, damit
       // sich die Listen spürbar unterscheiden (Belal 13.12.).
       final near = pool.where((s) => (s.distanceKm ?? 99) <= 1.6).take(2).toSet();
@@ -381,8 +383,8 @@ class LoclStore extends ChangeNotifier {
     'nightlife': ['Club', 'Livemusik'],
   };
 
-  Future<void> loadTopList(String category, double km) async {
-    if (!hasLocation || cityList(category, maxKm: km).length >= 10) return;
+  Future<void> loadTopList(String category, double km, {double minKm = 0}) async {
+    if (!hasLocation || cityList(category, maxKm: km, minKm: minKm).length >= 10) return;
     if (!_topAsked.add('$category:${km.round()}')) return;
     final found = <LoclSpot>[];
     for (final q in _topQueries[category] ?? const <String>[]) {
@@ -397,7 +399,7 @@ class LoclStore extends ChangeNotifier {
       } catch (e) {
         debugPrint('LoclStore.loadTopList: $e');
       }
-      if (cityList(category, maxKm: km).length >= 10) break;
+      if (cityList(category, maxKm: km, minKm: minKm).length >= 10) break;
     }
     await ensureInfo(found);
     notifyListeners();

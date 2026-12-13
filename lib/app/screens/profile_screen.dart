@@ -3,6 +3,7 @@ import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../data/locl_store.dart';
 import '../routes.dart';
+import 'bell_screen.dart' show MyPlans;
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/badges_view.dart';
@@ -12,7 +13,6 @@ import 'settings_screen.dart';
 import 'shell_screen.dart';
 import '../widgets/legal_links.dart';
 import '../widgets/avatar_stack.dart';
-import '../widgets/meetup_card.dart';
 import '../widgets/profile_share.dart';
 import 'lists_screen.dart';
 import 'visited_screen.dart';
@@ -71,7 +71,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!store.signedIn) return _guest(context);
     final me = store.me;
     // Eigene und zugesagte Aktivitäten (Belal 13.12.).
-    final myMeetups = [for (final m in store.allMeetups) if (store.joinedMeetup(m)) m];
     final friends = _friends;
     return Scaffold(
       backgroundColor: LoclColors.white,
@@ -149,16 +148,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
               ]),
             ),
-            // Eigene Listen und Aktivitäten zum Verwalten.
-            _heading('Meine Listen & Aktivitäten'),
+            // Eigene und zugesagte Aktivitäten (Belal 13.12.: gehören ins Profil, nicht in die Glocke).
+            _heading('Meine Aktivitäten'),
+            const MyPlans(),
+            _heading('Meine Listen'),
             SizedBox(
               height: 168,
               child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
                 _NewTile(onTap: () => createNewList(context)),
                 for (final l in store.myLists)
                   Padding(padding: const EdgeInsets.only(left: 10), child: SizedBox(width: 150, child: ListCard(list: l, mine: true, height: 168))),
-                for (final m in myMeetups)
-                  Padding(padding: const EdgeInsets.only(left: 10), child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m, width: 220, lines: 1))),
               ]),
             ),
             _heading('Wo ich war', action: store.visited.isEmpty ? null : 'Alle ansehen',
@@ -209,6 +208,10 @@ class _WhereIWasState extends State<_WhereIWas> {
     _for = Set.of(ids);
     final spots = await widget.store.fetchSpots(ids.toList());
     if (mounted) setState(() => _spots = spots.where((s) => s.lat != null && s.lng != null).toList());
+    // Fotos für die Pins (sonst zeigt die Karte nur Punkte).
+    await widget.store.ensureInfo(spots);
+    await widget.store.ensureCovers(spots.take(12).toList());
+    if (mounted) setState(() {});
   }
 
   @override
@@ -237,6 +240,7 @@ class _WhereIWasState extends State<_WhereIWas> {
                   child: SpotMap(
                     spots: _spots,
                     maxPins: 60,
+                    showAll: true,
                     padding: const EdgeInsets.all(20),
                     onSpotTap: (s) => LoclRoutes.spot(context, s),
                   ),

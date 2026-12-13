@@ -15,6 +15,8 @@ import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/report_sheet.dart';
+import '../widgets/meetup_card.dart' show activityColor, activityIcon, meetupWhen;
+import 'meetup_chat_screen.dart';
 import 'shell_screen.dart';
 
 /// Chat-Verlauf für eine Gruppe oder eine Direktnachricht.
@@ -1108,8 +1110,62 @@ class _InboxScreenState extends State<InboxScreen> {
           const Expanded(child: ActivityList())
         else ...[
           if (!_requests) _friendsRow(),
+          if (!_requests) _meetupChats(),
           Expanded(child: _body()),
         ],
+      ]),
+    );
+  }
+
+  /// Gruppen-Chats der Aktivitäten, bei denen ich dabei bin oder die ich
+  /// gestartet habe (Belal 13.12.). Nur laufende oder kommende.
+  Widget _meetupChats() {
+    final store = context.store;
+    final now = store.now;
+    final seen = <String>{};
+    final mine = [
+      for (final m in [...store.meetups, ...store.allMeetups])
+        if (store.joinedMeetup(m) && seen.add(m.id) && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 6))))) m
+    ]..sort((a, b) => (a.startsAt ?? now).compareTo(b.startsAt ?? now));
+    if (mine.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 0, 12),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: LoclColors.line))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const LoclSectionLabel('Aktivitäts-Chats'),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 58,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(right: 16),
+            itemCount: mine.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) {
+              final m = mine[i];
+              return Pressable(
+                onTap: () => MeetupChatScreen.open(context, m),
+                child: Container(
+                  width: 210,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(color: activityColor(m.activity), borderRadius: BorderRadius.circular(16)),
+                  child: Row(children: [
+                    Icon(activityIcon(m.activity ?? ''), size: 22, color: const Color(0xFF111111)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Text(m.activity ?? 'Aktivität', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14, color: const Color(0xFF111111))),
+                        Text('${meetupWhen(m, now)} · ${m.joiners.length + 1} dabei', maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                      ]),
+                    ),
+                    const DaleIcon(DaleIcons.chat, size: 18, color: Color(0xFF111111)),
+                  ]),
+                ),
+              );
+            },
+          ),
+        ),
       ]),
     );
   }

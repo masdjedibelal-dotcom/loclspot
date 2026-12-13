@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
+import '../data/start_areas.dart';
 import 'cards.dart';
 import 'common.dart';
 import 'meetup_card.dart';
@@ -339,8 +340,12 @@ class PlaceCard extends StatelessWidget {
       this.width = 270,
       this.index,
       this.selected = false,
+      this.blurb,
       this.nameLines = 1});
   final LoclSpot spot;
+
+  /// Redaktioneller Satz unter dem Namen (Top Spots, Belal 13.12.).
+  final String? blurb;
 
   /// Name darf umbrechen (Feed, wie im Entwurf), auf der Karte eine Zeile.
   final int nameLines;
@@ -443,6 +448,11 @@ class PlaceCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(spot.name, maxLines: nameLines, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 17, height: 1.15)),
                 const SizedBox(height: 3),
+                if (blurb != null) ...[
+                  const SizedBox(height: 2),
+                  Text(blurb!, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 13, height: 1.35, color: LoclColors.ink)),
+                  const SizedBox(height: 4),
+                ],
                 if (info.isNotEmpty)
                   Text(info, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF555555))),
                 if (faces.isNotEmpty && people != null) ...[
@@ -464,6 +474,37 @@ class PlaceCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Kurzer redaktioneller Satz zu einem Ort, aus dem, was wir wissen
+/// (Art, Viertel, wie bekannt, wie gut, offen). Nie Sterne oder Zahlen.
+String editorialLine(LoclSpot s) {
+  final v = s.info?.ratingCount ?? 0;
+  final r = s.info?.rating ?? 0;
+  final kind = s.categoryLabel;
+  final area = districtAt(s.lat, s.lng) ?? s.info?.area ?? '';
+  final where = area.isNotEmpty && area != 'München' ? ' in $area' : '';
+  final h = s.name.hashCode.abs();
+  String pick(List<String> o) => o[h % o.length];
+  final lead = v >= 5000
+      ? pick(['Ein Klassiker$where: ', 'Kennt hier jeder$where: ', 'Fester Teil der Stadt$where: '])
+      : v >= 1500
+          ? pick(['Sehr beliebt$where: ', 'Viel empfohlen$where: ', 'Ein Liebling$where: '])
+          : r >= 4.6
+              ? pick(['Kleiner Geheimtipp$where: ', 'Noch nicht überlaufen$where: ', 'Lohnt den Umweg$where: '])
+              : pick(['Solide Wahl$where: ', 'Gute Adresse$where: ']);
+  final tail = switch (s.category) {
+    'cafe' => pick(['guter Kaffee, Zeit zum Bleiben.', 'perfekt für eine Pause zu zweit.', 'zum Ankommen und Quatschen.']),
+    'bar' => pick(['ideal für den Feierabend-Drink.', 'gute Drinks, gute Stimmung.', 'hier wird der Abend lang.']),
+    'nightlife' => pick(['wenn der Abend weitergehen soll.', 'hier wird getanzt.']),
+    'food' => pick(['hier isst man gern in Runde.', 'gutes Essen ohne Umwege.', 'für ein Essen mit Freunden.']),
+    'outdoor' => pick(['raus, durchatmen, Leute treffen.', 'zum Spazieren und Sitzenbleiben.', 'bei jedem Wetter ein guter Plan.']),
+    'sport' => pick(['hier findest du Mitspieler.', 'zusammen trainiert es sich leichter.']),
+    'culture' => pick(['zum Schauen, Staunen und Reden danach.', 'gut für einen Nachmittag zu zweit.']),
+    _ => pick(['einen Abstecher wert.']),
+  };
+  final open = s.info?.openNow == true ? ' Gerade offen.' : '';
+  return kind.isEmpty ? '$lead$tail$open' : '$lead$kind, $tail$open';
 }
 
 /// Ideen für eine erste Aktivität, passend zur Art des Orts.

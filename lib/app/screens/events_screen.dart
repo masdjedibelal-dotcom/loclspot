@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
+import '../data/live_now.dart';
 import '../data/models.dart';
 import '../routes.dart';
-import '../widgets/cards.dart';
+import '../widgets/cards.dart' show TabHeader;
 import '../widgets/common.dart';
-import '../widgets/meetup_card.dart';
+import 'lists_screen.dart' show EventTile;
 import 'shell_screen.dart';
 
-/// Events in der Nähe: heute, am Wochenende, meine Gruppen, zugesagt.
+/// Alle Events (Belal 13.12.): eigene Seite wie die anderen, oben Zeitraum
+/// und Art als Filter, darunter große Karten mit Ortsfoto.
 class EventsScreen extends StatefulWidget {
   const EventsScreen({super.key, this.pushed = false});
 
@@ -19,32 +22,52 @@ class EventsScreen extends StatefulWidget {
 }
 
 class _EventsScreenState extends State<EventsScreen> {
-  String _when = 'Jederzeit';
+  String _when = 'Diese Woche';
+  String? _kind;
   bool _mine = false;
+
+  void _ask(LoclEvent e) {
+    final s = context.store.spot(e.spotId);
+    SharePlus.instance.share(ShareParams(text: 'Kommst du mit? ${e.title}, ${e.dayShort} ${hm(e.start)}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
+  }
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final now = store.now;
-    // Nur Events (Aktivitäten stehen in der Community), nach Zeit gefiltert.
-    final filtered = store.events
-        .where((e) => (e.isLive(now) && _when != 'Morgen') || (e.start.isAfter(now) && fitsWhen(e.start, _when, now)))
+    final live = LiveNow(store);
+    final inRange = store.events.where((e) => eventInRange(e, _when, now)).toList();
+    // Arten nur anbieten, wenn es dazu Events gibt.
+    final kinds = <String, String>{
+      for (final e in inRange)
+        if (e.category != null && e.categoryLabel != null) e.category!: e.categoryLabel!,
+    };
+    final filtered = inRange
+        .where((e) => _kind == null || e.category == _kind)
         .where((e) => !_mine || store.isGoing(e.id) || store.isInterested(e.id))
         .toList()
       ..sort((a, b) => a.start.compareTo(b.start));
-    final live = filtered.where((e) => e.isLive(now)).toList();
-    final todayList = filtered.where((e) => !e.isLive(now) && store.eventsOn(now).contains(e)).toList();
-    final later = filtered.where((e) => !e.isLive(now) && !store.eventsOn(now).contains(e)).toList();
-    final empty = filtered.isEmpty;
-    final bySpot = store.momentsBySpot;
+    bool running(LoclEvent e) => e.isLive(now) || (e.isMultiDay && e.runsOn(now));
+    final nowList = filtered.where(running).toList()..sort((a, b) => live.rankEvent(b).compareTo(live.rankEvent(a)));
+    final later = filtered.where((e) => !running(e)).toList();
+
+    // Ortsfotos und Namen der Event-Orte nachladen.
+    final spots = [for (final e in filtered.take(24)) if (store.spot(e.spotId) case final s?) s];
+    if (spots.any((s) => store.coverFor(s) == null || !s.hasName)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        store.ensureInfo(spots);
+        store.ensureCovers(spots.take(12).toList());
+        store.ensureCovers(spots.skip(12).toList());
+      });
+    }
 
     Widget card(LoclEvent e) => Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: EventCard(
-            event: e, spot: store.spot(e.spotId), live: e.isLive(now),
-            liveMoments: bySpot[e.spotId]?.length ?? 0, going: store.isGoing(e.id),
-          ),
+          padding: const EdgeInsets.only(bottom: 14),
+          child: EventTile(event: e, onAsk: () => _ask(e), width: double.infinity, imageHeight: 170),
         );
+
+    Widget chip(String label, bool selected, VoidCallback onTap) =>
+        Padding(padding: const EdgeInsets.only(right: 6), child: SmallChip(label: label, selected: selected, onTap: onTap));
 
     return Scaffold(
       backgroundColor: LoclColors.white,
@@ -53,49 +76,42 @@ class _EventsScreenState extends State<EventsScreen> {
         child: RefreshIndicator(
           color: LoclColors.pink,
           onRefresh: store.refreshNearby,
-          child: ListView(padding: EdgeInsets.only(bottom: tabBarSpace(context)), children: [
+          child: ListView(padding: EdgeInsets.only(bottom: tabBarSpace(context) + 16), children: [
             TabHeader(title: 'Events', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
-              RoundIconButton(
-                icon: Icons.add_rounded, label: 'Aktivität starten', background: LoclColors.pink, foreground: LoclColors.white,
-                onPressed: () => startMeetupAnywhere(context),
-              ),
             ]),
+            // Zeitraum
             SizedBox(
-              height: 46,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                children: [
-                  WhenPill(value: _when, onChanged: (w) => setState(() => _when = w)),
-                  const FilterDivider(),
-                  SmallChip(label: 'Meine', selected: _mine, onTap: () => setState(() => _mine = !_mine)),
-                ],
-              ),
+              height: 40,
+              child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
+                for (final t in eventRanges) chip(t, _when == t, () => setState(() => _when = t)),
+                const FilterDivider(),
+                chip('Meine', _mine, () => setState(() => _mine = !_mine)),
+              ]),
             ),
+            // Art (Konzert, Party, Markt …)
+            if (kinds.isNotEmpty)
+              SizedBox(
+                height: 40,
+                child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), children: [
+                  chip('Alle Arten', _kind == null, () => setState(() => _kind = null)),
+                  for (final k in kinds.entries) chip(k.value, _kind == k.key, () => setState(() => _kind = _kind == k.key ? null : k.key)),
+                ]),
+              ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (empty)
-                  EmptyCard(
-                    icon: DaleIcons.today,
-                    title: _when == 'Jederzeit' && !_mine ? 'Gerade keine Events in deiner Nähe' : 'Nichts gefunden',
-                  ),
-                if (live.isNotEmpty) ...[
+                if (filtered.isEmpty)
+                  EmptyCard(icon: DaleIcons.today, title: _when == 'Heute' ? 'Heute keine Events in deiner Nähe' : 'Nichts gefunden'),
+                if (nowList.isNotEmpty) ...[
                   const LoclSectionLabel('Läuft gerade'),
-                  const SizedBox(height: 8),
-                  for (final e in live) card(e),
-                ],
-                if (todayList.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  const LoclSectionLabel('Heute in deiner Nähe'),
-                  const SizedBox(height: 8),
-                  for (final e in todayList) card(e),
+                  const SizedBox(height: 10),
+                  for (final e in nowList) card(e),
                 ],
                 if (later.isNotEmpty) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   const LoclSectionLabel('Demnächst'),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   for (final e in later) card(e),
                 ],
               ]),

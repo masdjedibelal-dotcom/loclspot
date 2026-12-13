@@ -11,8 +11,11 @@ import '../widgets/common.dart';
 /// Erreichbarkeit wie im Feed (Belal 13.12.): 10/20 Min. zu Fuß, 30 Min. /
 /// 1 Std. Auto. Kleine Pille mit Symbol, Tipp öffnet die Auswahl.
 class ReachSelect extends StatelessWidget {
-  const ReachSelect({super.key, required this.km, required this.onChanged});
+  const ReachSelect({super.key, required this.km, required this.onChanged, this.options = reachOptions});
   final double km;
+
+  /// Auswahl (Standard: alle vier; Top Spots: zwei je Kategorie).
+  final List<(double, String, String)> options;
   final ValueChanged<double> onChanged;
 
   @override
@@ -28,7 +31,7 @@ class ReachSelect extends StatelessWidget {
         child: GestureDetector(
           onTap: () async {
             final v = await showGlassMenu<double>(b, [
-              for (final r in reachOptions)
+              for (final r in options)
                 GlassMenuItem(r.$1, r.$3 == 'walk' ? DaleIcons.walk : DaleIcons.car, r.$2, selected: label == r.$2),
             ]);
             if (v != null) onChanged(v);

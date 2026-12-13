@@ -395,13 +395,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
       ]);
 
-  /// Kopf im Feed: Logo, Glocke (Deine Pläne + Mitteilungen), Postfach, Schalter.
+  /// Kopf im Feed: Logo, Glocke (Mitteilungen), Postfach, Schalter.
   Widget _header() {
     final store = context.store;
-    final now = store.now;
-    final todayPlans = store.allMeetups
-        .where((m) => store.joinedMeetup(m) && m.startsAt != null && _today(m.startsAt) && m.startsAt!.isAfter(now.subtract(const Duration(hours: 2))))
-        .length;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
       child: Row(children: [
@@ -410,10 +406,10 @@ class _HomeScreenState extends State<HomeScreen> {
         const Expanded(child: DaleWordmark(size: 26)),
         _iconBadge(
           icon: DaleIcons.bell,
-          label: 'Deine Pläne und Mitteilungen',
-          count: store.newActivity + todayPlans,
+          label: 'Mitteilungen',
+          count: store.newActivity,
           onTap: () async {
-            if (!await ensureSignedIn(context, reason: 'Melde dich an, um deine Pläne zu sehen.')) return;
+            if (!await ensureSignedIn(context, reason: 'Melde dich an, um deine Mitteilungen zu sehen.')) return;
             if (mounted) LoclRoutes.bell(context);
           },
         ),
