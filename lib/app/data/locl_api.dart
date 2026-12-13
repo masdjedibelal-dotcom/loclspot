@@ -88,7 +88,7 @@ abstract class LoclApi {
 
   // Leute
   Future<LoclPerson?> profile(String id);
-  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio});
+  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio, int? figure});
   Future<List<LoclPerson>> searchPeople(String q);
   Future<Set<String>> followingIds();
   /// Profile der Leute, denen ich folge (für "Freunde" im Postfach).
@@ -214,7 +214,7 @@ class SupabaseLoclApi implements LoclApi {
   final SupabaseClient _db;
 
   static const _spotCols = 'id, google_place_id, category, lat, lng, hidden';
-  static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo, interests';
+  static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo, interests, figure';
   static const _eventCols =
       'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(status)';
   static const _listCols =
@@ -745,12 +745,13 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio}) async {
+  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio, int? figure}) async {
     final patch = <String, dynamic>{
       if (displayName != null) 'display_name': displayName.trim(),
       if (username != null) 'username': username.trim().toLowerCase(),
       if (interests != null) 'interests': interests,
       if (bio != null) 'bio': bio.trim().isEmpty ? null : bio.trim(),
+      if (figure != null) 'figure': figure.clamp(0, 7),
     };
     if (patch.isEmpty) return;
     await _db.from('profiles').update(patch).eq('id', _uid);

@@ -353,3 +353,79 @@ class StartPlusButton extends StatelessWidget {
         ),
       );
 }
+
+/// Shirt-Farben der Figur (profiles.figure 0–7).
+const figureColors = [
+  Color(0xFF111111),
+  Color(0xFFC8466E),
+  Color(0xFF3A7BD5),
+  Color(0xFF2F9E6B),
+  Color(0xFFF0783C),
+  Color(0xFF7B5CD6),
+  Color(0xFFE0B020),
+  Color(0xFF5E6B7A),
+];
+
+Color figureColor(int i) => figureColors[i.clamp(0, figureColors.length - 1)];
+
+/// Gezeichnete Figur (Belal 13.12., einfach): Shirt in der gewählten Farbe,
+/// Kopf = Profilbild. Auf der Karte für Freunde und "Du".
+class PersonFigure extends StatelessWidget {
+  const PersonFigure({super.key, required this.person, this.size = 44, this.figure, this.label});
+  final LoclPerson person;
+  final double size;
+  /// Überschreibt die Figur der Person (Vorschau in der Auswahl).
+  final int? figure;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final head = size * 0.55;
+    return SizedBox(
+      width: size,
+      height: size * 1.15,
+      child: Stack(alignment: Alignment.topCenter, children: [
+        Positioned(
+          bottom: 0,
+          child: CustomPaint(size: Size(size * 0.9, size * 0.62), painter: FigureBodyPainter(figureColor(figure ?? person.figure))),
+        ),
+        Positioned(
+          top: 0,
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+            child: personAvatarOf(person, size: head),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Körper der Figur: runder Oberkörper mit weißem Rand.
+class FigureBodyPainter extends CustomPainter {
+  FigureBodyPainter(this.color);
+  final Color color;
+
+  static Path body(Size s) {
+    final w = s.width, h = s.height;
+    return Path()
+      ..moveTo(0, h)
+      ..cubicTo(0, h * 0.25, w * 0.2, 0, w / 2, 0)
+      ..cubicTo(w * 0.8, 0, w, h * 0.25, w, h)
+      ..close();
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = body(size);
+    canvas.drawPath(p, Paint()..color = color);
+    canvas.drawPath(p, Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2);
+  }
+
+  @override
+  bool shouldRepaint(covariant FigureBodyPainter old) => old.color != color;
+}

@@ -28,7 +28,11 @@ class LoclPerson {
     this.isDemo = false,
     this.followers = 0,
     this.interests = const [],
+    this.figure = 0,
   });
+
+  /// Figur auf der Karte (Farbe des Shirts, 0–7), Kopf = Profilbild.
+  final int figure;
 
   /// Interessen (Onboarding/Profil), z. B. "Tennis", "Kaffee".
   final List<String> interests;
@@ -58,6 +62,7 @@ class LoclPerson {
         isCreator: j['is_creator'] == true,
         isDemo: j['is_demo'] == true,
         interests: [for (final i in (j['interests'] as List? ?? const [])) '$i'],
+        figure: (j['figure'] as num?)?.toInt() ?? 0,
       );
 }
 

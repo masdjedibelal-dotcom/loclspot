@@ -122,4 +122,20 @@ void main() {
     expect(find.text('Isarläufer'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Pin-Zeile: Aktivität bald, sonst nichts erfunden', (tester) async {
+    await store.signedInChanged();
+    final s = LoclSpot(id: 'sx', placeId: 'px', category: 'sport', lat: 48.1, lng: 11.5);
+    expect(LiveNow(store).pinLine(s), isNull);
+    store.meetups = [LoclMeetup(id: 'm', host: const LoclPerson(id: 'x', name: 'Max'), spotId: 'sx', activity: 'Bouldern', startsAt: store.now.add(const Duration(minutes: 40)))];
+    final live = LiveNow(store);
+    expect(live.pinLine(s), 'Bouldern in 40 Min.');
+    expect(live.openActs('sx'), 1);
+  });
+
+  testWidgets('Figur zeigt Profilbild-Kopf und Shirt-Farbe', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Center(child: PersonFigure(person: LoclPerson(id: 'u', name: 'Lena', figure: 3)))));
+    final paint = tester.widget<CustomPaint>(find.descendant(of: find.byType(PersonFigure), matching: find.byType(CustomPaint)).first);
+    expect((paint.painter! as FigureBodyPainter).color, figureColors[3]);
+  });
 }

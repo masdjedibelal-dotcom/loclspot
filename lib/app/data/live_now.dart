@@ -299,8 +299,36 @@ class LiveNow {
             badgeLive: badgeLive[s.id] ?? false,
             title: focus[s.id],
             live: showsUp(s),
+            acts: openActs(s.id),
+            line: pinLine(s),
           ),
       };
+
+  /// Kurze Zeile am Pin (Umbau 13.12.): Freunde > Aktivität bald > Event
+  /// heute > Andrang. Nur Echtes, sonst nichts.
+  String? pinLine(LoclSpot s) {
+    final fr = friends[s.id] ?? const <LoclPerson>[];
+    if (fr.isNotEmpty) return fr.length == 1 ? '${fr[0].firstName} ist da' : '${fr[0].firstName} +${fr.length - 1}';
+    final now = store.now;
+    final soon = [
+      for (final m in store.meetups)
+        if (m.spotId == s.id && !m.isFull && m.startsAt != null && m.startsAt!.difference(now).inMinutes.abs() <= 180) m
+    ]..sort((a, b) => a.startsAt!.compareTo(b.startsAt!));
+    if (soon.isNotEmpty) {
+      final m = soon.first;
+      final mins = m.startsAt!.difference(now).inMinutes;
+      final a = m.activity ?? 'Aktivität';
+      return mins <= 0 ? '$a jetzt' : mins < 60 ? '$a in $mins Min.' : '$a ${hm(m.startsAt!)}';
+    }
+    for (final e in store.events.where((e) => e.spotId == s.id)) {
+      if (e.isLive(now)) return '★ ${e.title}';
+      if (e.start.isAfter(now) && e.start.difference(now).inHours < 12) return '★ ${hm(e.start)}';
+    }
+    final p = present(s.id);
+    if (p >= 12) return 'Richtig voll';
+    if (p >= 6) return 'Wird voll';
+    return null;
+  }
 }
 
 /// Gemeinsame Wertung. Die Gewichte sind so gewählt, dass die Reihenfolge der

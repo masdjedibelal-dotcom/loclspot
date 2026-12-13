@@ -914,8 +914,8 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateProfile({String? displayName, String? username, String? bio}) async {
-    await api.updateProfile(displayName: displayName, username: username, bio: bio);
+  Future<void> updateProfile({String? displayName, String? username, String? bio, int? figure}) async {
+    await api.updateProfile(displayName: displayName, username: username, bio: bio, figure: figure);
     if (userId != null) me = await api.profile(userId!);
     notifyListeners();
   }

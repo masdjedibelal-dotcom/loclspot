@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
+import '../widgets/home_parts.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/username_field.dart';
@@ -56,6 +57,7 @@ Future<void> editProfile(BuildContext context) async {
   final user = TextEditingController(text: me.username ?? '');
   final bio = TextEditingController(text: me.bio ?? '');
   final interests = {...store.interests};
+  var figure = me.figure;
   var userOk = me.username != null;
   final save = await showGlassSheet<bool>(
     context,
@@ -77,6 +79,33 @@ Future<void> editProfile(BuildContext context) async {
                 Text('Foto ändern', style: LoclType.textStrong.copyWith(fontSize: 14)),
               ]),
             ),
+          ),
+          const SizedBox(height: 14),
+          Text('Deine Figur auf der Karte', style: LoclType.meta),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 56,
+            child: ListView(scrollDirection: Axis.horizontal, children: [
+              for (var i = 0; i < figureColors.length; i++)
+                Semantics(
+                  button: true,
+                  selected: figure == i,
+                  label: 'Figur ${i + 1}',
+                  excludeSemantics: true,
+                  child: GestureDetector(
+                    onTap: () => set(() => figure = i),
+                    child: Container(
+                      margin: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: figure == i ? LoclColors.ink : Colors.transparent, width: 2),
+                      ),
+                      child: PersonFigure(person: store.me ?? me, figure: i, size: 40),
+                    ),
+                  ),
+                ),
+            ]),
           ),
           const SizedBox(height: 14),
           TextField(controller: name, maxLength: 50, textCapitalization: TextCapitalization.words, decoration: loclInput('Name')),
@@ -112,6 +141,7 @@ Future<void> editProfile(BuildContext context) async {
         displayName: name.text.trim(),
         username: u == me.username || u.isEmpty ? null : u,
         bio: bio.text.trim(),
+        figure: figure == me.figure ? null : figure,
       );
       store.setInterests(interests);
     } catch (e) {
