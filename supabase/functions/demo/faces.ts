@@ -106,7 +106,19 @@ export async function faces(db: any, max = 8) {
     for (let k = 0; k < 5; k++) {
       const r = await fetch(`https://thispersondoesnotexist.com/?${crypto.randomUUID()}`, { headers: { "User-Agent": "Mozilla/5.0 (locl-demo)" } });
       if (r.ok && (r.headers.get("content-type") ?? "").includes("image")) imgs.push({ buf: await r.arrayBuffer(), type: "image/jpeg", src: crypto.randomUUID() });
-      else { if (k === 0) log.push(`thispersondoesnotexist: HTTP ${r.status}`); break; }
+      else {
+        {
+          const body = r.ok ? (await r.text()).replace(/\s+/g, " ") : "";
+          // Seite liefert inzwischen HTML: Bild-Adresse darin suchen
+          const m = body.match(/<img[^>]+src="([^"]+)"/i) ?? body.match(/(https?:[^"' ]+\.(?:jpe?g|webp|png))/i);
+          const src = m ? new URL(m[1], "https://thispersondoesnotexist.com/").toString() : "";
+          const r2 = src.startsWith("data:") ? null : src ? await fetch(src, { headers: { "User-Agent": "Mozilla/5.0 (locl-demo)" } }) : null;
+          if (r2?.ok && (r2.headers.get("content-type") ?? "").includes("image")) { imgs.push({ buf: await r2.arrayBuffer(), type: "image/jpeg", src: crypto.randomUUID() }); continue; }
+          if (src.startsWith("data:image/jpeg;base64,")) { imgs.push({ buf: Uint8Array.from(atob(src.slice(23)), (c) => c.charCodeAt(0)).buffer, type: "image/jpeg", src: crypto.randomUUID() }); continue; }
+          if (k === 0) log.push(`thispersondoesnotexist: HTTP ${r.status} ${r.headers.get("content-type")} ${body.slice(0, 300)}`);
+        }
+        break;
+      }
       await new Promise((ok) => setTimeout(ok, 400));
     }
     // Ersatz: KI-generierte Gesichter auf Wikimedia Commons (gemeinfrei, keine echten Personen)
