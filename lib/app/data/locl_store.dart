@@ -215,7 +215,26 @@ class LoclStore extends ChangeNotifier {
 
   // ---------- Laden ----------
   /// Alle bekannten Spots mit Ort (für die Karte).
-  List<LoclSpot> get located => _spots.values.where((s) => s.lat != null && s.category != 'other' && !s.isBlocked).toList();
+  List<LoclSpot> get located {
+    final chains = chainLike;
+    return _spots.values
+        .where((s) => s.lat != null && s.category != 'other' && !s.isBlocked && !s.isJunk && !chains.contains(s.info?.name.toLowerCase()))
+        .toList();
+  }
+
+  /// Namen, die mindestens 3-mal vorkommen, gelten als Kette (Belal 13.12.:
+  /// Ketten ganz raus, nur über die Suche auffindbar).
+  Set<String> get chainLike {
+    final n = <String, int>{};
+    for (final s in _spots.values) {
+      final name = s.info?.name.toLowerCase();
+      if (name != null && name.length > 2) n[name] = (n[name] ?? 0) + 1;
+    }
+    return {for (final e in n.entries) if (e.value >= 3) e.key};
+  }
+
+  /// Darf der Spot in Feed, Karte und Listen stehen?
+  bool showable(LoclSpot s) => !s.isBlocked && !s.isJunk && !chainLike.contains(s.info?.name.toLowerCase());
 
   /// Lädt Spots rund um einen Kartenausschnitt nach.
   Future<void> exploreArea(double la, double ln) async {
@@ -292,7 +311,7 @@ class LoclStore extends ChangeNotifier {
   List<LoclSpot> cityList(String category, {int n = 10, double maxKm = 25}) {
     final pool = _spots.values
         .where((s) => s.category == category &&
-            (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm && !s.isVenue)
+            (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm && !s.isVenue && !s.isJunk)
         .toList()
       // Umgebung: Nähe zählt stark (jeder km kostet deutlich), Stadt: gar nicht.
       ..sort((a, b) {

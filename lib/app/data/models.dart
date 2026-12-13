@@ -178,18 +178,36 @@ String? categoryForType(String t) {
 }
 
 /// Qualität 0–10 aus Google-Bewertung und Anzahl der Stimmen (nur intern,
-/// nie angezeigt). Die Anzahl zählt stark (Belal 13.12.): Bayes-Mittel mit
-/// 300 Stimmen Vorlauf, dazu bis 4 Punkte Bekanntheit (10.000 Stimmen).
+/// nie angezeigt). Umbau 13.12.: Bekanntheit zählt nur noch wenig (max. 2
+/// Punkte, voll ab 2.000 Stimmen), damit Ketten mit 8.000 Bewertungen nicht
+/// vor dem guten Café mit 300 landen. Bayes-Vorlauf 500 Stimmen.
 double spotQuality(LoclSpot s) {
   final r = s.info?.rating;
   final v = s.info?.ratingCount ?? 0;
   if (r == null || v == 0) return 1.5;
-  const m = 300.0, c = 4.2;
+  const m = 500.0, c = 4.2;
   final bayes = (v * r + m * c) / (v + m);
   final stars = ((bayes - 3.9) / 0.9).clamp(0.0, 1.0) * 6;
-  final fame = (math.log(v + 1) / math.ln10 / 4).clamp(0.0, 1.0) * 4;
+  final fame = (math.log(v + 1) / math.log(2001)).clamp(0.0, 1.0) * 2;
   return stars + fame;
 }
+
+/// Google-Typen, die nie in Feed, Karte oder Listen stehen (Belal 13.12.:
+/// "kein 0815"). Über die Suche bleiben sie auffindbar.
+const junkTypes = {
+  'fast_food_restaurant', 'meal_takeaway', 'meal_delivery', 'hamburger_restaurant_chain', 'gas_station', 'supermarket',
+  'grocery_store', 'convenience_store', 'discount_store', 'department_store', 'shopping_mall', 'drugstore', 'pharmacy',
+  'liquor_store', 'food_store', 'kiosk', 'atm', 'bank', 'parking', 'car_wash',
+};
+
+/// Bekannte Ketten (Name beginnt damit oder enthält es als Wort).
+final chainNames = RegExp(
+    r"\b(mc ?donald'?s|burger king|kfc|subway|starbucks|vapiano|l'?osteria|hans im gl(ü|ue)ck|dean ?(&|and|und) ?david|backwerk|ditsch|"
+    r"le crobag|kamps|wienerwald|nordsee|pizza hut|domino'?s|five guys|tim hortons|coffee fellows|espresso house|balzac coffee|"
+    r"san francisco coffee|bagel brothers|yormas|caf(é|e) del sol|block house|maredo|peter pane|vapiano|losteria|cinnabon|dunkin|"
+    r"burgerme|smash ?burger|immergr(ü|ue)n|frittenwerk|poke house|sushi circle|sausalitos|enchilada|alex brasserie|"
+    r"m(ü|ue)ller brot|hofpfisterei|z(ö|oe)ttl|aldi|lidl|rewe|edeka|penny|netto|denns|alnatura|dm-drogerie|rossmann)\b",
+    caseSensitive: false);
 
 class LoclSpot {
   LoclSpot({
@@ -200,7 +218,19 @@ class LoclSpot {
     this.lng,
     this.info,
     this.distanceKm,
+    this.hidden = false,
   }) : storedCategory = category;
+
+  /// In der Datenbank ausgeblendet (spots.hidden).
+  final bool hidden;
+
+  /// Kette, Fast Food, Supermarkt & Co.: nie in Feed, Karte, Listen.
+  bool get isJunk {
+    if (hidden) return true;
+    final t = info?.type ?? '';
+    if (junkTypes.contains(t)) return true;
+    return chainNames.hasMatch(info?.name ?? '');
+  }
 
   final String id;
   final String placeId;
@@ -286,6 +316,7 @@ class LoclSpot {
         category: '${j['category'] ?? 'other'}',
         lat: _d(j['lat']),
         lng: _d(j['lng']),
+        hidden: j['hidden'] == true,
       );
 }
 

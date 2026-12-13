@@ -106,7 +106,7 @@ Deno.serve(async (req) => {
   const dLng = radius / (111000 * Math.cos((lat * Math.PI) / 180));
   const { data: spots, error } = await db
     .from("spots")
-    .select("id, google_place_id, category, mood, blurb, city, lat, lng")
+    .select("id, google_place_id, category, mood, blurb, city, lat, lng, hidden")
     .gte("lat", lat - dLat).lte("lat", lat + dLat)
     .gte("lng", lng - dLng).lte("lng", lng + dLng)
     .limit(200);

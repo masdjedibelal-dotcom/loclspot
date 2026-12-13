@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
+import '../data/interests.dart';
 import '../routes.dart';
 import 'auth_gate.dart';
 import 'avatar_stack.dart';
@@ -89,6 +90,24 @@ Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async 
   }
 }
 
+/// Warum diese Aktivität für mich passt (eine Zeile, ehrlich, sonst null):
+/// Freunde dabei > eigene Gruppe > gemeinsame Interessen.
+String? meetupWhy(BuildContext context, LoclMeetup m) {
+  final store = context.store;
+  if (m.host.id == store.userId) return null;
+  final fr = [m.host, ...m.joiners].where((p) => store.following.contains(p.id)).toList();
+  if (fr.length == 1) return '${fr[0].firstName} ist dabei';
+  if (fr.length > 1) return '${fr[0].firstName} und ${fr.length - 1} ${fr.length == 2 ? 'Freund' : 'Freunde'} dabei';
+  if (m.groupId != null) {
+    for (final g in store.myGroups) {
+      if (g.id == m.groupId) return 'Aus deiner Gruppe ${g.name}';
+    }
+  }
+  final common = meetupInterests(m).where(store.interests.contains).toList();
+  if (common.isNotEmpty) return 'Passt zu ${common.first}';
+  return null;
+}
+
 /// Helle Farbe je Aktivität (immer dieselbe für dieselbe Aktivität).
 Color activityColor(String? activity) {
   const colors = [LoclColors.lavender, LoclColors.butter, LoclColors.mintLight, LoclColors.ice, LoclColors.blush];
@@ -161,8 +180,16 @@ class _ActCard extends StatelessWidget {
             ),
             if (m.spotsLeft != null) ...[
               const SizedBox(height: 8),
-              Text(m.isFull ? 'Voll' : m.spotsLeft == 1 ? 'Noch 1 Platz frei' : 'Noch ${m.spotsLeft} Plätze frei',
+              Text(m.isFull ? 'Voll' : m.spotsLeft! <= 2 ? 'Nur noch ${m.spotsLeft} frei' : 'Noch ${m.spotsLeft} Plätze frei',
                   style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: ink.withValues(alpha: m.isFull ? 0.45 : 0.75))),
+            ],
+            if ((wide ? meetupWhy(context, m) : null) case final why?) ...[
+              const SizedBox(height: 6),
+              Row(children: [
+                const Icon(Icons.check_rounded, size: 15, color: ink),
+                const SizedBox(width: 4),
+                Expanded(child: Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: ink))),
+              ]),
             ],
             const SizedBox(height: 10),
             Row(children: [
@@ -185,7 +212,7 @@ class _ActCard extends StatelessWidget {
                       height: 34,
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       alignment: Alignment.center,
-                      child: Text(joined ? 'Dabei ✓' : 'Bin dabei', style: LoclType.button.copyWith(fontSize: 14, color: ink)),
+                      child: Text(joined ? 'Dabei 🙌' : 'Bin dabei', style: LoclType.button.copyWith(fontSize: 14, color: ink)),
                     ),
                   ),
                 ),
@@ -230,12 +257,12 @@ void afterJoin(BuildContext context, LoclMeetup m) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   if (g == null || store.isMember(g.id)) {
-    showLoclSnack(context, '${m.host.name} sieht, dass du kommst.');
+    showLoclSnack(context, 'Du bist dabei 🙌 ${m.host.firstName} sieht, dass du kommst.');
     return;
   }
   messenger.showSnackBar(SnackBar(
     duration: const Duration(seconds: 6),
-    content: Text('${m.host.name} sieht, dass du kommst. Lust auf „${g.name}“?'),
+    content: Text('Du bist dabei 🙌 Lust auf die Gruppe „${g.name}“?'),
     action: SnackBarAction(label: 'Ansehen', onPressed: () => LoclRoutes.group(context, g)),
   ));
 }

@@ -77,7 +77,7 @@ class _ListsScreenState extends State<ListsScreen> {
           color: LoclColors.pink,
           onRefresh: store.signedInChanged,
           child: ListView(padding: EdgeInsets.fromLTRB(0, 0, 0, tabBarSpace(context)), children: [
-            TabHeader(title: widget.pushed ? 'Listen' : 'Ideen', leading: widget.pushed ? const BackButtonRound() : null, actions: [
+            TabHeader(title: widget.pushed ? 'Listen' : 'Entdecken', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               RoundIconButton(
                 icon: Icons.add_rounded, label: 'Neue Liste', background: LoclColors.pink, foreground: LoclColors.white,
                 onPressed: _newList,

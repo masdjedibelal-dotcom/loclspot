@@ -196,9 +196,23 @@ class LiveNow {
     return [for (final x in all) x.$1];
   }
 
-  /// EIN Ranking für Feed, Karte, Storys und Aktivitäten (Belal 12.12.):
-  /// Freunde dort > wie viel gerade los ist > Distanz > Frische > eigene
-  /// Interessen und Gespeichertes. Ungesehenes bekommt einen kleinen Schub.
+  /// Offene Aktivitäten am Spot (nicht voll, nicht vorbei).
+  int openActs(String spotId) {
+    final now = store.now;
+    return store.meetups
+        .where((m) => m.spotId == spotId && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1)))))
+        .length;
+  }
+
+  /// Läuft heute ein Event am Spot (oder in den nächsten 12 Stunden)?
+  bool eventToday(String spotId) {
+    final now = store.now;
+    return store.events.any((e) => e.spotId == spotId && (e.isLive(now) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12)));
+  }
+
+  /// EIN Ranking für Feed, Karte, Storys (Umbau 13.12., Belal):
+  /// Freunde dort > offene Aktivitäten > Event heute > Leute dort (Menge)
+  /// > Qualität; Entfernung zieht ab.
   double rank(LoclSpot s) {
     final now = store.now;
     final last = latest[s.id];
@@ -206,7 +220,8 @@ class LiveNow {
     final unseen = (store.momentsBySpot[s.id] ?? const <LoclMoment>[]).where((m) => !store.isSeen(m.id)).length;
     return Ranking.score(
       friends: friends[s.id]?.length ?? 0,
-      // Events/Aktivitäten am Spot heben den Spot nicht mehr nach vorne (eigene Reihen).
+      acts: openActs(s.id),
+      event: eventToday(s.id),
       busy: present(s.id) * 2 + momentsToday(s.id),
       km: s.distanceKm,
       freshMinutes: freshMin,
@@ -222,20 +237,26 @@ class LiveNow {
   /// plus etwas Bekanntheit (viele Stimmen).
   static double quality(LoclSpot s) => spotQuality(s);
 
-  /// Gleiches Ranking für Aktivitäten (Gesuche).
+  /// Ranking für Aktivitäten (Umbau 13.12.): Freunde dabei > eigene Gruppe
+  /// > startet bald (bis 3 h, "Jetzt" vorne) > knapp (wenige Plätze frei)
+  /// > passt zu Interessen > neu; Entfernung zieht ab.
   double rankMeetup(LoclMeetup m) {
     final now = store.now;
     final friendsIn = [m.host, ...m.joiners].where((p) => store.following.contains(p.id)).length;
     final start = m.startsAt;
-    // "Frisch" = beginnt bald (bis 3 h) bzw. offen.
-    final soonMin = start == null ? 240 : start.difference(now).inMinutes.abs();
-    return Ranking.score(
-      friends: friendsIn,
-      busy: m.joiners.length,
-      km: store.meetupDistance(m),
-      freshMinutes: soonMin,
-      personal: store.interestScore(meetupInterests(m)) + (store.myGroups.any((g) => g.id == m.groupId) ? 1 : 0),
-    );
+    final mins = start == null ? 0 : start.difference(now).inMinutes;
+    final soon = start == null ? 1.0 : (mins <= 0 ? 1.0 : mins <= 180 ? 1 - mins / 180 * 0.6 : 0.0);
+    final inGroup = m.groupId != null && store.myGroups.any((g) => g.id == m.groupId);
+    final left = m.spotsLeft;
+    final scarce = left != null && left > 0 && left <= 2;
+    final d = (store.meetupDistance(m) ?? 3).clamp(0, 30).toDouble();
+    return friendsIn.clamp(0, 3) * 40.0 +
+        (inGroup ? 24 : 0) +
+        soon * 12 +
+        (scarce ? 6 : 0) +
+        store.interestScore(meetupInterests(m)).clamp(0, 3) * 3.0 +
+        m.joiners.length.clamp(0, 6) * 0.8 -
+        d * 1.2;
   }
 
   /// "Dein Wochenende": Donnerstag bis Sonntag bis zu 5 Aktivitäten und
@@ -287,6 +308,8 @@ class LiveNow {
 class Ranking {
   static double score({
     int friends = 0,
+    int acts = 0,
+    bool event = false,
     int busy = 0,
     double? km,
     int? freshMinutes,
@@ -299,6 +322,6 @@ class Ranking {
     // "erreichbar", die Qualität entscheidet (Belal 13.12.).
     final d = (km ?? 5).clamp(0, 30).toDouble();
     final fresh = freshMinutes == null ? 0.0 : (1 - (freshMinutes.clamp(0, 240) / 240)) * 3;
-    return friends * 40.0 + (busy.clamp(0, 12)) * 4.0 + quality * 2.5 - d * 0.4 + fresh + personal * 1.5 + (unseen ? 2 : 0) + base * 0.3;
+    return friends * 40.0 + acts.clamp(0, 3) * 14.0 + (event ? 10.0 : 0) + (busy.clamp(0, 12)) * 4.0 + quality * 2.5 - d * 0.4 + fresh + personal * 1.5 + (unseen ? 2 : 0) + base * 0.3;
   }
 }

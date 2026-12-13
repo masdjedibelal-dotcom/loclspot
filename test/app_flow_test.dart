@@ -75,7 +75,7 @@ void main() {
     await tester.pumpWidget(LoclApp(store: makeStore(uid: 'u1'), skipIntro: true));
     await settle(tester);
     expect(tester.takeException(), isNull, reason: 'Start');
-    for (final tab in ['Ideen', 'Community', 'Profil', 'Home']) {
+    for (final tab in ['Entdecken', 'Community', 'Profil', 'Home']) {
       await tester.tap(find.bySemanticsLabel(tab).last);
       await settle(tester);
       expect(tester.takeException(), isNull, reason: tab);
@@ -86,7 +86,7 @@ void main() {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    for (final tab in ['Ideen', 'Community', 'Profil', 'Home']) {
+    for (final tab in ['Entdecken', 'Community', 'Profil', 'Home']) {
       await tester.tap(find.bySemanticsLabel(tab).last);
       await settle(tester);
       expect(tester.takeException(), isNull, reason: tab);

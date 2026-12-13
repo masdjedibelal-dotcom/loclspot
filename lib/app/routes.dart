@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'data/models.dart';
+import 'screens/bell_screen.dart';
 import 'screens/chat_screen.dart';
 import 'screens/city_list_screen.dart';
 import 'screens/event_screen.dart';
@@ -53,6 +54,7 @@ class LoclRoutes {
   static Future<void> friends(BuildContext c) => _push(c, const FriendsScreen());
   static Future<void> settings(BuildContext c) => _push(c, const SettingsScreen());
   static Future<void> inbox(BuildContext c) => _push(c, const InboxScreen());
+  static Future<void> bell(BuildContext c, {bool notifications = false}) => _push(c, BellScreen(notifications: notifications));
   static Future<void> dm(BuildContext c, LoclPerson p) => _push(c, ChatScreen.dm(partner: p));
   static Future<void> groupChat(BuildContext c, LoclGroup g) => _push(c, ChatScreen.group(group: g));
 }
