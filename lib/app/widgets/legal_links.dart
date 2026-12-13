@@ -52,13 +52,12 @@ class _LegalConsentNoteState extends State<LegalConsentNote> {
     _taps.clear();
     return Text.rich(
       TextSpan(style: LoclType.meta.copyWith(fontSize: 12), children: [
-        const TextSpan(text: 'Mit der Anmeldung bestätigst du, dass du mindestens 18 bist, und stimmst den '),
+        // Kurz (Belal 14.12.): eine Zeile. Community-Regeln sind in den
+        // Nutzungsbedingungen verlinkt.
+        const TextSpan(text: 'Ab 18 · '),
         _link(LegalPage.terms),
-        const TextSpan(text: ' und '),
-        _link(LegalPage.community),
-        const TextSpan(text: ' zu. Infos zu deinen Daten: '),
+        const TextSpan(text: ' · '),
         _link(LegalPage.privacy),
-        const TextSpan(text: '.'),
       ]),
       textAlign: TextAlign.center,
     );
