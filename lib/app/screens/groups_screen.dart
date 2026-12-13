@@ -108,7 +108,8 @@ class _GroupsScreenState extends State<GroupsScreen> {
         final d = store.interestScore(groupInterests(b)) - store.interestScore(groupInterests(a));
         return d != 0 ? d : base.indexOf(a) - base.indexOf(b);
       });
-    final tab = _tab ?? (mine.isEmpty ? 'Für dich' : 'Meine');
+    final tab = _tab ?? 'Alle';
+    final own = mine.where((g) => g.ownerId == store.userId).toList();
     final mineShown = mine.where((g) => _matches(g, friendsIn)).toList();
     final discoverShown = discover.where((g) => _matches(g, friendsIn)).toList();
     final upcoming = store.events.where((e) => e.groupId != null && mineIds.contains(e.groupId)).take(3).toList();
@@ -132,47 +133,61 @@ class _GroupsScreenState extends State<GroupsScreen> {
                 ),
               const SizedBox(height: 8),
             ],
-            // Eine Zeile: Meine / Für dich, Trenner, dann die Kategorien.
+            // Eine Zeile wie bei Aktivitäten: links die Auswahl (Alle / Meine /
+            // Eigene), Trenner, dann die Themen.
             SizedBox(
               height: 36,
               child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
-                for (final t in ['Meine', 'Für dich'])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: LoclChip(label: t, height: 34, selected: tab == t, onTap: () => setState(() => _tab = t)),
-                  ),
-                Container(width: 1, height: 20, margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 8), color: LoclColors.line),
+                SelectPill(
+                  icon: tab == 'Alle' ? Icons.groups_rounded : tab == 'Meine' ? Icons.how_to_reg_rounded : Icons.star_rounded,
+                  label: tab,
+                  onTap: (b) async {
+                    final t = await showGlassMenu<String>(b, [
+                      GlassMenuItem('Alle', Icons.groups_rounded, 'Alle Gruppen', selected: tab == 'Alle'),
+                      GlassMenuItem('Meine', Icons.how_to_reg_rounded, 'Meine (beigetreten)', selected: tab == 'Meine'),
+                      GlassMenuItem('Eigene', Icons.star_rounded, 'Eigene (von mir gegründet)', selected: tab == 'Eigene'),
+                    ]);
+                    if (t != null) setState(() => _tab = t);
+                  },
+                ),
+                const FilterDivider(),
                 for (final f in filters.keys)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: LoclChip(
-                      label: f == 'Alle' ? 'Alle Themen' : f,
-                      height: 34,
-                      selected: _filter == f,
-                      onTap: () => setState(() => _filter = _filter == f ? 'Alle' : f),
+                  if (f != 'Alle')
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: SmallChip(
+                        label: f,
+                        selected: _filter == f,
+                        onTap: () => setState(() => _filter = _filter == f ? 'Alle' : f),
+                      ),
                     ),
-                  ),
               ]),
             ),
             const SizedBox(height: 14),
-            if (tab == 'Meine') ...[
-              if (mine.isEmpty)
+            if (tab == 'Meine' || tab == 'Eigene') ...[
+              if ((tab == 'Eigene' ? own : mine).isEmpty)
                 EmptyCard(
                   icon: Icons.groups_outlined,
-                  title: 'Noch in keiner Gruppe',
-                  text: 'Tritt einer bei oder gründe deine eigene.',
+                  title: tab == 'Eigene' ? 'Noch keine eigene Gruppe' : 'Noch in keiner Gruppe',
+                  text: tab == 'Eigene' ? 'Gründe eine für dein Thema, wir zeigen sie Leuten in der Nähe.' : 'Tritt einer bei oder gründe deine eigene.',
                   action: 'Gruppe gründen',
                   onAction: () => create(context),
                 )
               else if (mineShown.isEmpty)
                 Text('Keine deiner Gruppen passt zu „$_filter“.', style: LoclType.meta),
               for (final g in mineShown)
+                if (tab == 'Meine' || g.ownerId == store.userId)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
                   child: GroupCard(group: g, subtitle: g.ownerId == store.userId ? 'Von dir · ${membersText(g.memberCount)}' : null),
                 ),
             ] else ...[
-              if (discoverShown.isEmpty)
+              for (final g in mineShown)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: GroupCard(group: g, subtitle: g.ownerId == store.userId ? 'Von dir · ${membersText(g.memberCount)}' : 'Du bist dabei · ${membersText(g.memberCount)}'),
+                ),
+              if (discoverShown.isEmpty && mineShown.isEmpty)
                 Text(discover.isEmpty ? 'Noch keine weiteren Gruppen. Gründ doch die erste.' : 'Gerade keine Gruppe zu „$_filter“. Gründe doch eine.', style: LoclType.meta),
               for (final g in discoverShown)
                 Padding(
@@ -183,7 +198,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
                     action: LoclButton(
                       label: 'Beitreten',
                       height: 32,
-                      variant: LoclButtonVariant.primary,
+                      variant: LoclButtonVariant.dark,
                       onPressed: () async {
                         if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
                         if (context.mounted) await context.store.toggleMember(g);

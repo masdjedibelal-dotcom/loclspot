@@ -223,6 +223,8 @@ class _SpotMapState extends State<SpotMap> {
       // Steht der Pin schon frei im Bild (Karussell = sichtbare Pins), nur
       // hervorheben und die Karte NICHT bewegen: kein Springen durch die Stadt.
       if (s != null && _inSafeArea(s.lat!, s.lng!)) return;
+      // Während der Nutzer selbst schiebt, nie die Kamera übernehmen.
+      if (_userMoving) return;
       if (s != null) {
         // Kamerafahrt vom Karussell: Pins und Karussell bleiben dabei stehen,
         // sonst flackern beim schnellen Wischen kurz andere Pins auf.
@@ -534,6 +536,10 @@ class _SpotMapState extends State<SpotMap> {
   gm.LatLngBounds? _pending;
   String _shownKey = '';
   DateTime _frozenUntil = DateTime(2000);
+  bool _userMoving = false;
+  double _zoom = 14.5;
+  /// Meter pro Bildschirmpunkt beim aktuellen Zoom.
+  double _mPerPx(double lat) => 156543.03392 * math.cos(lat * math.pi / 180) / math.pow(2, _zoom);
 
   void _searchHere() {
     final p = _pending;
@@ -666,7 +672,12 @@ class _SpotMapState extends State<SpotMap> {
         _reapplyStyle(c);
         Future.delayed(const Duration(milliseconds: 400), _idle);
       },
-      onCameraIdle: _idle,
+      onCameraMove: (p) => _zoom = p.zoom,
+      onCameraMoveStarted: () => _userMoving = DateTime.now().isAfter(_frozenUntil),
+      onCameraIdle: () {
+        _userMoving = false;
+        _idle();
+      },
       circles: {
         // Aktivitäten ohne Ort: weiche, pulsierende Fläche in ihrer Gegend.
         for (final b in widget.bubbles)
@@ -702,13 +713,15 @@ class _SpotMapState extends State<SpotMap> {
               strokeWidth: 3,
               zIndex: 3,
             ),
-        // Puls: je mehr Leute, desto größer der Ring.
+        // Puls: je mehr Leute, desto größer der Ring. Mittelpunkt ist die
+        // Bildkachel (nicht die Pin-Spitze) und er startet am Kachelrand,
+        // sonst liegt er unsichtbar unter dem Bild.
         for (final s in shown)
           if ((widget.pins[s.id]?.count ?? 0) > 0)
             gm.Circle(
               circleId: gm.CircleId('p_${s.id}'),
-              center: gm.LatLng(s.lat!, s.lng!),
-              radius: (25.0 + 6.0 * widget.pins[s.id]!.count.clamp(1, 15)) * (0.4 + 1.6 * _phase),
+              center: gm.LatLng(s.lat! + _mPerPx(s.lat!) * (_tileH / 2) / 111320, s.lng!),
+              radius: _mPerPx(s.lat!) * (_tileH / 2 + 4 + (10.0 + 2.0 * widget.pins[s.id]!.count.clamp(1, 15)) * _phase * 2),
               fillColor: LoclColors.pink.withValues(alpha: 0.22 * (1 - _phase)),
               strokeColor: LoclColors.pink.withValues(alpha: 0.6 * (1 - _phase)),
               strokeWidth: 2,

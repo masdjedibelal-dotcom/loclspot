@@ -603,3 +603,73 @@ String errorText(Object e) {
 
 /// Feste Höhe, die mit der Schriftgröße (Dynamic Type) mitwächst.
 double textScaled(BuildContext context, double h) => h * MediaQuery.textScalerOf(context).scale(16) / 16;
+
+/// Linke Auswahl-Pille einer Filterzeile (dunkel, mit Pfeil): öffnet ein Menü.
+/// Überall gleich: Home-Umkreis, Community-Aktivitäten, Gruppen.
+class SelectPill extends StatelessWidget {
+  const SelectPill({super.key, required this.icon, required this.label, required this.onTap});
+  final IconData icon;
+  final String label;
+  final void Function(BuildContext) onTap;
+
+  @override
+  Widget build(BuildContext context) => Builder(
+        builder: (b) => Semantics(
+          button: true,
+          label: label,
+          excludeSemantics: true,
+          child: GestureDetector(
+            onTap: () => onTap(b),
+            child: Container(
+              height: 32,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(16)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 15, color: LoclColors.white),
+                const SizedBox(width: 5),
+                Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.white)),
+                Icon(Icons.expand_more_rounded, size: 18, color: LoclColors.white),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Kleiner Filter-Chip rechts neben der [SelectPill].
+class SmallChip extends StatelessWidget {
+  const SmallChip({super.key, required this.label, required this.selected, required this.onTap});
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        excludeSemantics: true,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? LoclColors.ink : LoclColors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: selected ? LoclColors.ink : LoclColors.line),
+            ),
+            child: Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: selected ? LoclColors.white : LoclColors.ink)),
+          ),
+        ),
+      );
+}
+
+/// Trenner zwischen Auswahl-Pille und Chips.
+class FilterDivider extends StatelessWidget {
+  const FilterDivider({super.key});
+  @override
+  Widget build(BuildContext context) =>
+      Container(width: 1, height: 20, margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), color: LoclColors.line);
+}

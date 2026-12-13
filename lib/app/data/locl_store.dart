@@ -160,6 +160,30 @@ class LoclStore extends ChangeNotifier {
   Future<void> loadSeen() async {
     final prefs = await SharedPreferences.getInstance();
     seenMoments = (prefs.getStringList(_seenKey) ?? const []).toSet();
+    for (final e in prefs.getStringList(_hereNoKey) ?? const <String>[]) {
+      final i = e.lastIndexOf('|');
+      if (i > 0) _hereNo[e.substring(0, i)] = int.tryParse(e.substring(i + 1)) ?? 0;
+    }
+  }
+
+  /// "Bist du hier?" mit Nein beantwortet: am selben Spot 24 h nicht mehr
+  /// fragen, an keinem Spot 3 h lang. Bleibt über App-Neustarts erhalten.
+  final Map<String, int> _hereNo = {};
+  static const _hereNoKey = 'here_no';
+  bool mayAskHere(String spotId) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final last = _hereNo.values.fold<int>(0, (a, b) => b > a ? b : a);
+    if (nowMs - last < const Duration(hours: 3).inMilliseconds) return false;
+    final mine = _hereNo[spotId];
+    return mine == null || nowMs - mine > const Duration(hours: 24).inMilliseconds;
+  }
+
+  void declineHere(String spotId) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    _hereNo[spotId] = nowMs;
+    _hereNo.removeWhere((_, t) => nowMs - t > const Duration(days: 2).inMilliseconds);
+    SharedPreferences.getInstance().then((p) => p.setStringList(_hereNoKey, [for (final e in _hereNo.entries) '${e.key}|${e.value}']));
+    notifyListeners();
   }
 
   void markSeen(String momentId) {

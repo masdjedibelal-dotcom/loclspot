@@ -33,7 +33,8 @@ const homeFilters = <(String, String?)>[
   ('Essen & Trinken', 'eat'),
   ('Ausgehen', 'out'),
   ('Draußen', 'outdoor'),
-  ('Events & Aktivitäten', 'plans'),
+  // Aktivitäten stehen schon oben in der Reihe, hier nur Events.
+  ('Events', 'events'),
 ];
 
 class _HomeScreenState extends State<HomeScreen> {
@@ -43,6 +44,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Nur Spots, an denen gerade Freunde sind (unabhängig von der Kategorie).
   bool _friendsOnly = false;
   String? _focus;
+  /// Karussell wird gerade an die sichtbaren Pins angepasst (kein Wisch).
+  bool _syncingPages = false;
   final _pages = PageController(viewportFraction: 0.82);
 
   /// Spots, die gerade als Pin auf der Karte stehen (Reihenfolge der Karte).
@@ -99,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
     LoclSpot? best;
     for (final s in store.located) {
       final d = s.distanceKm;
-      if (d == null || d > 0.08 || !s.hasName || _hereAsked.contains(s.id) || store.hasVisitedToday(s.id)) continue;
+      if (d == null || d > 0.08 || !s.hasName || _hereAsked.contains(s.id) || store.hasVisitedToday(s.id) || !store.mayAskHere(s.id)) continue;
       if (best == null || d < best.distanceKm!) best = s;
     }
     return best;
@@ -129,7 +132,8 @@ class _HomeScreenState extends State<HomeScreen> {
     if (f == 'events') return events.contains(s.id);
     if (f == 'plans') return meetups.contains(s.id) || events.contains(s.id);
     if (f == 'eat') return const {'cafe', 'food', 'bakery'}.contains(s.category);
-    if (f == 'out') return const {'bar', 'nightlife'}.contains(s.category) || (s.category == 'culture' && !s.isVenue);
+    // Ausgehen = Bars und Nachtleben. Museen, Kirchen, Sehenswürdigkeiten gehören nicht dazu.
+    if (f == 'out') return const {'bar', 'nightlife'}.contains(s.category) && !s.isVenue;
     if (f == 'culture') return s.category == 'culture' && !s.isVenue;
     return s.category == f;
   }
@@ -217,9 +221,12 @@ class _HomeScreenState extends State<HomeScreen> {
       final ok = _matcher(_filter, live);
       // Fester Umkreis (ca. 20 Min. zu Fuß). Ohne Filter nur Spots mit echtem
       // Grund; ruhige Spots stehen in Ideen.
+      // "Alles": erst Spots mit Grund (Freunde, Leute, Momente, Events), danach
+      // gute Orte im Umkreis. Nur Freunde gibt es über den Freunde-Schalter.
       list = store.located
           .where((s) => (s.distanceKm ?? 99) <= _radius || (live.friends[s.id]?.isNotEmpty ?? false))
-          .where((s) => _filter != null ? ok(s) : live.showsUp(s))
+          .where((s) => s.hasName && !s.isBlocked && s.category != 'other')
+          .where((s) => _filter != null ? ok(s) : (live.showsUp(s) || !s.isVenue))
           .toList();
     }
     // Dieselbe Reihenfolge wie auf der Karte: das gemeinsame Ranking.
@@ -333,7 +340,13 @@ class _HomeScreenState extends State<HomeScreen> {
               if (!mounted || !_pages.hasClients) return;
               final list = _nowItems(LiveNow(store));
               final i = _focus == null ? 0 : list.indexWhere((x) => x.spot?.id == _focus);
-              if (i >= 0 && (_pages.page?.round() ?? 0) != i) _pages.jumpToPage(i);
+              if (i >= 0 && (_pages.page?.round() ?? 0) != i) {
+                // Nur das Karussell nachziehen, die Karte NICHT bewegen
+                // (sonst springt sie beim Verschieben zurück).
+                _syncingPages = true;
+                _pages.jumpToPage(i);
+                WidgetsBinding.instance.addPostFrameCallback((_) => _syncingPages = false);
+              }
             });
           },
         ),
@@ -398,7 +411,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     controller: _pages,
                     padEnds: false,
                     itemCount: items.length,
-                    onPageChanged: (i) => setState(() => _focus = items[i].spot?.id),
+                    onPageChanged: (i) {
+                      if (_syncingPages) return;
+                      setState(() => _focus = items[i].spot?.id);
+                    },
                     itemBuilder: (_, i) => Padding(
                       padding: EdgeInsets.only(left: i == 0 ? 14 : 5, right: 5),
                       child: _NowCard(item: items[i]),
@@ -531,7 +547,13 @@ class _HomeScreenState extends State<HomeScreen> {
             ],
             Builder(
               builder: (b) => _SectionTitle(
-                title: 'Jetzt in ${startAreaAt(store.lat, store.lng)?.name ?? 'deiner Nähe'}',
+                title: switch (districtAt(store.lat, store.lng, nearbyCities: [
+                  for (final s in store.located)
+                    if ((s.distanceKm ?? 99) < 2 && s.info != null) s.info!.area
+                ])) {
+                  final d? => 'Jetzt bei dir in $d',
+                  null => 'Jetzt bei dir',
+                },
                 action: '${_km(_radius)} ▾',
                 onAction: () => _pickRadius(b),
               ),
@@ -833,8 +855,8 @@ class _PeopleStories extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Noch keine Momente von Freunden', style: LoclType.textStrong),
-                Text('Lade sie ein.', style: LoclType.meta),
+                Text('Gerade keine Momente in deiner Nähe', style: LoclType.textStrong),
+                Text('Sobald jemand an einem Spot postet, steht er hier.', style: LoclType.meta),
                 const SizedBox(height: 8),
                 LoclButton(label: 'Freunde einladen', height: 36, variant: LoclButtonVariant.soft, onPressed: invite),
               ]),
@@ -1218,16 +1240,17 @@ class _HereCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
       child: SoftCard(
-        color: LoclColors.blush,
+        color: LoclColors.cream,
         padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
         child: Row(children: [
-          const Icon(Icons.where_to_vote_rounded, color: LoclColors.pink),
+          Icon(Icons.where_to_vote_rounded, color: LoclColors.ink),
           const SizedBox(width: 10),
           Expanded(child: Text('Bist du bei ${spot.name}?', maxLines: 2, style: LoclType.textStrong)),
-          TextButton(onPressed: onDone, child: Text('Nein', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
+          TextButton(onPressed: () { store.declineHere(spot.id); onDone(); }, child: Text('Nein', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
           LoclButton(
             label: 'Ja',
             height: 36,
+            variant: LoclButtonVariant.dark,
             onPressed: () async {
               onDone();
               try {

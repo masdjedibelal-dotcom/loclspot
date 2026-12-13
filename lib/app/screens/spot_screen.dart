@@ -314,23 +314,23 @@ class _SpotScreenState extends State<SpotScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Die zwei Haupt-Aktionen ganz oben.
                 // Automatisch: wer gerade hier ist, wird gefragt (statt "War hier").
-                if (_near && !_checkedIn && !_dismissedHere) ...[
+                if (_near && !_checkedIn && !_dismissedHere && store.mayAskHere(s.id) && !store.hasVisitedToday(s.id)) ...[
                   SoftCard(
-                    color: LoclColors.blush,
+                    color: LoclColors.cream,
                     padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
                     child: Row(children: [
-                      const Icon(Icons.where_to_vote_rounded, color: LoclColors.pink),
+                      Icon(Icons.where_to_vote_rounded, color: LoclColors.ink),
                       const SizedBox(width: 10),
                       Expanded(child: Text('Bist du gerade hier?', style: LoclType.textStrong)),
-                      TextButton(onPressed: () => setState(() => _dismissedHere = true), child: Text('Nein', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
-                      LoclButton(label: 'Ja', height: 36, onPressed: _checkIn),
+                      TextButton(onPressed: () { store.declineHere(s.id); setState(() => _dismissedHere = true); }, child: Text('Nein', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
+                      LoclButton(label: 'Ja', height: 36, variant: LoclButtonVariant.dark, onPressed: _checkIn),
                     ]),
                   ),
                   const SizedBox(height: 12),
                 ],
                 if (_checkedIn) ...[
                   Row(children: [
-                    const Icon(Icons.check_circle_rounded, color: LoclColors.pink, size: 18),
+                    const Icon(Icons.check_circle_rounded, color: LoclColors.mint, size: 18),
                     const SizedBox(width: 6),
                     Text('Du bist hier eingecheckt', style: LoclType.textStrong.copyWith(fontSize: 14)),
                   ]),
@@ -346,7 +346,7 @@ class _SpotScreenState extends State<SpotScreen> {
                 ),
                 const SizedBox(height: 10),
                 Row(children: [
-                  Expanded(child: LoclButton(label: 'Aktivität starten', icon: Icons.add_rounded, variant: LoclButtonVariant.soft, onPressed: () => startMeetup(context, s))),
+                  Expanded(child: LoclButton(label: 'Aktivität', icon: Icons.add_rounded, variant: LoclButtonVariant.soft, onPressed: () => startMeetup(context, s))),
                   const SizedBox(width: 10),
                   Expanded(child: LoclButton(label: 'Einladen', icon: Icons.send_rounded, variant: LoclButtonVariant.soft, onPressed: () => inviteFriends(context, s))),
                 ]),
@@ -354,14 +354,14 @@ class _SpotScreenState extends State<SpotScreen> {
                 if (_allEmpty(s)) ...[
                   const SizedBox(height: 18),
                   SoftCard(
-                    color: LoclColors.blush,
+                    color: LoclColors.cream,
                     onTap: () => LoclRoutes.postMoment(context, spot: s),
                     child: Row(children: [
-                      const Icon(Icons.photo_camera_outlined, color: LoclColors.pink),
+                      Icon(Icons.photo_camera_outlined, color: LoclColors.grey),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text('Heute noch kein Moment hier. Bist du da?',
-                            style: LoclType.text.copyWith(fontSize: 14)),
+                            style: LoclType.text.copyWith(fontSize: 14, color: LoclColors.grey)),
                       ),
                     ]),
                   ),

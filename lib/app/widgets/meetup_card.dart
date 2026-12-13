@@ -56,6 +56,23 @@ String meetupWhenWhere(BuildContext context, LoclMeetup m, {bool showSpot = true
   return [meetupWhen(m, store.now), if (hasPlace) where].join(' · ');
 }
 
+/// Gesuch-Text ohne vorangestellte Zeit und Ort ("heute 22:30 Call Soul, …"),
+/// weil beides schon auf der Karte bzw. im Detail steht.
+String meetupText(BuildContext context, LoclMeetup m) {
+  var t = (m.note ?? '').trim();
+  if (t.isEmpty) return '';
+  final when = RegExp(r'^(heute|morgen|mo|di|mi|do|fr|sa|so)\.?\s+(ab\s+)?\d{1,2}([:.]\d{2})?(\s*uhr)?\s*', caseSensitive: false);
+  final match = when.firstMatch(t);
+  if (match != null) {
+    var rest = t.substring(match.end);
+    final where = meetupWhere(context, m);
+    if (where != 'Ort offen' && rest.toLowerCase().startsWith(where.toLowerCase())) rest = rest.substring(where.length);
+    rest = rest.replaceFirst(RegExp(r'^[\s,:;·-]+'), '');
+    if (rest.length > 8) t = rest[0].toUpperCase() + rest.substring(1);
+  }
+  return t;
+}
+
 Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async {
   if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
   if (!context.mounted) return;
@@ -90,49 +107,38 @@ class MeetupCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         onTap: () => showMeetup(context, m),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          // 1. Wer · was
+          // 1. Wer, darunter klein Aktivität · Zeit · Ort
           Row(children: [
-            personAvatarOf(m.host, size: 32),
+            personAvatarOf(m.host, size: 36),
             const SizedBox(width: 10),
             Expanded(
-              child: Text.rich(
-                TextSpan(children: [
-                  TextSpan(text: mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 15)),
-                  TextSpan(text: ' · ${m.activity ?? 'Aktivität'}', style: LoclType.textStrong.copyWith(fontSize: 15, color: LoclColors.pink)),
-                ]),
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-              ),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(mine ? 'Deine Aktivität' : m.host.firstName,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15)),
+                Text([m.activity ?? 'Aktivität', meetupWhenWhere(context, m, showSpot: showSpot)].join(' · '),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.grey)),
+              ]),
             ),
           ]),
-          // 2. Zeit · Ort, normal
-          const SizedBox(height: 8),
-          Row(children: [
-            Icon(Icons.schedule_rounded, size: 15, color: LoclColors.grey),
-            const SizedBox(width: 5),
-            Expanded(
-              child: Text(meetupWhenWhere(context, m, showSpot: showSpot),
-                  style: LoclType.meta.copyWith(fontSize: 14, color: LoclColors.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-          ]),
-          // 3. Text
-          if (m.note != null && m.note!.trim().isNotEmpty) ...[
-            const SizedBox(height: 6),
-            Text(m.note!, style: LoclType.text.copyWith(fontSize: 15, height: 1.35), maxLines: 3, overflow: TextOverflow.ellipsis),
+          // 2. Der Text ist das Wichtigste
+          if (meetupText(context, m).isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(meetupText(context, m), style: LoclType.text.copyWith(fontSize: 16, height: 1.35), maxLines: 4, overflow: TextOverflow.ellipsis),
           ],
-          // 4. Wer dabei ist + Bin dabei
+          // 3. Wer dabei ist + Bin dabei
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: AvatarStack(people: people, size: 28, suffix: 'dabei'),
+                child: AvatarStack(people: people, size: 26, suffix: 'dabei'),
               ),
             ),
             if (!mine)
               LoclButton(
                 label: joined ? 'Dabei ✓' : 'Bin dabei',
                 height: 34,
-                variant: joined ? LoclButtonVariant.soft : LoclButtonVariant.primary,
+                variant: joined ? LoclButtonVariant.soft : LoclButtonVariant.dark,
                 onPressed: () => _toggleJoin(context, m, joined),
               ),
           ]),
@@ -175,7 +181,6 @@ class MeetupMini extends StatelessWidget {
                       style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.pureWhite)),
                 ]),
               ),
-              Text(meetupWhen(m, store.now), style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.pureWhite)),
             ]),
           ),
           Padding(
@@ -192,7 +197,7 @@ class MeetupMini extends StatelessWidget {
               // Der Text ist das Wichtigste: drei Zeilen, gut lesbar.
               SizedBox(
                 height: textScaled(context, 20.0 * lines),
-                child: Text(m.note?.isNotEmpty == true ? m.note! : meetupWhenWhere(context, m),
+                child: Text(meetupText(context, m).isNotEmpty ? meetupText(context, m) : (m.activity ?? 'Wer kommt mit?'),
                     maxLines: lines, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 14, height: 1.3)),
               ),
               const SizedBox(height: 8),
@@ -202,7 +207,7 @@ class MeetupMini extends StatelessWidget {
                   LoclButton(
                     label: joined ? 'Dabei ✓' : 'Bin dabei',
                     height: 32,
-                    variant: joined ? LoclButtonVariant.soft : LoclButtonVariant.primary,
+                    variant: joined ? LoclButtonVariant.soft : LoclButtonVariant.dark,
                     onPressed: () => _toggleJoin(context, m, joined),
                   ),
               ]),
