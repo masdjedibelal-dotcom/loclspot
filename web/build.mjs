@@ -10,6 +10,22 @@ const parts = Object.fromEntries(["head", "header", "footer"].map((n) => [n, rea
 rmSync("dist", { recursive: true, force: true });
 cpSync("public", "dist", { recursive: true });
 
+// Profilbilder für die Landingpage: KI-generierte Gesichter (StyleGAN, gemeinfrei, keine echten Personen)
+// aus dem Supabase-Speicher. Klappt der Download nicht, nimmt die Seite ein neutrales Bild.
+const FACES = "https://udawplxnzxhichyrjtii.supabase.co/storage/v1/object/public/avatars/demo-faces/";
+const PEOPLE = { lena: "9ntwey53.jpg", mia: "2ufqcvbf.jpg", ravi: "byi3up8a.jpg", ama: "1m8250hd.jpg", jonas: "ah5l5jlj.png", sarah: "4kzn47v0.jpg", elena: "2qaikvig.jpg" };
+await Promise.all(Object.entries(PEOPLE).map(async ([name, file]) => {
+  const to = `dist/img/people/${name}.jpg`;
+  try {
+    const r = await fetch(FACES + file, { signal: AbortSignal.timeout(8000) });
+    if (!r.ok) throw new Error(String(r.status));
+    writeFileSync(to, Buffer.from(await r.arrayBuffer()));
+  } catch (e) {
+    cpSync("public/img/people/_fallback.jpg", to);
+    console.warn(`Bild ${name} nicht geladen (${e.message}), nehme Platzhalter`);
+  }
+}));
+
 const fill = (s) => s
   .replaceAll("<!--#head-->", parts.head)
   .replaceAll("<!--#header-->", parts.header)

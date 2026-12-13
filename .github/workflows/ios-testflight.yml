@@ -1,6 +1,6 @@
 name: iOS → TestFlight
 
-# Baut die App bei jedem Push auf main (und auf Knopfdruck) und lädt sie
+# Baut die App nur auf Knopfdruck (Actions → Run workflow) und lädt sie
 # nach TestFlight hoch. Signiert wird über den App Store Connect API Key
 # (Cloud-Signing von Xcode), es braucht keine Zertifikate im Repo.
 #
@@ -9,8 +9,7 @@ name: iOS → TestFlight
 #               GOOGLE_IOS_CLIENT_ID, GOOGLE_REVERSED_CLIENT_ID
 
 on:
-  push:
-    branches: [main]
+  # Kein automatischer Build bei Push auf main (z. B. bei Website-Änderungen in web/).
   workflow_dispatch:
 
 concurrency:
