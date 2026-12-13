@@ -27,4 +27,4 @@ cd web && node build.mjs && npx serve dist
 
 ## Nach dem Domainkauf
 - In GitHub unter *Settings → Secrets and variables → Actions → Variables* `APP_LINK_DOMAIN=<domain>` anlegen (ohne https). Der nächste Build schaltet damit Universal Links ein und setzt `LEGAL_BASE_URL`.
-- `supabase/share_meetup.sql` einspielen (nur mit Freigabe), sonst zeigen Teilen-Seiten nur „vorbei“.
+- `supabase/share_meetup.sql` ist in Supabase eingespielt (13.12.).

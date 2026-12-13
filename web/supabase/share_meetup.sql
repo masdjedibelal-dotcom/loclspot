@@ -1,5 +1,5 @@
 -- Vorschau für geteilte Aktivitäts-Links (Website /a/{id}), ohne Login lesbar.
--- STAND: NOCH NICHT EINGESPIELT, wartet auf Belals Freigabe.
+-- STAND: eingespielt am 13.12.2026 (Migration share_meetup, Freigabe Belal). Rückgängig: drop function public.share_meetup(uuid);
 -- Gibt nur das Nötigste zurück: Aktivität, Zeit, Notiz, Bild, Plätze, Zusagen,
 -- Vorname des Hosts, Gruppenname nur bei öffentlichen Gruppen ohne "Nur für Frauen".
 -- Keine Spot-Namen (Google-Daten werden nicht gespeichert), keine Koordinaten, keine Profilbilder.
