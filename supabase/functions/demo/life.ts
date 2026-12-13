@@ -285,6 +285,7 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
   // ---------- Bewegung ----------
   async function checkIn(uid: string, spotId: string) {
     const now = new Date().toISOString();
+    await db.from("spot_visits").update({ checked_in_at: null }).eq("user_id", uid).neq("spot_id", spotId).not("checked_in_at", "is", null);
     await db.from("spot_visits").upsert({ user_id: uid, spot_id: spotId, last_visit_at: now, checked_in_at: now, recommended: Math.random() < 0.8 }, { onConflict: "user_id,spot_id" });
     await db.from("demo_state").upsert({ user_id: uid, spot_id: spotId, since: now });
   }
@@ -379,7 +380,8 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
     // Alte "Ich komm vorbei" aufräumen
     await db.from("spot_plans").delete().lt("arrive_at", new Date(t - 3 * 3600e3).toISOString());
     const nearby = await nearYou(people, where, log).catch((e) => { log.push(`nearYou: ${e}`); return 0; });
-    const out = { day, here: [...where.values()].filter(Boolean).length, moved, posted, nearby, announced, gesuche, joined, reacted, log };
+    const crowded = await crowd(people, where, log).catch((e) => { log.push(`crowd: ${e}`); return 0; });
+    const out = { day, here: [...where.values()].filter(Boolean).length, moved, posted, nearby, crowded, announced, gesuche, joined, reacted, log };
     return out;
   }
 
@@ -436,6 +438,89 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
       await db.from("spot_visits").upsert({ user_id: bot.user_id, spot_id: place.spot.id, last_visit_at: now, checked_in_at: now, recommended: true }, { onConflict: "user_id,spot_id" });
       const id = await postMoment(bot.user_id, { name: place.name, spot: place.spot }, "");
       if (id) { n++; log.push(`nearYou: ${bot.name} @ ${place.name}`); }
+    }
+    return n;
+  }
+
+
+  /**
+   * Andrang-Mix (Belal 13.12.): um echte Tester (push_devices, ~1 km, letzte 3 Std.)
+   * soll die Karte 8–23 Uhr immer drei Arten Orte zeigen: 2–3 volle (6–14 Bots),
+   * 2–3 mit wenigen (1–2 Bots) und leere. Nur Bots ohne Tagesplan-Stop werden
+   * verteilt; jeder Bot hat höchstens einen aktiven Check-in (2 Std.).
+   */
+  async function crowd(people: any[], where: Map<string, string | null>, log: string[]) {
+    const h = berlin().hour;
+    if (h < 8 || h >= 23) return 0;
+    const nowMs = Date.now();
+    const since = new Date(nowMs - 3 * 3600e3).toISOString();
+    const { data: devs } = await db.from("push_devices").select("last_lat, last_lng, profile:profiles(is_demo)")
+      .gt("seen_at", since).not("last_lat", "is", null);
+    const areas = new Map<string, [number, number]>();
+    for (const d of devs ?? []) if (!d.profile?.is_demo) areas.set(`${Math.round(d.last_lat * 50)}:${Math.round(d.last_lng * 50)}`, [d.last_lat, d.last_lng]);
+    if (!areas.size) return 0;
+    const ids = people.map((p) => p.user_id);
+    const live = new Date(nowMs - 2 * 3600e3).toISOString();
+    const block = Math.floor(nowMs / (3 * 3600e3)); // Auswahl bleibt ~3 Std. stabil
+    const cats = h < 11 ? ["cafe", "outdoor"] : h < 14 ? ["cafe", "food", "outdoor"] : h < 18 ? ["cafe", "outdoor", "culture", "sport", "bar"] : ["bar", "food", "nightlife"];
+    const used = new Set<string>(); // Bots, die in diesem Lauf schon verteilt wurden
+    let n = 0;
+    for (const [lat, lng] of [...areas.values()].slice(0, 2)) {
+      const b = { la: 1 / 111, lo: 1 / 74 };
+      const load = async () => {
+        const { data } = await db.from("demo_places").select("name, spot:spots(id, lat, lng, category, hidden)");
+        return (data ?? []).filter((x: any) => x.spot && !x.spot.hidden && cats.includes(x.spot.category) &&
+          Math.abs(x.spot.lat - lat) < b.la && Math.abs(x.spot.lng - lng) < b.lo);
+      };
+      let places = await load();
+      if (places.length < 8) { await discover(lat, lng, cats, log); places = await load(); }
+      if (places.length < 5) { log.push(`crowd: nur ${places.length} Orte`); continue; }
+      const spotIds = places.map((x: any) => x.spot.id);
+      // Aktive Bot-Check-ins aller Bots (für "ein Check-in pro Bot") und an diesen Orten
+      const { data: act } = await db.from("spot_visits").select("user_id, spot_id, checked_in_at").in("user_id", ids).gt("checked_in_at", live);
+      const busyBot = new Set((act ?? []).map((a: any) => a.user_id));
+      const at = new Map<string, any[]>();
+      for (const a of act ?? []) if (spotIds.includes(a.spot_id)) at.set(a.spot_id, [...(at.get(a.spot_id) ?? []), a]);
+      // Rollen: bisher volle Orte bleiben voll, sonst stabile Zufallsauswahl je 3-Std.-Block
+      const order = [...places].sort((x: any, y: any) =>
+        ((at.get(y.spot.id)?.length ?? 0) >= 5 ? 1 : 0) - ((at.get(x.spot.id)?.length ?? 0) >= 5 ? 1 : 0) ||
+        hash(`${x.spot.id}${block}`) - hash(`${y.spot.id}${block}`));
+      const nFull = 2 + (hash(`full${block}${lat}`) < 0.5 ? 1 : 0);
+      const nFew = 2 + (hash(`few${block}${lat}`) < 0.5 ? 1 : 0);
+      const role = new Map<string, number>(); // Ziel-Anzahl
+      order.forEach((x: any, i: number) => role.set(x.spot.id,
+        i < nFull ? 6 + Math.floor(hash(`n${x.spot.id}${block}`) * 9) : i < nFull + nFew ? 1 + (hash(`n${x.spot.id}${block}`) < 0.5 ? 1 : 0) : 0));
+      const free = shuffle(people.filter((p) => !where.get(p.user_id) && !busyBot.has(p.user_id) && !used.has(p.user_id)));
+      for (const x of order) {
+        const sid = x.spot.id;
+        const want = role.get(sid) ?? 0;
+        let here = at.get(sid) ?? [];
+        // Bots ohne Tagesplan-Stop, die hier zu viel sind, gehen (Plan-Bots bleiben unberührt)
+        const movable = here.filter((a: any) => !where.get(a.user_id));
+        while (here.length > want && movable.length) {
+          const a = movable.pop()!;
+          await db.from("spot_visits").update({ checked_in_at: null }).eq("user_id", a.user_id).eq("spot_id", sid);
+          here = here.filter((y: any) => y !== a);
+        }
+        // Volle Orte: alte Check-ins auffrischen, damit sie nicht nach 2 Std. verschwinden; etwas Wechsel
+        for (const a of here) {
+          const age = nowMs - Date.parse(a.checked_in_at);
+          if (age > 90 * 60e3 && !where.get(a.user_id)) {
+            if (Math.random() < 0.3) { await db.from("spot_visits").update({ checked_in_at: null }).eq("user_id", a.user_id).eq("spot_id", sid); here = here.filter((y: any) => y !== a); }
+            else await db.from("spot_visits").update({ checked_in_at: new Date(nowMs - Math.floor(Math.random() * 20) * 60e3).toISOString() }).eq("user_id", a.user_id).eq("spot_id", sid);
+          }
+        }
+        while (here.length < want && free.length) {
+          const bot = free.shift()!;
+          used.add(bot.user_id);
+          const t = new Date(nowMs - Math.floor(Math.random() * 40) * 60e3).toISOString(); // nicht alle zur selben Minute
+          await db.from("spot_visits").update({ checked_in_at: null }).eq("user_id", bot.user_id).not("checked_in_at", "is", null);
+          await db.from("spot_visits").upsert({ user_id: bot.user_id, spot_id: sid, last_visit_at: t, checked_in_at: t, recommended: Math.random() < 0.8 }, { onConflict: "user_id,spot_id" });
+          here = [...here, { user_id: bot.user_id, checked_in_at: t }];
+          n++;
+        }
+      }
+      log.push(`crowd: ${order.slice(0, nFull + nFew).map((x: any) => `${x.name} ${role.get(x.spot.id)}`).join(", ")}`);
     }
     return n;
   }
