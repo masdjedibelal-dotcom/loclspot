@@ -179,6 +179,62 @@ class _ListScreenState extends State<ListScreen> {
     setState(() {});
   }
 
+  /// Bis zu drei Bilder der Liste: groß links, zwei klein rechts. Tipp
+  /// startet die Story-Ansicht.
+  Widget _coverBento(String? cover) {
+    final store = context.store;
+    final urls = <String>[
+      if (_list.coverUrl != null) _list.coverUrl!,
+      for (final s in _spots)
+        if (store.coverFor(s) case final c? when c != _list.coverUrl) c,
+    ].take(3).toList();
+    Widget tile(String? url, {BorderRadius? r}) => ClipRRect(
+          borderRadius: r ?? BorderRadius.circular(14),
+          child: Container(
+            color: _list.color,
+            child: url == null ? null : NetImage(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+          ),
+        );
+    final big = tile(urls.firstOrNull, r: BorderRadius.circular(20));
+    return GestureDetector(
+      onTap: _spots.isEmpty ? null : () => _openStory(0),
+      child: SizedBox(
+        height: 230,
+        child: Stack(children: [
+          Positioned.fill(
+            child: urls.length < 2
+                ? big
+                : Row(children: [
+                    Expanded(flex: 3, child: big),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      flex: 2,
+                      child: Column(children: [
+                        Expanded(child: tile(urls[1], r: BorderRadius.circular(20))),
+                        if (urls.length > 2) ...[const SizedBox(height: 6), Expanded(child: tile(urls[2], r: BorderRadius.circular(20)))],
+                      ]),
+                    ),
+                  ]),
+          ),
+          if (_spots.isNotEmpty)
+            Positioned(
+              left: 12, bottom: 12,
+              child: Container(
+                height: 36,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(18)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.play_arrow_rounded, color: Color(0xFF111111), size: 22),
+                  const SizedBox(width: 4),
+                  Text('Ansehen', style: LoclType.textStrong.copyWith(fontSize: 14, color: const Color(0xFF111111))),
+                ]),
+              ),
+            ),
+        ]),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -190,57 +246,22 @@ class _ListScreenState extends State<ListScreen> {
     return Scaffold(
       backgroundColor: LoclColors.white,
       body: Stack(children: [ListView(padding: EdgeInsets.zero, children: [
-        // Magazin-Kopf: Titelbild, darauf Titel und gleich darunter die Beschreibung.
-        Container(
-          constraints: const BoxConstraints(minHeight: 340),
-          child: Stack(children: [
-            Positioned.fill(child: Container(color: _list.color)),
-            if (cover != null)
-              Positioned.fill(child: NetImage(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                    stops: const [0, 0.35, 1],
-                    colors: [Colors.black.withValues(alpha: 0.35), Colors.black.withValues(alpha: 0.1), Colors.black.withValues(alpha: 0.82)],
-                  ),
-                ),
-              ),
-            ),
-            Padding(
-              padding: EdgeInsets.fromLTRB(20, top + 120, 20, 22),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(
-                    child: Text('LISTE · ${_list.spotIds.length} ${_list.spotIds.length == 1 ? 'SPOT' : 'SPOTS'}',
-                        style: LoclType.label.copyWith(color: Colors.white.withValues(alpha: 0.85), letterSpacing: 1.6)),
-                  ),
-                  if (_spots.isNotEmpty)
-                    Semantics(
-                      button: true,
-                      label: 'Ansehen',
-                      child: GestureDetector(
-                        onTap: () => _openStory(0),
-                        child: Container(
-                          width: 44, height: 44,
-                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle),
-                          child: Icon(Icons.play_arrow_rounded, color: LoclColors.ink, size: 26),
-                        ),
-                      ),
-                    ),
-                ]),
-                const SizedBox(height: 8),
-                Text(_list.title,
-                    maxLines: 3, overflow: TextOverflow.ellipsis,
-                    style: LoclType.title.copyWith(fontSize: _list.title.length > 28 ? 28 : 34, color: Colors.white, height: 1.05)),
-                if (desc.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(desc, maxLines: 4, overflow: TextOverflow.ellipsis,
-                      style: LoclType.text.copyWith(color: Colors.white.withValues(alpha: 0.92), fontSize: 15, height: 1.35)),
-                ],
-              ]),
-            ),
+        // Kopf (Belal 13.12.): erst Titel, dann Beschreibung, dann die
+        // Bilder als Bento. Text auf Weiß, damit er gut lesbar ist.
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, top + 68, 20, 0),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Liste · ${plural(_list.spotIds.length, 'Spot', 'Spots')}',
+                style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.grey)),
+            const SizedBox(height: 6),
+            Text(_list.title,
+                style: LoclType.title.copyWith(fontSize: _list.title.length > 28 ? 28 : 34, color: LoclColors.ink, height: 1.08)),
+            if (desc.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(desc, style: LoclType.text.copyWith(fontSize: 16, height: 1.45, color: LoclColors.ink)),
+            ],
+            const SizedBox(height: 16),
+            _coverBento(cover),
           ]),
         ),
         Padding(

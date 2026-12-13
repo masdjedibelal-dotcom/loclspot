@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import '../widgets/spot_map.dart';
 import 'locl_store.dart';
 import 'interests.dart';
@@ -220,16 +219,7 @@ class LiveNow {
   /// Qualität 0–10 aus Google-Bewertung (nur intern, nie angezeigt):
   /// Bayes-Mittel, damit 5,0 bei 3 Stimmen nicht vor 4,6 bei 2.000 landet,
   /// plus etwas Bekanntheit (viele Stimmen).
-  static double quality(LoclSpot s) {
-    final r = s.info?.rating;
-    final v = s.info?.ratingCount ?? 0;
-    if (r == null || v == 0) return 2; // unbekannt: unten im Mittelfeld
-    const m = 150.0, c = 4.2;
-    final bayes = (v * r + m * c) / (v + m);
-    final stars = ((bayes - 3.9) / 0.9).clamp(0.0, 1.0) * 8; // 3,9 → 0 … 4,8 → 8
-    final fame = (math.log(v + 1) / math.ln10 / 4).clamp(0.0, 1.0) * 2; // bis ~10.000 Stimmen
-    return stars + fame;
-  }
+  static double quality(LoclSpot s) => spotQuality(s);
 
   /// Gleiches Ranking für Aktivitäten (Gesuche).
   double rankMeetup(LoclMeetup m) {

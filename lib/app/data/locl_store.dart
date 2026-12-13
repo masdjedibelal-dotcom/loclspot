@@ -296,8 +296,9 @@ class LoclStore extends ChangeNotifier {
         .toList()
       // Umgebung: Nähe zählt stark (jeder km kostet deutlich), Stadt: gar nicht.
       ..sort((a, b) {
-        final w = maxKm < 25 ? 2.5 : 0.0;
-        double sc(LoclSpot s) => daleScore(s) - (s.distanceKm ?? maxKm) * w;
+        // Qualität (Bewertung + Anzahl) zählt am meisten, dazu Leben bei dale.
+        final w = maxKm < 25 ? 0.6 : 0.0;
+        double sc(LoclSpot s) => spotQuality(s) * 3 + daleScore(s) - (s.distanceKm ?? maxKm) * w;
         return sc(b).compareTo(sc(a));
       });
     if (maxKm >= 25) {

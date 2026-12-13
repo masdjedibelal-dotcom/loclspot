@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import '../../design/locl_colors.dart';
 
@@ -174,6 +175,20 @@ String? categoryForType(String t) {
   if (c != null) return c;
   if (t.contains('restaurant') || t == 'food_court' || t == 'diner' || t == 'meal_takeaway' || t == 'pizza_delivery') return 'food';
   return null;
+}
+
+/// Qualität 0–10 aus Google-Bewertung und Anzahl der Stimmen (nur intern,
+/// nie angezeigt). Die Anzahl zählt stark (Belal 13.12.): Bayes-Mittel mit
+/// 300 Stimmen Vorlauf, dazu bis 4 Punkte Bekanntheit (10.000 Stimmen).
+double spotQuality(LoclSpot s) {
+  final r = s.info?.rating;
+  final v = s.info?.ratingCount ?? 0;
+  if (r == null || v == 0) return 1.5;
+  const m = 300.0, c = 4.2;
+  final bayes = (v * r + m * c) / (v + m);
+  final stars = ((bayes - 3.9) / 0.9).clamp(0.0, 1.0) * 6;
+  final fame = (math.log(v + 1) / math.ln10 / 4).clamp(0.0, 1.0) * 4;
+  return stars + fame;
 }
 
 class LoclSpot {

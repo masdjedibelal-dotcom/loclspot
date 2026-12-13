@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../routes.dart';
 import '../widgets/common.dart';
+import '../widgets/spot_map.dart' show categoryIcon;
 
 /// Automatische Stadt-Liste, z. B. "Top Kaffee in deiner Stadt".
 class CityListScreen extends StatefulWidget {
@@ -24,20 +25,39 @@ class _CityListScreenState extends State<CityListScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
-  void _load() {
+  /// Feste Reihenfolge: erst alles laden (Name, Bewertung, Bilder), dann
+  /// einmal sortieren. So springt nichts, wenn man einen Eintrag antippt.
+  List<String>? _order;
+  int _run = 0;
+
+  Future<void> _load() async {
     final store = context.store;
-    store.ensureInfo(store.cityList(widget.category, n: 20, maxKm: _maxKm));
-    store.ensureCovers(store.cityList(widget.category, n: 20, maxKm: _maxKm));
+    final run = ++_run;
+    setState(() => _order = null);
+    // Breiter Kandidatenkreis, damit gute Orte nicht fehlen, nur weil ihre
+    // Bewertung noch nicht geladen war.
+    final cand = store.cityList(widget.category, n: 60, maxKm: _maxKm);
+    await store.ensureInfo(cand);
+    if (!mounted || run != _run) return;
+    final top = store.cityList(widget.category, n: 20, maxKm: _maxKm).where((s) => s.hasName).toList();
+    await Future.wait([
+      for (var i = 0; i < top.length; i += 12) store.ensureCovers(top.sublist(i, i + 12 > top.length ? top.length : i + 12)),
+    ]);
+    if (!mounted || run != _run) return;
+    setState(() => _order = [for (final s in top) s.id]);
   }
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final spots = store.cityList(widget.category, n: 20, maxKm: _maxKm).where((s) => s.hasName).toList();
+    final spots = [for (final id in _order ?? const <String>[]) if (store.spot(id) case final s?) s];
     return Scaffold(
       backgroundColor: LoclColors.white,
       body: SafeArea(
-        child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+        child: RefreshIndicator(
+          color: LoclColors.pink,
+          onRefresh: _load,
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
           const Align(alignment: Alignment.centerLeft, child: BackButtonRound()),
           const SizedBox(height: 12),
           Container(
@@ -47,9 +67,6 @@ class _CityListScreenState extends State<CityListScreen> {
               Text('STADT-LISTE', style: LoclType.label.copyWith(color: LoclColors.onColor(widget.color))),
               const SizedBox(height: 6),
               Text(widget.title.replaceAll(' in der Nähe', ''), style: LoclType.title.copyWith(fontSize: 30, color: LoclColors.onColor(widget.color))),
-              const SizedBox(height: 4),
-              Text('Was bei dale gerade gut läuft, ergänzt um Google-Bewertungen.',
-                  style: LoclType.meta.copyWith(color: LoclColors.onColor(widget.color), fontSize: 13)),
             ]),
           ),
           const SizedBox(height: 12),
@@ -81,8 +98,10 @@ class _CityListScreenState extends State<CityListScreen> {
             ]),
           ),
           const SizedBox(height: 14),
-          if (spots.isEmpty)
-            Padding(padding: const EdgeInsets.all(20), child: Text('Lädt …', style: LoclType.meta))
+          if (_order == null)
+            const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator(color: LoclColors.pink)))
+          else if (spots.isEmpty)
+            const EmptyCenter('Noch keine Orte in dieser Liste')
           else
             for (var i = 0; i < spots.length; i++)
               Padding(
@@ -96,8 +115,8 @@ class _CityListScreenState extends State<CityListScreen> {
                       width: 56, height: 56, clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(16)),
                       child: store.coverFor(spots[i]) != null
-                          ? NetImage(store.coverFor(spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
-                          : null,
+                          ? NetImage(store.coverFor(spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(categoryIcon(spots[i].category), color: LoclColors.grey))
+                          : Icon(categoryIcon(spots[i].category), color: LoclColors.grey),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
@@ -112,6 +131,7 @@ class _CityListScreenState extends State<CityListScreen> {
               ),
           const GoogleAttribution(),
         ]),
+        ),
       ),
     );
   }

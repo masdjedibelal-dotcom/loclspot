@@ -37,25 +37,24 @@ class _ListsScreenState extends State<ListsScreen> {
 
   Future<void> _newList() => createNewList(context);
 
-  bool _coversAsked = false;
+  String _coversKey = '';
 
-  /// Titelbilder für Listen und Stadt-Listen einmal nachladen (erste Spots).
-  void _askCovers() {
-    if (_coversAsked) return;
-    _coversAsked = true;
+  /// Titelbilder für Listen und Stadt-Listen schon vor dem Öffnen laden
+  /// (erste Spots jeder Liste). Erneut, sobald neue Listen da sind.
+  Future<void> _askCovers() async {
     final store = context.store;
-    final spots = <LoclSpot>[];
-    for (final l in [...store.myLists, ...store.followedLists, ...store.forYouLists]) {
-      for (final id in l.spotIds.take(2)) {
-        final s = store.spot(id);
-        if (s != null) spots.add(s);
-      }
-    }
-    for (final c in _cityLists) {
-      spots.addAll(store.cityList(c.$2, maxKm: _maxKm).take(1));
-    }
-    final all = spots.take(36).toList();
-    for (var i = 0; i < all.length; i += 12) {
+    final lists = [...store.myLists, ...store.followedLists, ...store.forYouLists].where((l) => l.coverUrl == null).toList();
+    final key = '${lists.map((l) => l.id).join(',')}|${store.located.length > 0}';
+    if (key == _coversKey) return;
+    _coversKey = key;
+    final ids = <String>[for (final l in lists) ...l.spotIds.take(2)];
+    final spots = await store.fetchSpots(ids);
+    if (!mounted) return;
+    final all = <LoclSpot>[
+      ...spots,
+      for (final c in _cityLists) ...store.cityList(c.$2, maxKm: _maxKm).take(1),
+    ];
+    for (var i = 0; i < all.length && i < 48; i += 12) {
       store.ensureCovers(all.sublist(i, i + 12 > all.length ? all.length : i + 12));
     }
   }
