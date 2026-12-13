@@ -19,8 +19,8 @@ const genderSchema = {
 const faceSchema = {
   type: "object", additionalProperties: false, required: ["faces"],
   properties: { faces: { type: "array", items: {
-    type: "object", additionalProperties: false, required: ["i", "gender", "age", "usable"],
-    properties: { i: { type: "integer" }, gender: { type: "string", enum: ["f", "m", "x"] }, age: { type: "integer" }, usable: { type: "boolean" } },
+    type: "object", additionalProperties: false, required: ["i", "gender", "age", "usable", "why"],
+    properties: { i: { type: "integer" }, gender: { type: "string", enum: ["f", "m", "x"] }, age: { type: "integer" }, usable: { type: "boolean" }, why: { type: "string" } },
   } } },
 };
 
@@ -162,9 +162,9 @@ export async function faces(db: any, max = 8) {
     if (!imgs.length) { log.push(`Runde ${round}: nur doppelte Bilder`); await new Promise((ok) => setTimeout(ok, 2500)); continue; }
     const c = await ask([
       ...imgs.map((im) => ({ type: "image", source: { type: "base64", media_type: im.type, data: b64(im.buf) } })),
-      { type: "text", text: `Das sind ${imgs.length} KI-generierte Porträts (Index 0 bis ${imgs.length - 1}, in Reihenfolge) für Test-Profile. Schätze je Geschlecht und Alter. ${RULE}` },
+      { type: "text", text: `Das sind ${imgs.length} KI-generierte Porträts (Index 0 bis ${imgs.length - 1}, in Reihenfolge) für Test-Profile. Schätze je Geschlecht und Alter. ${RULE} why = ganz kurzer Grund (max. 8 Wörter).` },
     ], faceSchema);
-    log.push(`Runde ${round}: tpdne ${n1}, tpdne2 ${n2}, commons ${imgs.length - n1 - n2}, ok ${(c.faces ?? []).filter((f: any) => f.usable).map((f: any) => `${f.i}:${f.gender}${f.age}`).join(" ")}`);
+    log.push(`Runde ${round}: tpdne ${n1}, tpdne2 ${n2}, commons ${imgs.length - n1 - n2}, ok ${(c.faces ?? []).filter((f: any) => f.usable).map((f: any) => `${f.i}:${f.gender}${f.age}`).join(" ")} | nein: ${(c.faces ?? []).filter((f: any) => !f.usable).map((f: any) => `${f.gender}${f.age} ${String(f.why).slice(0, 60)}`).join("; ")}`);
     for (const f of c.faces ?? []) {
       const im = imgs[f.i];
       if (!im || !f.usable || done >= max) continue;
