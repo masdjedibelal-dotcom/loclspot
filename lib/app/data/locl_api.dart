@@ -415,8 +415,26 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<Map<String, String>> mediaUrls(List<String> paths) async {
     if (paths.isEmpty || userId == null) return {};
-    final signed = await _db.storage.from('moments').createSignedUrls(paths, 3600);
-    return {for (final s in signed) s.path: s.signedUrl};
+    // Test-Bots (is_demo) zeigen teils das Google-Foto des Orts: nur live
+    // geladen, nie gespeichert ("gplace/<place_id>").
+    final google = [for (final p in paths) if (p.startsWith('gplace/')) p];
+    final files = [for (final p in paths) if (!p.startsWith('gplace/')) p];
+    final out = <String, String>{};
+    if (files.isNotEmpty) {
+      final signed = await _db.storage.from('moments').createSignedUrls(files, 3600);
+      for (final s in signed) {
+        out[s.path] = s.signedUrl;
+      }
+    }
+    if (google.isNotEmpty) {
+      try {
+        final covers = await placeCovers([for (final p in google) p.substring(7)]);
+        for (final p in google) {
+          if (covers[p.substring(7)] case final url?) out[p] = url;
+        }
+      } catch (_) {}
+    }
+    return out;
   }
 
   @override

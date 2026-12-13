@@ -1,4 +1,4 @@
-// Echt wirkende Profilfotos für etwa die Hälfte der Demo-Bots.
+// Echt wirkende Profilfotos für alle Demo-Bots.
 // Die Gesichter sind KI-generiert (thispersondoesnotexist.com, StyleGAN): keine echten Personen.
 // Ersatzquelle: gemeinfreie KI-Gesichter auf Wikimedia Commons. Nur für Tests, vor dem Launch mit den Bots entfernen.
 // Claude prüft jedes Bild (Geschlecht, Alter, Bildfehler) und ordnet es einem passenden Bot zu.
@@ -90,7 +90,8 @@ function b64(buf: ArrayBuffer) {
 export async function faces(db: any, max = 8) {
   if (!Deno.env.get("ANTHROPIC_API_KEY")) return { error: "kein ANTHROPIC_API_KEY" };
   const { data: bots } = await db.from("profiles").select("id, display_name, avatar_url, persona:demo_personas(age)").eq("is_demo", true);
-  const half = (bots ?? []).filter((b: any) => hash(b.id) < 0.5);
+  // Belal 13.12.: alle Bots mit echt wirkendem Foto (vorher nur die Hälfte).
+  const half = bots ?? [];
   const todo = half.filter((b: any) => !String(b.avatar_url ?? "").includes("/avatars/demo-faces/"));
   if (!todo.length) return { offen: 0, half: half.length };
   const g = await ask([{ type: "text", text: `Welches Geschlecht verbindet man üblicherweise mit diesen Vornamen? x = unklar.\n${todo.map((b: any, i: number) => `${i}: ${b.display_name}`).join("\n")}` }], genderSchema);

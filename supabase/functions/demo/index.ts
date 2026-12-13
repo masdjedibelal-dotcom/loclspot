@@ -184,21 +184,66 @@ async function answerQuestions(users: string[]) {
   return n;
 }
 
-/** Postet einen Moment mit Wikimedia-Foto für einen Bot am Spot. Gibt die Moment-ID zurück. */
+// ---------- Echte Fotos vom Ort (Belal 13.12.) ----------
+// 1) Commons-Foto, das höchstens 150 m vom Ort aufgenommen wurde (frei lizenziert, mit Nachweis).
+// 2) Sonst das Google-Foto des Orts, nur live in der App geladen ("gplace/<place_id>"),
+//    nie gespeichert. Nur für Test-Bots (is_demo). Keine Textsuche mehr (lieferte falsche Bilder).
+const usedGeo = new Set<string>();
+async function geoPhoto(lat: number, lng: number): Promise<{ url: string; credit: string } | null> {
+  const u = new URL("https://commons.wikimedia.org/w/api.php");
+  Object.entries({
+    action: "query", format: "json", generator: "geosearch", ggscoord: `${lat}|${lng}`, ggsradius: "150",
+    ggsnamespace: "6", ggslimit: "30", prop: "imageinfo", iiprop: "url|extmetadata|size", iiurlwidth: "1080",
+  }).forEach(([k, v]) => u.searchParams.set(k, v));
+  const r = await fetch(u, { headers: UA });
+  if (!r.ok) return null;
+  const pages = Object.values((await r.json()).query?.pages ?? {}) as any[];
+  const strip = (x: string) => String(x ?? "").replace(/<[^>]+>/g, "").trim();
+  const ok = pages
+    .map((p) => p.imageinfo?.[0])
+    .filter((i) => i?.thumburl && i.width >= 800 && /\.jpe?g$/i.test(new URL(i.url).pathname))
+    .filter((i) => !/map|karte|plan|logo|schild|sign|wappen|abfall|müll|muell|toilet|19\d\d|18\d\d/i.test(decodeURIComponent(new URL(i.url).pathname)))
+    .filter((i) => {
+      const lic = String(i.extmetadata?.LicenseShortName?.value ?? "");
+      return /^(cc0|public domain|cc by|cc-by|pd)/i.test(lic) && !/nc|nd/i.test(lic);
+    })
+    .filter((i) => !usedGeo.has(i.thumburl));
+  if (!ok.length) return null;
+  const i = ok[Math.floor(Math.random() * Math.min(ok.length, 6))];
+  usedGeo.add(i.thumburl);
+  const credit = `Foto: ${strip(i.extmetadata?.Artist?.value) || "Wikimedia Commons"} · ${strip(i.extmetadata?.LicenseShortName?.value) || "CC"} · Wikimedia Commons`;
+  return { url: i.thumburl, credit: credit.slice(0, 200) };
+}
+
+/** Postet einen Moment mit echtem Foto vom Ort für einen Bot. Gibt die Moment-ID zurück. */
 async function postMoment(uid: string, p: { name: string; spot: { id: string; lat: number; lng: number; category: string } }, caption: string) {
-  const photo = (p.name ? await commonsPhoto(p.name + " München") : null) ?? (await commonsPhoto(`Munich ${p.spot.category}`));
-  if (!photo) return null;
-  const img = await fetch(photo.url, { headers: UA });
-  if (!img.ok) return null;
-  const path = `${uid}/demo-${Date.now()}.jpg`;
-  const up = await db.storage.from("moments").upload(path, await img.arrayBuffer(), { contentType: "image/jpeg" });
-  if (up.error) return null;
+  let path: string | null = null;
+  let credit = "";
+  const photo = await geoPhoto(p.spot.lat, p.spot.lng).catch(() => null);
+  if (photo) {
+    const img = await fetch(photo.url, { headers: UA });
+    if (img.ok) {
+      const file = `${uid}/demo-${Date.now()}.jpg`;
+      const up = await db.storage.from("moments").upload(file, await img.arrayBuffer(), { contentType: "image/jpeg" });
+      if (!up.error) { path = file; credit = photo.credit; }
+    }
+  }
+  if (!path) {
+    const { data: sp } = await db.from("spots").select("google_place_id").eq("id", p.spot.id).maybeSingle();
+    if (!sp?.google_place_id) return null;
+    path = `gplace/${sp.google_place_id}`;
+    credit = "Foto: Google Maps";
+  }
   const { data, error } = await db.from("moments").insert({
     author_id: uid, spot_id: p.spot.id, media_path: path, media_type: "image",
-    caption: (caption || pick(CAPTIONS[p.spot.category] ?? CAPTIONS.other)).slice(0, 200), media_credit: photo.credit,
+    caption: (caption || pick(CAPTIONS[p.spot.category] ?? CAPTIONS.other)).slice(0, 200), media_credit: credit,
     posted_lat: p.spot.lat, posted_lng: p.spot.lng,
   }).select("id").single();
-  if (error) { console.error("moment", error.message); await db.storage.from("moments").remove([path]); return null; }
+  if (error) {
+    console.error("moment", error.message);
+    if (!path.startsWith("gplace/")) await db.storage.from("moments").remove([path]);
+    return null;
+  }
   return data.id as string;
 }
 

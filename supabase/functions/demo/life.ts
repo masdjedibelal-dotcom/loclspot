@@ -6,6 +6,7 @@
 //   "Ich komm vorbei", Momente vor Ort, Gesuche posten, bei passenden Gesuchen zusagen, Reaktionen.
 // Alles hängt an profiles.is_demo und verschwindet mit action "clear".
 import { VOICE } from "./style.ts";
+import { category } from "./cats.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 
 type Spot = { id: string; lat: number; lng: number; category: string };
@@ -377,8 +378,103 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
     const reacted = await react(people, where);
     // Alte "Ich komm vorbei" aufräumen
     await db.from("spot_plans").delete().lt("arrive_at", new Date(t - 3 * 3600e3).toISOString());
-    const out = { day, here: [...where.values()].filter(Boolean).length, moved, posted, announced, gesuche, joined, reacted, log };
+    const nearby = await nearYou(people, where, log).catch((e) => { log.push(`nearYou: ${e}`); return 0; });
+    const out = { day, here: [...where.values()].filter(Boolean).length, moved, posted, nearby, announced, gesuche, joined, reacted, log };
     return out;
+  }
+
+  /**
+   * "Die App lebt" (Belal 13.12.): wo echte Tester gerade die App offen haben
+   * (push_devices, Lage ~1 km, letzte 3 Std.), sorgen freie Bots für ein paar
+   * frische Momente an guten Orten in der Nähe. Höchstens ein Moment pro
+   * Tester und Lauf (alle 10 Min.), bis etwa 6 aktive Bot-Momente im Umkreis
+   * von ~2 km da sind. Nachts (23–8 Uhr) nicht.
+   */
+  async function nearYou(people: any[], where: Map<string, string | null>, log: string[]) {
+    const h = berlin().hour;
+    if (h < 8 || h >= 23) return 0;
+    const since = new Date(Date.now() - 3 * 3600e3).toISOString();
+    const { data: devs } = await db.from("push_devices").select("user_id, last_lat, last_lng, profile:profiles(is_demo)")
+      .gt("seen_at", since).not("last_lat", "is", null);
+    const spots = new Map<string, [number, number]>();
+    for (const d of devs ?? []) {
+      if (d.profile?.is_demo) continue;
+      spots.set(`${Math.round(d.last_lat * 50)}:${Math.round(d.last_lng * 50)}`, [d.last_lat, d.last_lng]);
+    }
+    const ids = people.map((p) => p.user_id);
+    const cats = h < 11 ? ["cafe", "outdoor"] : h < 14 ? ["cafe", "food", "outdoor"] : h < 18 ? ["cafe", "outdoor", "culture", "sport", "bar"] : ["bar", "food", "nightlife"];
+    let n = 0;
+    for (const [lat, lng] of [...spots.values()].slice(0, 5)) {
+      const box = (km: number) => ({ la: km / 111, lo: km / 74 });
+      const b2 = box(2);
+      const { count } = await db.from("moments").select("id", { count: "exact", head: true })
+        .in("author_id", ids).gt("expires_at", new Date().toISOString())
+        .gte("posted_lat", lat - b2.la).lte("posted_lat", lat + b2.la).gte("posted_lng", lng - b2.lo).lte("posted_lng", lng + b2.lo);
+      if ((count ?? 0) >= 6) continue;
+      const b = box(1.5);
+      const load = async () => {
+        const { data } = await db.from("demo_places").select("name, spot:spots(id, lat, lng, category, hidden)");
+        return (data ?? []).filter((x: any) => x.spot && !x.spot.hidden && cats.includes(x.spot.category) &&
+          Math.abs(x.spot.lat - lat) < b.la && Math.abs(x.spot.lng - lng) < b.lo);
+      };
+      let places = await load();
+      if (places.length < 6) { await discover(lat, lng, cats, log); places = await load(); }
+      // Nicht zweimal in 3 Std. am selben Ort
+      const { data: recent } = await db.from("moments").select("spot_id").in("author_id", ids).gt("created_at", new Date(Date.now() - 3 * 3600e3).toISOString());
+      const busy = new Set((recent ?? []).map((r: any) => r.spot_id));
+      const free = places.filter((x: any) => !busy.has(x.spot.id));
+      if (!free.length) continue;
+      const place: any = pick(free);
+      // Freier Bot: gerade nirgends laut Tagesplan, hat in den letzten 4 Std. nichts gepostet
+      const { data: posted } = await db.from("moments").select("author_id").in("author_id", ids).gt("created_at", new Date(Date.now() - 4 * 3600e3).toISOString());
+      const recentAuthors = new Set((posted ?? []).map((r: any) => r.author_id));
+      const bots = shuffle(people.filter((p) => !where.get(p.user_id) && !recentAuthors.has(p.user_id)));
+      const bot = bots[0];
+      if (!bot) continue;
+      const now = new Date().toISOString();
+      // Nur "gerade da" (2 Std.), ohne demo_state: der Tagesplan bleibt unberührt.
+      await db.from("spot_visits").upsert({ user_id: bot.user_id, spot_id: place.spot.id, last_visit_at: now, checked_in_at: now, recommended: true }, { onConflict: "user_id,spot_id" });
+      const id = await postMoment(bot.user_id, { name: place.name, spot: place.spot }, "");
+      if (id) { n++; log.push(`nearYou: ${bot.name} @ ${place.name}`); }
+    }
+    return n;
+  }
+
+  /** Gute Orte im Umkreis über Google finden (≥4,3 Sterne, ≥150 Bewertungen, keine Ketten) und merken. */
+  async function discover(lat: number, lng: number, cats: string[], log: string[]) {
+    const key = Deno.env.get("GOOGLE_PLACES_KEY");
+    if (!key) return;
+    const types: Record<string, string[]> = {
+      cafe: ["cafe", "coffee_shop", "bakery", "brunch_restaurant"], food: ["restaurant"], bar: ["bar", "wine_bar", "cocktail_bar", "pub"],
+      nightlife: ["night_club", "bar"], outdoor: ["park", "beer_garden", "plaza"], culture: ["museum", "art_gallery", "movie_theater"], sport: ["climbing_gym", "gym", "sports_complex"],
+    };
+    const included = [...new Set(cats.flatMap((c) => types[c] ?? []))].slice(0, 10);
+    const res = await fetch("https://places.googleapis.com/v1/places:searchNearby", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json", "X-Goog-Api-Key": key,
+        "X-Goog-FieldMask": "places.id,places.displayName,places.location,places.primaryType,places.types,places.rating,places.userRatingCount,places.businessStatus",
+      },
+      body: JSON.stringify({ includedTypes: included, maxResultCount: 20, rankPreference: "POPULARITY", languageCode: "de",
+        locationRestriction: { circle: { center: { latitude: lat, longitude: lng }, radius: 1500 } } }),
+    });
+    if (!res.ok) { log.push(`discover: HTTP ${res.status}`); return; }
+    const chain = /mc ?donald|burger king|starbucks|vapiano|l'osteria|hans im gl|backwerk|m(ü|ue)ller brot|hofpfisterei|aldi|lidl|rewe|edeka|subway|kfc|dunkin|nordsee|coffee fellows|wienerwald|block house|sausalitos|cotidiano|ihle|rischart|kamps/i;
+    let added = 0;
+    for (const p of (await res.json()).places ?? []) {
+      const name = p.displayName?.text;
+      if (!name || !p.location || chain.test(name)) continue;
+      if (p.businessStatus && p.businessStatus !== "OPERATIONAL") continue;
+      if ((p.rating ?? 0) < 4.3 || (p.userRatingCount ?? 0) < 150) continue;
+      const { data: spot } = await db.from("spots").upsert({
+        google_place_id: p.id, category: category(p.primaryType, p.types ?? []), city: "München",
+        lat: p.location.latitude, lng: p.location.longitude, location_cached_at: new Date().toISOString(),
+      }, { onConflict: "google_place_id" }).select("id").single();
+      if (!spot) continue;
+      await db.from("demo_places").upsert({ name, spot_id: spot.id });
+      added++;
+    }
+    log.push(`discover: ${added} Orte`);
   }
 
   /** Bots sagen bei passenden Gesuchen zu (Interessen, Viertel, Freunde) und planen den Termin ein. */
