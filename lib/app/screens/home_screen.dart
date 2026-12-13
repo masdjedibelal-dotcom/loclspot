@@ -474,6 +474,7 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: padding,
       maxPins: mini ? 8 : 12,
       animate: !mini,
+      rotate: mini,
       searchButton: !mini,
       onSpotTap: (s) => mini ? _setFeed(false) : _pickSpot(s),
       rank: live.rank,

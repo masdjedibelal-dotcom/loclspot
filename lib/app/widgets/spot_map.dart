@@ -24,7 +24,12 @@ class SpotPinData {
       this.moment = false,
       this.live,
       this.acts = 0,
-      this.line});
+      this.line,
+      this.tip = false});
+
+  /// Richtig guter Ort ohne Aktivität/Freunde (Belal 13.12.: "Top-Läden
+  /// fehlen auf der Karte"): bekommt eine Kachel mit "Beliebt".
+  final bool tip;
 
   /// Offene Aktivitäten dort (schwarze Zahl am Pin).
   final int acts;
@@ -48,8 +53,8 @@ class SpotPinData {
   final int count;
   final String? badge;
   final bool badgeLive;
-  bool get notable => live ?? moment || friends.isNotEmpty || people.isNotEmpty || count > 0 || badge != null || acts > 0;
-  String get key => '${image ?? ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|$acts|${line ?? ''}';
+  bool get notable => (live ?? moment || friends.isNotEmpty || people.isNotEmpty || count > 0 || badge != null || acts > 0) || tip;
+  String get key => '$tip|${image ?? ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|$acts|${line ?? ''}';
 
   /// Wie stark der Pin pulsiert: Freunde > Aktivitäten > Leute.
   int get pulse => (count + acts * 2 + friends.length * 3).clamp(0, 15);
@@ -93,6 +98,7 @@ class SpotMap extends StatefulWidget {
     this.onFriendTap,
     this.onMissingImages,
     this.animate = true,
+    this.rotate = false,
   });
 
   /// Ruhige Orte ohne Foto erscheinen nicht als Pin (Belal 13.12.: keine
@@ -103,6 +109,10 @@ class SpotMap extends StatefulWidget {
   /// Puls-Animation (Timer). Im Kartenausschnitt im Feed aus: sonst baut die
   /// Karte beim Scrollen alle 160 ms neu und das Scrollen ruckelt.
   final bool animate;
+
+  /// Ruhige und beliebte Orte wechseln alle paar Sekunden durch (Belal
+  /// 13.12.: "im Umkreis wechselnd anzeigen"). Belebte Pins bleiben stehen.
+  final bool rotate;
   final List<MapBubble> bubbles;
 
   /// Freunde, die ihren Standort freiwillig teilen (ungefähr, ~1 km).
@@ -241,6 +251,8 @@ class _SpotMapState extends State<SpotMap> {
   String? _meKey;
   (double, double)? _lastCenter;
   Timer? _pulse;
+  Timer? _rotTimer;
+  int _rot = 0;
   double _phase = 0;
   double _breath = 0;
   final Map<String, gm.BitmapDescriptor> _bubbleIcons = {};
@@ -256,6 +268,11 @@ class _SpotMapState extends State<SpotMap> {
   void initState() {
     super.initState();
     if (SpotMap.useGoogle) _buildDots();
+    if (SpotMap.useGoogle && widget.rotate) {
+      _rotTimer = Timer.periodic(const Duration(seconds: 7), (_) {
+        if (mounted) setState(() => _rot++);
+      });
+    }
     if (SpotMap.useGoogle && widget.animate) {
       // Belebte Spots pulsieren, die Heatmap atmet langsam.
       _pulse = Timer.periodic(const Duration(milliseconds: 160), (_) {
@@ -321,6 +338,7 @@ class _SpotMapState extends State<SpotMap> {
   @override
   void dispose() {
     _pulse?.cancel();
+    _rotTimer?.cancel();
     super.dispose();
   }
 
@@ -759,7 +777,14 @@ class _SpotMapState extends State<SpotMap> {
     // Reine Namens-Pins nur, wenn im Ausschnitt gar nichts los ist (max. 3).
     // Belal 13.12. abends: trotzdem 8-12 Sachen sehen. Ruhige Orte füllen auf,
     // aber nur als kleiner Symbol-Punkt ohne Text (Name erst beim Antippen).
-    final ordered = [...inView.where(live), ...inView.where((s) => !live(s))];
+    bool hot(LoclSpot s) => live(s) && !(widget.pins[s.id]?.tip ?? false);
+    final rest = inView.where((s) => !hot(s)).toList();
+    // Wechselnde Auswahl: die ruhigen/beliebten Orte rücken pro Takt weiter.
+    if (widget.rotate && rest.length > 4) {
+      final k = (_rot * 3) % rest.length;
+      rest.setAll(0, [...rest.sublist(k), ...rest.sublist(0, k)]);
+    }
+    final ordered = [...inView.where(hot), ...rest];
     // Immer bis maxPins: die Karte zeigt dieselben Spots wie der Feed.
     final limit = widget.maxPins;
     final out = <LoclSpot>[];

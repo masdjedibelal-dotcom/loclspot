@@ -279,7 +279,7 @@ class LoclStore extends ChangeNotifier {
       }
       // Genug Namen laden, damit die Karte 8-12 Orte zeigen kann.
       spots.sort((a, b) => distanceKm(la, ln, a.lat ?? la, a.lng ?? ln).compareTo(distanceKm(la, ln, b.lat ?? la, b.lng ?? ln)));
-      await ensureInfo(spots.take(40).toList());
+      await ensureInfo(spots.take(60).toList());
       notifyListeners();
     } catch (e) {
       debugPrint('LoclStore.exploreArea: $e');
@@ -550,7 +550,7 @@ class LoclStore extends ChangeNotifier {
     }
     spots.sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
     _nearbyIds = [for (final s in spots) s.id];
-    await ensureInfo(spots.take(40).toList());
+    await ensureInfo(spots.take(60).toList());
     await Future.wait([
       _loadMoments(),
       _loadEvents(),
