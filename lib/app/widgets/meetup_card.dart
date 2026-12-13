@@ -246,7 +246,7 @@ class _ActCard extends StatelessWidget {
                       height: 34,
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       alignment: Alignment.center,
-                      child: Text(joined ? 'Dabei ✓' : 'Bin dabei', style: LoclType.button.copyWith(fontSize: 14, color: ink)),
+                      child: joinPop(joined, Text(joined ? 'Dabei ✓' : 'Bin dabei', style: LoclType.button.copyWith(fontSize: 14, color: ink))),
                     ),
                   ),
                 ),

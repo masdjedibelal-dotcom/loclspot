@@ -30,7 +30,7 @@
 <header class="navpill">
   <a class="logo" href="/" aria-label="dale Startseite"><img src="/img/dale-glyph-beere.svg" alt="">dale</a>
   <nav><a href="#so-gehts">So geht’s</a><a href="#fuer-wen">Für wen</a><a href="#features">Was drin ist</a><a href="#faq">Fragen</a></nav>
-  <a class="btn btn-dark btn-sm" href="#dabei">Früh dabei sein</a>
+  <a class="btn btn-dark btn-sm" href="/app">App laden</a>
 </header>
 
 <main>
@@ -44,18 +44,11 @@
     <div class="sticker-wrap" style="right:4%;top:78%"><img class="sticker" src="/icons/friends.svg" alt="" data-r="6"></div>
     <span class="drag-hint" style="right:5%;top:12%">psst, zieh mich ↓</span>
   </div>
-  <div class="kicker"><span class="dot"></span>Startet bald</div>
+  <div class="kicker"><span class="dot"></span>Kostenlos fürs iPhone</div>
   <h1>Einfach wieder <span class="pop">was erleben.</span></h1>
   <p class="lead">dale zeigt dir, was um dich los ist: Spots, Aktivitäten, wo deine Freunde sind und wer gerade Leute sucht. Mach mit oder starte selbst was, mit Freunden oder mit neuen Leuten.</p>
   <div class="trio"><span><img class="ic" src="/icons/map.svg" alt="">Sieh, was los ist</span><span><img class="ic" src="/icons/plus.svg" alt="">Mach mit oder starte was</span><span><img class="ic" src="/icons/friends.svg" alt="">Geht zusammen hin</span></div>
-  <form class="signup" name="warteliste" method="POST" data-netlify="true" netlify-honeypot="firma" action="/danke">
-    <input type="hidden" name="form-name" value="warteliste">
-    <p class="hidden"><label>Firma <input name="firma"></label></p>
-    <label class="hidden" for="mail1">E-Mail</label>
-    <input id="mail1" type="email" name="email" placeholder="Deine E-Mail" required autocomplete="email">
-    <button class="btn btn-main" type="submit">Sag mir Bescheid</button>
-  </form>
-  <p class="signup-note">Eine Mail zum Start, sonst nichts. <a href="/datenschutz">Datenschutz</a></p>
+  <div class="store-row"><a class="store-btn" href="/app"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-2.99-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.78.74 2.99.72 1.24-.02 2.02-1.12 2.77-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.42-3.66zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.58.67-1.09 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg><span><small>Laden im</small>App Store</span></a></div>
   <div class="social"><span class="faces"><img src="/img/people/lena.jpg" alt="" loading="lazy"><img src="/img/people/ravi.jpg" alt="" loading="lazy"><img src="/img/people/mia.jpg" alt="" loading="lazy"><img src="/img/people/jonas.jpg" alt="" loading="lazy"><img src="/img/people/ama.jpg" alt="" loading="lazy"></span>Für alle, die öfter rausgehen wollen</div>
 </section>
 
@@ -161,16 +154,9 @@
 
 <section class="cta2" id="dabei">
   <div class="wrap">
-    <h2 class="rv">Sei von Anfang an dabei.</h2>
-    <p class="rv">Wir sagen dir Bescheid, sobald dale im App Store ist.</p>
-    <form class="signup" name="warteliste" method="POST" data-netlify="true" netlify-honeypot="firma" action="/danke">
-      <input type="hidden" name="form-name" value="warteliste">
-      <p class="hidden"><label>Firma <input name="firma"></label></p>
-      <label class="hidden" for="mail2">E-Mail</label>
-      <input id="mail2" type="email" name="email" placeholder="Deine E-Mail" required autocomplete="email">
-      <button class="btn btn-main magnet" type="submit" data-confetti>Sag mir Bescheid</button>
-    </form>
-    <p class="signup-note">Eine Mail zum Start, sonst nichts. <a href="/datenschutz">Datenschutz</a></p>
+    <h2 class="rv">Einfach wieder was erleben.</h2>
+    <p class="rv">Lad dir dale und schau, was heute um dich los ist.</p>
+    <div class="store-row rv"><a class="store-btn magnet" data-confetti href="/app"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.47.83-.72 0-1.82-.81-2.99-.79-1.54.02-2.96.9-3.75 2.27-1.6 2.78-.41 6.89 1.15 9.14.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.78.74 2.99.72 1.24-.02 2.02-1.12 2.77-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.42-3.66zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.58.67-1.09 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg><span><small>Laden im</small>App Store</span></a></div>
   </div>
 </section>
 

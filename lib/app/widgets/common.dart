@@ -743,3 +743,11 @@ class WhenPill extends StatelessWidget {
         },
       );
 }
+
+/// „Bin dabei“ → „Dabei ✓“ springt kurz auf: der kleine Erleb-Moment beim Mitmachen.
+Widget joinPop(bool joined, Widget child) => AnimatedSwitcher(
+      duration: const Duration(milliseconds: 420),
+      switchInCurve: Curves.elasticOut,
+      transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 0.6, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: c)),
+      child: KeyedSubtree(key: ValueKey(joined), child: child),
+    );

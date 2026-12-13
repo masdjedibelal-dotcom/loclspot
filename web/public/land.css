@@ -206,3 +206,12 @@
 .pane-faces img { width: 64px; height: 64px; border-width: 3px; margin-left: -16px; }
 .pane-ic { position: absolute; right: -10px; bottom: -14px; width: 190px; height: 190px; opacity: .9; transform: rotate(-10deg); }
 @media (max-width: 900px) { .pane-ic { width: 110px; height: 110px; } }
+
+/* App-Store-Knopf (Platzhalter: /app leitet auf den App-Store-Eintrag) */
+.store-row { display: flex; gap: 12px; margin-top: 26px; }
+.cta2 .store-row { justify-content: center; }
+.store-btn { display: inline-flex; align-items: center; gap: 10px; height: 56px; padding: 0 22px 0 18px; border-radius: 16px; background: #111; color: #fff; text-decoration: none; font: 700 20px/1 "Jakarta", sans-serif; letter-spacing: -0.01em; box-shadow: 0 8px 24px rgba(0,0,0,.18); transition: transform .2s; }
+.store-btn:hover { transform: translateY(-2px); }
+.store-btn span { display: flex; flex-direction: column; align-items: flex-start; }
+.store-btn small { font-size: 11px; font-weight: 500; opacity: .8; margin-bottom: 3px; }
+.cta2 .store-btn { background: #fff; color: #111; }
