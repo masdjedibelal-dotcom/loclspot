@@ -667,3 +667,70 @@ class FigureBodyPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant FigureBodyPainter old) => old.color != color;
 }
+
+/// Aktivität auf Orts- und Gruppen-Seite: farbige Karte, Text, Zeit/Plätze, "Bin dabei".
+class ActivityJoinCard extends StatelessWidget {
+  const ActivityJoinCard({super.key, required this.m});
+  final LoclMeetup m;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final joined = store.joinedMeetup(m);
+    final mine = m.host.id == store.userId;
+    final left = m.spotsLeft;
+    final fr = [m.host, ...m.joiners].where((p) => store.following.contains(p.id)).map((p) => p.firstName).toList();
+    final meta = [
+      meetupWhen(m, store.now),
+      if (fr.isNotEmpty) '${fr.first} dabei' else if (m.joiners.isNotEmpty) '${m.joiners.length} dabei',
+      if (left != null) left == 1 ? 'noch 1 Platz' : 'noch $left Plätze',
+    ].join(' · ');
+    return Material(
+      color: activityColor(m.activity),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => showMeetup(context, m),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(meetupText(context, m), maxLines: 2, overflow: TextOverflow.ellipsis,
+                    style: LoclType.textStrong.copyWith(fontSize: 16, height: 1.25, color: const Color(0xFF111111))),
+                const SizedBox(height: 4),
+                Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            if (!mine)
+              Pressable(
+                onTap: () => toggleJoinMeetup(context, m, joined),
+                child: Container(
+                  height: 36,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: joined ? const Color(0xFF111111) : Colors.white, borderRadius: BorderRadius.circular(18)),
+                  child: Text(joined ? 'Dabei' : 'Bin dabei',
+                      style: LoclType.textStrong.copyWith(fontSize: 13, color: joined ? Colors.white : const Color(0xFF111111))),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+
+/// Thema einer Gruppe als Pin-Kategorie (Farbe + Symbol wie bei Orten).
+String groupTheme(LoclGroup g) {
+  final text = '${g.category ?? ''} ${g.name} ${g.about ?? ''}'.toLowerCase();
+  bool any(List<String> ks) => ks.any(text.contains);
+  if (g.category == 'Sport' || any(['lauf', 'run', 'sport', 'yoga', 'fußball', 'fussball', 'rad', 'bike', 'klettern', 'bouldern', 'fitness', 'tennis', 'schwimm', 'volley'])) return 'sport';
+  if (g.category == 'Draußen' || any(['park', 'see', 'isar', 'wandern', 'natur', 'draußen', 'picknick', 'berg'])) return 'outdoor';
+  if (g.category == 'Ausgehen' || any(['bar', 'party', 'club', 'feier', 'afterwork', 'nacht', 'techno', 'tanz'])) return 'bar';
+  if (g.category == 'Essen & Trinken' || any(['kaffee', 'coffee', 'brunch', 'essen', 'food', 'wein', 'bier', 'koch', 'dinner', 'frühstück'])) return 'cafe';
+  if (g.category == 'Kultur' || any(['kunst', 'museum', 'kino', 'film', 'musik', 'konzert', 'theater', 'lesen', 'buch', 'foto', 'jazz'])) return 'culture';
+  return 'other';
+}

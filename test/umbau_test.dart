@@ -157,4 +157,57 @@ void main() {
     expect(sharedNote('https://vm.tiktok.com/abc'), 'Wer kommt mit? https://vm.tiktok.com/abc');
     expect(sharedNote('x' * 500).length, 140);
   });
+
+  testWidgets('Orts-Blatt: Andrang-Zeilen, Aktivität mit Bin dabei, Ganze Seite', (tester) async {
+    await phone(tester);
+    await store.signedInChanged();
+    final s = LoclSpot(id: 'sx', placeId: 'px', category: 'sport', lat: 48.1, lng: 11.5, info: const PlaceInfo(name: 'Boulderwelt'));
+    var opened = false;
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    store.meetups = [
+      LoclMeetup(id: 'm', host: const LoclPerson(id: 'x', name: 'Max'), spotId: 'sx', activity: 'Bouldern', note: 'Bouldern für Anfänger', startsAt: store.now.add(const Duration(minutes: 40)))
+    ];
+    final ctx = tester.element(find.text('Deine Leute'));
+    showPlaceSheet(ctx, s, onOpen: () => opened = true);
+    await settle(tester);
+    expect(find.text('Boulderwelt'), findsWidgets);
+    expect(find.text('Bin dabei'), findsOneWidget);
+    expect(find.text('Ganze Seite'), findsOneWidget);
+    await tester.tap(find.text('Ganze Seite'));
+    await settle(tester);
+    expect(opened, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Aktivitäts-Seite: Wann/Wo/Plätze, freie Plätze, Chat-Hinweis', (tester) async {
+    await phone(tester);
+    await store.signedInChanged();
+    final m = LoclMeetup(id: 'm2', host: const LoclPerson(id: 'x', name: 'Max'), activity: 'Tennis', note: 'Wer spielt Tennis?', spotsNeeded: 3, startsAt: store.now.add(const Duration(hours: 2)));
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    showMeetup(tester.element(find.text('Deine Leute')), m);
+    await settle(tester);
+    expect(find.text('Wer spielt Tennis?'), findsOneWidget);
+    expect(find.text('Wann'), findsOneWidget);
+    expect(find.text('Plätze'), findsOneWidget);
+    expect(find.text('Noch 3'), findsOneWidget);
+    expect(find.text('frei'), findsNWidgets(3));
+    expect(find.textContaining('Postfach'), findsOneWidget);
+    expect(find.text('Bin dabei'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Entdecken: Top-Listen als ein Block, Alle öffnet alle Listen', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Entdecken').last);
+    await settle(tester);
+    expect(find.text('Top-Listen'), findsOneWidget);
+    expect(find.textContaining('Beste Orte'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Listen von Leuten'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Listen von Leuten'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

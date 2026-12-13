@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import '../data/interests.dart';
+import '../widgets/spot_map.dart';
+import '../widgets/home_parts.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
@@ -330,20 +333,29 @@ class _GroupScreenState extends State<GroupScreen> {
         ]),
       );
 
+  /// "Ihr mögt beide Bouldern" oder "2 Freunde sind drin".
+  String? _common(BuildContext context) {
+    final store = context.store;
+    final fr = _members.where((p) => p.id != store.userId && store.following.contains(p.id)).toList();
+    if (fr.isNotEmpty) return fr.length == 1 ? '${fr[0].firstName} ist auch drin' : '${fr[0].firstName} und ${fr.length - 1} ${fr.length == 2 ? 'Freund' : 'Freunde'} sind drin';
+    final mine = store.interests;
+    final both = groupInterests(_group).where(mine.contains).take(2).toList();
+    if (both.isEmpty) return null;
+    return 'Ihr mögt beide ${both.join(' und ')}';
+  }
+
   Widget _cover(BuildContext context) {
     final store = context.store;
     final member = store.isMember(_group.id);
     return SizedBox(
       height: _coverH,
       child: Stack(fit: StackFit.expand, children: [
-        // Ohne Titelbild: ruhiger dunkler Verlauf statt pinker Fläche.
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft, end: Alignment.bottomRight,
-              colors: [Color.lerp(_group.color, const Color(0xFF1C1C1E), 0.55)!, const Color(0xFF1C1C1E)],
-            ),
-          ),
+        // Ohne Titelbild: Farbe und Symbol des Themas (wie Pins und Karten).
+        Container(
+          color: placeColors(groupTheme(_group)).$1,
+          alignment: const Alignment(0.7, -0.3),
+          child: Icon(groupTheme(_group) == 'other' ? Icons.groups_rounded : categoryIcon(groupTheme(_group)),
+              size: 120, color: placeColors(groupTheme(_group)).$2.withValues(alpha: 0.35)),
         ),
         if (_group.coverUrl != null) NetImage(_group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
         DecoratedBox(
@@ -369,6 +381,14 @@ class _GroupScreenState extends State<GroupScreen> {
               const SizedBox(height: 6),
               Text(_group.about!, maxLines: 3, overflow: TextOverflow.ellipsis,
                   style: LoclType.text.copyWith(color: Colors.white.withValues(alpha: 0.92), fontSize: 15)),
+            ],
+            if (_common(context) case final c?) ...[
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+                child: Text(c, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: const Color(0xFF111111))),
+              ),
             ],
             const SizedBox(height: 12),
             Row(children: [
@@ -529,6 +549,65 @@ class _GroupScreenState extends State<GroupScreen> {
       body: Stack(children: [
         ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
           _cover(context),
+          // Aktivitäten zuerst (wie im Entwurf), mit dem einen Plus.
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
+            child: Row(children: [
+              Expanded(
+                child: Text(meetups.isEmpty ? 'Aktivitäten' : '${meetups.length} ${meetups.length == 1 ? 'Aktivität' : 'Aktivitäten'} offen',
+                    style: LoclType.heading.copyWith(fontSize: 19)),
+              ),
+              if (member)
+                Semantics(
+                  button: true,
+                  label: 'Aktivität starten',
+                  excludeSemantics: true,
+                  child: Pressable(
+                    onTap: () => startMeetupAnywhere(context, group: _group),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: LoclColors.pink,
+                        shape: BoxShape.circle,
+                        boxShadow: [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))],
+                      ),
+                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 22),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          if (meetups.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(color: const Color(0xFFFFD6E4), borderRadius: BorderRadius.circular(14)),
+                child: Text(member ? 'Gerade nichts geplant. Starte du was.' : 'Gerade nichts geplant.',
+                    style: LoclType.textStrong.copyWith(fontSize: 14, fontWeight: FontWeight.w600)),
+              ),
+            )
+          else ...[
+            for (final m in meetups.take(4))
+              Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: ActivityJoinCard(m: m)),
+            if (meetups.length > 4)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton(
+                    onPressed: () => _allMeetups(meetups),
+                    style: TextButton.styleFrom(foregroundColor: LoclColors.ink, padding: EdgeInsets.zero),
+                    child: Text('Alle ${meetups.length} Aktivitäten', style: LoclType.textStrong.copyWith(fontSize: 14, decoration: TextDecoration.underline)),
+                  ),
+                ),
+              ),
+          ],
+          // Chat: hier redet die Gruppe.
+          _heading('Chat'),
+          _chatWindow(context),
           if (_events.isNotEmpty) ...[
             _heading('Events'),
             SwipeCards(
@@ -538,30 +617,6 @@ class _GroupScreenState extends State<GroupScreen> {
               itemBuilder: (_, i) => EventCard(event: _events[i], spot: store.spot(_events[i].spotId), going: store.isGoing(_events[i].id), live: _events[i].isLive(store.now)),
             ),
           ],
-          // Chat zuerst: hier passiert's gerade.
-          _heading('Chat'),
-          _chatWindow(context),
-          _heading('Aktivitäten', onAll: meetups.length > 5 ? () => _allMeetups(meetups) : null),
-          if (meetups.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: EmptyCard(
-                title: 'Gerade nichts geplant',
-                action: member ? 'Aktivität starten' : null,
-                onAction: () => startMeetupAnywhere(context, group: _group),
-              ),
-            )
-          else
-            SizedBox(
-              height: textScaled(context, 240),
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  for (final m in meetups.take(5)) Padding(padding: const EdgeInsets.only(right: 10), child: Align(alignment: Alignment.topLeft, child: MeetupMini(meetup: m))),
-                ],
-              ),
-            ),
           if (_places.isNotEmpty) ...[
             _heading('Orte der Gruppe', onAll: _places.length > 10 ? _allPlaces : null),
             SizedBox(

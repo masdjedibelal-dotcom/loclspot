@@ -91,17 +91,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     return null;
   }
 
-  /// Farbe/Symbol der Gruppe nach Thema (dieselben Farben wie die Pins).
-  String _theme(LoclGroup g) {
-    final text = '${g.category ?? ''} ${g.name} ${g.about ?? ''}'.toLowerCase();
-    bool has(String k) => filters[k]!.any(text.contains) || (g.category == k);
-    if (has('Sport')) return 'sport';
-    if (has('Draußen')) return 'outdoor';
-    if (has('Ausgehen')) return 'bar';
-    if (has('Essen & Trinken')) return 'cafe';
-    if (has('Kultur')) return 'culture';
-    return 'other';
-  }
+  String _theme(LoclGroup g) => groupTheme(g);
 
   /// "340 Mitglieder · 3 Aktivitäten offen"
   String _meta(LoclGroup g) {
