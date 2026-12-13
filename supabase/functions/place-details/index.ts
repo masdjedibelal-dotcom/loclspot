@@ -6,9 +6,10 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
 
-const CARD = "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location";
+// rating/userRatingCount nur intern fürs Ranking (nie angezeigt, nicht gespeichert).
+const CARD = "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location,rating,userRatingCount";
 const FULL = CARD +
-  ",formattedAddress,rating,userRatingCount,currentOpeningHours.openNow,regularOpeningHours.weekdayDescriptions," +
+  ",formattedAddress,currentOpeningHours.openNow,regularOpeningHours.weekdayDescriptions," +
   "googleMapsUri,websiteUri,editorialSummary,photos,internationalPhoneNumber,nationalPhoneNumber,reservable";
 
 const cors = {
@@ -66,11 +67,11 @@ Deno.serve(async (req) => {
       shortAddress: p.shortFormattedAddress ?? null,
       lat: p.location?.latitude ?? null,
       lng: p.location?.longitude ?? null,
+      rating: p.rating ?? null,
+      ratingCount: p.userRatingCount ?? null,
     };
     if (full) {
       out.address = p.formattedAddress ?? null;
-      out.rating = p.rating ?? null;
-      out.ratingCount = p.userRatingCount ?? null;
       out.openNow = p.currentOpeningHours?.openNow ?? null;
       out.hours = p.regularOpeningHours?.weekdayDescriptions ?? [];
       out.mapsUri = p.googleMapsUri ?? null;

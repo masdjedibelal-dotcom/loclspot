@@ -608,8 +608,8 @@ class _SpotMapState extends State<SpotMap> {
     // besten ruhigen Spots bis 4 Pins, damit die Karte nie leer ist.
     bool live(LoclSpot s) => widget.pins[s.id]?.notable ?? false;
     final ordered = [...inView.where(live), ...inView.where((s) => !live(s))];
-    final liveCount = inView.where(live).length;
-    final limit = liveCount >= 4 ? widget.maxPins : 4;
+    // Immer bis maxPins: die Karte zeigt dieselben Spots wie der Feed.
+    final limit = widget.maxPins;
     final out = <LoclSpot>[];
     final me = widget.myPosition;
     // Ein Pin braucht ~95 x 95 pt (Kachel + Avatar-Leiste): so weit auseinander.
@@ -795,7 +795,10 @@ class _SpotMapState extends State<SpotMap> {
       },
     );
     // Neue Gegend lädt erst auf Knopfdruck (Belal 12.12. spät).
-    if (!widget.searchButton || _pending == null) return map;
+    // Immer derselbe Baum (Stack > Positioned.fill > GoogleMap): sonst baut
+    // Flutter die Karte neu, sobald der Knopf erscheint, und sie springt
+    // auf den Startpunkt zurück.
+    if (!widget.searchButton) return map;
     return Stack(children: [
       Positioned.fill(child: map),
       Positioned(

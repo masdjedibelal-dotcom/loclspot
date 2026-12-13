@@ -232,6 +232,24 @@ class LoclStore extends ChangeNotifier {
     }
   }
 
+  /// Alle bekannten Spots bis [km] um mich aus der Datenbank (für die
+  /// Auto-Reichweite im Feed). Einmal pro Reichweite und Sitzung.
+  final Set<int> _areaLoaded = {};
+  Future<void> loadArea(double km) async {
+    if (!hasLocation || !_areaLoaded.add(km.round())) return;
+    try {
+      final spots = await api.spotsInArea(lat, lng, km);
+      for (final s in spots) {
+        s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
+        _remember(s);
+      }
+      notifyListeners();
+    } catch (e) {
+      _areaLoaded.remove(km.round());
+      debugPrint('LoclStore.loadArea: $e');
+    }
+  }
+
   /// Beliebt in deiner Stadt: größerer Umkreis, nach dale-Ranking und Jahreszeit,
   /// unabhängig von der Entfernung.
   List<LoclSpot> cityTop = [];

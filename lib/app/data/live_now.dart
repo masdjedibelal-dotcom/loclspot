@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import '../widgets/spot_map.dart';
 import 'locl_store.dart';
 import 'interests.dart';
@@ -12,7 +13,21 @@ String walkText(double? km) {
 }
 
 /// Umkreis des Jetzt-Feeds: ca. 20 Minuten zu Fuß.
-const feedRadiusKm = 1.5;
+const feedRadiusKm = 1.6;
+
+/// Erreichbarkeit statt Kilometer (Belal 13.12.): Luftlinie in km.
+const reachOptions = <(double, String, String)>[
+  (0.8, '10 Min. zu Fuß', 'walk'),
+  (1.6, '20 Min. zu Fuß', 'walk'),
+  (12.0, '30 Min. mit dem Auto', 'car'),
+  (25.0, '1 Std. mit dem Auto', 'car'),
+];
+String reachLabel(double km) {
+  for (final r in reachOptions) {
+    if (km <= r.$1) return r.$2;
+  }
+  return reachOptions.last.$2;
+}
 
 String hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
@@ -198,7 +213,22 @@ class LiveNow {
       personal: (store.isSaved(s.id) ? 1 : 0) + (store.interestScore(spotInterests(s)) > 0 ? 2 : 0),
       unseen: unseen > 0,
       base: store.daleScore(s),
+      quality: quality(s),
     );
+  }
+
+  /// Qualität 0–10 aus Google-Bewertung (nur intern, nie angezeigt):
+  /// Bayes-Mittel, damit 5,0 bei 3 Stimmen nicht vor 4,6 bei 2.000 landet,
+  /// plus etwas Bekanntheit (viele Stimmen).
+  static double quality(LoclSpot s) {
+    final r = s.info?.rating;
+    final v = s.info?.ratingCount ?? 0;
+    if (r == null || v == 0) return 2; // unbekannt: unten im Mittelfeld
+    const m = 150.0, c = 4.2;
+    final bayes = (v * r + m * c) / (v + m);
+    final stars = ((bayes - 3.9) / 0.9).clamp(0.0, 1.0) * 8; // 3,9 → 0 … 4,8 → 8
+    final fame = (math.log(v + 1) / math.ln10 / 4).clamp(0.0, 1.0) * 2; // bis ~10.000 Stimmen
+    return stars + fame;
   }
 
   /// Gleiches Ranking für Aktivitäten (Gesuche).
@@ -272,9 +302,12 @@ class Ranking {
     int personal = 0,
     bool unseen = false,
     double base = 0,
+    double quality = 0,
   }) {
-    final d = (km ?? 5).clamp(0, 15).toDouble();
+    // Entfernung zählt wenig: alles in der gewählten Erreichbarkeit ist
+    // "erreichbar", die Qualität entscheidet (Belal 13.12.).
+    final d = (km ?? 5).clamp(0, 30).toDouble();
     final fresh = freshMinutes == null ? 0.0 : (1 - (freshMinutes.clamp(0, 240) / 240)) * 3;
-    return friends * 40.0 + (busy.clamp(0, 12)) * 4.0 - d * 2.0 + fresh + personal * 1.5 + (unseen ? 2 : 0) + base * 0.3;
+    return friends * 40.0 + (busy.clamp(0, 12)) * 4.0 + quality * 2.5 - d * 0.4 + fresh + personal * 1.5 + (unseen ? 2 : 0) + base * 0.3;
   }
 }

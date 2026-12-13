@@ -69,9 +69,12 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       setState(() {
         _radius = prefs.getDouble('feed_radius_km') ?? feedRadiusKm;
+        // Alte Werte (1/1,5/3/5 km) auf die neue Erreichbarkeit abbilden.
+        if (!reachOptions.any((r) => r.$1 == _radius)) _radius = _radius <= 1 ? 0.8 : _radius <= 3 ? 1.6 : 12;
         _explain = !(prefs.getBool('explain_seen') ?? false);
         _pushDenied = denied;
       });
+      _loadReach();
     });
     _scroll.addListener(_maybeMore);
   }
@@ -190,11 +193,11 @@ class _HomeScreenState extends State<HomeScreen> {
     return context.store.located.any((s) => (s.distanceKm ?? 99) <= 5 && ok(s));
   }
 
-  static String _km(double km) => '${km == km.roundToDouble() ? km.toInt() : km.toStringAsFixed(1).replaceAll('.', ',')} km';
 
   Future<void> _pickRadius(BuildContext b) async {
     final v = await showGlassMenu<double>(b, [
-      for (final km in const [1.0, 1.5, 3.0, 5.0]) GlassMenuItem(km, Icons.radar_rounded, 'Umkreis ${_km(km)}', selected: _radius == km),
+      for (final r in reachOptions)
+        GlassMenuItem(r.$1, r.$3 == 'walk' ? Icons.directions_walk_rounded : Icons.directions_car_rounded, r.$2, selected: reachLabel(_radius) == r.$2),
     ]);
     if (v == null || !mounted) return;
     setState(() {
@@ -202,6 +205,29 @@ class _HomeScreenState extends State<HomeScreen> {
       _feedCount = 10;
     });
     (await SharedPreferences.getInstance()).setDouble('feed_radius_km', v);
+    _loadReach();
+  }
+
+  /// EINE Regel für Feed und Karte: welche Spots überhaupt in Frage kommen
+  /// (Filter, Name bekannt, keine Kinos ohne Grund). Der Feed nimmt davon die
+  /// in Reichweite, die Karte die im Ausschnitt. Beide nach [LiveNow.rank].
+  List<LoclSpot> _pool(LiveNow live) {
+    final ok = _matcher(_filter, live);
+    return context.store.located
+        .where((s) => s.hasName && !s.isBlocked && s.category != 'other')
+        .where((s) => _filter != null ? ok(s) : (live.showsUp(s) || !s.isVenue))
+        .toList();
+  }
+
+  /// Größere Reichweite (Auto): Spots bis dorthin aus der Datenbank holen und
+  /// für die nächsten Kandidaten Name/Bewertung laden.
+  Future<void> _loadReach() async {
+    final store = context.store;
+    if (_radius > 2) await store.loadArea(_radius);
+    if (!mounted) return;
+    final cand = store.located.where((s) => s.info == null && (s.distanceKm ?? 99) <= _radius).toList()
+      ..sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
+    await store.ensureInfo(cand.take(60).toList());
   }
 
   List<LoclSpot> _feedSpots(LiveNow live) {
@@ -218,15 +244,12 @@ class _HomeScreenState extends State<HomeScreen> {
           if (store.spot(id) case final s?) s
       ];
     } else {
-      final ok = _matcher(_filter, live);
       // Fester Umkreis (ca. 20 Min. zu Fuß). Ohne Filter nur Spots mit echtem
       // Grund; ruhige Spots stehen in Ideen.
       // "Alles": erst Spots mit Grund (Freunde, Leute, Momente, Events), danach
       // gute Orte im Umkreis. Nur Freunde gibt es über den Freunde-Schalter.
-      list = store.located
+      list = _pool(live)
           .where((s) => (s.distanceKm ?? 99) <= _radius || (live.friends[s.id]?.isNotEmpty ?? false))
-          .where((s) => s.hasName && !s.isBlocked && s.category != 'other')
-          .where((s) => _filter != null ? ok(s) : (live.showsUp(s) || !s.isVenue))
           .toList();
     }
     // Dieselbe Reihenfolge wie auf der Karte: das gemeinsame Ranking.
@@ -285,8 +308,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildMap(LiveNow live) {
     final store = context.store;
-    final f = _filter;
-    final spots = store.located.where(_matcher(f, live)).toList();
+    final spots = _pool(live);
     final items = _nowItems(live);
     final top = MediaQuery.paddingOf(context).top;
 
@@ -553,7 +575,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   final d? => 'Jetzt bei dir in $d',
                   null => 'Jetzt bei dir',
                 },
-                action: '${_km(_radius)} ▾',
+                action: '${reachLabel(_radius)} ▾',
                 onAction: () => _pickRadius(b),
               ),
             ),
@@ -563,7 +585,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
                 child: _filter == null
                     ? EmptyCard(
-                        title: 'Gerade ist im Umkreis von ${_km(_radius)} nichts los',
+                        title: 'Gerade nichts in ${reachLabel(_radius)}',
                         action: 'Ideen ansehen',
                         onAction: () => ShellScreen.goTo(context, ShellTab.discover),
                       )
