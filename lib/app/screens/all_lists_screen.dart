@@ -7,6 +7,50 @@ import '../widgets/common.dart';
 
 /// System-Listen von dale (eigene Bewertung, ohne Ketten): Chip-Name, Titel,
 /// Kategorie, Farbe, Symbol. Dieselben Kategorien wie die Pin-Farben.
+/// Umschalter Nähe | Stadt mit klar markiertem aktivem Teil (schwarz),
+/// überall gleich: Entdecken, alle Top-Listen, einzelne Liste.
+class NearCityToggle extends StatelessWidget {
+  const NearCityToggle({super.key, required this.near, required this.onChanged});
+  final bool near;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget part(bool n, IconData icon, String label) {
+      final on = near == n;
+      return Semantics(
+        button: true,
+        selected: on,
+        label: label,
+        excludeSemantics: true,
+        child: GestureDetector(
+          onTap: () => onChanged(n),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(color: on ? const Color(0xFF111111) : Colors.transparent, borderRadius: BorderRadius.circular(999)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icon, size: 15, color: on ? Colors.white : const Color(0xFF666666)),
+              const SizedBox(width: 4),
+              Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: on ? Colors.white : const Color(0xFF666666))),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(color: const Color(0xFFF0F0F0), borderRadius: BorderRadius.circular(999)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        part(true, Icons.near_me_rounded, 'Nähe'),
+        part(false, Icons.location_city_rounded, 'Stadt'),
+      ]),
+    );
+  }
+}
+
 final systemLists = <(String, String, String, Color, IconData)>[
   ('Kaffee', 'Top Kaffee', 'cafe', LoclColors.sun, Icons.local_cafe_rounded),
   ('Draußen', 'Parks & Seen', 'outdoor', LoclColors.mint, Icons.park_rounded),
@@ -18,14 +62,20 @@ final systemLists = <(String, String, String, Color, IconData)>[
 ];
 
 /// "Alle" bei den Top-Listen: alle System-Listen als Kacheln.
-class TopListsScreen extends StatelessWidget {
+class TopListsScreen extends StatefulWidget {
   const TopListsScreen({super.key, required this.maxKm});
   final double maxKm;
 
   @override
+  State<TopListsScreen> createState() => _TopListsScreenState();
+}
+
+class _TopListsScreenState extends State<TopListsScreen> {
+  late double maxKm = widget.maxKm;
+
+  @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final near = maxKm < 25;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       store.ensureCovers([for (final l in systemLists) ...store.cityList(l.$3, maxKm: maxKm).take(1)]);
     });
@@ -34,7 +84,16 @@ class TopListsScreen extends StatelessWidget {
       body: SafeArea(
         bottom: false,
         child: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-          TabHeader(title: near ? 'Top-Listen in der Nähe' : 'Top-Listen', leading: const BackButtonRound()),
+          // Kurzer Titel in einer Zeile, Umschalter rechts (Belal 13.12.).
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 16, 14),
+            child: Row(children: [
+              const BackButtonRound(),
+              const SizedBox(width: 10),
+              Expanded(child: Text('Top-Listen', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 26))),
+              NearCityToggle(near: maxKm < 25, onChanged: (n) => setState(() => maxKm = n ? 4 : 25)),
+            ]),
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: GridView.count(
@@ -43,10 +102,10 @@ class TopListsScreen extends StatelessWidget {
               physics: const NeverScrollableScrollPhysics(),
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: 1.1,
+              childAspectRatio: 0.95,
               children: [
                 for (final (_, title, cat, color, icon) in systemLists)
-                  TopListTile(title: title, category: cat, color: color, icon: icon, maxKm: maxKm),
+                  TopListTile(key: ValueKey('$cat$maxKm'), title: title, category: cat, color: color, icon: icon, maxKm: maxKm),
               ],
             ),
           ),

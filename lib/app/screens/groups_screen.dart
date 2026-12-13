@@ -266,8 +266,10 @@ class _GroupTile extends StatelessWidget {
   }
 }
 
-/// "Deine Gruppen" wie im Entwurf: Kachel, Name, Live-Zeile, Chat; darunter
-/// in Themenfarbe die nächste Aktivität mit "Bin dabei" und dem Plus.
+/// "Deine Gruppen" (Belal 13.12.: einladender, weniger überladen): großes
+/// Bild der Gruppe mit Name, Mitglieder und Live-Punkt als Symbole, Chat oben
+/// rechts, die nächste Aktivität als kleine weiße Pille. Kein Plus/Bin dabei
+/// mehr auf der Karte (das steht auf der Gruppenseite).
 class _MyGroupCard extends StatelessWidget {
   const _MyGroupCard({required this.group, required this.theme});
   final LoclGroup group;
@@ -277,109 +279,88 @@ class _MyGroupCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final (bg, fg) = placeColors(theme);
-    final soft = Color.lerp(bg, Colors.white, 0.55)!;
     final open = _open(context, group);
     final next = open.firstOrNull;
-    final live = open.isEmpty
-        ? (group.ownerId == store.userId ? 'Von dir · ${membersText(group.memberCount)}' : membersText(group.memberCount))
-        : '${open.length == 1 ? '1 Aktivität' : '${open.length} Aktivitäten'} offen · ${membersText(group.memberCount)}';
-    final joined = next != null && store.joinedMeetup(next);
-    final mine = next != null && next.host.id == store.userId;
-    return Container(
-      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFEAEAEA))),
-      clipBehavior: Clip.antiAlias,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        InkWell(
-          onTap: () => LoclRoutes.group(context, group),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
-            child: Row(children: [
-              _GroupTile(group: group, theme: theme),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15)),
-                  const SizedBox(height: 2),
-                  Row(children: [
-                    if (open.isNotEmpty) ...[
-                      const LiveDot(color: Color(0xFFC8466E)),
-                      const SizedBox(width: 5),
-                    ],
-                    Flexible(
-                      child: Text(live, maxLines: 1, overflow: TextOverflow.ellipsis,
-                          style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink)),
-                    ),
-                  ]),
-                ]),
+    const white = Colors.white;
+    final meta = LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: white);
+    return Pressable(
+      onTap: () => LoclRoutes.group(context, group),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(22),
+        child: SizedBox(
+          height: textScaled(context, 150),
+          child: Stack(fit: StackFit.expand, children: [
+            Container(color: bg, alignment: const Alignment(0.8, -0.2), child: Icon(theme == 'other' ? Icons.groups_rounded : categoryIcon(theme), color: fg.withValues(alpha: 0.35), size: 90)),
+            if (group.coverUrl != null) NetImage(group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x22000000), Color(0xB0000000)], stops: [0, 0.4, 1]),
               ),
-              RoundIconButton(icon: Icons.chat_bubble_outline_rounded, label: 'Chat', onPressed: () => LoclRoutes.groupChat(context, group)),
-            ]),
-          ),
-        ),
-        Container(
-          decoration: BoxDecoration(color: soft, border: const Border(top: BorderSide(color: Color(0xFFEAEAEA)))),
-          padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
-          child: Row(children: [
-            Expanded(
-              child: next == null
-                  ? Text('Noch nichts geplant. Starte was.', style: LoclType.textStrong.copyWith(fontSize: 13))
-                  : InkWell(
-                      onTap: () => showMeetup(context, next),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        // Ohne Label-Text: Symbol der Aktivität + Text, darunter Uhr/Ort als Symbole.
-                        Row(children: [
-                          Icon(activityIcon(next.activity ?? ''), size: 15, color: fg),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(meetupText(context, next).isEmpty ? (next.activity ?? 'Aktivität') : meetupText(context, next),
-                                maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13)),
-                          ),
-                        ]),
-                        const SizedBox(height: 3),
-                        Row(children: [
-                          const Icon(Icons.schedule_rounded, size: 13, color: Color(0xFF666666)),
-                          const SizedBox(width: 3),
-                          Text(meetupWhen(next, store.now).replaceFirst('Um ', ''), style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
-                          const SizedBox(width: 8),
-                          const Icon(Icons.place_rounded, size: 13, color: Color(0xFF666666)),
-                          const SizedBox(width: 2),
-                          Flexible(
-                            child: Text(meetupWhere(context, next),
-                                maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
-                          ),
-                        ]),
-                      ]),
-                    ),
             ),
-            if (next != null && !mine) ...[
-              const SizedBox(width: 8),
-              Pressable(
-                onTap: () => toggleJoinMeetup(context, next, joined),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                  decoration: BoxDecoration(color: joined ? const Color(0xFF111111) : Colors.white, borderRadius: BorderRadius.circular(14)),
-                  child: Text(joined ? 'Dabei' : 'Bin dabei', style: LoclType.textStrong.copyWith(fontSize: 12, color: joined ? Colors.white : const Color(0xFF111111))),
+            Positioned(
+              top: 10,
+              right: 10,
+              child: Semantics(
+                button: true,
+                label: 'Chat',
+                child: Pressable(
+                  onTap: () => LoclRoutes.groupChat(context, group),
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle),
+                    child: const Icon(Icons.chat_bubble_outline_rounded, size: 18, color: Color(0xFF111111)),
+                  ),
                 ),
               ),
-            ],
-            const SizedBox(width: 8),
-            Semantics(
-              button: true,
-              label: 'Aktivität in ${group.name} starten',
-              excludeSemantics: true,
-              child: Pressable(
-                onTap: () => startMeetupAnywhere(context, group: group),
-                child: Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle),
-                  child: const Icon(Icons.add_rounded, color: Colors.white, size: 19),
-                ),
-              ),
+            ),
+            Positioned(
+              left: 14,
+              right: 14,
+              bottom: 12,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 20, color: white)),
+                const SizedBox(height: 4),
+                Row(children: [
+                  const Icon(Icons.people_alt_rounded, size: 14, color: white),
+                  const SizedBox(width: 4),
+                  Text('${group.memberCount}', style: meta),
+                  if (open.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    const LiveDot(color: Color(0xFFFF5C8A)),
+                    const SizedBox(width: 4),
+                    Text('${open.length} offen', style: meta),
+                  ],
+                  if (group.ownerId == store.userId) ...[
+                    const SizedBox(width: 10),
+                    const Icon(Icons.star_rounded, size: 14, color: white),
+                  ],
+                  const Spacer(),
+                  if (next != null)
+                    Flexible(
+                      flex: 3,
+                      child: Pressable(
+                        onTap: () => showMeetup(context, next),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(color: white, borderRadius: BorderRadius.circular(999)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(activityIcon(next.activity ?? ''), size: 14, color: const Color(0xFF111111)),
+                            const SizedBox(width: 5),
+                            Flexible(
+                              child: Text(meetupWhen(next, store.now).replaceFirst('Um ', ''),
+                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 12, color: const Color(0xFF111111))),
+                            ),
+                          ]),
+                        ),
+                      ),
+                    ),
+                ]),
+              ]),
             ),
           ]),
         ),
-      ]),
+      ),
     );
   }
 }

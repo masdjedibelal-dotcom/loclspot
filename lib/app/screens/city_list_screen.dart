@@ -3,6 +3,7 @@ import '../../design/locl_design.dart';
 import '../routes.dart';
 import '../widgets/common.dart';
 import '../widgets/spot_map.dart' show categoryIcon;
+import 'all_lists_screen.dart' show NearCityToggle;
 
 /// Automatische Stadt-Liste, z. B. "Top Kaffee in deiner Stadt".
 class CityListScreen extends StatefulWidget {
@@ -58,44 +59,47 @@ class _CityListScreenState extends State<CityListScreen> {
           color: LoclColors.pink,
           onRefresh: _load,
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-          const Align(alignment: Alignment.centerLeft, child: BackButtonRound()),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(color: widget.color, borderRadius: BorderRadius.circular(26)),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('STADT-LISTE', style: LoclType.label.copyWith(color: LoclColors.onColor(widget.color))),
-              const SizedBox(height: 6),
-              Text(widget.title.replaceAll(' in der Nähe', ''), style: LoclType.title.copyWith(fontSize: 30, color: LoclColors.onColor(widget.color))),
-            ]),
-          ),
-          const SizedBox(height: 12),
-          // Umschalter direkt an der Liste: Umgebung (4 km) oder ganze Stadt.
-          Container(
-            padding: const EdgeInsets.all(4),
-            decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(999)),
-            child: Row(children: [
-              for (final (label, km) in const [('In deiner Umgebung', 4.0), ('Ganze Stadt', 25.0)])
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () {
-                      setState(() => _maxKm = km);
-                      _load();
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      height: 38,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: _maxKm == km ? LoclColors.white : Colors.transparent,
-                        borderRadius: BorderRadius.circular(999),
-                        boxShadow: _maxKm == km ? const [BoxShadow(color: Color(0x14000000), blurRadius: 8, offset: Offset(0, 2))] : null,
-                      ),
-                      child: Text(label, style: LoclType.textStrong.copyWith(fontSize: 14, color: _maxKm == km ? LoclColors.ink : LoclColors.ink.withValues(alpha: 0.55))),
-                    ),
+          // Kopf wie die Listen-Kacheln (Belal 13.12.): Foto des besten Orts,
+          // Titel weiß darauf, Zurück oben links; darunter der Umschalter.
+          ClipRRect(
+            borderRadius: BorderRadius.circular(26),
+            child: SizedBox(
+              height: 190,
+              child: Stack(fit: StackFit.expand, children: [
+                Container(color: widget.color, alignment: const Alignment(0.85, 0), child: Icon(categoryIcon(widget.category), size: 90, color: Colors.black.withValues(alpha: 0.12))),
+                if (spots.isNotEmpty && store.coverFor(spots.first) != null)
+                  NetImage(store.coverFor(spots.first)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x33000000), Color(0x00000000), Color(0xB0000000)], stops: [0, 0.35, 1]),
                   ),
                 ),
-            ]),
+                const Positioned(left: 10, top: 10, child: BackButtonRound()),
+                Positioned(
+                  left: 18,
+                  right: 18,
+                  bottom: 16,
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Expanded(
+                      child: Text(widget.title.replaceAll(' in der Nähe', ''),
+                          maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 28, color: Colors.white)),
+                    ),
+                    Icon(categoryIcon(widget.category), color: Colors.white, size: 22),
+                  ]),
+                ),
+              ]),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: NearCityToggle(
+              near: _maxKm < 25,
+              onChanged: (n) {
+                setState(() => _maxKm = n ? 4 : 25);
+                _load();
+              },
+            ),
           ),
           const SizedBox(height: 14),
           if (_order == null)
@@ -122,7 +126,7 @@ class _CityListScreenState extends State<CityListScreen> {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(spots[i].name, style: LoclType.card.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
-                        Text(spots[i].meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text([spots[i].categoryLabel, if (spots[i].distanceText.isNotEmpty) spots[i].distanceText].join(' · '), style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ]),
                     ),
                     const Icon(Icons.chevron_right_rounded),

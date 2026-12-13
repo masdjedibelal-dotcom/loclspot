@@ -180,7 +180,7 @@ class _ListsScreenState extends State<ListsScreen> {
             // ihre 5 besten Orte; Umgebung / Ganze Stadt; "Alle" = alle Listen.
             title('Top-Listen',
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  SmallChip(label: _nearOnly ? 'Umgebung' : 'Ganze Stadt', selected: false, onTap: () => setState(() => _nearOnly = !_nearOnly)),
+                  NearCityToggle(near: _nearOnly, onChanged: (n) => setState(() => _nearOnly = n)),
                   TextButton(
                     onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => TopListsScreen(maxKm: _maxKm))),
                     style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
