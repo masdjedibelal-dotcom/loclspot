@@ -90,7 +90,7 @@ function b64(buf: ArrayBuffer) {
 export async function faces(db: any, max = 8) {
   if (!Deno.env.get("ANTHROPIC_API_KEY")) return { error: "kein ANTHROPIC_API_KEY" };
   const { data: bots } = await db.from("profiles").select("id, display_name, avatar_url, persona:demo_personas(age)").eq("is_demo", true);
-  const half = (bots ?? []).filter((b: any) => hash(b.id) < 0.5);
+  const half = bots ?? []; // Belal 13.12.: alle Bots bekommen ein Foto
   const todo = half.filter((b: any) => !String(b.avatar_url ?? "").includes("/avatars/demo-faces/"));
   if (!todo.length) return { offen: 0, half: half.length };
   const g = await ask([{ type: "text", text: `Welches Geschlecht verbindet man üblicherweise mit diesen Vornamen? x = unklar.\n${todo.map((b: any, i: number) => `${i}: ${b.display_name}`).join("\n")}` }], genderSchema);
@@ -99,14 +99,35 @@ export async function faces(db: any, max = 8) {
   const pool = await commonsFaces(db);
   log.push(`Commons-KI-Gesichter: ${pool.length}`);
   let done = 0;
-  for (let round = 0; round < 6 && done < max; round++) {
+  for (let round = 0; round < 8 && done < max; round++) {
     // 5 frische Gesichter holen und von Claude prüfen lassen
     const imgs: { buf: ArrayBuffer; type: string; src: string }[] = [];
+    const BROWSER = { "User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15", "Accept": "image/avif,image/webp,image/jpeg,image/*,*/*;q=0.8", "Accept-Language": "de-DE,de;q=0.9" };
+    const isJpeg = (b: ArrayBuffer) => { const u = new Uint8Array(b); return u.length > 20000 && u[0] === 0xff && u[1] === 0xd8; };
     for (let k = 0; k < 5; k++) {
-      const r = await fetch(`https://thispersondoesnotexist.com/?${crypto.randomUUID()}`, { headers: { "User-Agent": "Mozilla/5.0 (locl-demo)" } });
-      if (r.ok && (r.headers.get("content-type") ?? "").includes("image")) imgs.push({ buf: await r.arrayBuffer(), type: "image/jpeg", src: crypto.randomUUID() });
-      else { if (k === 0) log.push(`thispersondoesnotexist: HTTP ${r.status}`); break; }
+      try {
+        const r = await fetch(`https://thispersondoesnotexist.com/?${crypto.randomUUID()}`, { headers: BROWSER });
+        const buf = await r.arrayBuffer();
+        if (r.ok && isJpeg(buf)) imgs.push({ buf, type: "image/jpeg", src: crypto.randomUUID() });
+        else { if (round === 0 && k === 0) log.push(`thispersondoesnotexist: HTTP ${r.status} ${r.headers.get("content-type")} ${buf.byteLength}`); break; }
+      } catch (e) { if (round === 0) log.push(`thispersondoesnotexist: ${e}`); break; }
       await new Promise((ok) => setTimeout(ok, 400));
+    }
+    // Zweite Quelle: this-person-does-not-exist.com (StyleGAN, Geschlecht/Alter wählbar)
+    const open = want.filter((b: any) => !b.got);
+    for (let k = 0; imgs.length < 5 && k < open.length && k < 5; k++) {
+      const b = open[(round * 5 + k) % open.length];
+      const gender = b.gender === "f" ? "female" : b.gender === "m" ? "male" : "all";
+      const age = b.age < 26 ? "19-25" : b.age < 36 ? "26-35" : "35-50";
+      try {
+        const r = await fetch(`https://this-person-does-not-exist.com/new?time=${Date.now()}&gender=${gender}&age=${age}&etnic=all`, { headers: BROWSER });
+        const j = r.ok ? await r.json().catch(() => null) : null;
+        if (!j?.src) { if (round === 0 && k === 0) log.push(`tpdne2: HTTP ${r.status}`); break; }
+        const ir = await fetch(`https://this-person-does-not-exist.com${j.src}`, { headers: BROWSER });
+        const buf = await ir.arrayBuffer();
+        if (ir.ok && isJpeg(buf)) imgs.push({ buf, type: "image/jpeg", src: j.src });
+        else if (round === 0 && k === 0) log.push(`tpdne2 Bild: HTTP ${ir.status} ${buf.byteLength}`);
+      } catch (e) { if (round === 0 && k === 0) log.push(`tpdne2: ${e}`); break; }
     }
     // Ersatz: KI-generierte Gesichter auf Wikimedia Commons (gemeinfrei, keine echten Personen)
     while (imgs.length < 5 && pool.length) {
@@ -123,7 +144,7 @@ export async function faces(db: any, max = 8) {
     for (const f of c.faces ?? []) {
       const im = imgs[f.i];
       if (!im || !f.usable || done >= max) continue;
-      const bot = want.find((b: any) => !b.got && (b.gender === f.gender || b.gender === "x") && Math.abs(b.age - f.age) <= 8);
+      const bot = want.find((b: any) => !b.got && (b.gender === f.gender || b.gender === "x") && Math.abs(b.age - f.age) <= 10);
       if (!bot) continue;
       const path = `demo-faces/${key(im.src)}.${im.type.split("/")[1].replace("jpeg", "jpg")}`;
       const up = await db.storage.from("avatars").upload(path, im.buf, { contentType: im.type, upsert: true });
