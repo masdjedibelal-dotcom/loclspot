@@ -28,8 +28,13 @@ class _MomentViewerState extends State<MomentViewer> {
   final Map<String, (Map<String, int>, String?)> _reactions = {};
   final Set<String> _asked = {};
 
-  static const _emojis = ['🔥', '😍', '👀', '🙌', '🥳', '😂'];
-  // Sticker, die nach einer Reaktion groß über das Bild fliegen.
+  // Belal 14.12.: statt sechs Emojis eine Leiste wie bei Insta: Antworten,
+  // ein Herz, "Ich komm vorbei". Zahlen sieht niemand, nur die Person bekommt
+  // Bescheid.
+  static const _heart = '❤️';
+  final _reply = TextEditingController();
+  final Set<String> _coming = {};
+  // Herzen, die nach einem Doppeltipp über das Bild fliegen.
   final List<(int, String, double)> _bursts = [];
   int _burstId = 0;
 
@@ -105,8 +110,43 @@ class _MomentViewerState extends State<MomentViewer> {
     }
   }
 
+  Future<void> _sendReply(LoclMoment m, String spotName) async {
+    final text = _reply.text.trim();
+    if (text.isEmpty) return;
+    if (!await ensureSignedIn(context)) return;
+    FocusScope.of(context).unfocus();
+    try {
+      await context.store.api.sendDm(m.author.id, 'Zu deinem Moment bei $spotName: $text');
+      _reply.clear();
+      if (mounted) showLoclSnack(context, 'An ${m.author.firstName} gesendet.');
+    } catch (e) {
+      if (mounted) showLoclSnack(context, errorText(e));
+    }
+  }
+
+  Future<void> _comeBy(LoclMoment m, LoclSpot spot) async {
+    if (_coming.contains(m.id)) return;
+    if (!await ensureSignedIn(context)) return;
+    if (!mounted) return;
+    HapticFeedback.mediumImpact();
+    setState(() => _coming.add(m.id));
+    final km = spot.distanceKm ?? 1;
+    final api = context.store.api;
+    try {
+      await api.planVisit(spot.id, DateTime.now().add(Duration(minutes: (km * 1000 / 80).ceil().clamp(5, 60))));
+      await api.sendDm(m.author.id, 'Ich komm vorbei! Hab deinen Moment bei ${spot.hasName ? spot.name : 'dir'} gesehen.');
+      if (mounted) showLoclSnack(context, '${m.author.firstName} weiß Bescheid.');
+    } catch (e) {
+      if (mounted) {
+        setState(() => _coming.remove(m.id));
+        showLoclSnack(context, errorText(e));
+      }
+    }
+  }
+
   @override
   void dispose() {
+    _reply.dispose();
     _video?.dispose();
     super.dispose();
   }
@@ -250,7 +290,7 @@ class _MomentViewerState extends State<MomentViewer> {
               child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: _next,
-                  onDoubleTap: () => _react(m, '🔥'),
+                  onDoubleTap: () => _reactions[m.id]?.$2 == _heart ? _burst(_heart) : _react(m, _heart),
                   child: Semantics(button: true, label: 'Nächster Moment', child: const SizedBox.expand()))),
         ]),
         for (final b in _bursts)
@@ -268,7 +308,7 @@ class _MomentViewerState extends State<MomentViewer> {
                     child: Transform.rotate(
                       angle: (b.$1.isEven ? 1 : -1) * 0.25 * t,
                       child: Transform.scale(
-                          scale: 0.6 + 1.4 * Curves.elasticOut.transform(t.clamp(0, 1)), child: Text(b.$2, style: const TextStyle(fontSize: 64))),
+                          scale: 0.6 + 1.4 * Curves.elasticOut.transform(t.clamp(0, 1)), child: Icon(Icons.favorite_rounded, size: 84, color: LoclColors.pink)),
                     ),
                   ),
                 ),
@@ -311,13 +351,6 @@ class _MomentViewerState extends State<MomentViewer> {
                       Text(m.agoText(store.now), style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.8), fontSize: 13)),
                     ]),
                   ),
-                  GestureDetector(
-                    onTap: () => LoclRoutes.spot(context, spot),
-                    child: Text(spot.hasName ? '📍 ${spot.name}' : '📍 Spot ansehen',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontSize: 13, fontWeight: FontWeight.w600)),
-                  ),
                 ]),
               ),
               IconButton(
@@ -353,61 +386,90 @@ class _MomentViewerState extends State<MomentViewer> {
                 padding: const EdgeInsets.only(top: 6),
                 child: MediaCredit(m.credit!, light: true),
               ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 10),
+            // Ort mit Weg, Tipp öffnet den Spot.
             GestureDetector(
               onTap: () => LoclRoutes.spot(context, spot),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
-                decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(999)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  DaleIcon(DaleIcons.place, size: 18, color: LoclColors.pink),
-                  const SizedBox(width: 6),
-                  Flexible(
-                      child: Text(spot.hasName ? 'Zum Spot · ${spot.name}' : 'Zum Spot',
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: const Color(0xFF111111), fontSize: 14))),
-                ]),
-              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                DaleIcon(DaleIcons.place, size: 16, color: LoclColors.pureWhite),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    [if (spot.hasName) spot.name else 'Zum Spot', if (spot.distanceKm != null) reachText(spot.distanceKm)].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 14, shadows: const [Shadow(color: Color(0x99000000), blurRadius: 6)]),
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, size: 18, color: LoclColors.pureWhite),
+              ]),
             ),
-            // Reaktionen unten in einer Reihe wie bei Instagram (Belal 13.12.):
-            // rechts tippt und wischt man zum nächsten Moment.
-            const SizedBox(height: 14),
-            Builder(builder: (_) {
-              _loadReactions(m.id);
-              final r = _reactions[m.id];
-              return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                for (final e in _emojis)
-                  Semantics(
-                    button: true,
-                    label: 'Reagieren mit $e',
-                    child: GestureDetector(
-                      onTap: () => _react(m, e),
-                      child: AnimatedScale(
-                        scale: r?.$2 == e ? 1.15 : 1,
-                        duration: const Duration(milliseconds: 260),
-                        curve: Curves.elasticOut,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          height: 42,
-                          constraints: const BoxConstraints(minWidth: 42),
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(999),
-                            color: r?.$2 == e ? LoclColors.pink : const Color(0x33FFFFFF),
-                          ),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Text(e, style: const TextStyle(fontSize: 20)),
-                            if ((r?.$1[e] ?? 0) > 0) ...[
-                              const SizedBox(width: 3),
-                              Text('${r!.$1[e]}', style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontSize: 12, fontWeight: FontWeight.w800)),
-                            ],
-                          ]),
+            if (m.author.id != store.userId) ...[
+              const SizedBox(height: 12),
+              Builder(builder: (_) {
+                _loadReactions(m.id);
+                final liked = _reactions[m.id]?.$2 == _heart;
+                final coming = _coming.contains(m.id);
+                return Row(children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 44,
+                      child: TextField(
+                        controller: _reply,
+                        style: LoclType.text.copyWith(color: LoclColors.pureWhite, fontSize: 15),
+                        cursorColor: LoclColors.pureWhite,
+                        textInputAction: TextInputAction.send,
+                        onSubmitted: (_) => _sendReply(m, spot.hasName ? spot.name : 'dir'),
+                        decoration: InputDecoration(
+                          hintText: 'Antworten an ${m.author.firstName} …',
+                          hintStyle: LoclType.text.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 15),
+                          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                          filled: true,
+                          fillColor: const Color(0x22FFFFFF),
+                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: const BorderSide(color: Color(0x99FFFFFF))),
+                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: const BorderSide(color: Color(0xFFFFFFFF))),
                         ),
                       ),
                     ),
                   ),
-              ]);
-            }),
+                  const SizedBox(width: 4),
+                  Semantics(
+                    button: true,
+                    selected: liked,
+                    label: liked ? 'Herz entfernen' : 'Herz geben',
+                    child: IconButton(
+                      onPressed: () => _react(m, _heart),
+                      icon: AnimatedScale(
+                        scale: liked ? 1.15 : 1,
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.elasticOut,
+                        child: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: 30, color: liked ? LoclColors.pink : LoclColors.pureWhite),
+                      ),
+                    ),
+                  ),
+                  Semantics(
+                    button: true,
+                    label: coming ? 'Du kommst vorbei' : 'Ich komm vorbei',
+                    child: GestureDetector(
+                      onTap: () => _comeBy(m, spot),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(color: coming ? LoclColors.pink : LoclColors.pureWhite, borderRadius: BorderRadius.circular(999)),
+                        child: joinPop(
+                          coming,
+                          Text(coming ? 'Komme ✓' : 'Ich komm vorbei',
+                              key: ValueKey(coming),
+                              style: LoclType.textStrong.copyWith(fontSize: 14, color: coming ? LoclColors.pureWhite : const Color(0xFF111111))),
+                        ),
+                      ),
+                    ),
+                  ),
+                ]);
+              }),
+            ],
           ]),
         ),
       ]),

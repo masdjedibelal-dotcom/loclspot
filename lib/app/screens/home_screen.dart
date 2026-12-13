@@ -996,7 +996,7 @@ class _PeopleStories extends StatelessWidget {
         child: Pressable(
           onTap: () => LoclRoutes.moments(context, spotOrder, start: spotOrder.indexOf(m.spotId)),
           child: Opacity(
-            opacity: seen ? 0.6 : 1,
+            opacity: seen ? 0.75 : 1,
             child: Container(
               width: cw,
               height: ch,
@@ -1008,7 +1008,19 @@ class _PeopleStories extends StatelessWidget {
                   Container(color: bg, alignment: Alignment.center, child: DaleIcon(categoryIcon(sp?.category ?? 'other'), color: fg, size: 40)),
                   // Belal 13.12.: Storys laufen schon im Feed (Bilder blenden
                   // durch, leichter Zoom), ohne dass man reintippen muss.
-                  if (img != null) _StoryAutoplay(urls: [img, ...more.where((u) => u != img)], delay: spotOrder.indexOf(m.spotId)),
+                  // Belal 14.12.: gesehen = kein Autoplay mehr, nur das letzte Bild, ausgegraut.
+                  if (img != null && seen)
+                    ColorFiltered(
+                      colorFilter: const ColorFilter.matrix([
+                        0.2126, 0.7152, 0.0722, 0, 0, //
+                        0.2126, 0.7152, 0.0722, 0, 0,
+                        0.2126, 0.7152, 0.0722, 0, 0,
+                        0, 0, 0, 1, 0,
+                      ]),
+                      child: NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                    )
+                  else if (img != null)
+                    _StoryAutoplay(urls: [img, ...more.where((u) => u != img)], delay: spotOrder.indexOf(m.spotId)),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
