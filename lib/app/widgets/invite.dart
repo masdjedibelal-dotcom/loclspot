@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
+import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -595,12 +596,17 @@ class _SpotPickSheetState extends State<_SpotPickSheet> {
 /// ohne Freunde kommt man nicht wieder).
 Future<void> inviteToDale(BuildContext context) => inviteFromContacts(context, fallback: () => shareDaleLink(context));
 
-/// Einladung als Link teilen (WhatsApp & Co.).
-Future<void> shareDaleLink(BuildContext context) {
-  final me = context.store.me;
-  final handle = (me?.username?.isNotEmpty ?? false) ? ' Such mich dort: @${me!.username}' : '';
-  return SharePlus.instance.share(ShareParams(
-    text: 'Komm zu dale! Da sehen wir, wo was los ist und wo wir gerade so sind, und machen spontan was zusammen aus.$handle\nhttps://apps.apple.com/app/id6845815702',
+/// Einladung als Link teilen (WhatsApp & Co.). Der Link trägt den
+/// Einladungs-Code, damit ihr nach der Anmeldung direkt Freunde werdet.
+Future<void> shareDaleLink(BuildContext context) async {
+  final store = context.store;
+  final u = store.me?.username;
+  final code = await store.api.myInviteCode();
+  final link = (u != null && u.isNotEmpty)
+      ? '${AppConfig.legalBaseUrl}/@$u${code != null ? '?i=$code' : ''}'
+      : 'https://apps.apple.com/app/id6845815702';
+  await SharePlus.instance.share(ShareParams(
+    text: 'Komm zu dale! Da sehen wir, wo was los ist und wo wir gerade so sind, und machen spontan was zusammen aus: $link',
     subject: 'Komm zu dale',
   ));
 }

@@ -137,6 +137,12 @@ abstract class LoclApi {
 
   /// Gründer-Rolle an ein Mitglied übergeben.
   Future<void> transferGroup(String groupId, String userId);
+  /// Einladen (Belal 14.12.): eigener Code für den Einladungslink.
+  Future<String?> myInviteCode();
+  /// Wer hat mit diesem Code eingeladen? null, wenn ungültig.
+  Future<LoclPerson?> inviteInfo(String code);
+  /// Einladung annehmen: beide folgen sich (= Freunde).
+  Future<void> acceptInvite(String code);
   /// Live-Prüfung eines Nutzernamens: 'ok' oder Grund (invalid, reserved, blocked, taken, held).
   Future<String> usernameCheck(String name);
   /// Freunde = gegenseitig folgen.
@@ -875,6 +881,26 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> transferGroup(String groupId, String userId) async {
     await _db.rpc('transfer_group', params: {'p_group': groupId, 'p_new': userId});
+  }
+
+  @override
+  Future<String?> myInviteCode() async {
+    try {
+      return await _db.rpc('my_invite_code') as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<LoclPerson?> inviteInfo(String code) async {
+    final rows = _rows(await _db.rpc('invite_info', params: {'p_code': code}));
+    return rows.isEmpty ? null : LoclPerson.fromJson(rows.first);
+  }
+
+  @override
+  Future<void> acceptInvite(String code) async {
+    await _db.rpc('accept_invite', params: {'p_code': code});
   }
 
   @override

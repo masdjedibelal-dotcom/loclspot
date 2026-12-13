@@ -54,6 +54,15 @@ class _ContactsSheetState extends State<_ContactsSheet> {
   final _q = TextEditingController();
   List<_Person>? _queue; // nach "Einladen": wer noch eine SMS bekommt
   int _sent = 0;
+  String? _code;
+
+  @override
+  void initState() {
+    super.initState();
+    context.store.api.myInviteCode().then((c) {
+      if (mounted) setState(() => _code = c);
+    });
+  }
 
   @override
   void dispose() {
@@ -63,7 +72,8 @@ class _ContactsSheetState extends State<_ContactsSheet> {
 
   String get _link {
     final u = widget.username;
-    return (u != null && u.isNotEmpty) ? '${AppConfig.legalBaseUrl}/@$u' : '${AppConfig.legalBaseUrl}/app';
+    if (u == null || u.isEmpty) return '${AppConfig.legalBaseUrl}/app';
+    return '${AppConfig.legalBaseUrl}/@$u${_code != null ? '?i=$_code' : ''}';
   }
 
   String _text(_Person p) {

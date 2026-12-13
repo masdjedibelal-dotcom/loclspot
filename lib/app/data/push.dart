@@ -1,3 +1,4 @@
+import 'invite_check.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
@@ -124,6 +125,11 @@ class PushService {
           unawaited(showMeetup(ctx, m));
         }
       case 'username':
+        if ((data['invite'] ?? '').isNotEmpty) {
+          InviteCheck.pendingCode = data['invite'];
+          if (ctx.mounted) await InviteCheck.run(ctx);
+          return;
+        }
         final name = (data['name'] ?? '').toLowerCase();
         final hits = await store.api.searchPeople(name);
         final p = hits.where((p) => p.username?.toLowerCase() == name).firstOrNull;

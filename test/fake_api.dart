@@ -83,6 +83,12 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> transferGroup(String groupId, String userId) async {}
   @override
+  Future<String?> myInviteCode() async => 'abc123';
+  @override
+  Future<LoclPerson?> inviteInfo(String code) async => null;
+  @override
+  Future<void> acceptInvite(String code) async {}
+  @override
   Future<List<ChatMessage>> meetupMessages(String meetupId) async => [];
   @override
   Future<void> sendMeetupMessage(String meetupId, String body) async {}

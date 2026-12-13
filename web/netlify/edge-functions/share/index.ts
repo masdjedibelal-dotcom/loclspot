@@ -162,14 +162,28 @@ export default async (req: Request, _ctx: Context) => {
   if (path.startsWith("/@")) {
     const name = path.slice(2);
     if (!USERNAME.test(name)) return new Response("Nicht gefunden", { status: 404 });
+    // Einladung (Belal 14.12.): ?i=CODE. "App laden" kopiert den Code, damit
+    // die App nach der Anmeldung fragt: "@name hat dich eingeladen. Freunde werden?"
+    const code = (url.searchParams.get("i") ?? "").toLowerCase();
+    const invite = /^[a-z0-9]{6,20}$/.test(code) ? code : "";
+    const inviteActions = `
+<div class="actions">
+  <a class="btn btn-main" href="/app" id="get">dale laden und Freunde werden</a>
+</div>
+<p class="hint">Nach der Anmeldung fragt dich dale, ob ihr Freunde werdet. Du hast dale schon? Tipp in der Nachricht direkt auf den Link.</p>
+<script>
+document.getElementById("get").addEventListener("click", function (e) {
+  try { navigator.clipboard && navigator.clipboard.writeText("dale-invite:${invite}"); } catch (_) {}
+});
+</script>`;
     const body = `
 <div class="acard c-lav" style="text-align:center">
-  <div class="quote">@${esc(name)} ist auf dale</div>
-  <p class="muted" style="margin-top:10px">Folge ${esc(name)} und sieh, wo ihr gemeinsam hingehen könnt.</p>
-</div>${actions}`;
+  <div class="quote">${invite ? `@${esc(name)} lädt dich zu dale ein` : `@${esc(name)} ist auf dale`}</div>
+  <p class="muted" style="margin-top:10px">Seht, wo was los ist und wo ihr gerade seid, und macht spontan was zusammen aus.</p>
+</div>${invite ? inviteActions : actions}`;
     return new Response(
-      page({ url: url.href, title: `@${name} auf dale`, description: "Sieh, was in deiner Nähe los ist, und wer mitkommt.", image: ogDefault, body }),
-      { headers },
+      page({ url: url.href, title: invite ? `@${name} lädt dich zu dale ein` : `@${name} auf dale`, description: "Seht, wo was los ist, und macht spontan was zusammen aus.", image: ogDefault, body }),
+      { headers: { ...headers, "Cache-Control": "private, max-age=0" } },
     );
   }
   return; // alles andere: normale Seite

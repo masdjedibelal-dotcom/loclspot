@@ -1,3 +1,4 @@
+import 'data/invite_check.dart';
 import 'dart:async';
 import 'screens/username_screen.dart';
 import 'package:flutter/material.dart';
@@ -107,6 +108,10 @@ class _GateState extends State<_Gate> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_introKey, true);
     if (mounted) setState(() => _step = _Step.app);
+    // Eingeladen? Einmal nachfragen (Code aus Link oder Zwischenablage).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) InviteCheck.run(context);
+    });
   }
 
   @override

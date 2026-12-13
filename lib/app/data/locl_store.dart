@@ -973,6 +973,11 @@ class LoclStore extends ChangeNotifier {
     await api.setVisited(spotId, now, quote: quote);
   }
 
+  Future<void> refreshFollowing() async {
+    following = await api.followingIds();
+    notifyListeners();
+  }
+
   Future<void> toggleFollow(String personId) async {
     final now = !following.contains(personId);
     now ? following.add(personId) : following.remove(personId);
