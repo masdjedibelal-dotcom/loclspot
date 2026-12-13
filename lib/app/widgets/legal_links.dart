@@ -9,7 +9,8 @@ enum LegalPage {
   privacy('Datenschutzerklärung', 'datenschutz'),
   imprint('Impressum', 'impressum'),
   terms('Nutzungsbedingungen', 'nutzungsbedingungen'),
-  community('Community-Regeln', 'community-regeln');
+  community('Community-Regeln', 'community-regeln'),
+  credits('Bildnachweise', 'bildnachweise');
 
   const LegalPage(this.title, this.path);
   final String title;

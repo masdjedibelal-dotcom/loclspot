@@ -122,11 +122,6 @@ class _StickerCloud extends StatelessWidget {
             ),
           Positioned(left: c.maxWidth * 0.76, top: c.maxHeight * 0.2, child: _PhotoBubble(_photos[5], size: 46)),
           Positioned(left: c.maxWidth * 0.78, top: c.maxHeight * 0.62, child: _PhotoBubble(_photos[0], size: 40, color: LoclColors.butter)),
-          Positioned(
-            right: 8,
-            bottom: 0,
-            child: Text('Fotos: Wikimedia Commons', style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.7))),
-          ),
         ]),
       );
     });

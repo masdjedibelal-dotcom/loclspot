@@ -16,6 +16,7 @@ class LoclButton extends StatelessWidget {
     this.variant = LoclButtonVariant.primary,
     this.expand = false,
     this.height = 52,
+    this.leading,
   });
 
   final String label;
@@ -24,6 +25,9 @@ class LoclButton extends StatelessWidget {
   final LoclButtonVariant variant;
   final bool expand;
   final double height;
+
+  /// Eigenes Bild statt [icon], z. B. das bunte Google-„G“.
+  final Widget? leading;
 
   (Color, Color) get _colors => switch (variant) {
         LoclButtonVariant.primary => LoclColors.dark ? (LoclColors.pureWhite, const Color(0xFF111111)) : (LoclColors.pink, LoclColors.pureWhite),
@@ -39,7 +43,7 @@ class LoclButton extends StatelessWidget {
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (icon != null) ...[DaleIcon(icon, size: 20, color: fg), const SizedBox(width: 8)],
+        if (leading != null) ...[leading!, const SizedBox(width: 10)] else if (icon != null) ...[DaleIcon(icon, size: 20, color: fg), const SizedBox(width: 8)],
         Flexible(
           child: Text(label,
               overflow: TextOverflow.ellipsis,

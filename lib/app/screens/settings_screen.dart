@@ -268,6 +268,7 @@ class SettingsScreen extends StatelessWidget {
           _Tile(Icons.description_outlined, LegalPage.terms.title, null, LegalPage.terms.open),
           _Tile(Icons.handshake_outlined, LegalPage.community.title, null, LegalPage.community.open),
           _Tile(Icons.info_outline_rounded, LegalPage.imprint.title, null, LegalPage.imprint.open),
+          _Tile(Icons.photo_outlined, LegalPage.credits.title, null, LegalPage.credits.open),
         ]),
         _Section('Konto', [
           _Tile(Icons.logout_rounded, 'Abmelden', null, () async {

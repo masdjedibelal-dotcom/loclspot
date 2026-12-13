@@ -1,3 +1,4 @@
+import '../../design/widgets/google_g.dart';
 import 'package:flutter/material.dart';
 import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
@@ -54,7 +55,7 @@ class _LoginOptionsState extends State<LoginOptions> {
             const SizedBox(height: 10),
             LoclButton(
               label: 'Mit Google fortfahren',
-              icon: Icons.g_mobiledata_rounded,
+              leading: const GoogleG(size: 20),
               expand: true,
               variant: LoclButtonVariant.soft,
               onPressed:

@@ -26,7 +26,32 @@ await Promise.all(Object.entries(PEOPLE).map(async ([name, file]) => {
   }
 }));
 
+// Bildnachweise: Urheber und Lizenz live von Wikimedia Commons (beim Build).
+const credits = JSON.parse(readFileSync("bildnachweise.json", "utf8"));
+const esc = (t) => String(t ?? "").replace(/<[^>]*>/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").trim();
+let meta = {};
+try {
+  const titles = credits.map((c) => "File:" + c.file).join("|");
+  const api = "https://commons.wikimedia.org/w/api.php?action=query&format=json&prop=imageinfo&iiprop=extmetadata&iiextmetadatafilter=Artist|LicenseShortName|LicenseUrl&titles=" + encodeURIComponent(titles);
+  const r = await fetch(api, { signal: AbortSignal.timeout(10000), headers: { "User-Agent": "dale-website-build/1.0" } });
+  const j = await r.json();
+  const norm = Object.fromEntries((j.query.normalized ?? []).map((n) => [n.to, n.from]));
+  for (const p of Object.values(j.query.pages)) {
+    const m = p.imageinfo?.[0]?.extmetadata ?? {};
+    meta[(norm[p.title] ?? p.title).replace(/^File:/, "").replaceAll(" ", "_")] = { artist: esc(m.Artist?.value), license: esc(m.LicenseShortName?.value), url: m.LicenseUrl?.value };
+  }
+} catch (e) {
+  console.warn(`Bildnachweise: Commons nicht erreichbar (${e.message}), nur Links`);
+}
+const creditsHtml = "<ul class=\"credits\">" + credits.map((c) => {
+  const m = meta[c.file] ?? {};
+  const page = "https://commons.wikimedia.org/wiki/File:" + encodeURIComponent(c.file);
+  const lic = m.license ? (m.url ? `<a href="${m.url}" rel="license noopener">${m.license}</a>` : m.license) : "Lizenz siehe Quelle";
+  return `<li><strong>${esc(c.file.replace(/\.[a-z]+$/i, "").replaceAll("_", " "))}</strong> (${esc(c.use)})<br>Foto: ${m.artist || "siehe Quelle"} · ${lic} · <a href="${page}" rel="noopener">Wikimedia Commons</a></li>`;
+}).join("") + "</ul>";
+
 const fill = (s) => s
+  .replaceAll("<!--#credits-->", creditsHtml)
   .replaceAll("<!--#head-->", parts.head)
   .replaceAll("<!--#header-->", parts.header)
   .replaceAll("<!--#footer-->", parts.footer)
