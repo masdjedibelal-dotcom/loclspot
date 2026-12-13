@@ -828,10 +828,21 @@ class _StoryAutoplayState extends State<_StoryAutoplay> {
     if (!HomeScreen.autoplay) return;
     _t = Timer(Duration(milliseconds: 600 * (widget.delay % 5)), () {
       if (!mounted) return;
-      _t = Timer.periodic(const Duration(seconds: 3), (_) {
-        if (mounted) setState(() => _i++);
-      });
+      _t = Timer.periodic(const Duration(milliseconds: 3200), (_) => _next());
     });
+  }
+
+  /// Belal 14.12.: beim Wechsel schimmerten Symbole durch. Jetzt wird das
+  /// nächste Bild erst geladen, das alte bleibt deckend darunter liegen.
+  Future<void> _next() async {
+    if (!mounted || widget.urls.length < 2) return;
+    final url = widget.urls[(_i + 1) % widget.urls.length];
+    try {
+      await precacheImage(NetImage.provider(url), context);
+    } catch (_) {
+      return;
+    }
+    if (mounted) setState(() => _i++);
   }
 
   @override
@@ -840,22 +851,52 @@ class _StoryAutoplayState extends State<_StoryAutoplay> {
     super.dispose();
   }
 
+  Widget _img(int i) {
+    final url = widget.urls[i % widget.urls.length];
+    return NetImage(url, key: ValueKey('$url$i'), fit: BoxFit.cover, shimmer: i == 0, errorBuilder: (_, __, ___) => const SizedBox());
+  }
+
   @override
   Widget build(BuildContext context) {
-    final url = widget.urls[_i % widget.urls.length];
-    final img = NetImage(url, key: ValueKey('$url$_i'), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox());
-    if (!HomeScreen.autoplay) return img;
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 700),
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey(_i),
-        tween: Tween(begin: 1.0, end: 1.08),
-        duration: const Duration(milliseconds: 3600),
-        builder: (_, v, child) => Transform.scale(scale: v, child: child),
-        child: SizedBox.expand(child: img),
-      ),
+    if (!HomeScreen.autoplay) return _img(0);
+    // Wie eine Postkarte: das neue Bild gleitet von der Seite herein,
+    // zoomt sanft heran und wandert dann langsam weiter (abwechselnd links/rechts).
+    final dir = _i.isEven ? 1.0 : -1.0;
+    return ClipRect(
+      child: Stack(fit: StackFit.expand, children: [
+        if (_i > 0) _Drift(dir: -dir, start: 1, child: _img(_i - 1)),
+        TweenAnimationBuilder<double>(
+          key: ValueKey(_i),
+          tween: Tween(begin: _i == 0 ? 1 : 0, end: 1),
+          duration: const Duration(milliseconds: 650),
+          curve: Curves.easeOutCubic,
+          builder: (_, v, child) => Opacity(
+            opacity: v,
+            child: Transform.translate(offset: Offset(dir * 18 * (1 - v), 0), child: child),
+          ),
+          child: _Drift(dir: dir, start: 0, child: _img(_i)),
+        ),
+      ]),
     );
   }
+}
+
+/// Langsamer Zoom mit seitlichem Wandern (Ken Burns).
+class _Drift extends StatelessWidget {
+  const _Drift({required this.dir, required this.start, required this.child});
+  final double dir;
+  final double start;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: start, end: 1),
+        duration: const Duration(milliseconds: 3800),
+        builder: (_, v, c) => Transform.translate(
+          offset: Offset(dir * 6 * v, 0),
+          child: Transform.scale(scale: 1.12 - 0.06 * v, child: c),
+        ),
+        child: SizedBox.expand(child: child),
+      );
 }
 
 class _PeopleStories extends StatelessWidget {
