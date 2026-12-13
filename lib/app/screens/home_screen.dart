@@ -673,6 +673,16 @@ class _HomeScreenState extends State<HomeScreen> {
             // Belal 13.12.: im Feed ohne Umkreis-Auswahl und Filter; die gibt
             // es auf der großen Karte.
             const _SectionTitle(title: 'Wo ist was los?'),
+            // K1 (vereinfacht, Feed hat keinen Umkreis mehr): nur zeigen, wo.
+            if (district != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 2, 18, 0),
+                child: Row(children: [
+                  DaleIcon(DaleIcons.place, size: 14, color: LoclColors.grey),
+                  const SizedBox(width: 4),
+                  Text('$district · 20 Min. zu Fuß', style: LoclType.meta.copyWith(fontSize: 13)),
+                ]),
+              ),
             if (friendsLine != null) friendsLine,
             if (note != null)
               Padding(

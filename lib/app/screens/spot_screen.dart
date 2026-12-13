@@ -419,11 +419,23 @@ class _SpotScreenState extends State<SpotScreen> {
                         width: 130,
                         decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(18)),
                         padding: const EdgeInsets.all(12),
+                        // K13: Story-Kachel wie "Deine Story": Kamera mit Plus, ein Wort.
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          DaleIcon(DaleIcons.camera, color: LoclColors.grey, size: 28),
-                          const SizedBox(height: 8),
-                          Text(moments.isEmpty ? 'Heute noch kein Moment. Bist du da?' : 'Du bist hier? Zeig es.',
-                              textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
+                          Stack(clipBehavior: Clip.none, children: [
+                            DaleIcon(DaleIcons.camera, color: LoclColors.ink, size: 34),
+                            Positioned(
+                              right: -6,
+                              bottom: -4,
+                              child: Container(
+                                width: 20,
+                                height: 20,
+                                decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle, border: Border.all(color: LoclColors.cream, width: 2)),
+                                child: const Icon(Icons.add_rounded, size: 14, color: Colors.white),
+                              ),
+                            ),
+                          ]),
+                          const SizedBox(height: 10),
+                          Text('Dein Moment', textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(fontSize: 13)),
                         ]),
                       ),
                     ),
