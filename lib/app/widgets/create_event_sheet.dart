@@ -7,7 +7,7 @@ import 'common.dart';
 
 /// Event an einem Spot planen: Titel, Tag, Uhrzeit, optional Gruppe.
 Future<void> showCreateEventSheet(BuildContext context, LoclSpot spot, {LoclGroup? group}) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Events zu planen.')) return;
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Aktivität zu starten.')) return;
   if (!context.mounted) return;
   final store = context.store;
   final event = await showModalBottomSheet<LoclEvent>(
@@ -37,6 +37,7 @@ class _CreateEventState extends State<_CreateEvent> {
   late DateTime _day;
   TimeOfDay _time = const TimeOfDay(hour: 19, minute: 0);
   String? _groupId;
+  bool _open = true;
   bool _busy = false;
 
   @override
@@ -64,7 +65,7 @@ class _CreateEventState extends State<_CreateEvent> {
     setState(() => _busy = true);
     try {
       final e = await context.store.createEvent(
-        spot: widget.spot, title: _title.text, start: _start, description: _about.text, groupId: _groupId,
+        spot: widget.spot, title: _title.text, start: _start, description: _about.text, groupId: _groupId, isPublic: _groupId != null || _open,
       );
       if (mounted) Navigator.of(context).pop(e);
     } catch (_) {
@@ -82,13 +83,13 @@ class _CreateEventState extends State<_CreateEvent> {
       padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Event planen', style: LoclType.heading),
+          Text('Event starten', style: LoclType.heading),
           const SizedBox(height: 4),
           Text('bei ${widget.spot.name}', style: LoclType.meta.copyWith(fontSize: 14)),
           const SizedBox(height: 14),
           TextField(controller: _title, maxLength: 80, decoration: loclInput('Was ist geplant?', hint: 'z. B. Feierabend-Drinks')),
           const SizedBox(height: 10),
-          TextField(controller: _about, maxLength: 1000, maxLines: 3, minLines: 1, decoration: loclInput('Beschreibung (optional)')),
+          TextField(controller: _about, maxLength: 1000, maxLines: 6, minLines: 3, keyboardType: TextInputType.multiline, decoration: loclInput('Beschreibung (optional)')),
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
@@ -107,7 +108,7 @@ class _CreateEventState extends State<_CreateEvent> {
             const SizedBox(width: 10),
             Expanded(
               child: LoclButton(
-                label: '${_time.hour}:${_time.minute.toString().padLeft(2, '0')} Uhr', icon: Icons.schedule_rounded,
+                label: '${_time.hour}:${_time.minute.toString().padLeft(2, '0')} Uhr', icon: DaleIcons.clock,
                 variant: LoclButtonVariant.soft, height: 48,
                 onPressed: () async {
                   final t = await showTimePicker(context: context, initialTime: _time);
@@ -116,18 +117,25 @@ class _CreateEventState extends State<_CreateEvent> {
               ),
             ),
           ]),
+          const SizedBox(height: 14),
+          Text('WER SIEHT ES?', style: LoclType.label),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            LoclChip(label: 'Offen für alle', selected: _groupId == null && _open, onTap: () => setState(() { _groupId = null; _open = true; })),
+            LoclChip(label: 'Nur Freunde', selected: _groupId == null && !_open, onTap: () => setState(() { _groupId = null; _open = false; })),
+          ]),
           if (store.myGroups.isNotEmpty) ...[
             const SizedBox(height: 14),
             Text('FÜR EINE GRUPPE?', style: LoclType.label),
             const SizedBox(height: 8),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              LoclChip(label: 'Offen für alle', selected: _groupId == null, onTap: () => setState(() => _groupId = null)),
+              LoclChip(label: 'Keine Gruppe', selected: _groupId == null, onTap: () => setState(() => _groupId = null)),
               for (final g in store.myGroups)
                 LoclChip(label: g.name, selected: _groupId == g.id, onTap: () => setState(() => _groupId = g.id)),
             ]),
           ],
           const SizedBox(height: 18),
-          LoclButton(label: _busy ? 'Wird angelegt …' : 'Event anlegen', expand: true, onPressed: _busy ? null : _save),
+          LoclButton(label: _busy ? 'Wird angelegt …' : 'Event starten', expand: true, onPressed: _busy ? null : _save),
         ]),
       ),
     );

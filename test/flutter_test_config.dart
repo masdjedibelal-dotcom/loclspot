@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mingalive/app/screens/home_screen.dart';
 
 /// Lädt die echten App-Schriften, damit Layout-Tests realistische
 /// Textbreiten messen (statt der Standard-Testschrift).
@@ -16,10 +17,13 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     }
     await loader.load();
   }
+  await load('DaleIcons', ['DaleIcons.ttf']);
   await load('BricolageGrotesque', ['BricolageGrotesque-Bold.ttf', 'BricolageGrotesque-ExtraBold.ttf']);
   await load('PlusJakartaSans', [
     'PlusJakartaSans-Regular.ttf', 'PlusJakartaSans-SemiBold.ttf',
     'PlusJakartaSans-Bold.ttf', 'PlusJakartaSans-ExtraBold.ttf',
   ]);
+  HomeScreen.askHere = false;
+  HomeScreen.autoplay = false;
   await testMain();
 }

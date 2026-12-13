@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -82,7 +83,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (_kind == _Kind.spots)
         for (final s in _spots)
           _Result(
-            icon: Icons.place_outlined, color: s.mood.color,
+            icon: DaleIcons.place, color: s.mood.color,
             title: s.name, sub: s.meta,
             onTap: () => LoclRoutes.spot(context, s),
           ),
@@ -96,11 +97,11 @@ class _SearchScreenState extends State<SearchScreen> {
       if (_kind == _Kind.lists)
         for (final l in lists)
           _Result(icon: Icons.format_list_bulleted_rounded, color: l.color, title: l.title,
-              sub: 'Liste von ${l.owner.displayName} · ${l.spotIds.length} Spots', onTap: () => LoclRoutes.list(context, l)),
+              sub: 'Liste von ${l.owner.displayName} · ${plural(l.spotIds.length, 'Spot', 'Spots')}', onTap: () => LoclRoutes.list(context, l)),
       if (_kind == _Kind.groups)
         for (final g in groups)
-          _Result(icon: Icons.groups_outlined, color: g.color, title: g.name,
-              sub: '${g.memberCount} Mitglieder', onTap: () => LoclRoutes.group(context, g)),
+          _Result(icon: DaleIcons.groups, color: g.color, title: g.name,
+              sub: membersText(g.memberCount), onTap: () => LoclRoutes.group(context, g)),
     ];
 
     return Scaffold(
@@ -113,13 +114,14 @@ class _SearchScreenState extends State<SearchScreen> {
               Expanded(
                 child: TextField(
                   controller: _q,
+                  inputFormatters: [LengthLimitingTextInputFormatter(80)],
                   autofocus: true,
                   textInputAction: TextInputAction.search,
                   onChanged: _changed,
                   onSubmitted: (_) => _run(),
                   decoration: InputDecoration(
                     hintText: 'Spots, Leute, Listen, Gruppen',
-                    prefixIcon: const Icon(Icons.search_rounded, color: LoclColors.ink),
+                    prefixIcon: Icon(Icons.search_rounded, color: LoclColors.ink),
                     filled: true,
                     fillColor: LoclColors.lilac,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: BorderSide.none),
@@ -153,7 +155,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ],
             ),
           ),
-          if (_busy) const LinearProgressIndicator(color: LoclColors.pink, backgroundColor: LoclColors.lilac, minHeight: 2),
+          if (_busy) LinearProgressIndicator(color: LoclColors.pink, backgroundColor: LoclColors.lilac, minHeight: 2),
           Expanded(
             child: q.length < 2
                 ? Padding(
@@ -164,7 +166,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
                   )
                 : results.isEmpty && !_busy
-                    ? Padding(padding: const EdgeInsets.all(20), child: Text('Nichts gefunden.', style: LoclType.meta.copyWith(fontSize: 14)))
+                    ? const EmptyCenter('Nichts gefunden', icon: Icons.search_off_rounded)
                     : ListView(
                         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
@@ -201,7 +203,7 @@ class _Result extends StatelessWidget {
                 Container(
                   width: 44, height: 44,
                   decoration: BoxDecoration(color: color ?? LoclColors.lilac, borderRadius: BorderRadius.circular(14)),
-                  child: Icon(icon, color: LoclColors.onColor(color ?? LoclColors.lilac), size: 20),
+                  child: DaleIcon(icon, color: LoclColors.onColor(color ?? LoclColors.lilac), size: 20),
                 ),
             const SizedBox(width: 12),
             Expanded(

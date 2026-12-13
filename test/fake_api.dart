@@ -46,7 +46,11 @@ class FakeLoclApi implements LoclApi {
   Future<List<LoclSpot>> spotsNearby(double lat, double lng, {int radius = 1500}) async =>
       [for (final s in spots) LoclSpot(id: s.id, placeId: s.placeId, category: s.category, lat: s.lat, lng: s.lng)];
   @override
+  Future<List<LoclSpot>> spotsInArea(double lat, double lng, double km) async => spots;
+  @override
   Future<List<LoclSpot>> spotsByIds(List<String> ids) async => spots.where((s) => ids.contains(s.id)).toList();
+  @override
+  Future<Map<String, String>> placeCovers(List<String> placeIds) async => {};
   @override
   Future<Map<String, PlaceInfo>> placeCards(List<String> placeIds) async =>
       {for (final p in placeIds) if (names[p] != null) p: PlaceInfo(name: names[p]!, typeLabel: 'Café', shortAddress: 'Altstadt, München')};
@@ -54,8 +58,86 @@ class FakeLoclApi implements LoclApi {
   Future<PlaceInfo?> placeFull(String placeId) async =>
       PlaceInfo(name: names[placeId] ?? '?', typeLabel: 'Café', shortAddress: 'Altstadt, München', rating: 4.6, ratingCount: 820, openNow: true);
   @override
-  Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng) async =>
+  Future<List<LoclSpot>> searchPlaces(String q, double lat, double lng, {double? radiusKm}) async =>
       spots.where((s) => names[s.placeId]!.toLowerCase().contains(q.toLowerCase())).toList();
+  @override
+  Future<void> checkIn(String spotId) async {}
+  @override
+  Future<void> planVisit(String spotId, DateTime arriveAt) async {}
+  @override
+  Future<List<LoclMeetup>> meetups() async => [];
+  @override
+  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng, int? spotsNeeded, String? imageUrl}) async {}
+  @override
+  Future<List<LoclPerson>> groupMembers(String groupId) async => const [];
+  @override
+  Future<Set<String>> groupHosts(String groupId) async => {};
+  @override
+  Future<void> updateGroup(String groupId, {String? name, String? about, String? coverUrl, String? category, bool? womenOnly}) async {}
+  @override
+  Future<void> deleteGroup(String groupId) async {}
+  @override
+  Future<void> removeMember(String groupId, String userId) async {}
+  @override
+  Future<void> setMemberRole(String groupId, String userId, bool admin) async {}
+  @override
+  Future<void> transferGroup(String groupId, String userId) async {}
+  @override
+  Future<List<ChatMessage>> meetupMessages(String meetupId) async => [];
+  @override
+  Future<void> sendMeetupMessage(String meetupId, String body) async {}
+  @override
+  Future<void> setArrived(String meetupId) async {}
+  @override
+  Future<String?> myGender() async => null;
+  @override
+  Future<void> setGender(String? gender) async {}
+  @override
+  Future<String> usernameCheck(String name) async => name == 'lena' ? 'taken' : 'ok';
+  @override
+  Future<List<LoclPerson>> friendPeople() async => [lena];
+  @override
+  Future<List<(String, DateTime)>> myVisits() async => [('s1', DateTime(2026, 12, 1))];
+  @override
+  Future<List<(String, DateTime)>> mySaves() async => [];
+  @override
+  Future<UserSettings> mySettings() async => const UserSettings();
+  @override
+  Future<void> saveSettings(UserSettings s) async {}
+  @override
+  Future<void> sendFeedback(String topic, String body, {String? appVersion, String? device}) async {}
+  @override
+  Future<void> savePushDevice(String token, double lat, double lng) async {}
+  @override
+  Future<void> setMeetupJoined(String meetupId, bool joined) async {}
+  @override
+  Future<void> setMeetupStatus(String meetupId, String? status) async {}
+  @override
+  Future<Set<String>> myInterestedEventIds() async => {};
+  @override
+  Future<void> setEventStatus(String eventId, String? status) async {
+    status == 'going' ? going.add(eventId) : going.remove(eventId);
+  }
+  @override
+  Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId) async => [];
+  @override
+  Future<List<SpotQuestion>> questionsForSpot(String spotId) async => [];
+  @override
+  Future<void> askQuestion(String spotId, String body) async {}
+  @override
+  Future<void> answerQuestion(String questionId, String body) async {}
+  @override
+  Future<Map<String, (Map<String, int>, String?)>> reactions(List<String> momentIds) async => {};
+  @override
+  Future<void> react(String momentId, String? emoji) async {}
+  @override
+  Future<Map<String, int>> liveCounts(List<String> spotIds) async => {for (final id in spotIds.take(1)) id: 3};
+  @override
+  Future<Map<String, List<LoclPerson>>> liveFaces(List<String> spotIds) async => {};
+  @override
+  Future<(int, int)> spotStats(String spotId) async => (3, 1);
+  @override
+  Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots}) async => null;
 
   @override
   Future<List<LoclMoment>> momentsNear(double lat, double lng, double radiusKm) async => moments;
@@ -76,7 +158,7 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<LoclEvent?> event(String id) async => events.where((e) => e.id == id).firstOrNull;
   @override
-  Future<LoclEvent> createEvent({required String spotId, required String title, required DateTime start, String? description, String? groupId}) async {
+  Future<LoclEvent> createEvent({required String spotId, required String title, required DateTime start, String? description, String? groupId, bool isPublic = true}) async {
     final e = LoclEvent(id: 'e${events.length + 1}', spotId: spotId, title: title, start: start, host: me, going: 1, groupId: groupId);
     events.add(e);
     going.add(e.id);
@@ -112,12 +194,20 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> removeFromList(String listId, String spotId) async {}
   @override
+  Future<void> deleteList(String listId) async {}
+  @override
+  Future<void> reorderList(String listId, List<String> spotIds) async {}
+  @override
+  Future<List<ActivityItem>> myActivity() async => [];
+  @override
   Future<void> setListFollow(String listId, bool follow) async {}
 
   @override
   Future<List<LoclGroup>> myGroups() async => groups.where((g) => members.contains(g.id)).toList();
   @override
   Future<List<LoclGroup>> publicGroups({int limit = 30}) async => groups;
+  @override
+  Future<List<(String, int)>> recommendedGroups(double? lat, double? lng) async => [for (final g in groups) (g.id, 1)];
   @override
   Future<LoclGroup?> group(String id) async => groups.where((g) => g.id == id).firstOrNull;
   @override
@@ -133,9 +223,12 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<LoclPerson?> profile(String id) async => id == 'u1' ? me : lena;
   @override
-  Future<void> updateProfile({String? displayName, String? username, List<String>? interests}) async {}
+  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio, int? figure}) async {}
   @override
   Future<List<LoclPerson>> searchPeople(String q) async => [lena, me].where((p) => p.username!.startsWith(q)).toList();
+  @override
+  Future<List<LoclPerson>> followingPeople() async => const [];
+
   @override
   Future<Set<String>> followingIds() async => {...follows};
   @override
@@ -158,6 +251,12 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> block(String userId) async {}
   @override
+  Future<void> unblock(String userId) async {}
+  @override
+  Future<List<LoclPerson>> blockedPeople() async => [];
+  @override
+  Future<void> uploadAvatar(List<int> bytes, String ext) async {}
+  @override
   Future<void> signInWithAppleIdToken(String idToken, String rawNonce, {String? fullName}) async {
     uid = 'u1';
     _auth.add(null);
@@ -169,4 +268,62 @@ class FakeLoclApi implements LoclApi {
   }
   @override
   Future<void> deleteAccount() async => signOut();
+  DateTime? storedBirthdate = DateTime(1995, 5, 1);
+  @override
+  Future<DateTime?> birthdate() async => storedBirthdate;
+  @override
+  Future<void> setBirthdate(DateTime date) async => storedBirthdate = date;
+  @override
+  Future<void> signInWithGoogleIdToken(String idToken, String? accessToken, {String? fullName}) async {}
+  @override
+  Future<void> sendEmailCode(String email) async {}
+  @override
+  Future<void> verifyEmailCode(String email, String code) async {}
+  @override
+  Future<List<ChatMessage>> groupMessages(String groupId) async => [];
+  @override
+  Future<void> sendGroupMessage(String groupId, String body, {String? replyTo}) async {}
+  @override
+  Future<void> deleteMessage(String messageId, String kind) async {}
+  @override
+  Future<void> editMessage(String messageId, String kind, String body) async {}
+  @override
+  bool get chatEditing => true;
+  @override
+  TypingRoom typingRoom(String room) => NoTypingRoom();
+  @override
+  Future<Map<String, ChatPref>> chatPrefs() async => {};
+  @override
+  Future<void> setChatPref(String partnerId, {bool? pinned, DateTime? mutedUntil, bool unmute = false, DateTime? hiddenBefore, bool? unread}) async {}
+  @override
+  Future<void> shareLocation(double lat, double lng) async {}
+  @override
+  Future<void> stopSharingLocation() async {}
+  @override
+  Future<List<FriendLocation>> friendLocations() async => [];
+  @override
+  Future<Set<String>> demoUserIds() async => {};
+  @override
+  Future<void> reactMessage(String messageId, String kind, String? emoji) async {}
+  @override
+  Future<void> sendChatImage({String? groupId, String? partnerId, required List<int> bytes, required String mime}) async {}
+  @override
+  Future<List<Conversation>> inbox() async => [];
+  @override
+  Future<List<ChatMessage>> conversation(String partnerId) async => [];
+  @override
+  Future<void> sendDm(String partnerId, String body, {String? replyTo}) async {}
+  @override
+  Future<void> markRead(String partnerId) async {}
+
+  @override
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false}) async {}
+  @override
+  Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media}) async {}
+  @override
+  Future<String> uploadListMedia(List<int> bytes, String mime) async => 'https://example.com/x.jpg';
+  @override
+  Future<List<(String, int)>> groupSpots(String groupId) async => [];
+  @override
+  Future<List<(String, int)>> spotGroups(String spotId) async => [];
 }

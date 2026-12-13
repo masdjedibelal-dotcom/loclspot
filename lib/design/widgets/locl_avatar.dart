@@ -9,7 +9,7 @@ class LoclAvatar extends StatelessWidget {
     super.key,
     required this.initials,
     this.imageUrl,
-    this.background = LoclColors.blush,
+    this.background = const Color(0xFFFFD6E4),
     this.size = 36,
     this.storyRing = false,
   });

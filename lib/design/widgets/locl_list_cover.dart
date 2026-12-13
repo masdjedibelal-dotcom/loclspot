@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'pressable.dart';
 import '../locl_colors.dart';
 import '../locl_tokens.dart';
 import '../locl_type.dart';
@@ -14,7 +15,11 @@ class LoclListCover extends StatelessWidget {
     required this.owner,
     this.height = 170,
     this.onTap,
+    this.imageUrl,
   });
+
+  /// Titelbild (z. B. Foto des ersten Spots). Ohne Bild bleibt die Farbfläche.
+  final String? imageUrl;
 
   final String title;
   final String subtitle;
@@ -25,43 +30,71 @@ class LoclListCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = LoclColors.onColor(color);
+    final hasImage = imageUrl != null;
+    final fg = hasImage ? LoclColors.pureWhite : LoclColors.onColor(color);
     return Semantics(
       button: onTap != null,
       label: '$title, $subtitle',
       excludeSemantics: true,
-      child: GestureDetector(
+      child: Pressable(
         onTap: onTap,
         child: Container(
           height: height,
-          padding: const EdgeInsets.all(14),
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: color,
             borderRadius: BorderRadius.circular(LoclRadius.m),
+            image: hasImage
+                ? DecorationImage(
+                    image: NetworkImage(imageUrl!),
+                    fit: BoxFit.cover,
+                    onError: (_, __) {},
+                    colorFilter: const ColorFilter.mode(
+                        Color(0x22000000), BlendMode.darken),
+                  )
+                : null,
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              LoclAvatar(
-                  initials: owner.initials,
-                  background: owner.background,
-                  imageUrl: owner.imageUrl,
-                  size: 30),
-              Column(
+          child: DecoratedBox(
+            // Dunkler Verlauf unten, damit der Titel auf jedem Foto lesbar ist.
+            decoration: BoxDecoration(
+              gradient: hasImage
+                  ? const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0.35, 1],
+                      colors: [Color(0x00000000), Color(0xD9000000)],
+                    )
+                  : null,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: LoclType.card.copyWith(fontSize: 20, color: fg, height: 1.05)),
-                  const SizedBox(height: 4),
-                  Text(subtitle,
-                      style: LoclType.meta.copyWith(
-                          color: fg.withValues(alpha: 0.85), fontWeight: FontWeight.w700)),
+                  LoclAvatar(
+                      initials: owner.initials,
+                      background: owner.background,
+                      imageUrl: owner.imageUrl,
+                      size: 30),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: LoclType.card
+                              .copyWith(fontSize: 20, color: fg, height: 1.05)),
+                      const SizedBox(height: 4),
+                      Text(subtitle,
+                          style: LoclType.meta.copyWith(
+                              color: fg.withValues(alpha: 0.85),
+                              fontWeight: FontWeight.w700)),
+                    ],
+                  ),
                 ],
               ),
-            ],
+            ),
           ),
         ),
       ),

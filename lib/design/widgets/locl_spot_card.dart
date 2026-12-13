@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'net_image.dart';
+import 'pressable.dart';
 import '../locl_colors.dart';
 import '../locl_tokens.dart';
 import '../locl_type.dart';
@@ -18,6 +20,7 @@ class LoclSpotCard extends StatelessWidget {
     this.friendText,
     this.width = 230,
     this.onTap,
+    this.liveDot = false,
   });
 
   final String name;
@@ -29,13 +32,15 @@ class LoclSpotCard extends StatelessWidget {
   final String? friendText;
   final double width;
   final VoidCallback? onTap;
+  /// Grüner Punkt vor [friendText], wenn gerade etwas los ist.
+  final bool liveDot;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       button: onTap != null,
       label: '$name, $meta',
-      child: GestureDetector(
+      child: Pressable(
         onTap: onTap,
         child: Container(
           width: width,
@@ -44,7 +49,7 @@ class LoclSpotCard extends StatelessWidget {
             color: LoclColors.white,
             borderRadius: BorderRadius.circular(LoclRadius.m),
             boxShadow: const [
-              BoxShadow(color: Color(0x141B1230), blurRadius: 18, offset: Offset(0, 6)),
+              BoxShadow(color: Color(0x14111111), blurRadius: 18, offset: Offset(0, 6)),
             ],
           ),
           child: Column(
@@ -61,6 +66,19 @@ class LoclSpotCard extends StatelessWidget {
                     Text(name, style: LoclType.card, maxLines: 1, overflow: TextOverflow.ellipsis),
                     const SizedBox(height: 4),
                     Text(meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    if (friend == null && friendText != null) ...[
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        if (liveDot) ...[
+                          Container(width: 7, height: 7, decoration: const BoxDecoration(color: LoclColors.mint, shape: BoxShape.circle)),
+                          const SizedBox(width: 6),
+                        ],
+                        Expanded(
+                          child: Text(friendText!, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
+                        ),
+                      ]),
+                    ],
                     if (friend != null && friendText != null) ...[
                       const SizedBox(height: 6),
                       Row(children: [
@@ -118,7 +136,7 @@ class LoclMoodTile extends StatelessWidget {
         width: double.infinity,
         color: mood.color,
         child: imageUrl != null
-            ? Image.network(imageUrl!, fit: BoxFit.cover)
+            ? NetImage(imageUrl!, fit: BoxFit.cover)
             : Align(
                 alignment: Alignment.bottomLeft,
                 child: Padding(

@@ -11,7 +11,7 @@
 		<key>CFBundleDevelopmentRegion</key>
 		<string>$(DEVELOPMENT_LANGUAGE)</string>
 		<key>CFBundleDisplayName</key>
-		<string>locl</string>
+		<string>dale</string>
 		<key>CFBundleExecutable</key>
 		<string>$(EXECUTABLE_NAME)</string>
 		<key>CFBundleIdentifier</key>
@@ -19,7 +19,7 @@
 		<key>CFBundleInfoDictionaryVersion</key>
 		<string>6.0</string>
 		<key>CFBundleName</key>
-		<string>locl</string>
+		<string>dale</string>
 		<key>CFBundlePackageType</key>
 		<string>APPL</string>
 		<key>CFBundleShortVersionString</key>
@@ -50,17 +50,21 @@
 			</dict>
 		</array>
 		<key>NSPhotoLibraryUsageDescription</key>
-		<string>locl braucht Zugriff auf deine Fotos, damit du ein Profilbild oder Bilder zu Spots hochladen kannst.</string>
+		<string>dale braucht Zugriff auf deine Fotos, damit du ein Profilbild oder Bilder zu Spots hochladen kannst.</string>
 		<key>NSCameraUsageDescription</key>
-		<string>locl braucht die Kamera, damit du vor Ort Fotos und Videos als Moment posten kannst.</string>
+		<string>dale braucht die Kamera, damit du vor Ort Fotos und Videos als Moment posten kannst.</string>
 		<key>NSMicrophoneUsageDescription</key>
-		<string>locl nimmt beim Video-Moment den Ton mit auf.</string>
+		<string>dale nimmt beim Video-Moment den Ton mit auf.</string>
 		<key>NSPhotoLibraryAddUsageDescription</key>
-		<string>locl speichert auf Wunsch Bilder in deiner Fotomediathek.</string>
+		<string>dale speichert auf Wunsch Bilder in deiner Fotomediathek.</string>
 		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-		<string>Wir verwenden deinen Standort, um dir nahegelegene Orte, Spaziergänge und Empfehlungen in locl anzuzeigen.</string>
+		<string>Wenn du es erlaubst, fragt dich dale, ob du gerade da bist, sobald du am Ort deiner Aktivität oder bei Freunden ankommst. Dafür überwacht iOS nur wenige Orte; dale verfolgt deinen Weg nicht, und dein Standort verlässt dabei nicht dein Gerät.</string>
+		<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
+		<string>dale trägt deine Pläne auf Wunsch in deinen Kalender ein. dale liest deinen Kalender nie.</string>
+		<key>NSCalendarsUsageDescription</key>
+		<string>dale trägt deine Pläne auf Wunsch in deinen Kalender ein. dale liest deinen Kalender nie.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>Wir verwenden deinen Standort, um dir Orte und Empfehlungen in deiner Nähe anzuzeigen.</string>
+		<string>dale nutzt deinen Standort nur, während du die App verwendest: für Spots in deiner Nähe und um zu prüfen, ob du beim Posten eines Moments wirklich vor Ort bist. Andere sehen nie, wo du bist.</string>
 		<key>UIApplicationSceneManifest</key>
 		<dict>
 			<key>UIApplicationSupportsMultipleScenes</key>
@@ -91,8 +95,6 @@
 		<key>UISupportedInterfaceOrientations</key>
 		<array>
 			<string>UIInterfaceOrientationPortrait</string>
-			<string>UIInterfaceOrientationLandscapeLeft</string>
-			<string>UIInterfaceOrientationLandscapeRight</string>
 		</array>
 		<key>UISupportedInterfaceOrientations~ipad</key>
 		<array>

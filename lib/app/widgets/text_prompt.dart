@@ -12,23 +12,23 @@ Future<(String, String)?> showTextPrompt(
   String initial = '',
   String secondInitial = '',
   String action = 'Speichern',
+  int maxLength = 60,
 }) {
   final a = TextEditingController(text: initial);
   final b = TextEditingController(text: secondInitial);
-  return showModalBottomSheet<(String, String)>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: LoclColors.white,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+  return showGlassSheet<(String, String)>(
+    context,
     builder: (ctx) => Padding(
-      padding: EdgeInsets.fromLTRB(20, 18, 20, MediaQuery.viewInsetsOf(ctx).bottom + 24),
+      padding: EdgeInsets.fromLTRB(20, 4, 20, MediaQuery.viewInsetsOf(ctx).bottom + 24),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(title, style: LoclType.heading),
         const SizedBox(height: 14),
-        TextField(controller: a, autofocus: true, maxLength: 60, decoration: loclInput(label, hint: hint)),
+        TextField(controller: a, autofocus: true, maxLength: maxLength, minLines: 1, maxLines: maxLength > 80 ? 5 : 1,
+            keyboardType: maxLength > 80 ? TextInputType.multiline : TextInputType.text,
+            textCapitalization: TextCapitalization.sentences, decoration: loclInput(label, hint: hint)),
         if (secondLabel != null) ...[
           const SizedBox(height: 10),
-          TextField(controller: b, maxLength: 200, maxLines: 3, minLines: 1, decoration: loclInput(secondLabel)),
+          TextField(controller: b, maxLength: 200, maxLines: 6, minLines: 3, keyboardType: TextInputType.multiline, decoration: loclInput(secondLabel)),
         ],
         const SizedBox(height: 16),
         LoclButton(

@@ -1,0 +1,1359 @@
+import 'dart:async';
+import 'dart:ui' show ImageFilter;
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_slidable/flutter_slidable.dart';
+import 'package:image_picker/image_picker.dart';
+import '../../design/locl_design.dart';
+import '../data/locl_api.dart' show TypingRoom;
+import '../data/models.dart';
+import '../routes.dart';
+import '../widgets/invite.dart';
+import '../widgets/activity_list.dart';
+import '../widgets/cards.dart';
+import '../widgets/common.dart';
+import '../widgets/auth_gate.dart';
+import '../widgets/report_sheet.dart';
+import '../widgets/meetup_card.dart' show activityColor, activityIcon, meetupWhen;
+import 'meetup_chat_screen.dart';
+import 'shell_screen.dart';
+
+/// Chat-Verlauf für eine Gruppe oder eine Direktnachricht.
+/// Lädt alle paar Sekunden neu, solange der Chat offen ist.
+class ChatScreen extends StatefulWidget {
+  const ChatScreen.dm({super.key, required LoclPerson this.partner})
+      : group = null;
+  const ChatScreen.group({super.key, required LoclGroup this.group})
+      : partner = null;
+  final LoclPerson? partner;
+  final LoclGroup? group;
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  final _text = TextEditingController();
+  final _scroll = ScrollController();
+  List<ChatMessage> _messages = [];
+  bool _loading = true;
+  bool _sending = false;
+  static const _quick = ['❤️', '😂', '👍', '😮', '🔥', '🙏'];
+  ChatMessage? _replying;
+  ChatMessage? _editing;
+  TypingRoom? _room;
+  StreamSubscription<Set<String>>? _typingSub;
+  Set<String> _typers = {};
+  bool _showHint = false;
+  final _focus = FocusNode();
+  /// Nach "Chat löschen" in der Liste: ältere Nachrichten nur bei mir ausblenden.
+  DateTime? _hiddenBefore;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (widget.partner != null) {
+        _hiddenBefore = (await context.store.api.chatPrefs())[widget.partner!.id]?.hiddenBefore;
+        if (!mounted) return;
+      }
+      _load();
+      _joinTyping();
+      SharedPreferences.getInstance().then((p) {
+        if (mounted && p.getBool('chat.hint') != true) setState(() => _showHint = true);
+      });
+    });
+    _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load());
+    _text.addListener(() {
+      if (_text.text.trim().isNotEmpty && _editing == null) _room?.ping();
+    });
+  }
+
+  /// "schreibt gerade…" über einen flüchtigen Realtime-Kanal (ohne Datenbank).
+  void _joinTyping() {
+    final store = context.store;
+    final me = store.userId;
+    if (me == null) return;
+    final room = widget.partner != null
+        ? 'dm:${([me, widget.partner!.id]..sort()).join(':')}'
+        : 'group:${widget.group!.id}';
+    _room = store.api.typingRoom(room);
+    _typingSub = _room!.typing.listen((names) {
+      if (mounted) setState(() => _typers = names);
+    });
+  }
+
+  Future<void> _hideHint() async {
+    if (!_showHint) return;
+    setState(() => _showHint = false);
+    (await SharedPreferences.getInstance()).setBool('chat.hint', true);
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _typingSub?.cancel();
+    _room?.dispose();
+    _focus.dispose();
+    _text.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool force = false}) async {
+    final api = context.store.api;
+    try {
+      final h = _hiddenBefore;
+      final list = [
+        for (final m in widget.partner != null
+            ? await api.conversation(widget.partner!.id)
+            : await api.groupMessages(widget.group!.id))
+          if (h == null || m.createdAt.isAfter(h)) m
+      ];
+      if (widget.partner != null)
+        unawaited(api.markRead(widget.partner!.id).catchError((_) {}));
+      if (!mounted) return;
+      final grew = list.length != _messages.length;
+      setState(() {
+        _messages = list;
+        _loading = false;
+      });
+      if (force) return;
+      if (grew) _toEnd();
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _toEnd() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients)
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+      });
+
+  Future<void> _send() async {
+    final body = _text.text.trim();
+    if (body.isEmpty || _sending) return;
+    HapticFeedback.lightImpact();
+    setState(() => _sending = true);
+    final api = context.store.api;
+    final editing = _editing, replying = _replying;
+    try {
+      if (editing != null) {
+        await api.editMessage(editing.id, _kind, body);
+      } else {
+        widget.partner != null
+            ? await api.sendDm(widget.partner!.id, body, replyTo: replying?.id)
+            : await api.sendGroupMessage(widget.group!.id, body, replyTo: replying?.id);
+      }
+      _text.clear();
+      if (mounted) setState(() { _editing = null; _replying = null; });
+      await _load(force: editing != null);
+    } catch (_) {
+      if (!mounted) return;
+      final me = context.store.userId;
+      final waiting = widget.partner != null &&
+          _messages.any((m) => m.sender.id == me) &&
+          !_messages.any((m) => m.sender.id != me);
+      if (editing != null) {
+        showLoclSnack(context, 'Bearbeiten klappt gerade nicht.');
+        return;
+      }
+      showLoclSnack(
+          context,
+          waiting
+              ? 'Du kannst weiterschreiben, sobald ${widget.partner!.firstName} antwortet oder dir folgt.'
+              : 'Nachricht konnte nicht gesendet werden.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  String get _kind => widget.partner != null ? 'dm' : 'group';
+
+  /// Langes Drücken wie in Chat-Apps: oben Emoji-Leiste (nur bei fremden
+  /// Nachrichten), darunter ein Glas-Menü mit den üblichen Aktionen.
+  Future<void> _actions(ChatMessage m, {Offset? at, String? quick}) async {
+    _hideHint();
+    final mine = m.sender.id == context.store.userId;
+    final api = context.store.api;
+    final isText = m.imageUrl == null && parseInvite(m.body).$2 == null;
+    final canEdit = mine && isText && api.chatEditing && context.store.now.difference(m.createdAt).inMinutes < 15;
+    if (quick != null && mine) return;
+    final pick = quick ?? await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Schließen',
+      barrierColor: const Color(0x33111111),
+      transitionDuration: const Duration(milliseconds: 180),
+      pageBuilder: (ctx, _, __) {
+        final size = MediaQuery.sizeOf(ctx);
+        final y = (at?.dy ?? size.height / 2).clamp(140.0, size.height - 260.0);
+        final align = mine ? Alignment.centerRight : Alignment.centerLeft;
+        return Stack(children: [
+          Positioned.fill(
+            child: GestureDetector(
+              onTap: () => Navigator.pop(ctx),
+              child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6), child: const SizedBox.expand()),
+            ),
+          ),
+          if (!mine)
+            Positioned(
+              top: y - 72, left: 16, right: 16,
+              child: Align(
+                alignment: align,
+                child: LoclGlass(
+                  radius: 999,
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    for (final e in _quick)
+                      Semantics(
+                        button: true, label: 'Mit $e reagieren', selected: m.myReaction == e, excludeSemantics: true,
+                        child: GestureDetector(
+                          onTap: () => Navigator.pop(ctx, e),
+                          child: Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: m.myReaction == e ? LoclColors.ink.withValues(alpha: 0.08) : Colors.transparent,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Text(e, style: const TextStyle(fontSize: 28)),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+            ),
+          Positioned(
+            top: y + 8, left: 16, right: 16,
+            child: Align(
+              alignment: align,
+              child: SizedBox(
+                width: 230,
+                child: LoclGlass(
+                  radius: 16,
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    _popItem(ctx, Icons.reply_rounded, 'Antworten', '__reply'),
+                    if (isText || parseInvite(m.body).$1.isNotEmpty) _popItem(ctx, Icons.copy_rounded, 'Kopieren', '__copy'),
+                    if (canEdit) _popItem(ctx, Icons.edit_outlined, 'Bearbeiten', '__edit'),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ]);
+      },
+      transitionBuilder: (_, a, __, child) => FadeTransition(
+        opacity: a,
+        child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack)), child: child),
+      ),
+    );
+    if (pick == null || !mounted) return;
+    switch (pick) {
+      case '__copy':
+        await Clipboard.setData(ClipboardData(text: parseInvite(m.body).$1));
+        if (mounted) showLoclSnack(context, 'Kopiert.');
+        return;
+      case '__reply':
+        setState(() { _replying = m; _editing = null; });
+        _focus.requestFocus();
+        return;
+      case '__edit':
+        setState(() { _editing = m; _replying = null; });
+        _text.value = TextEditingValue(text: m.body, selection: TextSelection.collapsed(offset: m.body.length));
+        _focus.requestFocus();
+        return;
+      case '__delete':
+        return _delete(m);
+    }
+    try {
+      await api.reactMessage(m.id, _kind, pick == m.myReaction ? null : pick);
+      await _load(force: true);
+    } catch (_) {
+      if (mounted)
+        showLoclSnack(context, 'Das klappt gerade nicht. Versuch es gleich nochmal.');
+    }
+  }
+
+  Future<void> _delete(ChatMessage m) async {
+    final ok = await showGlassConfirm(context, title: 'Nachricht löschen?', text: 'Sie wird für alle im Chat gelöscht.', action: 'Löschen');
+    if (ok != true || !mounted) return;
+    final before = _messages;
+    setState(() => _messages = [for (final x in _messages) if (x.id != m.id) x]);
+    try {
+      await context.store.api.deleteMessage(m.id, _kind);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _messages = before);
+      showLoclSnack(context, 'Löschen hat nicht geklappt.');
+    }
+  }
+
+  Widget _popItem(BuildContext ctx, IconData icon, String label, String value, {bool destructive = false}) {
+    final color = destructive ? const Color(0xFFE5484D) : LoclColors.ink;
+    return InkWell(
+      onTap: () => Navigator.pop(ctx, value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(children: [
+          Expanded(child: Text(label, style: LoclType.menu.copyWith(color: color))),
+          const SizedBox(width: 24),
+          DaleIcon(icon, size: 20, color: color),
+        ]),
+      ),
+    );
+  }
+
+  /// "+" im Eingabefeld: Kamera, Mediathek, Spot teilen, Aktivität vorschlagen.
+  Future<void> _plus() async {
+    FocusScope.of(context).unfocus();
+    final pick = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      showDragHandle: false,
+      builder: (c) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+          child: LoclGlass(
+            radius: 22,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _plusItem(c, DaleIcons.camera, 'Kamera', 'camera'),
+              _plusItem(c, Icons.photo_library_outlined, 'Mediathek', 'gallery'),
+              _plusItem(c, DaleIcons.place, 'Spot teilen', 'spot'),
+              _plusItem(c, Icons.event_available_outlined, 'Aktivität vorschlagen', 'invite'),
+            ]),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || pick == null) return;
+    switch (pick) {
+      case 'camera':
+        return _sendPhoto(ImageSource.camera);
+      case 'gallery':
+        return _sendPhoto(ImageSource.gallery);
+      case 'spot':
+      case 'invite':
+        final r = await pickSpotForChat(context, withTime: pick == 'invite');
+        if (r == null || !mounted) return;
+        final body = '${r.$3}${spotMarker(r.$1.id, at: r.$2, share: pick == 'spot')}'.trim();
+        setState(() => _sending = true);
+        try {
+          widget.partner != null
+              ? await context.store.api.sendDm(widget.partner!.id, body)
+              : await context.store.api.sendGroupMessage(widget.group!.id, body);
+          await _load();
+        } catch (_) {
+          if (mounted) showLoclSnack(context, 'Nachricht konnte nicht gesendet werden.');
+        } finally {
+          if (mounted) setState(() => _sending = false);
+        }
+    }
+  }
+
+  Widget _plusItem(BuildContext c, IconData icon, String label, String value) => InkWell(
+        onTap: () => Navigator.pop(c, value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+          child: Row(children: [
+            DaleIcon(icon, size: 22, color: LoclColors.ink),
+            const SizedBox(width: 14),
+            Text(label, style: LoclType.menu),
+          ]),
+        ),
+      );
+
+  Future<void> _sendPhoto([ImageSource source = ImageSource.gallery]) async {
+    final file = await ImagePicker().pickImage(
+        source: source, maxWidth: 1400, imageQuality: 82);
+    if (file == null || !mounted) return;
+    setState(() => _sending = true);
+    try {
+      final bytes = await file.readAsBytes();
+      if (bytes.length > 10 * 1024 * 1024) {
+        if (mounted) showLoclSnack(context, 'Das Foto ist zu groß (max. 10 MB).');
+        return;
+      }
+      final mime =
+          file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
+      await context.store.api.sendChatImage(
+          groupId: widget.group?.id,
+          partnerId: widget.partner?.id,
+          bytes: bytes,
+          mime: mime);
+      await _load(force: true);
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Foto konnte nicht gesendet werden.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _menu(String choice) async {
+    if (choice == 'report') {
+      return widget.partner != null
+          ? reportContent(context, type: 'profile', id: widget.partner!.id, what: 'Person')
+          : reportContent(context, type: 'group', id: widget.group!.id, what: 'Gruppe');
+    }
+    if (choice == 'block' && widget.partner != null) {
+      final done = await blockPerson(context, id: widget.partner!.id, name: widget.partner!.firstName);
+      if (done && mounted) Navigator.maybePop(context);
+    }
+  }
+
+  /// Nachrichtenanfrage: Jemand, dem ich nicht folge, hat geschrieben, und ich habe noch nicht geantwortet.
+  bool get _isRequest {
+    final p = widget.partner;
+    if (p == null || _messages.isEmpty) return false;
+    final me = context.store.userId;
+    return !context.store.isFollowing(p.id) && !_messages.any((m) => m.sender.id == me);
+  }
+
+  Widget _requestBanner() {
+    final p = widget.partner!;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(18)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Nachrichtenanfrage', style: LoclType.textStrong),
+        const SizedBox(height: 4),
+        Text('Du folgst ${p.firstName} nicht. Antworte nur, wenn du die Person kennst. Triff dich nur an öffentlichen Orten.',
+            style: LoclType.meta.copyWith(fontSize: 14, color: LoclColors.ink)),
+        const SizedBox(height: 8),
+        Row(children: [
+          TextButton(onPressed: () => _menu('block'), child: const Text('Blockieren')),
+          TextButton(onPressed: () => _menu('report'), child: const Text('Melden')),
+        ]),
+      ]),
+    );
+  }
+
+  String _time(DateTime t) {
+    final now = DateTime.now();
+    final hm =
+        '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    if (t.year == now.year && t.month == now.month && t.day == now.day)
+      return hm;
+    return '${t.day}.${t.month}. $hm';
+  }
+
+  /// Mitglieder der Gruppe: Tipp öffnet das Profil (dort folgen/schreiben).
+  Future<void> _showMembers(LoclGroup g) async {
+    final store = context.store;
+    await showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: LoclColors.white,
+      builder: (c) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(c).height * 0.6,
+          child: FutureBuilder<List<LoclPerson>>(
+            future: store.api.groupMembers(g.id),
+            builder: (c, snap) {
+              if (!snap.hasData) return const SingleChildScrollView(child: SkeletonList(count: 8));
+              final people = [...snap.data!]..sort((a, b) => (store.following.contains(b.id) ? 1 : 0) - (store.following.contains(a.id) ? 1 : 0));
+              return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+                Text(membersText(people.length), style: LoclType.heading),
+                const SizedBox(height: 8),
+                for (final p in people)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: personAvatarOf(p, size: 42),
+                    title: Text(p.name, style: LoclType.textStrong),
+                    subtitle: Text(
+                        p.id == store.userId
+                            ? 'Du'
+                            : [
+                                if (store.following.contains(p.id)) 'Du folgst',
+                                if (p.interests.any(store.interests.contains))
+                                  '${p.interests.where(store.interests.contains).length} Gemeinsamkeiten: ${p.interests.where(store.interests.contains).take(2).join(', ')}',
+                              ].join(' · ').ifEmpty('Profil ansehen'),
+                        style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: p.id == store.userId
+                        ? null
+                        : IconButton(
+                            tooltip: 'Nachricht',
+                            icon: const DaleIcon(DaleIcons.chat),
+                            onPressed: () {
+                              Navigator.pop(c);
+                              LoclRoutes.dm(context, p);
+                            },
+                          ),
+                    onTap: () {
+                      Navigator.pop(c);
+                      LoclRoutes.person(context, p);
+                    },
+                  ),
+              ]);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final me = store.me?.id;
+    final title = widget.partner?.name ?? widget.group!.name;
+    final isGroup = widget.group != null;
+    return Scaffold(
+      backgroundColor: LoclColors.white,
+      appBar: AppBar(
+        leadingWidth: 64,
+        leading: const Padding(
+            padding: EdgeInsets.only(left: 12),
+            child: Center(child: BackButtonRound())),
+        backgroundColor: LoclColors.white,
+        surfaceTintColor: Colors.transparent,
+        foregroundColor: LoclColors.ink,
+        titleSpacing: 0,
+        actions: [
+          if (isGroup)
+            IconButton(
+              tooltip: 'Mitglieder',
+              icon: const DaleIcon(DaleIcons.friends),
+              onPressed: () => _showMembers(widget.group!),
+            ),
+          Builder(
+            builder: (b) => IconButton(
+              tooltip: 'Mehr',
+              icon: const Icon(Icons.more_horiz_rounded),
+              onPressed: () async {
+                final c = await showGlassMenu<String>(b, [
+                  GlassMenuItem('report', Icons.flag_outlined, isGroup ? 'Gruppe melden' : 'Melden', destructive: true),
+                  if (!isGroup) GlassMenuItem('block', Icons.block_rounded, '${widget.partner!.firstName} blockieren', destructive: true),
+                ]);
+                if (c != null) _menu(c);
+              },
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+        title: GestureDetector(
+          onTap: widget.partner != null
+              ? () => LoclRoutes.person(context, widget.partner!)
+              : null,
+          child: Row(children: [
+            if (widget.partner != null) ...[
+              personAvatarOf(widget.partner!, size: 34),
+              const SizedBox(width: 10)
+            ],
+            Flexible(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(title, overflow: TextOverflow.ellipsis, style: LoclType.pageTitle),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 150),
+                  child: _typers.isEmpty
+                      ? const SizedBox(height: 0)
+                      : Text(
+                          isGroup ? '${_typers.take(2).join(', ')} schreibt gerade…' : 'schreibt gerade…',
+                          overflow: TextOverflow.ellipsis,
+                          style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.pink)),
+                ),
+              ]),
+            ),
+          ]),
+        ),
+      ),
+      body: Column(children: [
+        if (!_loading && _isRequest) _requestBanner(),
+        Expanded(
+          child: _loading
+              ? const Center(
+                  child: CircularProgressIndicator(color: LoclColors.pink))
+              : _messages.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: EmptyLine('Noch keine Nachrichten', icon: DaleIcons.chat, center: true),
+                      ),
+                    )
+                  : ListView.builder(
+                      controller: _scroll,
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                      itemCount: _messages.length + (_showHint ? 1 : 0),
+                      itemBuilder: (_, j) {
+                        if (_showHint && j == 0) return _hint();
+                        final i = _showHint ? j - 1 : j;
+                        final m = _messages[i];
+                        final mine = m.sender.id == me;
+                        final showName = isGroup &&
+                            !mine &&
+                            (i == 0 ||
+                                _messages[i - 1].sender.id != m.sender.id);
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            mainAxisAlignment: mine
+                                ? MainAxisAlignment.end
+                                : MainAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              if (isGroup && !mine) ...[
+                                GestureDetector(
+                                    onTap: () =>
+                                        LoclRoutes.person(context, m.sender),
+                                    child: personAvatarOf(m.sender, size: 28)),
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: Dismissible(
+                                  // Nach rechts wischen = antworten (wie bei WhatsApp).
+                                  key: ValueKey('swipe-${m.id}'),
+                                  direction: DismissDirection.startToEnd,
+                                  dismissThresholds: const {DismissDirection.startToEnd: 0.2},
+                                  confirmDismiss: (_) async {
+                                    HapticFeedback.selectionClick();
+                                    setState(() { _replying = m; _editing = null; });
+                                    _focus.requestFocus();
+                                    return false;
+                                  },
+                                  background: Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(left: 8),
+                                      child: Icon(Icons.reply_rounded, color: LoclColors.grey),
+                                    ),
+                                  ),
+                                  child: GestureDetector(
+                                  onLongPressStart: (d) {
+                                    HapticFeedback.mediumImpact();
+                                    _actions(m, at: d.globalPosition);
+                                  },
+                                  onDoubleTap: () => _actions(m, quick: _quick.first),
+                                  child: Column(
+                                      crossAxisAlignment: mine
+                                          ? CrossAxisAlignment.end
+                                          : CrossAxisAlignment.start,
+                                      children: [
+                                        Container(
+                                          constraints: BoxConstraints(
+                                              maxWidth:
+                                                  MediaQuery.sizeOf(context)
+                                                          .width *
+                                                      0.74),
+                                          padding: const EdgeInsets.fromLTRB(
+                                              12, 8, 12, 8),
+                                          decoration: BoxDecoration(
+                                            color: mine
+                                                ? LoclColors.pink
+                                                : LoclColors.cream,
+                                            borderRadius:
+                                                BorderRadius.circular(18),
+                                          ),
+                                          child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                if (showName)
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                            bottom: 2),
+                                                    child: Text(
+                                                        m.sender.firstName,
+                                                        style: LoclType.meta
+                                                            .copyWith(
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w800,
+                                                                color:
+                                                                    LoclColors
+                                                                        .pink)),
+                                                  ),
+                                                if (m.replyTo != null)
+                                                  _quote(m.replyTo!, mine),
+                                                if (m.imageUrl != null)
+                                                  Padding(
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                            bottom: 4),
+                                                    child: ClipRRect(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              12),
+                                                      child: NetImage(
+                                                          m.imageUrl!,
+                                                          width: 220,
+                                                          fit: BoxFit.cover,
+                                                          errorBuilder: (_, __,
+                                                                  ___) =>
+                                                              const SizedBox(
+                                                                  width: 220,
+                                                                  height: 120)),
+                                                    ),
+                                                  )
+                                                else if (parseInvite(m.body).$2 != null)
+                                                  InviteBubble(body: m.body, mine: mine, sender: m.sender)
+                                                else
+                                                  Text(m.body,
+                                                      style: LoclType.text
+                                                          .copyWith(
+                                                              color: mine
+                                                                  ? LoclColors
+                                                                      .pureWhite
+                                                                  : LoclColors
+                                                                      .ink,
+                                                              fontSize: 15)),
+                                                const SizedBox(height: 2),
+                                                Text(m.editedAt != null ? 'Bearbeitet ${_time(m.createdAt)}' : _time(m.createdAt),
+                                                    style: LoclType.meta
+                                                        .copyWith(
+                                                            fontSize: 11,
+                                                            color: mine
+                                                                ? LoclColors
+                                                                    .pureWhite
+                                                                    .withValues(
+                                                                        alpha:
+                                                                            0.75)
+                                                                : LoclColors
+                                                                    .grey)),
+                                              ]),
+                                        ),
+                                        if (m.reactions.isNotEmpty)
+                                          Transform.translate(
+                                            offset: const Offset(0, -6),
+                                            child: Container(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                      horizontal: 7,
+                                                      vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: LoclColors.pureWhite,
+                                                borderRadius:
+                                                    BorderRadius.circular(999),
+                                                border: Border.all(
+                                                    color: LoclColors.line),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                      color: Colors.black
+                                                          .withValues(
+                                                              alpha: 0.06),
+                                                      blurRadius: 6,
+                                                      offset:
+                                                          const Offset(0, 2))
+                                                ],
+                                              ),
+                                              child: Text(
+                                                [
+                                                  for (final e
+                                                      in m.reactions.entries)
+                                                    e.value > 1
+                                                        ? '${e.key} ${e.value}'
+                                                        : e.key
+                                                ].join(' '),
+                                                style: const TextStyle(
+                                                    fontSize: 13),
+                                              ),
+                                            ),
+                                          ),
+                                      ]),
+                                ),
+                                ),
+                              ),
+                              if (!mine)
+                                // Sichtbarer Hinweis: hier kann ich reagieren.
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 2, bottom: 10),
+                                  child: Semantics(
+                                    button: true, label: 'Reagieren',
+                                    child: InkResponse(
+                                      radius: 18,
+                                      onTap: () {
+                                        HapticFeedback.selectionClick();
+                                        _actions(m);
+                                      },
+                                      child: Padding(
+                                        padding: const EdgeInsets.all(6),
+                                        child: Icon(Icons.add_reaction_outlined, size: 18, color: LoclColors.grey),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+        ),
+        SafeArea(
+          top: false,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (_replying != null || _editing != null) _composerBar(),
+            // Eingabeleiste wie bei WhatsApp/iMessage: eine durchgehende Pille,
+            // "+" links (Kamera, Mediathek, Spot, Aktivität), Kamera rechts;
+            // Senden erscheint erst mit Text. Emojis kommen über die Tastatur.
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _text,
+              builder: (context, v, _) {
+                final hasText = v.text.trim().isNotEmpty;
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    Expanded(
+                      child: Container(
+                        constraints: const BoxConstraints(minHeight: 46),
+                        decoration: BoxDecoration(
+                          color: LoclColors.ink.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: LoclColors.ink.withValues(alpha: 0.08)),
+                        ),
+                        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          if (_editing == null)
+                            IconButton(
+                              tooltip: 'Anhängen',
+                              onPressed: _sending ? null : _plus,
+                              icon: Icon(Icons.add_rounded, color: LoclColors.ink),
+                            )
+                          else
+                            const SizedBox(width: 16),
+                          Expanded(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: TextField(
+                                controller: _text,
+                                focusNode: _focus,
+                                inputFormatters: [LengthLimitingTextInputFormatter(1000)],
+                                minLines: 1,
+                                maxLines: 6,
+                                maxLength: 1000,
+                                keyboardType: TextInputType.multiline,
+                                textInputAction: TextInputAction.newline,
+                                textCapitalization: TextCapitalization.sentences,
+                                style: LoclType.text.copyWith(fontSize: 16, height: 1.3),
+                                decoration: InputDecoration.collapsed(
+                                  hintText: 'Nachricht',
+                                  hintStyle: LoclType.text.copyWith(fontSize: 16, color: LoclColors.grey),
+                                ),
+                                // Zähler erst ab 800 Zeichen, damit die Leiste ruhig bleibt.
+                                buildCounter: (context, {required currentLength, required isFocused, maxLength}) => currentLength < 800
+                                    ? null
+                                    : Text('$currentLength/$maxLength', style: LoclType.meta.copyWith(fontSize: 11)),
+                              ),
+                            ),
+                          ),
+                          if (!hasText && _editing == null)
+                            IconButton(
+                              tooltip: 'Foto aufnehmen',
+                              onPressed: _sending ? null : () => _sendPhoto(ImageSource.camera),
+                              icon: DaleIcon(DaleIcons.camera, color: LoclColors.grey),
+                            )
+                          else
+                            const SizedBox(width: 14),
+                        ]),
+                      ),
+                    ),
+                    AnimatedSize(
+                      duration: const Duration(milliseconds: 160),
+                      child: hasText
+                          ? Padding(
+                              padding: const EdgeInsets.only(left: 8),
+                              child: RoundIconButton(
+                                icon: _editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded,
+                                label: _editing != null ? 'Speichern' : 'Senden',
+                                background: LoclColors.pink,
+                                foreground: LoclColors.pureWhite,
+                                onPressed: _sending ? null : _send,
+                              ),
+                            )
+                          : const SizedBox(),
+                    ),
+                  ]),
+                );
+              },
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  /// Einmaliger Hinweis, dass langes Drücken Reaktionen und Aktionen öffnet.
+  Widget _hint() => Center(
+        child: GestureDetector(
+          onTap: _hideHint,
+          child: Container(
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(999)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.add_reaction_outlined, size: 16, color: LoclColors.grey),
+              const SizedBox(width: 6),
+              Text('Nachricht gedrückt halten für Reaktionen', style: LoclType.meta.copyWith(fontSize: 12)),
+              const SizedBox(width: 6),
+              Icon(Icons.close_rounded, size: 14, color: LoclColors.grey),
+            ]),
+          ),
+        ),
+      );
+
+  /// Zitat einer Nachricht, auf die geantwortet wird.
+  Widget _quote(String id, bool mine) {
+    ChatMessage? q;
+    for (final x in _messages) {
+      if (x.id == id) { q = x; break; }
+    }
+    final fg = mine ? LoclColors.pureWhite : LoclColors.ink;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
+      decoration: BoxDecoration(
+        color: (mine ? LoclColors.pureWhite : LoclColors.ink).withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border(left: BorderSide(color: mine ? LoclColors.pureWhite : LoclColors.pink, width: 3)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(q == null ? 'Nachricht' : (q.sender.id == context.store.userId ? 'Du' : q.sender.firstName),
+            style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: fg)),
+        Text(q == null ? 'Nicht mehr verfügbar' : plainMessage(q.body),
+            maxLines: 2, overflow: TextOverflow.ellipsis,
+            style: LoclType.meta.copyWith(fontSize: 13, color: fg.withValues(alpha: 0.85))),
+      ]),
+    );
+  }
+
+  /// Leiste über dem Eingabefeld: "Antwort an …" oder "Nachricht bearbeiten".
+  Widget _composerBar() {
+    final editing = _editing != null;
+    final m = _editing ?? _replying!;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: LoclColors.ink.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(14),
+        border: const Border(left: BorderSide(color: LoclColors.pink, width: 3)),
+      ),
+      child: Row(children: [
+        Icon(editing ? Icons.edit_outlined : Icons.reply_rounded, size: 18, color: LoclColors.pink),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(editing ? 'Nachricht bearbeiten' : 'Antwort an ${m.sender.id == context.store.userId ? 'dich' : m.sender.firstName}',
+                style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+            Text(plainMessage(m.body), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13)),
+          ]),
+        ),
+        IconButton(
+          tooltip: 'Abbrechen',
+          icon: Icon(Icons.close_rounded, size: 20, color: LoclColors.grey),
+          onPressed: () {
+            if (editing) _text.clear();
+            setState(() { _editing = null; _replying = null; });
+          },
+        ),
+      ]),
+    );
+  }
+}
+
+/// Übersicht aller Direktnachrichten.
+class InboxScreen extends StatefulWidget {
+  const InboxScreen({super.key, this.embedded = false});
+
+  /// Im Community-Tab: ohne eigene Kopfzeile, mit Platz für die Tab-Leiste.
+  final bool embedded;
+  @override
+  State<InboxScreen> createState() => _InboxScreenState();
+}
+
+class _InboxScreenState extends State<InboxScreen> {
+  List<Conversation> _all = [];
+  List<LoclPerson> _friends = [];
+  bool _loading = true;
+  bool _requests = false;
+
+  Map<String, ChatPref> _prefs = {};
+  /// Briefkasten: Chats oder Aktivität (Glocke).
+  bool _activity = false;
+
+  bool _isRequest(Conversation c) => !c.iSent && !context.store.isFollowing(c.partner.id);
+  bool _hidden(Conversation c) {
+    final h = _prefs[c.partner.id]?.hiddenBefore;
+    return h != null && !c.last.createdAt.isAfter(h);
+  }
+  bool _unread(Conversation c) => c.unread > 0 || (_prefs[c.partner.id]?.unread ?? false);
+  bool _pinned(Conversation c) => _prefs[c.partner.id]?.pinned ?? false;
+
+  /// Angepinnte Chats oben, sonst nach letzter Nachricht.
+  List<Conversation> get _items {
+    final list = [for (final c in _all) if (_isRequest(c) == _requests && !_hidden(c)) c];
+    list.sort((a, b) {
+      final p = (_pinned(b) ? 1 : 0) - (_pinned(a) ? 1 : 0);
+      return p != 0 ? p : b.last.createdAt.compareTo(a.last.createdAt);
+    });
+    return list;
+  }
+
+  /// Ändert eine Chat-Einstellung sofort sichtbar und speichert sie.
+  Future<void> _setPref(Conversation c, ChatPref next, Future<void> Function() save) async {
+    final before = _prefs[c.partner.id];
+    setState(() => _prefs = {..._prefs, c.partner.id: next});
+    try {
+      await save();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _prefs = {..._prefs, c.partner.id: before ?? const ChatPref()});
+      showLoclSnack(context, 'Das klappt gerade nicht.');
+    }
+  }
+
+  ChatPref _pref(Conversation c) => _prefs[c.partner.id] ?? const ChatPref();
+
+  Future<void> _toggleRead(Conversation c) async {
+    final api = context.store.api;
+    final p = _pref(c);
+    if (_unread(c)) {
+      final next = ChatPref(pinned: p.pinned, mutedUntil: p.mutedUntil, hiddenBefore: p.hiddenBefore);
+      await _setPref(c, next, () async {
+        await api.markRead(c.partner.id);
+        await api.setChatPref(c.partner.id, unread: false);
+      });
+      _load();
+    } else {
+      await _setPref(c, ChatPref(pinned: p.pinned, mutedUntil: p.mutedUntil, hiddenBefore: p.hiddenBefore, unread: true),
+          () => api.setChatPref(c.partner.id, unread: true));
+    }
+  }
+
+  Future<void> _togglePin(Conversation c) {
+    final p = _pref(c);
+    return _setPref(c, ChatPref(pinned: !p.pinned, mutedUntil: p.mutedUntil, hiddenBefore: p.hiddenBefore, unread: p.unread),
+        () => context.store.api.setChatPref(c.partner.id, pinned: !p.pinned));
+  }
+
+  Future<void> _toggleMute(Conversation c) {
+    final p = _pref(c);
+    final muted = p.muted(DateTime.now());
+    final until = DateTime.now().add(const Duration(days: 3650));
+    return _setPref(c, ChatPref(pinned: p.pinned, mutedUntil: muted ? null : until, hiddenBefore: p.hiddenBefore, unread: p.unread),
+        () => muted
+            ? context.store.api.setChatPref(c.partner.id, unmute: true)
+            : context.store.api.setChatPref(c.partner.id, mutedUntil: until));
+  }
+
+  Future<void> _hide(Conversation c) async {
+    final ok = await showGlassConfirm(context, title: 'Chat mit ${c.partner.firstName} löschen?',
+        text: 'Der Verlauf verschwindet nur bei dir. Schreibt ihr euch wieder, taucht der Chat neu auf.', action: 'Löschen');
+    if (ok != true || !mounted) return;
+    final p = _pref(c);
+    final now = DateTime.now();
+    await _setPref(c, ChatPref(pinned: false, mutedUntil: p.mutedUntil, hiddenBefore: now),
+        () => context.store.api.setChatPref(c.partner.id, hiddenBefore: now, pinned: false, unread: false));
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final api = context.store.api;
+      final list = await api.inbox();
+      final friends = await api.followingPeople().catchError((_) => <LoclPerson>[]);
+      final prefs = await api.chatPrefs();
+      if (mounted)
+        setState(() {
+          _all = list;
+          _friends = friends;
+          _prefs = prefs;
+          _loading = false;
+        });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Widget _requestToggle() => TextButton(
+        onPressed: () => setState(() => _requests = !_requests),
+        child: Text(_requests ? 'Chats' : 'Anfragen (${_all.where(_isRequest).length})',
+            style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.embedded) {
+      final store = context.store;
+      if (!store.signedIn) {
+        return ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, tabBarSpace(context)), children: [
+          EmptyCard(
+            icon: Icons.forum_outlined,
+            title: 'Melde dich an, um zu schreiben',
+            action: 'Anmelden',
+            onAction: () async {
+              if (await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu sehen.')) _load();
+            },
+          ),
+        ]);
+      }
+      return Column(children: [
+        if (_requests || _all.any(_isRequest))
+          Align(alignment: Alignment.centerRight, child: Padding(padding: const EdgeInsets.only(right: 8), child: _requestToggle())),
+        Expanded(child: _body(bottom: tabBarSpace(context))),
+      ]);
+    }
+    return Scaffold(
+      backgroundColor: LoclColors.white,
+      appBar: loclAppBar(_activity ? 'Mitteilungen' : (_requests ? 'Anfragen' : 'Nachrichten'), actions: [
+        if (!_activity && (_requests || _all.any(_isRequest))) _requestToggle(),
+      ]),
+      body: Column(children: [
+        if (_activity)
+          const Expanded(child: ActivityList())
+        else ...[
+          if (!_requests) _friendsRow(),
+          if (!_requests) _meetupChats(),
+          Expanded(child: _body()),
+        ],
+      ]),
+    );
+  }
+
+  /// Gruppen-Chats der Aktivitäten, bei denen ich dabei bin oder die ich
+  /// gestartet habe (Belal 13.12.). Nur laufende oder kommende.
+  Widget _meetupChats() {
+    final store = context.store;
+    final now = store.now;
+    final seen = <String>{};
+    final mine = [
+      for (final m in [...store.meetups, ...store.allMeetups])
+        if (store.joinedMeetup(m) && seen.add(m.id) && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 6))))) m
+    ]..sort((a, b) => (a.startsAt ?? now).compareTo(b.startsAt ?? now));
+    if (mine.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 0, 12),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: LoclColors.line))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const LoclSectionLabel('Aktivitäts-Chats'),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 58,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(right: 16),
+            itemCount: mine.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, i) {
+              final m = mine[i];
+              return Pressable(
+                onTap: () => MeetupChatScreen.open(context, m),
+                child: Container(
+                  width: 210,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(color: activityColor(m.activity), borderRadius: BorderRadius.circular(16)),
+                  child: Row(children: [
+                    Icon(activityIcon(m.activity ?? ''), size: 22, color: const Color(0xFF111111)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Text(m.activity ?? 'Aktivität', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14, color: const Color(0xFF111111))),
+                        Text('${meetupWhen(m, now)} · ${m.joiners.length + 1} dabei', maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                      ]),
+                    ),
+                    const DaleIcon(DaleIcons.chat, size: 18, color: Color(0xFF111111)),
+                  ]),
+                ),
+              );
+            },
+          ),
+        ),
+      ]),
+    );
+  }
+
+  /// Freunde oben im Postfach: wer gerade unterwegs ist (Moment in den
+  /// letzten 2 Stunden) zuerst, mit Ort. Gruppen-Chats bleiben in den Gruppen.
+  Widget _friendsRow() {
+    final store = context.store;
+    final now = store.now;
+    final recent = <String, LoclMoment>{};
+    for (final m in store.moments) {
+      if (now.difference(m.createdAt).inMinutes >= 120) continue;
+      final cur = recent[m.author.id];
+      if (cur == null || m.createdAt.isAfter(cur.createdAt)) recent[m.author.id] = m;
+    }
+    final people = [..._friends]..sort((a, b) => (recent.containsKey(b.id) ? 1 : 0) - (recent.containsKey(a.id) ? 1 : 0));
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 4, 0, 12),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: LoclColors.line))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(child: LoclSectionLabel('Freunde')),
+          TextButton(
+            onPressed: () => LoclRoutes.friends(context),
+            child: Text(people.isEmpty ? 'Freunde finden' : 'Alle', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+          ),
+          const SizedBox(width: 8),
+        ]),
+        SizedBox(
+          height: 104,
+          child: people.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.only(right: 16, top: 8),
+                  child: Text('Folge Leuten, dann siehst du hier, wer gerade unterwegs ist.', style: LoclType.meta.copyWith(fontSize: 14)),
+                )
+              : ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: people.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 10),
+                  itemBuilder: (_, i) {
+                    final p = people[i];
+                    final m = recent[p.id];
+                    final at = m == null ? null : store.spot(m.spotId);
+                    return Pressable(
+                      onTap: () => LoclRoutes.dm(context, p),
+                      child: SizedBox(
+                        width: 70,
+                        child: Column(children: [
+                          Stack(clipBehavior: Clip.none, children: [
+                            personAvatarOf(p, size: 56, ring: m != null),
+                            if (m != null)
+                              Positioned(
+                                right: 0, bottom: 0,
+                                child: Container(
+                                  width: 16, height: 16,
+                                  decoration: BoxDecoration(color: const Color(0xFF3FB993), shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 2.5)),
+                                ),
+                              ),
+                          ]),
+                          const SizedBox(height: 4),
+                          Text(p.firstName, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
+                          Text(at?.hasName == true ? at!.name : (m != null ? 'unterwegs' : ''), maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.pink, fontWeight: FontWeight.w700)),
+                        ]),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _body({double bottom = 0}) {
+    return _loading
+          ? const Center(
+              child: CircularProgressIndicator(color: LoclColors.pink))
+          : RefreshIndicator(
+              onRefresh: _load,
+              child: _items.isEmpty
+                  ? ListView(padding: EdgeInsets.only(bottom: bottom), children: [
+                      Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: EmptyLine(_requests ? 'Keine offenen Anfragen' : 'Noch keine Nachrichten', icon: DaleIcons.chat, center: true),
+                      ),
+                    ])
+                  : ListView.separated(
+                      padding: EdgeInsets.only(bottom: bottom),
+                      itemCount: _items.length,
+                      separatorBuilder: (_, __) => Divider(
+                          height: 1, color: LoclColors.line, indent: 72),
+                      itemBuilder: (_, i) {
+                        final c = _items[i];
+                        final p = _pref(c);
+                        final unread = _unread(c);
+                        final muted = p.muted(DateTime.now());
+                        return Slidable(
+                          key: ValueKey('chat-${c.partner.id}'),
+                          // Nach rechts wischen: gelesen/ungelesen, anpinnen.
+                          startActionPane: ActionPane(
+                            motion: const DrawerMotion(),
+                            extentRatio: 0.44,
+                            children: [
+                              SlidableAction(
+                                onPressed: (_) => _toggleRead(c),
+                                backgroundColor: const Color(0xFF3478F6),
+                                foregroundColor: LoclColors.pureWhite,
+                                icon: unread ? Icons.mark_chat_read_outlined : Icons.mark_chat_unread_outlined,
+                                label: unread ? 'Gelesen' : 'Ungelesen',
+                              ),
+                              SlidableAction(
+                                onPressed: (_) => _togglePin(c),
+                                backgroundColor: const Color(0xFF8E8E93),
+                                foregroundColor: LoclColors.pureWhite,
+                                icon: p.pinned ? Icons.push_pin_outlined : Icons.push_pin_rounded,
+                                label: p.pinned ? 'Lösen' : 'Anpinnen',
+                              ),
+                            ],
+                          ),
+                          // Nach links wischen: stummschalten, löschen.
+                          endActionPane: ActionPane(
+                            motion: const DrawerMotion(),
+                            extentRatio: 0.44,
+                            children: [
+                              SlidableAction(
+                                onPressed: (_) => _toggleMute(c),
+                                backgroundColor: const Color(0xFF5E5CE6),
+                                foregroundColor: LoclColors.pureWhite,
+                                icon: muted ? Icons.notifications_active_outlined : Icons.notifications_off_outlined,
+                                label: muted ? 'Ton an' : 'Stumm',
+                              ),
+                              SlidableAction(
+                                onPressed: (_) => _hide(c),
+                                backgroundColor: const Color(0xFFE5484D),
+                                foregroundColor: LoclColors.pureWhite,
+                                icon: Icons.delete_outline_rounded,
+                                label: 'Löschen',
+                              ),
+                            ],
+                          ),
+                          child: ListTile(
+                            leading: personAvatarOf(c.partner, size: 46),
+                            title: Row(children: [
+                              Flexible(child: Text(c.partner.name, style: LoclType.textStrong, overflow: TextOverflow.ellipsis)),
+                              if (muted) ...[
+                                const SizedBox(width: 4),
+                                Icon(Icons.notifications_off_outlined, size: 15, color: LoclColors.grey),
+                              ],
+                            ]),
+                            subtitle: Text(plainMessage(c.last.body),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: LoclType.meta.copyWith(
+                                    color: unread ? LoclColors.ink : LoclColors.grey,
+                                    fontWeight: unread ? FontWeight.w700 : FontWeight.w500)),
+                            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                              if (p.pinned) Icon(Icons.push_pin_rounded, size: 16, color: LoclColors.grey),
+                              if (unread) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  constraints: const BoxConstraints(minWidth: 22),
+                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                  decoration: BoxDecoration(
+                                      color: muted ? LoclColors.grey : LoclColors.pink,
+                                      borderRadius: BorderRadius.circular(999)),
+                                  child: Text(c.unread > 0 ? '${c.unread}' : '',
+                                      textAlign: TextAlign.center,
+                                      style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontWeight: FontWeight.w700)),
+                                ),
+                              ],
+                            ]),
+                            onTap: () async {
+                              if (p.unread) {
+                                setState(() => _prefs = {..._prefs, c.partner.id: ChatPref(pinned: p.pinned, mutedUntil: p.mutedUntil, hiddenBefore: p.hiddenBefore)});
+                                unawaited(context.store.api.setChatPref(c.partner.id, unread: false).catchError((_) {}));
+                              }
+                              await LoclRoutes.dm(context, c.partner);
+                              _load();
+                            },
+                          ),
+                        );
+                      },
+                    ),
+          );
+  }
+}
+
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
+}

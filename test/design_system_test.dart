@@ -26,7 +26,7 @@ void main() {
     expect(find.text('Du bist dabei'), findsOneWidget);
   });
 
-  testWidgets('Tab-Leiste zeigt nur den aktiven Tab mit Text', (tester) async {
+  testWidgets('Tab-Leiste zeigt alle Tabs mit Text', (tester) async {
     var current = 0;
     await tester.pumpWidget(_app(Scaffold(
       body: StatefulBuilder(
@@ -43,11 +43,26 @@ void main() {
       ),
     )));
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Events'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Events'));
+    expect(find.text('Entdecken'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Entdecken'));
     await tester.pumpAndSettle();
-    expect(find.text('Events'), findsOneWidget);
-    expect(find.text('Home'), findsNothing);
+    expect(current, 1);
+  });
+
+  testWidgets('Tab-Leiste mit Kamera-Knopf in der Mitte', (tester) async {
+    var camera = 0;
+    await tester.pumpWidget(_app(Scaffold(
+      body: Center(
+        child: SizedBox(
+          width: 362,
+          child: LoclTabBar(items: LoclTabBar.defaultItems, currentIndex: 0, onTap: (_) {}, onCenter: () => camera++),
+        ),
+      ),
+    )));
+    await tester.tap(find.bySemanticsLabel('Kamera'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(camera, 1);
+    expect(tester.takeException(), isNull);
   });
 
   test('Textfarbe passt zur Fläche', () {

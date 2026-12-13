@@ -1,12 +1,21 @@
 class AppConfig {
   AppConfig._();
 
+  /// E-Mail-Code-Login braucht eigenen Mail-Versand (SMTP mit eigener Domain).
+  /// Erst einschalten, wenn der in Supabase eingerichtet ist.
+  static const bool emailCodeLogin = bool.fromEnvironment('EMAIL_CODE_LOGIN');
+
+  /// Website mit Datenschutz, Impressum, Nutzungsbedingungen und Community-Regeln.
+  /// Netlify (Belal 13.12.); eigene Domain später per Repo-Variable APP_LINK_DOMAIN.
+  static const String legalBaseUrl = String.fromEnvironment('LEGAL_BASE_URL', defaultValue: 'https://dale-muenchen.netlify.app');
+  static const String supportEmail = String.fromEnvironment('SUPPORT_EMAIL', defaultValue: 'hallo@dale.app');
+
   static const String _oauthRedirectScheme = 'com.masdjedi.loclspots';
   static const String _oauthRedirectHost = 'login-callback';
   static const String _defaultSupabaseUrl = 'https://udawplxnzxhichyrjtii.supabase.co';
   static const String _defaultSupabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVkYXdwbHhuenhoaWNoeXJqdGlpIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NzgyNDcsImV4cCI6MjExMjU1NDI0N30.1HLPtE_8c6SWqAKal_KZPCBZup3Ktr4DeE9PlziuFZY';
-  static const String _defaultGoogleWebClientId = '';
-  static const String _defaultGoogleIosClientId = '';
+  static const String _defaultGoogleWebClientId = '603256969367-4nfkb8ccpgcfrdsdblrkgfi19h5evhdt.apps.googleusercontent.com';
+  static const String _defaultGoogleIosClientId = '603256969367-3ma639i6dmb3ljhk2nlohr2p0q5hoo0v.apps.googleusercontent.com';
 
   static String get supabaseUrl {
     const defined = String.fromEnvironment('SUPABASE_URL');

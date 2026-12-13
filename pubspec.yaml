@@ -55,6 +55,14 @@ dependencies:
   http: ^1.2.1
   share_plus: ^12.0.1
   google_maps_flutter: ^2.10.1
+  home_widget: ^0.10.0
+  camera: ^0.12.2
+  image: ^4.13.1
+  flutter_slidable: ^5.2.0
+  video_compress: ^3.1.4
+  cached_network_image: ^4.1.1
+  add_2_calendar: ^3.1.1
+  app_links: ^7.2.2
 
 dev_dependencies:
   flutter_test:
@@ -87,6 +95,10 @@ flutter:
 
   # locl-Designsystem (SIL Open Font License, Lizenzen in assets/fonts/OFL-*.txt)
   fonts:
+    # Eigenes Icon-Set "dale Icons" (Quelle: tool/dale_icons)
+    - family: DaleIcons
+      fonts:
+        - asset: assets/fonts/DaleIcons.ttf
     - family: BricolageGrotesque
       fonts:
         - asset: assets/fonts/BricolageGrotesque-Bold.ttf
@@ -144,3 +156,9 @@ flutter_native_splash:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/custom-fonts/#from-packages
+
+# Belal 13.12.: Selfie-Kamera um 90° gedreht. Fehler kam mit
+# camera_avfoundation 0.11.0+2 (videoRotationAngle ab iOS 17, Flutter-Issue
+# #196204). Bis zur Behebung die Version davor nutzen.
+dependency_overrides:
+  camera_avfoundation: 0.11.0+1

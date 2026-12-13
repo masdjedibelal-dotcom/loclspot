@@ -39,9 +39,10 @@ class LoclChip extends StatelessWidget {
           height: height,
           constraints: const BoxConstraints(minWidth: 44),
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          alignment: Alignment.center,
-          child: Text(label,
-              style: LoclType.textStrong.copyWith(fontSize: 14, color: fg)),
+          child: Center(
+            widthFactor: 1,
+            child: Text(label, style: LoclType.textStrong.copyWith(fontSize: 14, color: fg)),
+          ),
         ),
       ),
     );

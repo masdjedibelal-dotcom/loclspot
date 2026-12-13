@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/app/data/locl_store.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mingalive/design/locl_design.dart';
 import 'fake_api.dart';
 
 void main() {
@@ -31,13 +32,18 @@ void main() {
     }
   }
 
-  testWidgets('Einstieg: Login → Interessen → Home', (tester) async {
+  testWidgets('Einstieg: Login → Interessen → Erlaubnisse → Start → Home', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
-    expect(find.text('Was gerade wirklich in deiner Nähe los ist.'), findsOneWidget);
+    // Ohne Konto: nur Login, kein Umschauen als Gast.
+    expect(find.text('Sieh, was jetzt um dich los ist. Und geh hin.'), findsOneWidget);
+    expect(find.text('Erst mal umschauen'), findsNothing);
 
-    await tester.tap(find.text('Erst mal umschauen'));
+    // Angemeldet: weiter zu den Interessen.
+    store = makeStore(uid: 'u1');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
     expect(find.text('Worauf hast du Lust?'), findsOneWidget);
     await tester.tap(find.text('Drinks'));
@@ -46,20 +52,63 @@ void main() {
 
     await tester.tap(find.text('Weiter'));
     await settle(tester);
-    expect(find.text('locl'), findsWidgets);
+    // Erlaubnisse mit Erklärung, dann gleich etwas zum Mitmachen.
+    expect(find.text('Standort'), findsOneWidget);
+    await tester.tap(find.text('Später'));
+    await settle(tester);
+    expect(find.text('Mach gleich mit'), findsOneWidget);
+    await tester.tap(find.text('Los geht\'s'));
+    await settle(tester);
+    // Einführung in 3 großen Schritten statt Erklärkarte.
+    expect(find.text('Sieh, was gerade los ist'), findsOneWidget);
+    await tester.tap(find.text('Weiter'));
+    await settle(tester);
+    expect(find.text('Mach mit oder starte was'), findsOneWidget);
+    await tester.tap(find.text('Überspringen'));
+    await settle(tester);
+    expect(find.byType(DaleWordmark), findsWidgets);
     expect(find.text('Café Frischhut'), findsWidgets);
     expect(store.interests.contains('Drinks'), isTrue);
+  });
+
+  testWidgets('Dunkelmodus und große Schrift: alle Tabs ohne Überlauf', (tester) async {
+    await phone(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pumpWidget(LoclApp(store: makeStore(uid: 'u1'), skipIntro: true));
+    await settle(tester);
+    expect(tester.takeException(), isNull, reason: 'Start');
+    for (final tab in ['Entdecken', 'Community', 'Profil', 'Home']) {
+      await tester.tap(find.bySemanticsLabel(tab).last);
+      await settle(tester);
+      expect(tester.takeException(), isNull, reason: tab);
+    }
   });
 
   testWidgets('Alle Tabs öffnen ohne Layout-Fehler', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    for (final tab in ['Events', 'Listen', 'Gruppen', 'Profil', 'Home']) {
+    for (final tab in ['Entdecken', 'Community', 'Profil', 'Home']) {
       await tester.tap(find.bySemanticsLabel(tab).last);
       await settle(tester);
       expect(tester.takeException(), isNull, reason: tab);
     }
+  });
+
+  testWidgets('Kamera-Knopf öffnet die Kamera mit Foto und Video', (tester) async {
+    store = makeStore(uid: 'u1');
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Kamera').last);
+    await settle(tester);
+    expect(find.bySemanticsLabel('Foto machen'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Video').last);
+    await settle(tester);
+    expect(find.bySemanticsLabel('Video aufnehmen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Angemeldet: Event zusagen und Gruppe beitreten', (tester) async {
@@ -68,19 +117,25 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
 
-    await tester.tap(find.bySemanticsLabel('Events').last);
+    // Events stehen in Entdecken unter "Diese Woche" (heute).
+    await tester.tap(find.bySemanticsLabel('Entdecken').last);
     await settle(tester);
-    expect(find.text('Feierabend-Drinks'), findsWidgets);
+    await tester.ensureVisible(find.text('Feierabend-Drinks').first);
+    await settle(tester);
     await tester.tap(find.text('Feierabend-Drinks').first);
     await settle(tester);
-    await tester.tap(find.text('Ich bin dabei'));
+    await tester.tap(find.text('Ich gehe hin'));
     await settle(tester);
     expect(api.going.contains('e1'), isTrue);
-    expect(find.text('Du bist dabei'), findsOneWidget);
+    expect(find.text('Ich gehe hin ✓'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Zurück').last);
     await settle(tester);
 
-    await tester.tap(find.bySemanticsLabel('Gruppen').last);
+    await tester.tap(find.bySemanticsLabel('Community').last);
+    await settle(tester);
+    // Community zeigt nur noch Gruppen, kein Umschalter mehr.
+    expect(find.text('Aktivitäten'), findsNothing);
+    await tester.ensureVisible(find.text('Beitreten').first);
     await settle(tester);
     await tester.tap(find.text('Beitreten').first);
     await settle(tester);
@@ -95,7 +150,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('Profil').last);
     await settle(tester);
-    await tester.tap(find.text('Freunde finden').last);
+    await tester.tap(find.bySemanticsLabel('Freunde finden').last);
     await settle(tester);
     await tester.enterText(find.byType(TextField), 'le');
     await tester.pump(const Duration(milliseconds: 500));

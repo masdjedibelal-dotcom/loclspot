@@ -16,3 +16,4 @@ ios/Pods/
 ios/.symlinks/
 **/xcuserdata/
 .DS_Store
+tool/shots/*.png
