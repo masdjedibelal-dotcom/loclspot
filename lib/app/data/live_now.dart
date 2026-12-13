@@ -293,7 +293,8 @@ class LiveNow {
   /// Qualität 0–10 aus Google-Bewertung (nur intern, nie angezeigt):
   /// Bayes-Mittel, damit 5,0 bei 3 Stimmen nicht vor 4,6 bei 2.000 landet,
   /// plus etwas Bekanntheit (viele Stimmen).
-  static double quality(LoclSpot s) => spotQuality(s);
+  /// Qualität + "kann man hier was machen" zur Uhrzeit (Belal 13.12.).
+  double quality(LoclSpot s) => spotQuality(s) + s.doFit(store.now.hour) * 0.8;
 
   /// Ranking für Aktivitäten (Umbau 13.12.): Freunde dabei > eigene Gruppe
   /// > startet bald (bis 3 h, "Jetzt" vorne) > knapp (wenige Plätze frei)

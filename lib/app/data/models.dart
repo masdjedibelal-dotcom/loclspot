@@ -165,8 +165,14 @@ String? categoryForType(String t) {
     'dog_park': 'outdoor', 'picnic_ground': 'outdoor', 'plaza': 'outdoor', 'observation_deck': 'outdoor',
     'museum': 'culture', 'art_gallery': 'culture', 'art_museum': 'culture', 'history_museum': 'culture',
     'movie_theater': 'culture', 'performing_arts_theater': 'culture', 'opera_house': 'culture', 'cultural_center': 'culture',
-    'night_club': 'nightlife', 'live_music_venue': 'nightlife', 'concert_hall': 'nightlife', 'dance_hall': 'nightlife',
-    'karaoke': 'nightlife', 'comedy_club': 'nightlife', 'jazz_club': 'nightlife',
+    'comedy_club': 'culture', 'concert_hall': 'culture', 'philharmonic_hall': 'culture', 'amphitheatre': 'culture',
+    'auditorium': 'culture', 'planetarium': 'culture', 'aquarium': 'culture', 'art_studio': 'culture',
+    'night_club': 'nightlife', 'live_music_venue': 'nightlife', 'dance_hall': 'nightlife',
+    'karaoke': 'nightlife', 'jazz_club': 'nightlife',
+    // Erlebnisse zum Selbermachen (Belal 13.12.: "coole Sachen, die man machen kann").
+    'escape_room': 'sport', 'amusement_center': 'sport', 'video_arcade': 'sport', 'miniature_golf_course': 'sport',
+    'adventure_sports_center': 'sport', 'go_karting_venue': 'sport', 'paintball_center': 'sport', 'trampoline_park': 'sport',
+    'spa': 'outdoor', 'sauna': 'outdoor', 'public_bath': 'outdoor', 'wellness_center': 'outdoor',
     // Sehenswürdigkeiten zählen zu Kultur.
     'tourist_attraction': 'culture', 'historical_landmark': 'culture', 'historical_place': 'culture', 'monument': 'culture',
     'church': 'culture', 'castle': 'culture', 'sculpture': 'culture', 'library': 'culture',
@@ -263,6 +269,8 @@ class LoclSpot {
     return _blockedWords.hasMatch(text);
   }
 
+  static final _stageWords = RegExp(r'comedy|kabarett|cabaret|theater|theatre|kleinkunst|improtheater|varieté|variete|lach', caseSensitive: false);
+
   static final _blockedWords = RegExp(
       r'strip\s*(club|bar|tease)|stripclub|table\s*dance|tabledance|bordell|laufhaus|eros\s*center|erotik|erotic|sexshop|sex\s*shop|sex\s*kino|'
       r'swinger|peep\s*show|rotlicht|escort|gentlemen.?s\s*club|nachtclub\s+&?\s*bar\s+girls|\bfkk\b|massage\s*salon\s*thai\s*erotik|\bbdsm\b|go[- ]?go',
@@ -270,6 +278,8 @@ class LoclSpot {
 
   String get category {
     if (isBlocked) return 'blocked';
+    // Comedy, Kabarett, Theater sind Kultur, auch wenn Google "Club" sagt (Belal 13.12.).
+    if (info != null && _stageWords.hasMatch(info!.name)) return 'culture';
     final t = info?.type;
     if (t == null || t.isEmpty) return storedCategory;
     return categoryForType(t) ?? 'other';
@@ -302,10 +312,52 @@ class LoclSpot {
         _ => 'Spot',
       };
 
-  /// Kino, Theater, Konzerthalle: Orte für Veranstaltungen. Die wirken wie
-  /// Events und gehören nicht zu "Museen & Kunst" oder den Spots auf Home.
-  bool get isVenue => RegExp(r'Kino|Theater|Bühne|Oper|Konzert|Veranstaltung|Event|Halle|Arena|Stadion|Messe', caseSensitive: false)
+  /// Große Veranstaltungsorte (Arena, Stadion, Messe, Eventhalle): wirken wie
+  /// Events und stehen nicht als Spot auf Home. Kino, Theater, Comedy und
+  /// Konzertsaal zählen seit 13.12. als Kultur-Spot (Belal: Dinge zum Machen).
+  bool get isVenue => RegExp(r'Veranstaltung|Event|Halle|Arena|Stadion|Messe|Kongress', caseSensitive: false)
       .hasMatch(info?.typeLabel ?? '');
+
+  /// Wie gut passt der Ort als "Da kann man was machen" (Belal 13.12.)?
+  /// Erlebnisse (Bühne, Kino, Bouldern, Biergarten …) vorne, reine
+  /// Anschau-Orte (Kirche, Denkmal, Bibliothek, Bäckerei) hinten. Dazu die
+  /// Uhrzeit: abends Bühne/Bar/Club, tagsüber Café/Draußen/Museum.
+  double doFit(int hour) {
+    final t = info?.type ?? '';
+    final c = category;
+    var f = 0.0;
+    if (_doTypes.contains(t) || (info != null && _stageWords.hasMatch(info!.name))) f += 1.5;
+    if (_lookTypes.contains(t)) f -= 2.5;
+    final evening = hour >= 18 || hour < 3;
+    final late = hour >= 22 || hour < 5;
+    final stage = const {'comedy_club', 'performing_arts_theater', 'movie_theater', 'opera_house', 'concert_hall', 'live_music_venue', 'jazz_club'}.contains(t) ||
+        (info != null && _stageWords.hasMatch(info!.name));
+    if (late) {
+      if (c == 'bar' || c == 'nightlife') f += 2;
+      if (c == 'cafe' || c == 'outdoor' || (c == 'culture' && !stage)) f -= 2;
+    } else if (evening) {
+      if (c == 'bar' || c == 'nightlife' || c == 'food' || stage) f += 1.5;
+      if (c == 'cafe' || (c == 'culture' && !stage)) f -= 1;
+    } else {
+      if (c == 'cafe' || c == 'outdoor' || c == 'sport' || c == 'culture') f += 1.5;
+      if (c == 'nightlife') f -= 2;
+    }
+    return f;
+  }
+
+  static const _doTypes = {
+    'comedy_club', 'performing_arts_theater', 'movie_theater', 'opera_house', 'concert_hall', 'live_music_venue', 'jazz_club',
+    'karaoke', 'bowling_alley', 'climbing_gym', 'escape_room', 'amusement_center', 'video_arcade', 'miniature_golf_course',
+    'beer_garden', 'cocktail_bar', 'wine_bar', 'observation_deck', 'ice_skating_rink', 'swimming_pool', 'spa', 'sauna',
+    'public_bath', 'planetarium', 'aquarium', 'zoo', 'botanical_garden', 'art_gallery', 'cultural_center', 'dance_hall',
+    'night_club', 'brunch_restaurant', 'coffee_shop', 'lake', 'beach', 'hiking_area', 'adventure_sports_center',
+    'go_karting_venue', 'trampoline_park', 'yoga_studio',
+  };
+  static const _lookTypes = {
+    'church', 'monument', 'sculpture', 'library', 'historical_landmark', 'historical_place', 'cultural_landmark', 'plaza',
+    'playground', 'dog_park', 'bakery', 'cafeteria', 'confectionery', 'food_court', 'tourist_attraction', 'athletic_field',
+    'sports_club', 'gym', 'fitness_center',
+  };
 
   String get categoryLabel => info?.typeLabel ?? switch (category) {
         'cafe' => 'Café',

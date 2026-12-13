@@ -359,7 +359,8 @@ class LoclStore extends ChangeNotifier {
       // dazu etwas Leben bei dale. Entfernung nur leicht.
       ..sort((a, b) {
         final w = maxKm <= 2 ? 0.8 : 0.05;
-        double sc(LoclSpot s) => topScore(s) + daleScore(s) * 0.3 - (s.distanceKm ?? maxKm) * w;
+        // Reine Anschau-Orte (Kirche, Denkmal) rutschen nach hinten.
+        double sc(LoclSpot s) => topScore(s) + daleScore(s) * 0.3 - (s.distanceKm ?? maxKm) * w + math.min(0.0, s.doFit(12));
         return sc(b).compareTo(sc(a));
       });
     if (maxKm > 2 && minKm <= 0) {
@@ -377,10 +378,10 @@ class LoclStore extends ChangeNotifier {
   static const _topQueries = {
     'cafe': ['Café', 'Specialty Coffee'],
     'outdoor': ['Park', 'Biergarten'],
-    'sport': ['Bouldern', 'Sportplatz'],
+    'sport': ['Bouldern', 'Bowling'],
     'bar': ['Bar', 'Cocktailbar'],
     'food': ['Restaurant', 'Brunch'],
-    'culture': ['Museum', 'Galerie'],
+    'culture': ['Theater', 'Comedy Club', 'Kino'],
     'nightlife': ['Club', 'Livemusik'],
   };
 

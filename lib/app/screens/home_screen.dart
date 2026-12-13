@@ -245,20 +245,15 @@ class _HomeScreenState extends State<HomeScreen> {
     // (eigene Bewertung, offen, keine Ketten) in Reichweite auf.
     if (list.length < 10 && (_filter == HomeFilter.forYou || _filter == HomeFilter.alone)) {
       final hour = context.store.now.hour;
-      double fit(LoclSpot s) {
-        // Uhrzeit: abends Bars, tagsüber Cafés und Draußen.
-        final evening = hour >= 18 || hour < 3;
-        final c = s.category;
-        if (evening) return (c == 'bar' || c == 'nightlife' || c == 'food') ? 1.5 : 0;
-        return (c == 'cafe' || c == 'outdoor' || c == 'sport' || c == 'culture') ? 1.5 : 0;
-      }
+      // Belal 13.12.: Dinge, die man machen kann, passend zur Uhrzeit.
+      double fit(LoclSpot s) => s.doFit(hour);
 
       final extra = pool.where((s) => !list.contains(s) && !s.isVenue && d(s) <= (_radius < 1.6 ? 1.6 : _radius) && s.info?.openNow != false).toList()
         ..sort((a, b) => (spotQuality(b) + fit(b) + context.store.daleScore(b) * 0.3).compareTo(spotQuality(a) + fit(a) + context.store.daleScore(a) * 0.3));
       // Zu wenig offen in Reichweite: bis 3 km und auch gerade geschlossene.
       if (extra.length < 10 - list.length) {
         final more = pool.where((s) => !list.contains(s) && !extra.contains(s) && !s.isVenue && d(s) <= 3).toList()
-          ..sort((a, b) => (spotQuality(b) - d(b) * 0.5).compareTo(spotQuality(a) - d(a) * 0.5));
+          ..sort((a, b) => (spotQuality(b) + fit(b) - d(b) * 0.5).compareTo(spotQuality(a) + fit(a) - d(a) * 0.5));
         extra.addAll(more);
       }
       for (final s in extra.take(10 - list.length)) {
