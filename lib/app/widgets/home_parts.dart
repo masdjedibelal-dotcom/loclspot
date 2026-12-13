@@ -291,7 +291,8 @@ class PlaceCard extends StatelessWidget {
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: selected ? Border.all(color: const Color(0xFF111111), width: 2) : null,
+            // Kein dicker schwarzer Rand mehr (Belal 13.12.): ausgewählt = zarter Pink-Rand.
+            border: selected ? Border.all(color: LoclColors.pink.withValues(alpha: 0.55), width: 1.5) : null,
           ),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Stack(clipBehavior: Clip.none, children: [

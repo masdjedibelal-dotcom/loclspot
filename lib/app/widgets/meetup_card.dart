@@ -160,7 +160,12 @@ class _ActCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            // Kopf: Ersteller klein links, daneben Aktivität und Zeit/Ort.
+            // Entwurf (Feed, breit): Bildfläche oben mit Ersteller-Pille und
+            // schwarzem Zeit-Badge, großes Symbol oder Foto der Aktivität.
+            if (wide) ...[
+              _ActHero(m: m, mine: mine),
+              const SizedBox(height: 12),
+            ] else
             Row(children: [
               personAvatarOf(m.host, size: 22),
               const SizedBox(width: 6),
@@ -180,7 +185,7 @@ class _ActCard extends StatelessWidget {
                       maxLines: wide ? 4 : lines, overflow: TextOverflow.ellipsis,
                       style: LoclType.heading.copyWith(fontSize: fs, height: 1.25, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: ink)),
                 ),
-                if (m.imageUrl != null) ...[
+                if (m.imageUrl != null && !wide) ...[
                   const SizedBox(width: 10),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(12),
@@ -189,6 +194,10 @@ class _ActCard extends StatelessWidget {
                 ],
               ]),
             ),
+            if (wide) ...[
+              const SizedBox(height: 8),
+              _metaIcons(context, m, showSpot, ink.withValues(alpha: 0.6)),
+            ],
             if (m.spotsLeft != null) ...[
               const SizedBox(height: 8),
               Text(m.isFull ? 'Voll' : m.spotsLeft! <= 2 ? 'Nur noch ${m.spotsLeft} frei' : 'Noch ${m.spotsLeft} Plätze frei',
@@ -895,4 +904,71 @@ Widget _metaIcons(BuildContext context, LoclMeetup m, bool showSpot, Color c) {
       Flexible(child: Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
     ],
   ]);
+}
+
+
+/// Bildfläche der Aktivitätskarte (Entwurf): Foto oder großes Symbol,
+/// oben links wer startet, oben rechts wann (schwarz, Großbuchstaben).
+class _ActHero extends StatelessWidget {
+  const _ActHero({required this.m, required this.mine});
+  final LoclMeetup m;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final now = store.now;
+    final base = activityColor(m.activity);
+    final deep = Color.lerp(base, const Color(0xFF111111), 0.55)!;
+    final friend = store.following.contains(m.host.id);
+    final who = mine ? 'Du' : friend ? '${m.host.firstName} · Freund:in' : m.host.firstName;
+    final t = m.startsAt;
+    String when;
+    if (t == null) {
+      when = 'ZEIT OFFEN';
+    } else if (!t.isAfter(now)) {
+      when = 'JETZT';
+    } else if (t.difference(now).inMinutes < 120) {
+      final d = t.difference(now);
+      when = d.inMinutes < 60 ? 'IN ${d.inMinutes} MIN.' : 'IN ${d.inHours}:${(d.inMinutes % 60).toString().padLeft(2, '0')} STD.';
+    } else {
+      when = meetupWhen(m, now).replaceFirst('Um ', 'Heute ').toUpperCase();
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: SizedBox(
+        height: textScaled(context, 132),
+        child: Stack(fit: StackFit.expand, children: [
+          Container(
+            color: Color.lerp(base, Colors.white, 0.25),
+            alignment: Alignment.center,
+            child: Icon(activityIcon(m.activity ?? ''), size: 64, color: deep),
+          ),
+          if (m.imageUrl != null) NetImage(m.imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+          Positioned(
+            left: 10,
+            top: 10,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                personAvatarOf(m.host, size: 24),
+                const SizedBox(width: 6),
+                Text(who, style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111))),
+              ]),
+            ),
+          ),
+          Positioned(
+            right: 10,
+            top: 10,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(10)),
+              child: Text(when, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.3)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
 }

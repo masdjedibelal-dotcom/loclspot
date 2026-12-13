@@ -418,7 +418,7 @@ class _HomeScreenState extends State<HomeScreen> {
       focus: mini ? null : _focus,
       highlight: mini ? null : (_focus ?? _shown?.firstOrNull),
       padding: padding,
-      maxPins: mini ? 6 : 12,
+      maxPins: mini ? 8 : 12,
       searchButton: !mini,
       onSpotTap: (s) => mini ? _setFeed(false) : _pickSpot(s),
       rank: live.rank,
@@ -446,6 +446,29 @@ class _HomeScreenState extends State<HomeScreen> {
                 }
               });
             },
+    );
+  }
+
+  Widget _mapLegend(LiveNow live) {
+    final store = context.store;
+    final friends = {for (final l in live.friends.values) ...l.map((p) => p.id)}.length;
+    final full = store.located.where((s) => crowdWord(live.count(s.id)) != null).length;
+    final acts = store.meetups.where((m) => !m.isFull && _meetupOk(m)).length;
+    Widget chip(Widget lead, String t) => Container(
+          margin: const EdgeInsets.only(right: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(999),
+              boxShadow: const [BoxShadow(color: Color(0x1A000000), blurRadius: 6, offset: Offset(0, 2))]),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [lead, const SizedBox(width: 5), Text(t, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: const Color(0xFF111111)))]),
+        );
+    Widget dot(Color c) => Container(width: 9, height: 9, decoration: BoxDecoration(color: c, shape: BoxShape.circle));
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        if (friends > 0) chip(const Icon(Icons.person_rounded, size: 14, color: Color(0xFF111111)), friends == 1 ? '1 Freund' : '$friends Freunde'),
+        if (full > 0) chip(dot(const Color(0xFFF0783C)), '$full sehr voll'),
+        if (acts > 0) chip(dot(const Color(0xFF2E9E6A)), acts == 1 ? '1 Aktivität' : '$acts Aktivitäten'),
+      ]),
     );
   }
 
@@ -629,8 +652,8 @@ class _HomeScreenState extends State<HomeScreen> {
             Builder(
               builder: (b) => _SectionTitle(
                 title: 'Was geht gerade?',
-                action: '${district != null ? 'in $district · ' : ''}${reachLabel(_radius)} ▾',
-                onAction: () => _pickRadius(b),
+                // Belal 13.12.: nur Symbol + Zeit statt "in Haidhausen · 20 Min. zu Fuß ▾".
+                trailing: _ReachPill(label: reachLabel(_radius), onTap: () => _pickRadius(b), tooltip: district),
               ),
             ),
             _filterRow(live),
@@ -651,9 +674,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(22),
                     child: SizedBox(
-                      height: 200,
+                      height: 230,
                       child: Stack(children: [
                         Positioned.fill(child: IgnorePointer(child: _map(live, mini: true))),
+                        // Legende wie im Entwurf: Freunde, sehr voll, Aktivitäten.
+                        Positioned(left: 10, right: 10, bottom: 10, child: _mapLegend(live)),
                         Positioned(
                           right: 10,
                           top: 10,
@@ -736,10 +761,11 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.action, this.onAction});
+  const _SectionTitle({required this.title, this.action, this.onAction, this.trailing}); // ignore: unused_element_parameter
   final String title;
   final String? action;
   final VoidCallback? onAction;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -747,8 +773,42 @@ class _SectionTitle extends StatelessWidget {
         child: Row(children: [
           Expanded(child: Text(title, style: LoclType.heading.copyWith(fontSize: 20))),
           if (action != null) TextButton(onPressed: onAction, child: Text(action!, style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14))),
+          if (trailing != null) Padding(padding: const EdgeInsets.only(right: 6), child: trailing!),
         ]),
       );
+}
+
+/// Reichweite als kleine Pille: Fuß/Auto-Symbol, Minuten, Pfeil.
+class _ReachPill extends StatelessWidget {
+  const _ReachPill({required this.label, required this.onTap, this.tooltip});
+  final String label;
+  final VoidCallback onTap;
+  final String? tooltip;
+
+  @override
+  Widget build(BuildContext context) {
+    final car = label.contains('Auto');
+    final short = label.replaceAll(' zu Fuß', '').replaceAll(' mit dem Auto', '').replaceAll(' Auto', '').replaceAll('Min.', 'Min').trim();
+    return Semantics(
+      button: true,
+      label: '${tooltip != null ? 'In $tooltip, ' : ''}$label, Umkreis ändern',
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          height: 34,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(color: const Color(0xFFF0F0F0), borderRadius: BorderRadius.circular(999)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(car ? Icons.directions_car_rounded : Icons.directions_walk_rounded, size: 16, color: LoclColors.ink),
+            const SizedBox(width: 4),
+            Text(short, style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.ink)),
+            Icon(Icons.expand_more_rounded, size: 18, color: LoclColors.ink),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 /// Storys oben im Feed: nur Menschen. Du (posten), dann Freunde mit Ort,
@@ -798,36 +858,87 @@ class _PeopleStories extends StatelessWidget {
           subject: 'Komm zu dale',
         ));
 
+    // Hohe Story-Kacheln wie im Entwurf (Belal 13.12.).
+    const cw = 104.0, ch = 156.0;
     final me = Semantics(
       button: true,
       label: 'Moment posten',
       excludeSemantics: true,
       child: Pressable(
         onTap: () => LoclRoutes.camera(context),
-        child: SizedBox(
-          width: 70,
-          child: Column(children: [
-            Stack(clipBehavior: Clip.none, children: [
-              store.me != null
-                  ? personAvatarOf(store.me!, size: 62)
-                  : Container(width: 62, height: 62, decoration: BoxDecoration(color: LoclColors.lilac, shape: BoxShape.circle)),
-              Positioned(
-                right: -2,
-                bottom: -2,
-                child: Container(
-                  width: 24,
-                  height: 24,
-                  decoration: BoxDecoration(color: LoclColors.ink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 2)),
-                  child: Icon(Icons.add_rounded, size: 16, color: LoclColors.white),
+        child: CustomPaint(
+          painter: _DashedRect(color: const Color(0xFFBBBBBB), radius: 18),
+          child: SizedBox(
+            width: cw - 14,
+            height: ch,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Stack(clipBehavior: Clip.none, children: [
+                store.me != null
+                    ? personAvatarOf(store.me!, size: 48)
+                    : Container(width: 48, height: 48, decoration: BoxDecoration(color: LoclColors.lilac, shape: BoxShape.circle)),
+                Positioned(
+                  right: -4,
+                  bottom: -4,
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(color: LoclColors.ink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 2)),
+                    child: Icon(Icons.add_rounded, size: 14, color: LoclColors.white),
+                  ),
                 ),
-              ),
+              ]),
+              const SizedBox(height: 8),
+              Text('Posten', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
             ]),
-            const SizedBox(height: 5),
-            Text('Du', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
-          ]),
+          ),
         ),
       ),
     );
+
+    Widget card({required LoclMoment m, required bool seen, required Color ring, required Widget badge, required String title, required String sub, required String label}) {
+      final sp = store.spot(m.spotId);
+      final img = (!m.isVideo ? m.mediaUrl : null) ?? (sp == null ? null : store.coverFor(sp));
+      final (bg, fg) = placeColors(sp?.category ?? 'other');
+      return Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: () => LoclRoutes.moments(context, spotOrder, start: spotOrder.indexOf(m.spotId)),
+          child: Opacity(
+            opacity: seen ? 0.6 : 1,
+            child: Container(
+              width: cw,
+              height: ch,
+              padding: EdgeInsets.all(seen ? 0 : 2.5),
+              decoration: BoxDecoration(color: seen ? Colors.transparent : ring, borderRadius: BorderRadius.circular(20)),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(seen ? 20 : 17.5),
+                child: Stack(fit: StackFit.expand, children: [
+                  Container(color: bg, alignment: Alignment.center, child: Icon(categoryIcon(sp?.category ?? 'other'), color: fg, size: 40)),
+                  if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x00000000), Color(0xA8000000)], stops: [0, 0.45, 1]),
+                    ),
+                  ),
+                  Positioned(left: 8, top: 8, child: badge),
+                  Positioned(
+                    left: 9,
+                    right: 8,
+                    bottom: 8,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
+                      Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 11, color: Colors.white.withValues(alpha: 0.9))),
+                    ]),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
 
     if (order.isEmpty) {
       // Niemand hat in der Nähe gepostet: nur "Du" und ein Satz.
@@ -842,78 +953,39 @@ class _PeopleStories extends StatelessWidget {
     }
 
     Widget tile(LoclMoment m, bool friend) {
-      final s = store.spot(m.spotId);
-      return Semantics(
-        button: true,
-        label: '${m.author.firstName}, ${s?.name ?? ''}',
-        excludeSemantics: true,
-        child: Pressable(
-          onTap: () => LoclRoutes.moments(context, spotOrder, start: spotOrder.indexOf(m.spotId)),
-          child: SizedBox(
-            width: 70,
-            child: Column(children: [
-              Container(
-                padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(color: personSeen(m) ? LoclColors.line : (friend ? LoclColors.pink : LoclColors.ink), width: personSeen(m) ? 1.5 : 3)),
-                child: Opacity(opacity: personSeen(m) ? 0.55 : 1, child: personAvatarOf(m.author, size: 54)),
-              ),
-              const SizedBox(height: 5),
-              Text(m.author.firstName,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
-              Text(s?.hasName == true ? s!.name : m.agoText(store.now),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: LoclType.meta.copyWith(fontSize: 10, color: friend ? LoclColors.pink : LoclColors.grey, fontWeight: FontWeight.w700)),
-            ]),
-          ),
-        ),
+      final sp = store.spot(m.spotId);
+      return card(
+        m: m,
+        seen: personSeen(m),
+        ring: LoclColors.pink,
+        badge: personAvatarOf(m.author, size: 30, ring: true),
+        title: m.author.firstName,
+        sub: [if (sp?.hasName == true) sp!.name, m.agoText(store.now)].join(' · '),
+        label: '${m.author.firstName}, ${sp?.name ?? ''}',
       );
     }
 
     Widget spotTile(LoclMoment m, int n) {
-      final s = store.spot(m.spotId);
-      final img = (!m.isVideo ? m.mediaUrl : null) ?? (s == null ? null : store.coverFor(s));
-      return Semantics(
-        button: true,
-        label: '${s?.name ?? 'Spot'}, $n neue Momente',
-        excludeSemantics: true,
-        child: Pressable(
-          onTap: () => LoclRoutes.moments(context, spotOrder, start: spotOrder.indexOf(m.spotId)),
-          child: SizedBox(
-            width: 70,
-            child: Column(children: [
-              Container(
-                padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: spotSeenOthers(m.spotId) ? LoclColors.line : LoclColors.ink, width: spotSeenOthers(m.spotId) ? 1.5 : 2.5)),
-                foregroundDecoration:
-                    spotSeenOthers(m.spotId) ? BoxDecoration(color: LoclColors.white.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(20)) : null,
-                child: Container(
-                  width: 54,
-                  height: 54,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(16)),
-                  child: img == null
-                      ? Icon(Icons.place_rounded, color: LoclColors.ink)
-                      : NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(s?.hasName == true ? s!.name : 'In der Nähe',
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
-              Text(n == 1 ? m.agoText(store.now) : plural(n, 'Moment', 'Momente'),
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w700)),
-            ]),
-          ),
+      final sp = store.spot(m.spotId);
+      final (bg, fg) = placeColors(sp?.category ?? 'other');
+      return card(
+        m: m,
+        seen: spotSeenOthers(m.spotId),
+        ring: const Color(0xFF111111),
+        badge: Container(
+          width: 28,
+          height: 28,
+          decoration: BoxDecoration(color: bg, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+          child: Icon(categoryIcon(sp?.category ?? 'other'), size: 15, color: fg),
         ),
+        title: sp?.hasName == true ? sp!.name : 'In der Nähe',
+        sub: n == 1 ? m.agoText(store.now) : plural(n, 'Moment', 'Momente'),
+        label: '${sp?.name ?? 'Spot'}, $n neue Momente',
       );
     }
 
     return SizedBox(
-      height: 122,
+      height: ch + 10,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
@@ -921,7 +993,7 @@ class _PeopleStories extends StatelessWidget {
           me,
           const SizedBox(width: 6),
           for (final m in friends) Padding(padding: const EdgeInsets.only(right: 6), child: tile(m, true)),
-          if (friends.isNotEmpty && others.isNotEmpty) Container(width: 1, height: 62, margin: const EdgeInsets.fromLTRB(4, 4, 10, 0), color: LoclColors.line),
+          if (friends.isNotEmpty && others.isNotEmpty) Container(width: 1, height: ch - 30, margin: const EdgeInsets.fromLTRB(4, 15, 10, 15), color: LoclColors.line),
           for (final m in others) Padding(padding: const EdgeInsets.only(right: 6), child: spotTile(m, othersBySpot[m.spotId]!.length)),
           if (friends.isEmpty)
             Semantics(
@@ -1127,4 +1199,29 @@ class _PushBanner extends StatelessWidget {
           IconButton(onPressed: onClose, icon: const Icon(Icons.close_rounded, size: 18), tooltip: 'Ausblenden'),
         ]),
       );
+}
+
+
+/// Gestrichelter Rahmen (Posten-Kachel in der Story-Reihe).
+class _DashedRect extends CustomPainter {
+  _DashedRect({required this.color, required this.radius});
+  final Color color;
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final path = Path()..addRRect(RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)));
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    for (final m in path.computeMetrics()) {
+      for (var d = 0.0; d < m.length; d += 12) {
+        canvas.drawPath(m.extractPath(d, d + 7), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DashedRect old) => old.color != color;
 }

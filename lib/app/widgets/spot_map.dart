@@ -334,7 +334,7 @@ class _SpotMapState extends State<SpotMap> {
   static bool _isPhoto(SpotPinData d) => d.moment && d.image != null;
 
   /// Wie hoch die Mitte des Pins über der Spitze liegt (für den Puls).
-  static double _centerUp(SpotPinData d) => _isPhoto(d) ? _stem + 12 + _tileH / 2 : _stem + _pillH / 2;
+  static double _centerUp(SpotPinData d) => !d.notable ? _stem + 16 : (_isPhoto(d) || (d.line == null && d.friends.isEmpty)) ? _stem + 12 + _tileH / 2 : _stem + _pillH / 2;
 
   /// Text am Pin (wie im Entwurf): Freunde, Aktivität bald, Event, Andrang,
   /// sonst Zahl der Aktivitäten / Leute, sonst der Name des Orts.
@@ -369,7 +369,20 @@ class _SpotMapState extends State<SpotMap> {
     const shadow = Color(0x38000000);
     // Stiel
     canvas.drawRect(Rect.fromLTWH(_w / 2 - 1, _h - _stem, 2, _stem), Paint()..color = const Color(0xFF111111));
-    if (img != null) {
+    if (!d.notable && !focused) {
+      // Ruhiger Ort (Belal 13.12.: weniger Text): nur ein runder Farbpunkt mit Symbol.
+      final c = Offset(_w / 2, _h - _stem - 16);
+      canvas.drawCircle(c.translate(0, 3), 16, Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+      canvas.drawCircle(c, 16, Paint()..color = Colors.white);
+      canvas.drawCircle(c, 13.5, Paint()..color = bg);
+      final icon = categoryIcon(s.category);
+      final ip = TextPainter(
+        text: TextSpan(text: String.fromCharCode(icon.codePoint), style: TextStyle(fontSize: 15, fontFamily: icon.fontFamily, package: icon.fontPackage, color: fg)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      ip.paint(canvas, c - Offset(ip.width / 2, ip.height / 2));
+    } else if (img != null || (d.line == null && d.friends.isEmpty)) {
+      // Kachel (Entwurf): Foto vom Moment, sonst Farbe + Symbol, mit Story-Rand.
       final tile = RRect.fromRectAndRadius(Rect.fromLTWH((_w - _tileW) / 2, 10, _tileW, _tileH), const Radius.circular(16));
       canvas.drawRRect(tile.shift(const Offset(0, 4)), Paint()..color = shadow..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
       // Story-Verlauf (orange -> pink -> violett), innen weißer Rand
@@ -382,14 +395,17 @@ class _SpotMapState extends State<SpotMap> {
       canvas.save();
       canvas.clipRRect(pic);
       canvas.drawRect(pic.outerRect, Paint()..color = bg);
-      _drawCover(canvas, img, pic.outerRect);
-      canvas.restore();
-      if (focused) {
-        canvas.drawRRect(tile.inflate(3), Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..color = const Color(0xFF111111));
+      if (img != null) {
+        _drawCover(canvas, img, pic.outerRect);
+      } else {
+        final icon = categoryIcon(s.category);
+        final ip = TextPainter(
+          text: TextSpan(text: String.fromCharCode(icon.codePoint), style: TextStyle(fontSize: 24, fontFamily: icon.fontFamily, package: icon.fontPackage, color: fg)),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        ip.paint(canvas, pic.outerRect.center - Offset(ip.width / 2, ip.height / 2));
       }
+      canvas.restore();
       // Zeile unter dem Bild (überlappt die Kachel leicht)
       final tp = TextPainter(
         text: TextSpan(text: text, style: TextStyle(fontFamily: LoclType.body, fontSize: 11, fontWeight: FontWeight.w800, color: lfg)),
@@ -419,12 +435,6 @@ class _SpotMapState extends State<SpotMap> {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2
           ..color = LoclColors.pink);
-      }
-      if (focused) {
-        canvas.drawRRect(pill.inflate(3), Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 3
-          ..color = const Color(0xFF111111));
       }
       final c = Offset(pill.left + 5 + 12, pill.center.dy);
       final friend = d.friends.firstOrNull;
@@ -626,6 +636,30 @@ class _SpotMapState extends State<SpotMap> {
     }
   }
 
+  /// Zoom passt sich an, was los ist (Belal 13.12.): so weit raus, dass
+  /// etwa 10 Orte (zuerst die mit Leben) zu sehen sind, zwischen ~400 m und 3 km.
+  void _autoFit(gm.GoogleMapController c) {
+    final ctr = widget.center ?? widget.myPosition;
+    if (ctr == null || widget.focus != null) return;
+    double km(LoclSpot x) {
+      final dy = (x.lat! - ctr.$1) * 111.0;
+      final dx = (x.lng! - ctr.$2) * 111.0 * math.cos(ctr.$1 * math.pi / 180);
+      return math.sqrt(dx * dx + dy * dy);
+    }
+
+    final all = widget.spots.where((x) => x.lat != null && x.lng != null).toList();
+    if (all.isEmpty) return;
+    final lively = all.where((x) => widget.pins[x.id]?.notable ?? false).map(km).where((d) => d <= 3).toList()..sort();
+    final any = all.map(km).toList()..sort();
+    // Radius: bis zum 8. belebten Ort, sonst bis zum 10. Ort überhaupt.
+    var r = lively.length >= 8 ? lively[7] : any[math.min(9, any.length - 1)];
+    r = r.clamp(0.4, 3.0) * 1.1;
+    final dLat = r / 111.0;
+    final dLng = r / (111.0 * math.cos(ctr.$1 * math.pi / 180));
+    c.moveCamera(gm.CameraUpdate.newLatLngBounds(
+        gm.LatLngBounds(southwest: gm.LatLng(ctr.$1 - dLat, ctr.$2 - dLng), northeast: gm.LatLng(ctr.$1 + dLat, ctr.$2 + dLng)), 24));
+  }
+
   List<LoclSpot> _visible() {
     final located = widget.spots.where((s) => s.lat != null && s.lng != null);
     final b = _bounds;
@@ -658,8 +692,9 @@ class _SpotMapState extends State<SpotMap> {
     bool live(LoclSpot s) => widget.pins[s.id]?.notable ?? false;
     // Entwurf: nur Pins mit Grund (Moment, Aktivität, Freunde, Andrang, Event).
     // Reine Namens-Pins nur, wenn im Ausschnitt gar nichts los ist (max. 3).
-    final lively = inView.where(live).toList();
-    final ordered = lively.isNotEmpty ? lively : inView.take(3).toList();
+    // Belal 13.12. abends: trotzdem 8-12 Sachen sehen. Ruhige Orte füllen auf,
+    // aber nur als kleiner Symbol-Punkt ohne Text (Name erst beim Antippen).
+    final ordered = [...inView.where(live), ...inView.where((s) => !live(s))];
     // Immer bis maxPins: die Karte zeigt dieselben Spots wie der Feed.
     final limit = widget.maxPins;
     final out = <LoclSpot>[];
@@ -672,8 +707,13 @@ class _SpotMapState extends State<SpotMap> {
       if (out.length >= limit) break;
       // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich
       // Kacheln in keiner Zoomstufe (Kachel ~50x60 pt auf ~400 pt Karte).
-      final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat && (o.lng! - s.lng!).abs() < dLng) ||
-          (me != null && (me.$1 - s.lat!).abs() < dLat * 0.8 && (me.$2 - s.lng!).abs() < dLng * 0.8);
+      // Punkt-Pins sind klein (~36 pt): brauchen weniger Abstand als Text-Pillen.
+      bool big(LoclSpot x) => live(x) || x.id == widget._hl;
+      double fx(LoclSpot x) => big(x) ? 1.0 : 0.3;
+      double fy(LoclSpot x) => big(x) ? 1.0 : 0.6;
+      final clash = out.any((o) =>
+              (o.lat! - s.lat!).abs() < dLat * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * math.max(fx(o), fx(s))) ||
+          (me != null && (me.$1 - s.lat!).abs() < dLat * 0.8 && (me.$2 - s.lng!).abs() < dLng * 0.6 * fx(s));
       if (!clash) out.add(s);
     }
     // Der hervorgehobene Spot ist immer zu sehen, auch wenn er sonst wegfiele.
@@ -723,6 +763,7 @@ class _SpotMapState extends State<SpotMap> {
         // Auf iOS setzt das SDK den Stil nach dem ersten Laden teils zurück:
         // deshalb nach dem Start noch einmal direkt setzen.
         _reapplyStyle(c);
+        _autoFit(c);
         Future.delayed(const Duration(milliseconds: 400), _idle);
       },
       onCameraMove: (p) => _zoom = p.zoom,
