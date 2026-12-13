@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import '../../design/locl_colors.dart';
 
@@ -26,7 +27,15 @@ class LoclPerson {
     this.isCreator = false,
     this.isDemo = false,
     this.followers = 0,
+    this.interests = const [],
+    this.figure = 0,
   });
+
+  /// Figur auf der Karte (Farbe des Shirts, 0–7), Kopf = Profilbild.
+  final int figure;
+
+  /// Interessen (Onboarding/Profil), z. B. "Tennis", "Kaffee".
+  final List<String> interests;
 
   final String id;
   final String name;
@@ -52,6 +61,8 @@ class LoclPerson {
         bio: j['bio'] as String?,
         isCreator: j['is_creator'] == true,
         isDemo: j['is_demo'] == true,
+        interests: [for (final i in (j['interests'] as List? ?? const [])) '$i'],
+        figure: (j['figure'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -156,12 +167,52 @@ String? categoryForType(String t) {
     'movie_theater': 'culture', 'performing_arts_theater': 'culture', 'opera_house': 'culture', 'cultural_center': 'culture',
     'night_club': 'nightlife', 'live_music_venue': 'nightlife', 'concert_hall': 'nightlife', 'dance_hall': 'nightlife',
     'karaoke': 'nightlife', 'comedy_club': 'nightlife', 'jazz_club': 'nightlife',
+    // Sehenswürdigkeiten zählen zu Kultur.
+    'tourist_attraction': 'culture', 'historical_landmark': 'culture', 'historical_place': 'culture', 'monument': 'culture',
+    'church': 'culture', 'castle': 'culture', 'sculpture': 'culture', 'library': 'culture',
+    // Sport: selbst aktiv werden.
+    'gym': 'sport', 'fitness_center': 'sport', 'sports_complex': 'sport', 'sports_club': 'sport', 'sports_activity_location': 'sport',
+    'tennis_court': 'sport', 'swimming_pool': 'sport', 'bowling_alley': 'sport', 'ice_skating_rink': 'sport', 'golf_course': 'sport',
+    'yoga_studio': 'sport', 'climbing_gym': 'sport', 'athletic_field': 'sport', 'playground': 'outdoor', 'skateboard_park': 'sport',
+    'marina': 'outdoor', 'zoo': 'outdoor', 'amusement_park': 'outdoor',
   };
   final c = map[t];
   if (c != null) return c;
   if (t.contains('restaurant') || t == 'food_court' || t == 'diner' || t == 'meal_takeaway' || t == 'pizza_delivery') return 'food';
   return null;
 }
+
+/// Qualität 0–10 aus Google-Bewertung und Anzahl der Stimmen (nur intern,
+/// nie angezeigt). Umbau 13.12.: Bekanntheit zählt nur noch wenig (max. 2
+/// Punkte, voll ab 2.000 Stimmen), damit Ketten mit 8.000 Bewertungen nicht
+/// vor dem guten Café mit 300 landen. Bayes-Vorlauf 500 Stimmen.
+double spotQuality(LoclSpot s) {
+  final r = s.info?.rating;
+  final v = s.info?.ratingCount ?? 0;
+  if (r == null || v == 0) return 1.5;
+  const m = 500.0, c = 4.2;
+  final bayes = (v * r + m * c) / (v + m);
+  final stars = ((bayes - 3.9) / 0.9).clamp(0.0, 1.0) * 6;
+  final fame = (math.log(v + 1) / math.log(2001)).clamp(0.0, 1.0) * 2;
+  return stars + fame;
+}
+
+/// Google-Typen, die nie in Feed, Karte oder Listen stehen (Belal 13.12.:
+/// "kein 0815"). Über die Suche bleiben sie auffindbar.
+const junkTypes = {
+  'fast_food_restaurant', 'meal_takeaway', 'meal_delivery', 'hamburger_restaurant_chain', 'gas_station', 'supermarket',
+  'grocery_store', 'convenience_store', 'discount_store', 'department_store', 'shopping_mall', 'drugstore', 'pharmacy',
+  'liquor_store', 'food_store', 'kiosk', 'atm', 'bank', 'parking', 'car_wash',
+};
+
+/// Bekannte Ketten (Name beginnt damit oder enthält es als Wort).
+final chainNames = RegExp(
+    r"\b(mc ?donald'?s|burger king|kfc|subway|starbucks|vapiano|l'?osteria|hans im gl(ü|ue)ck|dean ?(&|and|und) ?david|backwerk|ditsch|"
+    r"le crobag|kamps|wienerwald|nordsee|pizza hut|domino'?s|five guys|tim hortons|coffee fellows|espresso house|balzac coffee|"
+    r"san francisco coffee|bagel brothers|yormas|caf(é|e) del sol|block house|maredo|peter pane|vapiano|losteria|cinnabon|dunkin|"
+    r"burgerme|smash ?burger|immergr(ü|ue)n|frittenwerk|poke house|sushi circle|sausalitos|enchilada|alex brasserie|"
+    r"m(ü|ue)ller brot|hofpfisterei|z(ö|oe)ttl|aldi|lidl|rewe|edeka|penny|netto|denns|alnatura|dm-drogerie|rossmann)\b",
+    caseSensitive: false);
 
 class LoclSpot {
   LoclSpot({
@@ -172,7 +223,19 @@ class LoclSpot {
     this.lng,
     this.info,
     this.distanceKm,
+    this.hidden = false,
   }) : storedCategory = category;
+
+  /// In der Datenbank ausgeblendet (spots.hidden).
+  final bool hidden;
+
+  /// Kette, Fast Food, Supermarkt & Co.: nie in Feed, Karte, Listen.
+  bool get isJunk {
+    if (hidden) return true;
+    final t = info?.type ?? '';
+    if (junkTypes.contains(t)) return true;
+    return chainNames.hasMatch(info?.name ?? '');
+  }
 
   final String id;
   final String placeId;
@@ -180,7 +243,21 @@ class LoclSpot {
   /// Suchbegriff ("Club München" fand auch Sportvereine), daher gilt
   /// Googles Haupttyp, sobald er bekannt ist.
   final String storedCategory;
+  /// Erotik/Rotlicht (Strip-Club, Bordell, Sexshop …): wird in der App nie gezeigt.
+  bool get isBlocked {
+    final t = info?.type ?? '';
+    if (t.startsWith('adult_') || t == 'sex_shop' || t == 'brothel') return true;
+    final text = '${info?.name ?? ''} ${info?.typeLabel ?? ''}';
+    return _blockedWords.hasMatch(text);
+  }
+
+  static final _blockedWords = RegExp(
+      r'strip\s*(club|bar|tease)|stripclub|table\s*dance|tabledance|bordell|laufhaus|eros\s*center|erotik|erotic|sexshop|sex\s*shop|sex\s*kino|'
+      r'swinger|peep\s*show|rotlicht|escort|gentlemen.?s\s*club|nachtclub\s+&?\s*bar\s+girls|\bfkk\b|massage\s*salon\s*thai\s*erotik|\bbdsm\b|go[- ]?go',
+      caseSensitive: false);
+
   String get category {
+    if (isBlocked) return 'blocked';
     final t = info?.type;
     if (t == null || t.isEmpty) return storedCategory;
     return categoryForType(t) ?? 'other';
@@ -190,7 +267,7 @@ class LoclSpot {
   PlaceInfo? info;
   double? distanceKm;
 
-  String get name => info?.name ?? '…';
+  String get name => info == null ? '…' : niceSpotName(info!.name);
   bool get hasName => info != null;
 
   LoclMood get mood => switch (category) {
@@ -198,6 +275,7 @@ class LoclSpot {
         'bar' || 'nightlife' => LoclMood.evening,
         'outdoor' => LoclMood.nature,
         'culture' => LoclMood.sport,
+        'sport' => LoclMood.nature,
         _ => LoclMood.food,
       };
 
@@ -208,6 +286,7 @@ class LoclSpot {
         'outdoor' => 'Natur',
         'culture' => 'Kunst',
         'food' => 'Essen',
+        'sport' => 'Sport',
         _ => 'Spot',
       };
 
@@ -223,6 +302,7 @@ class LoclSpot {
         'outdoor' => 'Park & Natur',
         'culture' => 'Museum & Kunst',
         'food' => 'Essen',
+        'sport' => 'Sport',
         _ => 'Spot',
       };
 
@@ -241,6 +321,7 @@ class LoclSpot {
         category: '${j['category'] ?? 'other'}',
         lat: _d(j['lat']),
         lng: _d(j['lng']),
+        hidden: j['hidden'] == true,
       );
 }
 
@@ -320,10 +401,40 @@ class LoclEvent {
     this.groupName,
     this.capacity,
     this.going = 0,
+    this.interested = 0,
+    this.source = 'user',
+    this.ticketUrl,
+    this.imageUrl,
+    this.category,
+    this.priceText,
+    this.attribution,
+    this.hours = const [],
   });
 
   final String id;
   final String spotId;
+
+  /// Öffnungszeiten mehrtägiger Events (Märkte, Wiesn): je Eintrag Wochentage (1 = Mo) und
+  /// Minuten ab Mitternacht. "bis" kleiner als "von" heißt: bis nach Mitternacht.
+  final List<({Set<int> days, int from, int to})> hours;
+
+  /// 'user' (von Leuten in dale geplant) oder 'ticketmaster' (offizielles Event).
+  final String source;
+  final String? ticketUrl;
+  final String? imageUrl;
+  final String? category;
+  final String? priceText;
+
+  /// Quellen-/Lizenzhinweis (Pflicht bei CC BY), z. B. "Daten: BayernCloud Tourismus über destination.one (CC-BY)".
+  final String? attribution;
+  bool get isOfficial => source != 'user';
+  String get sourceLabel => switch (source) { 'ticketmaster' => 'Ticketmaster', 'destination_one' => 'Veranstalter', 'dale' => 'dale-Tipp', _ => 'dale' };
+  bool get sellsTickets => source == 'ticketmaster';
+  String? get categoryLabel => switch (category) {
+        'konzert' => 'Konzert', 'sport' => 'Sport', 'kultur' => 'Kultur',
+        'comedy' => 'Comedy', 'party' => 'Party', 'markt' => 'Markt',
+        'fuehrung' => 'Führung', 'fest' => 'Fest', _ => null,
+      };
   final String title;
   final DateTime start;
   final DateTime? end;
@@ -334,21 +445,113 @@ class LoclEvent {
   final int? capacity;
   final int going;
 
+  /// Wie viele "Interessiert" getippt haben (zählt nicht als Zusage).
+  final int interested;
+
   static const _days = ['MO', 'DI', 'MI', 'DO', 'FR', 'SA', 'SO'];
   static const _daysLong = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
   String get dayShort => _days[start.weekday - 1];
   String get dayLong => _daysLong[start.weekday - 1];
-  String get timeText => '${start.hour}${start.minute == 0 ? '' : ':${start.minute.toString().padLeft(2, '0')}'} Uhr';
-  String get dateText => '$dayLong, ${start.day}.${start.month}.';
+  static String _hm(int min) => '${min ~/ 60}${min % 60 == 0 ? '' : ':${(min % 60).toString().padLeft(2, '0')}'}';
 
-  bool isLive(DateTime now) =>
-      !start.isAfter(now) && now.isBefore(end ?? start.add(const Duration(hours: 3)));
+  /// Läuft über mehrere Tage (Markt, Fest): erscheint jeden Tag in Feed und Karte.
+  bool get isMultiDay => end != null && end!.difference(start).inHours >= 20;
+
+  /// Uhrzeit steht noch nicht fest (offizielle Events mit 0:00 Uhr).
+  bool get timeUnknown => isOfficial && !isMultiDay && start.hour == 0 && start.minute == 0;
+
+  static DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  /// Öffnungszeit an einem Tag (null = an dem Tag zu oder keine Zeiten bekannt).
+  (DateTime, DateTime)? openOn(DateTime day) {
+    final d = _day(day);
+    for (final h in hours) {
+      if (!h.days.contains(d.weekday)) continue;
+      final from = d.add(Duration(minutes: h.from));
+      var to = d.add(Duration(minutes: h.to));
+      if (!to.isAfter(from)) to = to.add(const Duration(days: 1));
+      return (from, to);
+    }
+    return null;
+  }
+
+  /// Findet an diesem Tag statt (bei mehrtägigen: jeder Tag bis zum Ende, an dem geöffnet ist).
+  bool runsOn(DateTime day) {
+    final d = _day(day);
+    if (!isMultiDay) return _day(start) == d;
+    if (d.isBefore(_day(start)) || d.isAfter(_day(end!))) return false;
+    return hours.isEmpty || openOn(d) != null;
+  }
+
+  /// Ende als Text, z. B. "bis 23.12.".
+  String? get untilText => isMultiDay ? 'bis ${end!.day}.${end!.month}.' : null;
+
+  /// Zeit für Karten: "11–21 Uhr · bis 23.12." / "20 Uhr" / "bis 23.12." / "Uhrzeit folgt".
+  String timeTextOn(DateTime now) {
+    if (isMultiDay) {
+      final day = runsOn(now) ? now : start;
+      final o = openOn(day);
+      final h = hours.firstWhere((x) => x.days.contains(day.weekday), orElse: () => (days: const <int>{}, from: 0, to: 0));
+      return [if (o != null) '${_hm(h.from)}–${_hm(h.to)} Uhr', untilText!].join(' · ');
+    }
+    if (timeUnknown) return 'Uhrzeit folgt';
+    return timeText;
+  }
+
+  /// Zeile für die Eventseite: "13.12. – 23.12. · heute 11–21 Uhr" / "Montag, 17.1. · Uhrzeit folgt".
+  String headlineOn(DateTime now) {
+    if (isMultiDay) {
+      final o = runsOn(now) ? openOn(now) : null;
+      return [dateText, if (o != null) 'heute ${_hm(o.$1.hour * 60 + o.$1.minute)}–${_hm(o.$2.hour * 60 + o.$2.minute)} Uhr'].join(' · ');
+    }
+    return '$dateText · ${timeUnknown ? 'Uhrzeit folgt' : timeText}';
+  }
+
+  /// Kurze Zeit für Kacheln: "20:00", "11–21", "heute" oder Datum.
+  String shortTimeOn(DateTime now) {
+    if (isMultiDay) {
+      final o = runsOn(now) ? openOn(now) : null;
+      if (o != null) return '${_hm(o.$1.hour * 60 + o.$1.minute)}–${_hm(o.$2.hour * 60 + o.$2.minute)}';
+      return runsOn(now) ? 'heute' : '${start.day}.${start.month}.';
+    }
+    if (timeUnknown) return '${start.day}.${start.month}.';
+    return '${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
+  }
+
+  String get timeText => '${start.hour}${start.minute == 0 ? '' : ':${start.minute.toString().padLeft(2, '0')}'} Uhr';
+  String get dateText => isMultiDay
+      ? '${start.day}.${start.month}. – ${end!.day}.${end!.month}.'
+      : '$dayLong, ${start.day}.${start.month}.';
+
+  bool isLive(DateTime now) {
+    if (isMultiDay) {
+      if (now.isAfter(end!) || !runsOn(now) && openOn(now.subtract(const Duration(days: 1))) == null) return false;
+      // Ohne Öffnungszeiten wissen wir nicht, ob gerade offen ist: dann nur "heute", nie "läuft".
+      for (final d in [now, now.subtract(const Duration(days: 1))]) {
+        if (!runsOn(d)) continue;
+        final o = openOn(d);
+        if (o != null && !now.isBefore(o.$1) && now.isBefore(o.$2)) return true;
+      }
+      return false;
+    }
+    if (timeUnknown) return false;
+    return !start.isAfter(now) && now.isBefore(end ?? start.add(const Duration(hours: 3)));
+  }
 
   factory LoclEvent.fromJson(Map<String, dynamic> j) {
     final attendees = j['event_attendees'];
     var going = 0;
+    var interested = 0;
     if (attendees is List && attendees.isNotEmpty && attendees.first is Map && (attendees.first as Map).containsKey('count')) {
       going = ((attendees.first as Map)['count'] as num?)?.toInt() ?? 0;
+    } else if (attendees is List) {
+      for (final a in attendees) {
+        if (a is Map && a['status'] == 'interested') {
+          interested++;
+        } else {
+          going++;
+        }
+      }
     }
     final group = j['group'];
     return LoclEvent(
@@ -363,7 +566,28 @@ class LoclEvent {
       groupName: group is Map ? group['name'] as String? : null,
       capacity: (j['capacity'] as num?)?.toInt(),
       going: going,
+      interested: interested,
+      source: (j['source'] as String?) ?? 'user',
+      ticketUrl: j['ticket_url'] as String?,
+      imageUrl: j['image_url'] as String?,
+      category: j['category'] as String?,
+      priceText: j['price_text'] as String?,
+      attribution: j['attribution'] as String?,
+      hours: _hours(j['hours']),
     );
+  }
+
+  static List<({Set<int> days, int from, int to})> _hours(Object? raw) {
+    if (raw is! List) return const [];
+    int min(Object? t) {
+      final p = '$t'.split(':');
+      return p.length == 2 ? (int.tryParse(p[0]) ?? 0) * 60 + (int.tryParse(p[1]) ?? 0) : 0;
+    }
+    return [
+      for (final h in raw)
+        if (h is Map && h['d'] is List)
+          (days: {for (final d in h['d'] as List) (d as num).toInt()}, from: min(h['from']), to: min(h['to'])),
+    ];
   }
 }
 
@@ -377,6 +601,8 @@ class LoclList {
     this.spotIds = const [],
     this.isPublic = true,
     this.followers = 0,
+    this.coverUrl,
+    this.entries = const {},
   });
 
   final String id;
@@ -386,6 +612,12 @@ class LoclList {
   final List<String> spotIds;
   final bool isPublic;
   final int followers;
+
+  /// Eigenes Titelbild der Liste (sonst das erste Spot-Foto).
+  final String? coverUrl;
+
+  /// Text, Foto oder Video pro Eintrag, nach Spot-ID.
+  final Map<String, ListEntry> entries;
 
   Color get color => coverColorFor(id);
 
@@ -404,10 +636,56 @@ class LoclList {
           ? LoclPerson.fromJson(Map<String, dynamic>.from(j['owner'] as Map))
           : LoclPerson(id: '${j['owner_id']}', name: ''),
       spotIds: [for (final s in spots) '${s['spot_id']}'],
+      coverUrl: (j['cover_url'] as String?)?.trim().isEmpty == true ? null : j['cover_url'] as String?,
+      entries: {
+        for (final s in spots)
+          if (ListEntry.fromJson(Map<String, dynamic>.from(s)).hasContent) '${s['spot_id']}': ListEntry.fromJson(Map<String, dynamic>.from(s)),
+      },
       followers: follows is List && follows.isNotEmpty && follows.first is Map
           ? (((follows.first as Map)['count'] as num?)?.toInt() ?? 0)
           : 0,
     );
+  }
+}
+
+/// Was der Ersteller zu einem Spot in seiner Liste geschrieben oder gezeigt hat.
+/// Ein Foto oder Video in einem Listen-Eintrag.
+class MediaItem {
+  const MediaItem({required this.url, this.type = 'image', this.credit});
+  final String url;
+  final String type;
+  final String? credit;
+  bool get isVideo => type == 'video';
+  Map<String, dynamic> toJson() => {'url': url, 'type': type, if (credit != null) 'credit': credit};
+}
+
+class ListEntry {
+  const ListEntry({this.note, this.media = const []});
+  final String? note;
+
+  /// Bis zu [maxMedia] Fotos/Videos, das erste ist das Hauptbild.
+  final List<MediaItem> media;
+  static const maxMedia = 6;
+
+  String? get mediaUrl => media.isEmpty ? null : media.first.url;
+  String? get mediaType => media.isEmpty ? null : media.first.type;
+  String? get mediaCredit => media.isEmpty ? null : media.first.credit;
+  bool get isVideo => media.isNotEmpty && media.first.isVideo;
+  bool get hasMedia => media.isNotEmpty;
+  bool get hasNote => note != null && note!.trim().isNotEmpty;
+  bool get hasContent => hasMedia || hasNote;
+
+  factory ListEntry.fromJson(Map<String, dynamic> j) {
+    final items = <MediaItem>[
+      for (final m in (j['media'] as List? ?? const []))
+        if (m is Map && m['url'] is String && (m['url'] as String).isNotEmpty)
+          MediaItem(url: m['url'] as String, type: m['type'] == 'video' ? 'video' : 'image', credit: m['credit'] as String?),
+    ];
+    final single = j['media_url'] as String?;
+    if (items.isEmpty && single != null && single.isNotEmpty) {
+      items.add(MediaItem(url: single, type: j['media_type'] == 'video' ? 'video' : 'image', credit: j['media_credit'] as String?));
+    }
+    return ListEntry(note: j['note'] as String?, media: items);
   }
 }
 
@@ -420,11 +698,19 @@ class LoclGroup {
     this.about,
     this.city = '',
     this.memberCount = 0,
+    this.coverUrl,
+    this.category,
+    this.womenOnly = false,
   });
 
   final String id;
   final String name;
   final String ownerId;
+  /// Nur Frauen können beitreten (DB prüft user_private.gender).
+  final bool womenOnly;
+  /// Thema (Sport, Ausgehen …), gesetzt von Admins.
+  final String? category;
+  final String? coverUrl;
   final String? about;
   final String city;
   final int memberCount;
@@ -439,6 +725,9 @@ class LoclGroup {
       ownerId: '${j['owner_id']}',
       about: j['about'] as String?,
       city: '${j['city'] ?? ''}',
+      coverUrl: (j['cover_url'] as String?)?.trim().isEmpty == true ? null : j['cover_url'] as String?,
+      category: j['category'] as String?,
+      womenOnly: j['women_only'] == true,
       memberCount: m is List && m.isNotEmpty && m.first is Map
           ? (((m.first as Map)['count'] as num?)?.toInt() ?? 0)
           : 0,
@@ -449,19 +738,56 @@ class LoclGroup {
 /// Eine Chat-Nachricht (Gruppe oder DM).
 class ChatMessage {
   const ChatMessage({required this.id, required this.sender, required this.body, required this.createdAt, this.readAt,
-      this.imageUrl, this.reactions = const {}, this.myReaction});
+      this.imageUrl, this.reactions = const {}, this.myReaction, this.editedAt, this.replyTo});
   final String? imageUrl;
   /// Emoji → Anzahl, wie bei WhatsApp unter der Nachricht.
   final Map<String, int> reactions;
   final String? myReaction;
-  ChatMessage withExtras({String? imageUrl, Map<String, int>? reactions, String? myReaction}) => ChatMessage(
-      id: id, sender: sender, body: body, createdAt: createdAt, readAt: readAt,
-      imageUrl: imageUrl ?? this.imageUrl, reactions: reactions ?? this.reactions, myReaction: myReaction ?? this.myReaction);
+  /// Gesetzt, wenn der Absender die Nachricht nachträglich geändert hat.
+  final DateTime? editedAt;
+  /// Id der Nachricht, auf die geantwortet wird.
+  final String? replyTo;
+  ChatMessage withExtras({String? imageUrl, Map<String, int>? reactions, String? myReaction, String? body, DateTime? editedAt}) => ChatMessage(
+      id: id, sender: sender, body: body ?? this.body, createdAt: createdAt, readAt: readAt,
+      imageUrl: imageUrl ?? this.imageUrl, reactions: reactions ?? this.reactions, myReaction: myReaction ?? this.myReaction,
+      editedAt: editedAt ?? this.editedAt, replyTo: replyTo);
   final String id;
   final LoclPerson sender;
   final String body;
   final DateTime createdAt;
   final DateTime? readAt;
+}
+
+/// Eigene Einstellungen pro Chat (nur für mich sichtbar): anpinnen,
+/// stummschalten, als ungelesen markieren, Verlauf ausblenden.
+class ChatPref {
+  const ChatPref({this.pinned = false, this.mutedUntil, this.hiddenBefore, this.unread = false});
+  final bool pinned;
+  final DateTime? mutedUntil;
+  final DateTime? hiddenBefore;
+  final bool unread;
+  bool muted(DateTime now) => mutedUntil != null && mutedUntil!.isAfter(now);
+}
+
+/// Eintrag in der "Glocke" (Aktivität): follow, join, reaction, list_spot.
+class ActivityItem {
+  const ActivityItem({required this.kind, required this.at, required this.actor, this.refId, this.spotId, this.label});
+  final String kind;
+  final DateTime at;
+  final LoclPerson actor;
+  /// Aktivität (join), Moment (reaction) oder Liste (list_spot).
+  final String? refId;
+  final String? spotId;
+  /// Titel der Aktivität/Liste oder das Emoji.
+  final String? label;
+}
+
+/// Ungefährer Standort eines Freundes, der ihn freiwillig teilt (auf ~1 km gerundet).
+class FriendLocation {
+  const FriendLocation({required this.person, required this.lat, required this.lng, required this.updatedAt});
+  final LoclPerson person;
+  final double lat, lng;
+  final DateTime updatedAt;
 }
 
 /// Eine DM-Unterhaltung in der Übersicht: letzte Nachricht, ungelesen.
@@ -492,7 +818,18 @@ class LoclMeetup {
     this.areaLat,
     this.areaLng,
     this.joiners = const [],
+    this.interested = const [],
+    this.spotsNeeded,
+    this.imageUrl,
   });
+  /// Wie viele Leute gesucht werden (null = egal).
+  final int? spotsNeeded;
+  /// Optionales Foto zur Aktivität.
+  final String? imageUrl;
+
+  /// Noch freie Plätze (null = keine Grenze).
+  int? get spotsLeft => spotsNeeded == null ? null : (spotsNeeded! - joiners.length).clamp(0, 99);
+  bool get isFull => spotsLeft == 0;
   final double? areaLat;
   final double? areaLng;
 
@@ -509,10 +846,13 @@ class LoclMeetup {
   final String? groupId;
   List<LoclPerson> joiners;
 
+  /// Leute, die "Interessiert" getippt haben (noch keine Zusage).
+  List<LoclPerson> interested;
+
   bool get isOpen => startsAt == null;
 
   /// Überschrift, z. B. "Tennis-Partner gesucht".
-  String get headline => activity == null || activity!.isEmpty ? 'Wer kommt mit?' : '$activity: Leute gesucht';
+  String get headline => activity == null || activity!.isEmpty ? 'Aktivität' : activity!;
 }
 
 /// Aktivitäten für Gesuche (Auswahl beim Anlegen, Filter in Gruppen).
@@ -551,4 +891,66 @@ class TripPlan {
   final String title;
   final String prompt;
   final List<TripStop> stops;
+}
+
+
+/// Eigene Einstellungen (Tabelle user_settings, nur selbst lesbar).
+class UserSettings {
+  const UserSettings({this.dmFrom = 'all', this.push = const {}, this.quietStart, this.quietEnd, this.momentsFrom = 'all'});
+  /// Wer meine Momente sieht: 'all' oder 'friends'.
+  final String momentsFrom;
+  /// 'all' oder 'friends'
+  final String dmFrom;
+  /// Push-Kategorien: messages, activity, follows, nearby (fehlend = an).
+  final Map<String, bool> push;
+  /// Ruhezeit in Stunden (z. B. 23 bis 8), null = aus.
+  final int? quietStart;
+  final int? quietEnd;
+
+  bool pushOn(String k) => push[k] ?? true;
+  bool get quiet => quietStart != null && quietEnd != null;
+
+  factory UserSettings.fromJson(Map<String, dynamic> j) => UserSettings(
+        dmFrom: '${j['dm_from'] ?? 'all'}',
+        push: {for (final e in ((j['push_prefs'] as Map?) ?? {}).entries) '${e.key}': e.value == true},
+        quietStart: (j['quiet_start'] as num?)?.toInt(),
+        quietEnd: (j['quiet_end'] as num?)?.toInt(),
+        momentsFrom: '${j['moments_audience'] ?? 'all'}',
+      );
+  Map<String, dynamic> toJson() => {
+        'dm_from': dmFrom,
+        'push_prefs': push,
+        'quiet_start': quietStart,
+        'quiet_end': quietEnd,
+        'tz_offset_min': DateTime.now().timeZoneOffset.inMinutes,
+        'moments_audience': momentsFrom,
+      };
+  UserSettings copyWith({String? dmFrom, Map<String, bool>? push, int? quietStart, int? quietEnd, bool clearQuiet = false, String? momentsFrom}) => UserSettings(
+        dmFrom: dmFrom ?? this.dmFrom,
+        momentsFrom: momentsFrom ?? this.momentsFrom,
+        push: push ?? this.push,
+        quietStart: clearQuiet ? null : quietStart ?? this.quietStart,
+        quietEnd: clearQuiet ? null : quietEnd ?? this.quietEnd,
+      );
+}
+
+
+/// Ortsnamen für die Anzeige glätten: GROSSBUCHSTABEN normal schreiben und
+/// angehängte Kategorien kürzen ("CALL SOUL - Breaking Bar" -> "Call Soul").
+String niceSpotName(String raw) {
+  var n = raw.trim();
+  // Zusatz nach " - ", " | " oder " – " weg, wenn vorne genug Name übrig bleibt.
+  final cut = RegExp(r'\s+[-–|·]\s+').firstMatch(n);
+  if (cut != null && cut.start >= 3) n = n.substring(0, cut.start).trim();
+  // Rechtsform und Klammer-Zusätze weg ("Vits Kaffee GmbH & Co.KG" -> "Vits Kaffee").
+  final short = n
+      .replaceAll(RegExp(r'\s*\([^)]*\)?\s*$'), '')
+      .replaceAll(RegExp(r'[\s,]+(GmbH|UG|AG|KG|OHG|GbR|e\.\s?V\.?|Ltd\.?|Inc\.?)(\s*&\s*Co\.?\s*(KG|OHG)?)?\.?\s*$', caseSensitive: false), '')
+      .trim();
+  if (short.length >= 3) n = short;
+  final letters = n.replaceAll(RegExp(r'[^A-Za-zÄÖÜäöüß]'), '');
+  if (letters.length >= 4 && letters == letters.toUpperCase()) {
+    n = n.toLowerCase().split(' ').map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
+  }
+  return n;
 }

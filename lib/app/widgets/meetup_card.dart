@@ -1,11 +1,22 @@
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
+import '../data/interests.dart';
 import '../routes.dart';
 import 'auth_gate.dart';
+import 'avatar_stack.dart';
 import 'cards.dart';
 import 'common.dart';
+import 'trust_gate.dart';
 import 'report_sheet.dart';
+import 'invite.dart';
+import 'package:share_plus/share_plus.dart';
+import '../../config/app_config.dart';
+import '../screens/meetup_chat_screen.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'dart:typed_data';
 
 String _hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
@@ -37,12 +48,98 @@ String meetupWhere(BuildContext context, LoclMeetup m) {
   return 'Ort offen';
 }
 
-/// Karte für ein "Wer kommt mit?"-Treffen.
-class MeetupCard extends StatelessWidget {
-  const MeetupCard({super.key, required this.meetup, this.showSpot = true, this.width = 260});
+/// Zeit und Ort in einer Zeile, ohne doppeltes "offen": "Um 18:00 · SPIN",
+/// "Zeit offen · SPIN", "Um 18:00" oder "Zeit und Ort offen".
+String meetupWhenWhere(BuildContext context, LoclMeetup m, {bool showSpot = true}) {
+  final store = context.store;
+  final hasTime = m.startsAt != null;
+  final where = meetupWhere(context, m);
+  final hasPlace = showSpot && where != 'Ort offen';
+  if (!hasTime && !hasPlace) return showSpot ? 'Zeit und Ort offen' : 'Zeit offen';
+  return [meetupWhen(m, store.now), if (hasPlace) where].join(' · ');
+}
+
+/// Gesuch-Text ohne vorangestellte Zeit und Ort ("heute 22:30 Call Soul, …"),
+/// weil beides schon auf der Karte bzw. im Detail steht.
+String meetupText(BuildContext context, LoclMeetup m) {
+  var t = (m.note ?? '').trim();
+  if (t.isEmpty) return '';
+  final when = RegExp(r'^(heute|morgen|mo|di|mi|do|fr|sa|so)\.?\s+(ab\s+)?\d{1,2}([:.]\d{2})?(\s*uhr)?\s*', caseSensitive: false);
+  final match = when.firstMatch(t);
+  if (match != null) {
+    var rest = t.substring(match.end);
+    final where = meetupWhere(context, m);
+    if (where != 'Ort offen' && rest.toLowerCase().startsWith(where.toLowerCase())) rest = rest.substring(where.length);
+    rest = rest.replaceFirst(RegExp(r'^[\s,:;·-]+'), '');
+    if (rest.length > 8) t = rest[0].toUpperCase() + rest.substring(1);
+  }
+  return t;
+}
+
+/// Mitmachen / Absagen (mit Anmelde- und Profil-Prüfung).
+Future<void> toggleJoinMeetup(BuildContext context, LoclMeetup m, bool joined) => _toggleJoin(context, m, joined);
+
+Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async {
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
+  if (!context.mounted) return;
+  if (!joined && !await ensureTrustProfile(context)) return;
+  if (!context.mounted) return;
+  HapticFeedback.lightImpact();
+  try {
+    await context.store.toggleMeetup(m);
+    if (context.mounted && !joined) afterJoin(context, m);
+  } catch (e) {
+    if (context.mounted) showLoclSnack(context, errorText(e));
+  }
+}
+
+/// Warum diese Aktivität für mich passt (eine Zeile, ehrlich, sonst null):
+/// Freunde dabei > eigene Gruppe > gemeinsame Interessen.
+String? meetupWhy(BuildContext context, LoclMeetup m) {
+  final store = context.store;
+  if (m.host.id == store.userId) return null;
+  // Nur Mitmachende: der Ersteller steht schon oben auf der Karte ("Noah ist dabei" bei Noahs eigener Aktivität ist doppelt).
+  final fr = m.joiners.where((p) => p.id != m.host.id && store.following.contains(p.id)).toList();
+  if (fr.length == 1) return '${fr[0].firstName} ist dabei';
+  if (fr.length > 1) return '${fr[0].firstName} und ${fr.length - 1} ${fr.length == 2 ? 'Freund' : 'Freunde'} dabei';
+  if (m.groupId != null) {
+    for (final g in store.myGroups) {
+      if (g.id == m.groupId) return 'Aus deiner Gruppe ${g.name}';
+    }
+  }
+  final common = meetupInterests(m).where(store.interests.contains).toList();
+  if (common.isNotEmpty) return 'Passt zu ${common.first}';
+  return null;
+}
+
+/// Text für eine Aktivität aus einem geteilten Link/Text: "Wer kommt mit?"
+/// plus der Link, höchstens 140 Zeichen (Länge der Beschreibung).
+String sharedNote(String shared) {
+  final t = shared.trim();
+  final note = 'Wer kommt mit? $t';
+  return note.length > 140 ? note.substring(0, 140) : note;
+}
+
+/// Helle Farbe je Aktivität (immer dieselbe für dieselbe Aktivität).
+Color activityColor(String? activity) {
+  const colors = [LoclColors.lavender, LoclColors.butter, LoclColors.mintLight, LoclColors.ice, LoclColors.blush];
+  final key = activity ?? 'Aktivität';
+  var h = 0;
+  for (final c in key.codeUnits) {
+    h = (h * 31 + c) & 0x7fffffff;
+  }
+  return colors[h % colors.length];
+}
+
+/// Aktivitätskarte (Variante B, Belal 13.12.): helle Farbe je Aktivität,
+/// oben klein Aktivität · Zeit, der Text groß wie ein Zitat, darunter wer,
+/// wer dabei ist und "Bin dabei". Gleicher Aufbau im Karussell und breit.
+class _ActCard extends StatelessWidget {
+  const _ActCard({required this.meetup, required this.wide, required this.lines, this.showSpot = true});
   final LoclMeetup meetup;
+  final bool wide;
+  final int lines;
   final bool showSpot;
-  final double? width;
 
   @override
   Widget build(BuildContext context) {
@@ -51,63 +148,143 @@ class MeetupCard extends StatelessWidget {
     final mine = m.host.id == store.userId;
     final joined = m.joiners.any((p) => p.id == store.userId);
     final people = [m.host, ...m.joiners];
-    return SizedBox(
-      width: width,
-      child: SoftCard(
-        padding: const EdgeInsets.all(14),
+    final text = meetupText(context, m);
+    final fs = wide ? 20.0 : 17.0;
+    const ink = Color(0xFF111111);
+    return Material(
+      color: activityColor(m.activity),
+      borderRadius: BorderRadius.circular(22),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
         onTap: () => showMeetup(context, m),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Row(children: [
-            personAvatarOf(m.host, size: 34),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(999)),
-              child: Text('GESUCHT', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite)),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            // Entwurf (Feed, breit): Bildfläche oben mit Ersteller-Pille und
+            // schwarzem Zeit-Badge, großes Symbol oder Foto der Aktivität.
+            if (wide) ...[
+              _ActHero(m: m, mine: mine),
+              const SizedBox(height: 12),
+            ] else
+            Row(children: [
+              personAvatarOf(m.host, size: 22),
+              const SizedBox(width: 6),
+              Text(mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 13, color: ink)),
+              const SizedBox(width: 6),
+              // Belal 13.12.: Symbole statt Text – Art als Icon, Uhr + Zeit, Pin + Ort.
+              Icon(activityIcon(m.activity ?? ''), size: 15, color: ink.withValues(alpha: 0.6)),
+              const SizedBox(width: 8),
+              Expanded(child: _metaIcons(context, m, showSpot, ink.withValues(alpha: 0.6))),
+            ]),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: wide ? null : textScaled(context, fs * 1.25 * lines + 2),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Text(text.isNotEmpty ? text : 'Wer kommt mit?',
+                      maxLines: wide ? 4 : lines, overflow: TextOverflow.ellipsis,
+                      style: LoclType.heading.copyWith(fontSize: fs, height: 1.25, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: ink)),
+                ),
+                if (m.imageUrl != null && !wide) ...[
+                  const SizedBox(width: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: SizedBox(width: 56, height: 56, child: NetImage(m.imageUrl!, fit: BoxFit.cover)),
+                  ),
+                ],
+              ]),
             ),
-            const SizedBox(width: 6),
-            Expanded(
-              child: Text(mine ? 'Dein Gesuch' : m.activity == null ? '${m.host.name} sucht Leute' : '${m.host.name} · ${m.activity}',
-                  style: LoclType.textStrong.copyWith(fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          Text(
-            '${meetupWhen(m, store.now)}${showSpot ? ' · ${meetupWhere(context, m)}' : ''}',
-            style: LoclType.card.copyWith(fontSize: 17), maxLines: 2, overflow: TextOverflow.ellipsis,
-          ),
-          if (m.note != null) ...[
-            const SizedBox(height: 4),
-            Text(m.note!, style: LoclType.text.copyWith(fontSize: 14), maxLines: 2, overflow: TextOverflow.ellipsis),
-          ],
-          const SizedBox(height: 10),
-          Row(children: [
-            Expanded(
-              child: Text(
-                people.length == 1 ? 'Noch niemand dabei' : '${people.length} dabei',
-                style: LoclType.meta,
+            if (wide) ...[
+              const SizedBox(height: 8),
+              _metaIcons(context, m, showSpot, ink.withValues(alpha: 0.6)),
+            ],
+            if (m.spotsLeft != null) ...[
+              const SizedBox(height: 8),
+              Text(m.isFull ? 'Voll' : m.spotsLeft! <= 2 ? 'Nur noch ${m.spotsLeft} frei' : 'Noch ${m.spotsLeft} Plätze frei',
+                  style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: ink.withValues(alpha: m.isFull ? 0.45 : 0.75))),
+            ],
+            if ((wide ? meetupWhy(context, m) : null) case final why?) ...[
+              const SizedBox(height: 6),
+              Row(children: [
+                const Icon(Icons.check_rounded, size: 15, color: ink),
+                const SizedBox(width: 4),
+                Expanded(child: Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: ink))),
+              ]),
+            ],
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: AvatarStack(people: people, total: people.length, size: 24, max: 3, suffix: 'dabei', textColor: ink),
+                ),
               ),
-            ),
-            if (!mine)
-              LoclButton(
-                label: joined ? 'Bin dabei ✓' : 'Bin dabei',
-                height: 38,
-                variant: joined ? LoclButtonVariant.soft : LoclButtonVariant.primary,
-                onPressed: () async {
-                  if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
-                  try {
-                    await store.toggleMeetup(m);
-                    if (context.mounted && !joined) showLoclSnack(context, '${m.host.name} sieht, dass du kommst.');
-                  } catch (_) {
-                    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
-                  }
-                },
-              ),
+              if (!mine && m.isFull && !joined)
+                Text('Voll', style: LoclType.button.copyWith(fontSize: 14, color: ink.withValues(alpha: 0.45)))
+              else if (!mine)
+                Material(
+                  color: joined ? ink.withValues(alpha: 0.08) : LoclColors.pureWhite,
+                  shape: const StadiumBorder(),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: () => _toggleJoin(context, m, joined),
+                    child: Container(
+                      height: 34,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      alignment: Alignment.center,
+                      child: Text(joined ? 'Dabei 🙌' : 'Bin dabei', style: LoclType.button.copyWith(fontSize: 14, color: ink)),
+                    ),
+                  ),
+                ),
+            ]),
           ]),
-        ]),
+        ),
       ),
     );
   }
+}
+
+/// Breite Aktivitätskarte (Community, Spot-Seite).
+class MeetupCard extends StatelessWidget {
+  const MeetupCard({super.key, required this.meetup, this.showSpot = true, this.width = 260});
+  final LoclMeetup meetup;
+  final bool showSpot;
+  final double? width;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: width,
+        child: _ActCard(meetup: meetup, wide: width == null, lines: 3, showSpot: showSpot),
+      );
+}
+
+/// Kompakte Aktivitätskarte für Karussells.
+class MeetupMini extends StatelessWidget {
+  const MeetupMini({super.key, required this.meetup, this.width = 240, this.lines = 3});
+  /// Zeilen für den Text (im Profil kompakt 1).
+  final int lines;
+  final LoclMeetup meetup;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(width: width, child: _ActCard(meetup: meetup, wide: false, lines: lines));
+}
+
+/// Nach einer Zusage: passende Community vorschlagen (gleiches Interesse).
+void afterJoin(BuildContext context, LoclMeetup m) {
+  final store = context.store;
+  final g = store.groupForMeetup(m);
+  final messenger = ScaffoldMessenger.of(context);
+  messenger.hideCurrentSnackBar();
+  if (g == null || store.isMember(g.id)) {
+    showLoclSnack(context, 'Du bist dabei 🙌 ${m.host.firstName} sieht, dass du kommst.');
+    return;
+  }
+  messenger.showSnackBar(SnackBar(
+    duration: const Duration(seconds: 6),
+    content: Text('Du bist dabei 🙌 Lust auf die Gruppe „${g.name}“?'),
+    action: SnackBarAction(label: 'Ansehen', onPressed: () => LoclRoutes.group(context, g)),
+  ));
 }
 
 /// "Leute suchen" ohne vorher gewählten Spot (z. B. "+ Leute suchen" im Feed).
@@ -115,29 +292,30 @@ Future<bool> startMeetupAnywhere(BuildContext context, {LoclGroup? group}) => st
 
 /// Legt ein Gesuch an: Aktivität, Text, optional Ort, Zeit und Gruppe.
 /// true, wenn es angelegt wurde.
-Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group, LoclEvent? event}) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Leute zu suchen.')) return false;
+Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group, LoclEvent? event, String? note}) async {
+  if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Aktivität zu starten.')) return false;
+  if (!context.mounted || !await ensureTrustProfile(context)) return false;
   if (!context.mounted) return false;
-  final r = await showModalBottomSheet<_Gesuch>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    backgroundColor: LoclColors.white,
-    builder: (c) => _GesuchSheet(spot: spot, group: group, event: event),
-  );
+  final r = await Navigator.of(context).push<_Gesuch>(MaterialPageRoute(
+    fullscreenDialog: true,
+    builder: (c) => _GesuchSheet(spot: spot, group: group, event: event, note: note),
+  ));
   if (r == null || !context.mounted) return false;
   try {
-    await context.store.createMeetup(spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id);
-    if (context.mounted) showLoclSnack(context, 'Dein Gesuch ist drin. Wir sagen dir, wer mitmacht.');
+    await context.store.createMeetup(spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id,
+        spotsNeeded: r.spotsNeeded, image: r.image);
+    if (context.mounted) showLoclSnack(context, 'Deine Aktivität ist online. Wir sagen dir, wer mitmacht.');
     return true;
-  } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+  } catch (e) {
+    if (context.mounted) showLoclSnack(context, errorText(e));
     return false;
   }
 }
 
 class _Gesuch {
-  const _Gesuch({this.activity, this.note, this.spot, this.at, this.group});
+  const _Gesuch({this.activity, this.note, this.spot, this.at, this.group, this.spotsNeeded, this.image});
+  final int? spotsNeeded;
+  final List<int>? image;
   final String? activity;
   final String? note;
   final LoclSpot? spot;
@@ -146,7 +324,9 @@ class _Gesuch {
 }
 
 class _GesuchSheet extends StatefulWidget {
-  const _GesuchSheet({this.spot, this.group, this.event});
+  const _GesuchSheet({this.spot, this.group, this.event, this.note});
+  /// Vorbelegter Text (z. B. aus "Teilen in dale").
+  final String? note;
   final LoclSpot? spot;
   final LoclGroup? group;
   final LoclEvent? event;
@@ -155,11 +335,23 @@ class _GesuchSheet extends StatefulWidget {
 }
 
 class _GesuchSheetState extends State<_GesuchSheet> {
-  final _note = TextEditingController();
+  late final _note = TextEditingController(text: widget.note ?? '');
   String? _activity;
   LoclSpot? _spot;
   LoclGroup? _group;
   String _when = 'Offen';
+  int? _need;
+  Uint8List? _image;
+
+  static const _needs = <(String, int?)>[('Egal', null), ('1', 1), ('2', 2), ('3', 3), ('4', 4), ('5+', 6), ('10+', 10)];
+
+  Future<void> _pickImage() async {
+    final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 1400, imageQuality: 82);
+    if (f == null) return;
+    final b = await f.readAsBytes();
+    if (b.length > 8 * 1024 * 1024) return;
+    if (mounted) setState(() => _image = b);
+  }
 
   static const _whens = ['Offen', 'Jetzt', 'In 1 Std', 'Heute Abend', 'Morgen', 'Wochenende'];
 
@@ -172,7 +364,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     if (e != null) {
       _spot = context.store.spot(e.spotId) ?? _spot;
       _when = 'Zum Event';
-      _note.text = 'Wer kommt mit zu ${e.title}?';
+      _note.text = 'Aktivität zu ${e.title} starten';
     }
   }
 
@@ -210,7 +402,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           for (final s in spots)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.place_outlined),
+              leading: const DaleIcon(DaleIcons.place),
               title: Text(s.name, style: LoclType.textStrong),
               subtitle: Text('${s.categoryLabel} · ${s.distanceText}', style: LoclType.meta),
               onTap: () => Navigator.pop(c, s),
@@ -221,149 +413,338 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     if (s != null && mounted) setState(() => _spot = s);
   }
 
-  Widget _label(String t) => Padding(padding: const EdgeInsets.only(top: 14, bottom: 8), child: Text(t, style: LoclType.textStrong));
+  Widget _label(String t, [String? hint]) => Padding(
+        padding: const EdgeInsets.only(top: 22, bottom: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(t, style: LoclType.textStrong.copyWith(fontSize: 16)),
+          if (hint != null) Text(hint, style: LoclType.meta),
+        ]),
+      );
+
+  Widget _row(IconData icon, String title, String value, VoidCallback onTap, {VoidCallback? onClear}) => Material(
+        color: LoclColors.cream,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            child: Row(children: [
+              DaleIcon(icon, size: 20, color: LoclColors.ink),
+              const SizedBox(width: 10),
+              Text(title, style: LoclType.text),
+              const SizedBox(width: 10),
+              Expanded(child: Text(value, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong)),
+              if (onClear != null)
+                GestureDetector(onTap: onClear, child: const Padding(padding: EdgeInsets.only(left: 6), child: Icon(Icons.close_rounded, size: 18)))
+              else
+                const Icon(Icons.chevron_right_rounded),
+            ]),
+          ),
+        ),
+      );
+
+  Future<void> _pickGroup(List<LoclGroup> groups) async {
+    final g = await showModalBottomSheet<LoclGroup>(
+      context: context,
+      showDragHandle: true,
+      backgroundColor: LoclColors.white,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
+          Text('In welcher Gruppe?', style: LoclType.heading),
+          for (final g in groups)
+            ListTile(contentPadding: EdgeInsets.zero, leading: const DaleIcon(DaleIcons.groups), title: Text(g.name, style: LoclType.textStrong), onTap: () => Navigator.pop(c, g)),
+        ]),
+      ),
+    );
+    if (g != null && mounted) setState(() => _group = g);
+  }
 
   @override
   Widget build(BuildContext context) {
     final groups = context.store.myGroups;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(context).bottom + 20),
-      child: SingleChildScrollView(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.event != null ? 'Wer kommt mit zu ${widget.event!.title}?' : 'Leute suchen', style: LoclType.heading),
-          const SizedBox(height: 4),
-          Text('Z. B. Tennispartner, Laufgruppe oder jemand fürs Konzert. Ort und Zeit kannst du offen lassen.', style: LoclType.meta),
-          _label('Wofür?'),
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Scaffold(
+      backgroundColor: LoclColors.white,
+      appBar: loclAppBar(widget.event != null ? 'Aktivität starten' : 'Aktivität starten'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        children: [
+          Text(
+            widget.event != null
+                ? 'Finde Leute für ${widget.event!.title}.'
+                : 'Z. B. Tennispartner, Laufgruppe oder jemand fürs Konzert. Ort und Zeit kannst du offen lassen.',
+            style: LoclType.meta.copyWith(fontSize: 14),
+          ),
+          _label('1. Wofür?'),
+          // Kompaktes Raster mit Symbolen statt langer Liste untereinander.
+          GridView.count(
+            crossAxisCount: 4,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 8,
+            crossAxisSpacing: 8,
+            childAspectRatio: 1.05,
+            children: [
+              for (final a in meetupActivities)
+                GestureDetector(
+                  onTap: () => setState(() => _activity = _activity == a ? null : a),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 140),
+                    decoration: BoxDecoration(
+                      color: _activity == a ? LoclColors.pink : LoclColors.lilac,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Icon(activityIcon(a), size: 24, color: _activity == a ? LoclColors.pureWhite : LoclColors.pink),
+                      const SizedBox(height: 4),
+                      Text(a, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: _activity == a ? LoclColors.pureWhite : LoclColors.ink)),
+                    ]),
+                  ),
+                ),
+            ],
+          ),
+          _label('2. Was hast du vor?'),
+          TextField(controller: _note, maxLength: 140, maxLines: 5, minLines: 3, keyboardType: TextInputType.multiline, decoration: loclInput('Beschreibung', hint: 'z. B. Suche Tennispartner, mittleres Niveau')),
+          _label('3. Wie viele suchst du?', 'Wenn alle Plätze weg sind, ist die Aktivität voll'),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final a in meetupActivities)
-              LoclChip(label: a, height: 34, selected: _activity == a, onTap: () => setState(() => _activity = _activity == a ? null : a)),
+            for (final n in _needs) LoclChip(label: n.$1, height: 34, selected: _need == n.$2, onTap: () => setState(() => _need = n.$2)),
           ]),
-          const SizedBox(height: 12),
-          TextField(controller: _note, maxLength: 140, decoration: loclInput('Was hast du vor?', hint: 'z. B. Suche Tennispartner, mittleres Niveau')),
-          _label('Wo?'),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            LoclChip(label: 'Ort offen', height: 34, selected: _spot == null, onTap: () => setState(() => _spot = null)),
-            LoclChip(label: _spot == null ? 'Spot wählen' : _spot!.name, height: 34, selected: _spot != null, onTap: _pickSpot),
-          ]),
-          _label('Wann?'),
+          _label('4. Foto', 'Optional'),
+          if (_image == null)
+            _row(Icons.add_photo_alternate_outlined, 'Foto', 'Hinzufügen', _pickImage)
+          else
+            Stack(children: [
+              ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(_image!, height: 160, width: double.infinity, fit: BoxFit.cover)),
+              Positioned(
+                top: 8, right: 8,
+                child: GestureDetector(
+                  onTap: () => setState(() => _image = null),
+                  child: const CircleAvatar(radius: 15, backgroundColor: Colors.black54, child: Icon(Icons.close_rounded, size: 18, color: Colors.white)),
+                ),
+              ),
+            ]),
+          _label('5. Wo?', 'Optional'),
+          _row(DaleIcons.place, 'Ort', _spot?.name ?? 'Offen', _pickSpot, onClear: _spot == null ? null : () => setState(() => _spot = null)),
+          _label('6. Wann?', 'Optional'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final w in [if (widget.event != null) 'Zum Event', ..._whens]) LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
           ]),
           if (groups.isNotEmpty) ...[
-            _label('In einer Gruppe zeigen? (optional)'),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final g in groups.take(8))
-                LoclChip(label: g.name, height: 34, selected: _group?.id == g.id, onTap: () => setState(() => _group = _group?.id == g.id ? null : g)),
-            ]),
+            _label('7. In einer Gruppe zeigen?', 'Optional'),
+            _row(DaleIcons.groups, 'Gruppe', _group?.name ?? 'Keine', () => _pickGroup(groups.take(20).toList()),
+                onClear: _group == null ? null : () => setState(() => _group = null)),
           ],
-          const SizedBox(height: 6),
+          const SizedBox(height: 16),
           Text(
             _spot != null
                 ? 'Erscheint auf der Karte bei ${_spot!.name}.'
                 : 'Ohne Ort erscheint es im Feed in deiner Gegend${_group != null ? ' und in ${_group!.name}' : ' und in passenden Gruppen'}.',
             style: LoclType.meta,
           ),
-          const SizedBox(height: 14),
-          LoclButton(
-            label: 'Gesuch posten',
-            expand: true,
-            onPressed: () => Navigator.pop(
-              context,
-              _Gesuch(activity: _activity, note: _note.text, spot: _spot, at: _at(), group: _group),
-            ),
+        ],
+      ),
+      bottomNavigationBar: Padding(
+        padding: EdgeInsets.fromLTRB(20, 8, 20, bottom + 12),
+        child: LoclButton(
+          label: 'Aktivität posten',
+          expand: true,
+          onPressed: () => Navigator.pop(
+            context,
+            _Gesuch(activity: _activity, note: _note.text, spot: _spot, at: _at(), group: _group, spotsNeeded: _need, image: _image),
           ),
-        ]),
+        ),
       ),
     );
   }
 }
 
-/// Das "Inserat" eines Treffens: wer, wann, wo, was, wer schon dabei ist.
-Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSheet(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      backgroundColor: LoclColors.white,
-      builder: (c) => ListenableBuilder(
-        listenable: context.store,
-        builder: (c, _) {
-          final store = context.store;
-          final spot = m.spotId == null ? null : store.spot(m.spotId!);
-          final mine = m.host.id == store.userId;
-          final joined = m.joiners.any((p) => p.id == store.userId);
-          final t = m.startsAt;
-          final cover = spot == null ? null : store.coverFor(spot);
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  GestureDetector(onTap: () => LoclRoutes.person(context, m.host), child: personAvatarOf(m.host, size: 54)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(mine ? 'Dein Gesuch' : m.host.name, style: LoclType.heading.copyWith(fontSize: 22)),
-                      Text(
-                          [
-                            if (m.activity != null) m.activity!,
-                            t == null ? 'Zeit offen, schreib einfach' : '${meetupWhen(m, store.now)} · bis ${_hm(t.add(const Duration(hours: 3)))}',
-                            if (spot == null) meetupWhere(context, m),
-                          ].join(' · '),
-                          style: LoclType.meta.copyWith(fontSize: 14)),
-                    ]),
-                  ),
+/// Das "Inserat" einer Aktivität als eigene Seite (Entwurf 13.12.):
+/// Bild, wer gestartet hat, Text, Wann/Wo/Plätze, wer dabei ist (mit freien
+/// Plätzen), Hinweis auf den Gruppenchat im Postfach, unten "Bin dabei".
+Future<void> showMeetup(BuildContext context, LoclMeetup m) =>
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupPage(meetup: m)));
+
+class MeetupPage extends StatelessWidget {
+  const MeetupPage({super.key, required this.meetup});
+  final LoclMeetup meetup;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    // Immer den aktuellen Stand (Zusagen) zeigen.
+    final m = [...store.meetups, ...store.allMeetups].where((x) => x.id == meetup.id).firstOrNull ?? meetup;
+    final spot = m.spotId == null ? null : store.spot(m.spotId!);
+    final mine = m.host.id == store.userId;
+    final joined = store.joinedMeetup(m) && !mine;
+    final now = store.now;
+    final t = m.startsAt;
+    final color = activityColor(m.activity);
+    final top = MediaQuery.paddingOf(context).top;
+    final friend = !mine && store.following.contains(m.host.id);
+    final group = m.groupId == null ? null : [...store.myGroups, ...store.publicGroups].where((g) => g.id == m.groupId).firstOrNull;
+    final left = m.spotsLeft;
+    final where = meetupWhere(context, m);
+    final badge = t == null ? 'ZEIT OFFEN' : meetupWhen(m, now).toUpperCase();
+    final people = [m.host, ...m.joiners];
+    final free = left == null ? 0 : left.clamp(0, 4);
+    Widget box(String k, String v, {VoidCallback? onTap}) => Expanded(
+          child: Material(
+            color: const Color(0xFFF7F7F7),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(k, style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600)),
+                  Text(v, maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: LoclType.textStrong.copyWith(fontSize: 14, decoration: onTap != null ? TextDecoration.underline : null)),
                 ]),
-                if (m.note != null) ...[
-                  const SizedBox(height: 14),
-                  // Der Text der Person als Zitat, ruhig in Schwarz (max. 140 Zeichen).
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
-                    decoration: BoxDecoration(border: Border(left: BorderSide(color: LoclColors.ink, width: 3))),
-                    child: Text('„${m.note!}“', style: LoclType.text.copyWith(fontSize: 17, fontWeight: FontWeight.w600, color: LoclColors.ink)),
+              ),
+            ),
+          ),
+        );
+    return Scaffold(
+      backgroundColor: LoclColors.white,
+      body: Column(children: [
+        Expanded(
+          child: ListView(padding: EdgeInsets.zero, children: [
+            SizedBox(
+              height: 200 + top,
+              child: Stack(fit: StackFit.expand, children: [
+                Container(color: color, child: Icon(activityIcon(m.activity ?? ''), size: 96, color: const Color(0x55111111))),
+                if (m.imageUrl != null) NetImage(m.imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                Positioned(left: 14, top: top + 10, child: const BackButtonRound(glass: true)),
+                Positioned(
+                  right: 14,
+                  top: top + 18,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(10)),
+                    child: Text(badge, style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
                   ),
-                ],
-                if (spot != null) ...[
-                  const SizedBox(height: 14),
-                  SoftCard(
-                    padding: const EdgeInsets.all(10),
-                    onTap: () => LoclRoutes.spot(context, spot),
-                    child: Row(children: [
-                      Container(
-                        width: 56, height: 56, clipBehavior: Clip.antiAlias,
-                        decoration: BoxDecoration(color: spot.mood.color, borderRadius: BorderRadius.circular(14)),
-                        child: cover != null ? Image.network(cover, fit: BoxFit.cover) : null,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text(spot.name, style: LoclType.textStrong),
-                          Text(spot.meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ]),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                InkWell(
+                  onTap: () => LoclRoutes.person(context, m.host),
+                  child: Row(children: [
+                    personAvatarOf(m.host, size: 30),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text.rich(
+                        TextSpan(children: [
+                          TextSpan(text: mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 13)),
+                          TextSpan(text: ' ${mine ? 'hast' : 'hat'} gestartet${friend ? ' · ihr folgt euch' : ''}', style: LoclType.text.copyWith(fontSize: 13)),
                         ]),
                       ),
-                      const Icon(Icons.chevron_right_rounded),
-                    ]),
-                  ),
-                ],
+                    ),
+                  ]),
+                ),
                 const SizedBox(height: 14),
-                Text(m.joiners.isEmpty ? 'Noch niemand dabei. Sei die erste Person.' : '${m.joiners.length} kommen mit',
-                    style: LoclType.textStrong),
-                if (m.joiners.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Wrap(spacing: 8, runSpacing: 8, children: [
-                    for (final p in m.joiners)
-                      GestureDetector(
-                        onTap: () => LoclRoutes.person(context, p),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          personAvatarOf(p, size: 40),
-                          Text(p.name, style: LoclType.meta.copyWith(fontSize: 11)),
+                Text(m.note ?? meetupText(context, m),
+                    style: LoclType.title.copyWith(fontSize: 24, height: 1.2, letterSpacing: -0.2, color: const Color(0xFF111111))),
+                const SizedBox(height: 16),
+                Row(children: [
+                  box('Wann', t == null ? 'Zeit offen' : meetupWhen(m, now)),
+                  const SizedBox(width: 8),
+                  box('Wo', spot?.name ?? where, onTap: spot == null ? null : () => LoclRoutes.spot(context, spot)),
+                  const SizedBox(width: 8),
+                  box('Plätze', left == null ? 'Offen' : (left == 0 ? 'Voll' : 'Noch $left')),
+                ]),
+                const SizedBox(height: 18),
+                Text('Wer ist dabei', style: LoclType.heading.copyWith(fontSize: 16)),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: textScaled(context, 74),
+                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                    for (final p in people)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: InkWell(
+                          onTap: () => LoclRoutes.person(context, p),
+                          child: Column(children: [
+                            personAvatarOf(p, size: 44, ring: store.following.contains(p.id)),
+                            const SizedBox(height: 4),
+                            Text(p.id == store.userId ? 'Du' : p.firstName, style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600, color: LoclColors.ink)),
+                          ]),
+                        ),
+                      ),
+                    for (var i = 0; i < free; i++)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: Column(children: [
+                          CustomPaint(painter: _DashedCircle(), child: const SizedBox(width: 44, height: 44)),
+                          const SizedBox(height: 4),
+                          Text('frei', style: LoclType.meta.copyWith(fontSize: 11)),
                         ]),
                       ),
                   ]),
+                ),
+                if (group != null || m.interested.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                      [
+                        if (group != null) '${store.isMember(group.id) ? 'Aus deiner Gruppe' : 'Aus der Gruppe'} ${group.name}',
+                        if (m.interested.isNotEmpty) '${m.interested.length} interessiert',
+                      ].join(' · '),
+                      style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                ],
+                const SizedBox(height: 16),
+                // Gruppenchat nur für Dabei, zu finden im Postfach.
+                Material(
+                  color: const Color(0xFFF7F7F7),
+                  borderRadius: BorderRadius.circular(16),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: mine || joined ? () => MeetupChatScreen.open(context, m) : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      child: Row(children: [
+                        DaleIcon(DaleIcons.chat, size: 20, color: LoclColors.ink),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                              mine || joined
+                                  ? 'Zum Gruppenchat. Du findest ihn auch im Postfach.'
+                                  : 'Wenn du dabei bist, kommst du in den Gruppenchat. Du findest ihn im Postfach.',
+                              style: LoclType.text.copyWith(fontSize: 13, color: const Color(0xFF444444))),
+                        ),
+                        if (mine || joined) Icon(Icons.chevron_right_rounded, color: LoclColors.grey),
+                      ]),
+                    ),
+                  ),
+                ),
+                if (joined && _arrivalWindow(m, now)) ...[
+                  const SizedBox(height: 10),
+                  LoclButton(
+                    label: _arrived.contains(m.id) ? 'Bin da ✓' : 'Ich bin da',
+                    icon: Icons.where_to_vote_outlined,
+                    variant: _arrived.contains(m.id) ? LoclButtonVariant.success : LoclButtonVariant.soft,
+                    expand: true,
+                    onPressed: _arrived.contains(m.id)
+                        ? null
+                        : () async {
+                            HapticFeedback.mediumImpact();
+                            try {
+                              await store.api.setArrived(m.id);
+                              _arrived.add(m.id);
+                              await store.api.sendMeetupMessage(m.id, '📍 Bin da!');
+                              store.touch();
+                            } catch (e) {
+                              if (context.mounted) showLoclSnack(context, errorText(e));
+                            }
+                          },
+                  ),
                 ],
                 const SizedBox(height: 6),
                 Row(children: [
-                  // Sicherheitstipps als kleines Popover hinter dem ⓘ statt als Kasten.
                   Tooltip(
                     triggerMode: TooltipTriggerMode.tap,
                     showDuration: const Duration(seconds: 6),
@@ -384,42 +765,216 @@ Future<void> showMeetup(BuildContext context, LoclMeetup m) => showModalBottomSh
                   const Spacer(),
                   if (!mine)
                     TextButton.icon(
-                      onPressed: () => reportContent(context, type: 'meetup', id: m.id, what: 'Treffen'),
+                      onPressed: () async {
+                        if (!await ensureSignedIn(context, reason: 'Melde dich an, um zu schreiben.')) return;
+                        if (context.mounted) LoclRoutes.dm(context, m.host);
+                      },
+                      icon: DaleIcon(DaleIcons.chat, size: 18, color: LoclColors.grey),
+                      label: Text('Nachricht', style: LoclType.meta.copyWith(fontSize: 13)),
+                    ),
+                  if (!mine)
+                    TextButton.icon(
+                      onPressed: () => reportContent(context, type: 'meetup', id: m.id, what: 'Aktivität'),
                       icon: Icon(Icons.flag_outlined, size: 18, color: LoclColors.grey),
                       label: Text('Melden', style: LoclType.meta.copyWith(fontSize: 13)),
                     ),
                 ]),
-                const SizedBox(height: 8),
-                if (!mine)
-                  Row(children: [
-                    Expanded(
-                      child: LoclButton(
-                        label: 'Nachricht', variant: LoclButtonVariant.soft, expand: true,
-                        onPressed: () async {
-                          if (!await ensureSignedIn(context, reason: 'Melde dich an, um zu schreiben.')) return;
-                          if (context.mounted) LoclRoutes.dm(context, m.host);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: LoclButton(
-                        label: joined ? 'Bin dabei ✓' : 'Bin dabei', expand: true,
-                        variant: joined ? LoclButtonVariant.success : LoclButtonVariant.primary,
-                        onPressed: () async {
-                          if (!await ensureSignedIn(context, reason: 'Melde dich an, um mitzukommen.')) return;
-                          try {
-                            await store.toggleMeetup(m);
-                          } catch (_) {
-                            if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
-                          }
-                        },
-                      ),
-                    ),
-                  ]),
               ]),
             ),
-          );
-        },
+          ]),
+        ),
+        // Unten fest: Bin dabei (2/3) + Freunde fragen (1/3).
+        Container(
+          decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFEAEAEA)))),
+          padding: EdgeInsets.fromLTRB(16, 10, 16, 10 + MediaQuery.paddingOf(context).bottom),
+          child: Row(children: [
+            Expanded(
+              flex: 2,
+              child: SizedBox(
+                height: 48,
+                child: FilledButton(
+                  onPressed: mine
+                      ? () => shareMeetup(context, m)
+                      : (!joined && m.isFull)
+                          ? null
+                          : () => _toggleJoin(context, m, joined),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: mine || joined ? const Color(0xFF111111) : LoclColors.pink,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: Text(mine ? 'Teilen' : joined ? 'Du bist dabei 🙌' : m.isFull ? 'Voll' : 'Bin dabei',
+                      style: LoclType.textStrong.copyWith(fontSize: 15, color: Colors.white)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: SizedBox(
+                height: 48,
+                child: FilledButton(
+                  onPressed: () => spot != null ? inviteFriends(context, spot, what: m.activity ?? 'Aktivität', at: m.startsAt) : shareMeetup(context, m),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFF0F0F0),
+                    foregroundColor: const Color(0xFF111111),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  ),
+                  child: Text('Freunde fragen', style: LoclType.textStrong.copyWith(fontSize: 13)),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Gestrichelter Kreis für einen freien Platz.
+class _DashedCircle extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..color = const Color(0xFFC8C8C8);
+    final r = Rect.fromLTWH(1, 1, size.width - 2, size.height - 2);
+    const n = 16;
+    for (var i = 0; i < n; i++) {
+      canvas.drawArc(r, i * 2 * math.pi / n, math.pi / n, false, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Symbol je Aktivität (Raster beim Starten).
+IconData activityIcon(String a) => switch (a) {
+      'Tennis' || 'Padel' => DaleIcons.sport,
+      'Laufen' => Icons.directions_run_rounded,
+      'Fitness' => Icons.fitness_center_rounded,
+      'Bouldern' => Icons.terrain_rounded,
+      'Fußball' => Icons.sports_soccer_rounded,
+      'Tanzen' => DaleIcons.nightlife,
+      'Yoga' => Icons.self_improvement_rounded,
+      'Brettspiele' => Icons.casino_rounded,
+      'Ausgehen' => DaleIcons.bar,
+      'Kaffee' => DaleIcons.cafe,
+      _ => DaleIcons.foryou,
+    };
+
+
+final _arrived = <String>{};
+
+/// "Ich bin da" ab 30 Min vor bis 3 Std nach Start.
+bool _arrivalWindow(LoclMeetup m, DateTime now) {
+  final t = m.startsAt;
+  if (t == null) return false;
+  final d = now.difference(t).inMinutes;
+  return d >= -30 && d <= 180;
+}
+
+/// Link zu einer Aktivität. Mit eigener Domain zeigt er eine Vorschau (OG-Bild),
+/// bis dahin ist er ein Platzhalter.
+String meetupLink(LoclMeetup m) => '${AppConfig.legalBaseUrl}/a/${m.id}';
+
+/// Aktivität teilen (WhatsApp, iMessage, Instagram ...).
+Future<void> shareMeetup(BuildContext context, LoclMeetup m) {
+  final what = m.activity ?? 'eine Aktivität';
+  final when = meetupWhenWhere(context, m);
+  return SharePlus.instance.share(ShareParams(text: 'Kommst du mit? $what · $when\nAuf dale: ${meetupLink(m)}'));
+}
+
+
+/// Zeit und Ort als kleine Symbol-Zeile: (Uhr) Sa 10:00  (Pin) Vits Kaffee.
+Widget _metaIcons(BuildContext context, LoclMeetup m, bool showSpot, Color c) {
+  final store = context.store;
+  final where = meetupWhere(context, m);
+  final style = LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: c);
+  final hasPlace = showSpot && where != 'Ort offen';
+  return Row(children: [
+    DaleIcon(DaleIcons.clock, size: 13, color: c),
+    const SizedBox(width: 3),
+    Text(m.startsAt == null ? 'offen' : meetupWhen(m, store.now).replaceFirst('Um ', ''), style: style),
+    if (hasPlace) ...[
+      const SizedBox(width: 8),
+      DaleIcon(DaleIcons.place, size: 13, color: c),
+      const SizedBox(width: 2),
+      Flexible(child: Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+    ],
+  ]);
+}
+
+
+/// Bildfläche der Aktivitätskarte (Entwurf): Foto oder großes Symbol,
+/// oben links wer startet, oben rechts wann (schwarz, Großbuchstaben).
+class _ActHero extends StatelessWidget {
+  const _ActHero({required this.m, required this.mine});
+  final LoclMeetup m;
+  final bool mine;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final now = store.now;
+    final base = activityColor(m.activity);
+    final deep = Color.lerp(base, const Color(0xFF111111), 0.55)!;
+    final friend = store.following.contains(m.host.id);
+    final spot = m.spotId == null ? null : store.spot(m.spotId!);
+    final img = m.imageUrl ?? (spot == null ? null : store.coverFor(spot));
+    if (img == null && spot != null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([spot]));
+    final who = mine ? 'Du' : friend ? '${m.host.firstName} · Freund:in' : m.host.firstName;
+    final t = m.startsAt;
+    String when;
+    if (t == null) {
+      when = 'ZEIT OFFEN';
+    } else if (!t.isAfter(now)) {
+      when = 'JETZT';
+    } else if (t.difference(now).inMinutes < 120) {
+      final d = t.difference(now);
+      when = d.inMinutes < 60 ? 'IN ${d.inMinutes} MIN.' : 'IN ${d.inHours}:${(d.inMinutes % 60).toString().padLeft(2, '0')} STD.';
+    } else {
+      when = meetupWhen(m, now).replaceFirst('Um ', 'Heute ').toUpperCase();
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: SizedBox(
+        height: textScaled(context, 132),
+        child: Stack(fit: StackFit.expand, children: [
+          Container(
+            color: Color.lerp(base, Colors.white, 0.25),
+            alignment: Alignment.center,
+            child: Icon(activityIcon(m.activity ?? ''), size: 64, color: deep),
+          ),
+          // Platzhalter-Bild (Belal 13.12.): eigenes Foto, sonst das Foto des Orts.
+          if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+          if (img != null)
+            const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.center, colors: [Color(0x40000000), Color(0x00000000)]))),
+          Positioned(
+            left: 10,
+            top: 10,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
+              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                personAvatarOf(m.host, size: 24),
+                const SizedBox(width: 6),
+                Text(who, style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111))),
+              ]),
+            ),
+          ),
+          Positioned(
+            right: 10,
+            top: 10,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(10)),
+              child: Text(when, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.3)),
+            ),
+          ),
+        ]),
       ),
     );
+  }
+}

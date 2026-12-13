@@ -1,7 +1,7 @@
 // Importiert gut bewertete Spots einer Stadt (Body: {"city": "Berlin"}) aus der Google Places API (New).
 // Speichert nach Google-Regeln nur google_place_id dauerhaft, dazu Koordinaten
 // mit Zeitstempel (max. 30 Tage Cache) und unsere eigene Kategorie.
-// Schutz vor Kosten-Missbrauch: höchstens ein Lauf pro 20 Stunden.
+// Schutz vor Kosten-Missbrauch: nur mit Geheimschlüssel, höchstens ein Lauf pro Stadt und 20 Stunden.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -62,7 +62,14 @@ const QUERIES: [string, string][] = [
 const MAX_PAGES = 3; // je 20 Treffer
 const MIN_RATING = 4.3;
 
+// Nur für Belal: gleicher Geheimschlüssel wie bei "demo" (Header x-demo-secret, nur Prüfsumme im Code).
+const SECRET_SHA256 = "1853170d0c4ff26e7587b9365754339779eab57366234be95fd6238127bcc5fa";
+
 Deno.serve(async (req) => {
+  const given = new TextEncoder().encode(req.headers.get("x-demo-secret") ?? "");
+  const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", given)))
+    .map((b) => b.toString(16).padStart(2, "0")).join("");
+  if (hash !== SECRET_SHA256) return json({ error: "nicht erlaubt" }, 401);
   let city = "München";
   try {
     const body = await req.json();
@@ -85,8 +92,7 @@ Deno.serve(async (req) => {
     .select("id")
     .eq("source", source)
     .gte("started_at", since)
-    .is("error", null)
-    .limit(1);
+    .limit(1); // auch fehlgeschlagene Läufe zählen, sonst bei Google-Fehlern endlos
   if (recent && recent.length) {
     return json({ skipped: "Letzter Import ist jünger als 20 Stunden" });
   }

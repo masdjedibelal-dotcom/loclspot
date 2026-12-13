@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -12,6 +13,8 @@ abstract class LoclApi {
   // Spots
   Future<List<LoclSpot>> spotsNearby(double lat, double lng, {int radius = 1500});
   Future<List<LoclSpot>> spotsByIds(List<String> ids);
+  /// Bekannte Spots aus der eigenen Datenbank im Umkreis (ohne Google-Kosten).
+  Future<List<LoclSpot>> spotsInArea(double lat, double lng, double km);
   Future<Map<String, PlaceInfo>> placeCards(List<String> placeIds);
   /// Titelbild-URL pro Google-Place-ID (für Spot-Kacheln).
   Future<Map<String, String>> placeCovers(List<String> placeIds);
@@ -45,6 +48,15 @@ abstract class LoclApi {
   /// Empfohlene Gruppen: (Gruppen-ID, Freunde darin), schon nach Punkten sortiert.
   Future<List<(String, int)>> recommendedGroups(double? lat, double? lng);
   Future<Set<String>> myEventIds();
+
+  /// Events, bei denen ich "Interessiert" getippt habe.
+  Future<Set<String>> myInterestedEventIds();
+
+  /// status: 'going', 'interested' oder null (austragen).
+  Future<void> setEventStatus(String eventId, String? status);
+
+  /// status: 'going', 'interested' oder null (austragen).
+  Future<void> setMeetupStatus(String meetupId, String? status);
   Future<void> setGoing(String eventId, bool going);
   Future<List<LoclPerson>> attendees(String eventId);
 
@@ -55,7 +67,16 @@ abstract class LoclApi {
   Future<LoclList?> list(String id);
   Future<LoclList> createList(String title, {String? description});
   Future<void> addToList(String listId, String spotId);
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false});
+  Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media});
+  Future<String> uploadListMedia(List<int> bytes, String mime);
   Future<void> removeFromList(String listId, String spotId);
+  /// Löscht eine eigene Liste samt Einträgen.
+  Future<void> deleteList(String listId);
+  /// Neue Reihenfolge der Spots (nur wer die Liste erstellt hat).
+  Future<void> reorderList(String listId, List<String> spotIds);
+  /// "Glocke": neue Follower, Zusagen, Reaktionen, neue Spots in gefolgten Listen.
+  Future<List<ActivityItem>> myActivity();
   Future<void> setListFollow(String listId, bool follow);
 
   // Gruppen
@@ -67,7 +88,7 @@ abstract class LoclApi {
 
   // Leute
   Future<LoclPerson?> profile(String id);
-  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio});
+  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio, int? figure});
   Future<List<LoclPerson>> searchPeople(String q);
   Future<Set<String>> followingIds();
   /// Profile der Leute, denen ich folge (für "Freunde" im Postfach).
@@ -86,16 +107,71 @@ abstract class LoclApi {
   /// "Ich komm vorbei": geplante Ankunft an einem Spot.
   Future<void> planVisit(String spotId, DateTime arriveAt);
   Future<List<LoclMeetup>> meetups();
-  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng});
+  /// Spots, an denen Mitglieder einer Community oft sind (ab 2 Mitgliedern).
+  Future<List<(String, int)>> groupSpots(String groupId);
+  /// Communities, deren Mitglieder oft an diesem Spot sind.
+  Future<List<(String, int)>> spotGroups(String spotId);
+  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng, int? spotsNeeded, String? imageUrl});
   Future<List<LoclPerson>> groupMembers(String groupId);
+  /// Ids der Admins (Rolle host) einer Gruppe.
+  Future<Set<String>> groupHosts(String groupId);
+  /// Nur Admins: Name, Beschreibung, Titelbild, Kategorie.
+  Future<void> updateGroup(String groupId, {String? name, String? about, String? coverUrl, String? category, bool? womenOnly});
+  Future<void> deleteGroup(String groupId);
+  Future<void> removeMember(String groupId, String userId);
+  /// Admin machen oder wieder normales Mitglied (braucht Schema-Freigabe).
+  Future<void> setMemberRole(String groupId, String userId, bool admin);
+
+  /// Mini-Chat einer Aktivität (nur Ersteller + Zusagen).
+  Future<List<ChatMessage>> meetupMessages(String meetupId);
+  Future<void> sendMeetupMessage(String meetupId, String body);
+
+  /// "Ich bin da" bei einer Aktivität.
+  Future<void> setArrived(String meetupId);
+
+  /// Eigene, private Angabe für Gruppen "nur Frauen": 'female', 'male', 'diverse' oder null.
+  Future<String?> myGender();
+  Future<void> setGender(String? gender);
+
+  /// Gründer-Rolle an ein Mitglied übergeben.
+  Future<void> transferGroup(String groupId, String userId);
+  /// Live-Prüfung eines Nutzernamens: 'ok' oder Grund (invalid, reserved, blocked, taken, held).
+  Future<String> usernameCheck(String name);
+  /// Freunde = gegenseitig folgen.
+  Future<List<LoclPerson>> friendPeople();
+  /// Eigene Besuche mit Datum (neueste zuerst).
+  Future<List<(String, DateTime)>> myVisits();
+  /// Gespeicherte Spots mit Datum (neueste zuerst).
+  Future<List<(String, DateTime)>> mySaves();
+  Future<UserSettings> mySettings();
+  Future<void> saveSettings(UserSettings s);
+  Future<void> sendFeedback(String topic, String body, {String? appVersion, String? device});
+  Future<void> savePushDevice(String token, double lat, double lng);
   Future<void> setMeetupJoined(String meetupId, bool joined);
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
   // Chats
   Future<List<ChatMessage>> groupMessages(String groupId);
-  Future<void> sendGroupMessage(String groupId, String body);
+  Future<void> sendGroupMessage(String groupId, String body, {String? replyTo});
   Future<List<Conversation>> inbox();
   Future<List<ChatMessage>> conversation(String partnerId);
-  Future<void> sendDm(String partnerId, String body);
+  Future<void> sendDm(String partnerId, String body, {String? replyTo});
+  /// Löscht eine eigene Nachricht für alle (kind: group/dm).
+  Future<void> deleteMessage(String messageId, String kind);
+  /// Ändert den Text einer eigenen Nachricht (braucht Spalte edited_at).
+  Future<void> editMessage(String messageId, String kind, String body);
+  /// Ob Bearbeiten/Antworten schon im Schema stehen.
+  bool get chatEditing;
+  /// "schreibt gerade…": flüchtiger Kanal ohne Datenbank.
+  TypingRoom typingRoom(String room);
+  /// Eigene Chat-Einstellungen (Partner-Id → Einstellung).
+  Future<Map<String, ChatPref>> chatPrefs();
+  Future<void> setChatPref(String partnerId, {bool? pinned, DateTime? mutedUntil, bool unmute = false, DateTime? hiddenBefore, bool? unread});
+  /// Standort mit Freunden teilen (freiwillig, gerundet, läuft nach 3 h ab).
+  Future<void> shareLocation(double lat, double lng);
+  Future<void> stopSharingLocation();
+  Future<List<FriendLocation>> friendLocations();
+  /// IDs der Test-Bots (profiles.is_demo), für den Test-Schalter "App leer".
+  Future<Set<String>> demoUserIds();
   Future<void> markRead(String partnerId);
   /// Reagiert auf eine Chat-Nachricht (kind: group/dm); null nimmt die Reaktion weg.
   Future<void> reactMessage(String messageId, String kind, String? emoji);
@@ -139,13 +215,54 @@ class SupabaseLoclApi implements LoclApi {
   SupabaseLoclApi([SupabaseClient? client]) : _db = client ?? Supabase.instance.client;
   final SupabaseClient _db;
 
-  static const _spotCols = 'id, google_place_id, category, lat, lng';
-  static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo';
+  static const _spotCols = 'id, google_place_id, category, lat, lng, hidden';
+  static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo, interests, figure';
   static const _eventCols =
-      'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(count)';
+      'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(status)';
   static const _listCols =
-      'id, title, description, is_public, owner_id, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position), list_follows(count)';
-  static const _groupCols = 'id, name, about, city, owner_id, group_members(count)';
+      'id, title, description, is_public, owner_id, cover_url, owner:profiles!lists_owner_id_fkey($_personCols), list_spots(spot_id, position, note, media, media_url, media_type, media_credit), list_follows(count)';
+  /// Spalten für offizielle Events (Ticketmaster) kommen mit einer Schema-Änderung; bis dahin ohne.
+  bool? _eventExt;
+  bool? _eventAttr;
+  bool? _eventHours;
+  Future<String> _ec() async {
+    if (_eventExt == null) {
+      try {
+        await _db.from('events').select('source').limit(1);
+        _eventExt = true;
+      } catch (_) {
+        _eventExt = false;
+      }
+      try {
+        await _db.from('events').select('attribution').limit(1);
+        _eventAttr = true;
+      } catch (_) {
+        _eventAttr = false;
+      }
+      try {
+        await _db.from('events').select('hours').limit(1);
+        _eventHours = true;
+      } catch (_) {
+        _eventHours = false;
+      }
+    }
+    if (!_eventExt!) return _eventCols;
+    return '$_eventCols, source, ticket_url, image_url, category, price_text${_eventAttr == true ? ', attribution' : ''}${_eventHours == true ? ', hours' : ''}';
+  }
+  static const _groupColsBase = 'id, name, about, city, owner_id, cover_url, group_members(count)';
+  /// Spalte category kommt mit einer Schema-Änderung; bis dahin ohne.
+  bool? _groupCat;
+  Future<String> _gc() async {
+    if (_groupCat == null) {
+      try {
+        await _db.from('groups').select('category').limit(1);
+        _groupCat = true;
+      } catch (_) {
+        _groupCat = false;
+      }
+    }
+    return _groupCat! ? '$_groupColsBase, category, women_only' : _groupColsBase;
+  }
 
   @override
   String? get userId => _db.auth.currentUser?.id;
@@ -185,6 +302,16 @@ class SupabaseLoclApi implements LoclApi {
         .gte('lat', lat - b.dLat).lte('lat', lat + b.dLat)
         .gte('lng', lng - b.dLng).lte('lng', lng + b.dLng)
         .limit(200);
+    return [for (final r in _rows(data)) LoclSpot.fromJson(r)];
+  }
+
+  @override
+  Future<List<LoclSpot>> spotsInArea(double lat, double lng, double km) async {
+    final dLat = km / 111.0, dLng = km / (111.0 * math.cos(lat * math.pi / 180));
+    final data = await _db.from('spots').select(_spotCols)
+        .gte('lat', lat - dLat).lte('lat', lat + dLat)
+        .gte('lng', lng - dLng).lte('lng', lng + dLng)
+        .limit(600);
     return [for (final r in _rows(data)) LoclSpot.fromJson(r)];
   }
 
@@ -297,8 +424,26 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<Map<String, String>> mediaUrls(List<String> paths) async {
     if (paths.isEmpty || userId == null) return {};
-    final signed = await _db.storage.from('moments').createSignedUrls(paths, 3600);
-    return {for (final s in signed) s.path: s.signedUrl};
+    // Test-Bots (is_demo) zeigen teils das Google-Foto des Orts: nur live
+    // geladen, nie gespeichert ("gplace/<place_id>").
+    final google = [for (final p in paths) if (p.startsWith('gplace/')) p];
+    final files = [for (final p in paths) if (!p.startsWith('gplace/')) p];
+    final out = <String, String>{};
+    if (files.isNotEmpty) {
+      final signed = await _db.storage.from('moments').createSignedUrls(files, 3600);
+      for (final s in signed) {
+        out[s.path] = s.signedUrl;
+      }
+    }
+    if (google.isNotEmpty) {
+      try {
+        final covers = await placeCovers([for (final p in google) p.substring(7)]);
+        for (final p in google) {
+          if (covers[p.substring(7)] case final url?) out[p] = url;
+        }
+      } catch (_) {}
+    }
+    return out;
   }
 
   @override
@@ -346,8 +491,8 @@ class SupabaseLoclApi implements LoclApi {
     final b = _box(lat, radiusKm);
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
     final data = await _db.from('events')
-        .select('$_eventCols, spot:spots!inner(lat, lng)')
-        .gte('starts_at', since)
+        .select('${await _ec()}, spot:spots!inner(lat, lng)')
+        .or('starts_at.gte.$since,ends_at.gte.${DateTime.now().toUtc().toIso8601String()}')
         .gte('spot.lat', lat - b.dLat).lte('spot.lat', lat + b.dLat)
         .gte('spot.lng', lng - b.dLng).lte('spot.lng', lng + b.dLng)
         .order('starts_at')
@@ -358,20 +503,21 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<List<LoclEvent>> eventsForSpot(String spotId) async {
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
-    final data = await _db.from('events').select(_eventCols).eq('spot_id', spotId).gte('starts_at', since).order('starts_at');
+    final data = await _db.from('events').select(await _ec()).eq('spot_id', spotId)
+        .or('starts_at.gte.$since,ends_at.gte.${DateTime.now().toUtc().toIso8601String()}').order('starts_at');
     return [for (final r in _rows(data)) LoclEvent.fromJson(r)];
   }
 
   @override
   Future<List<LoclEvent>> eventsForGroup(String groupId) async {
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
-    final data = await _db.from('events').select(_eventCols).eq('group_id', groupId).gte('starts_at', since).order('starts_at');
+    final data = await _db.from('events').select(await _ec()).eq('group_id', groupId).gte('starts_at', since).order('starts_at');
     return [for (final r in _rows(data)) LoclEvent.fromJson(r)];
   }
 
   @override
   Future<LoclEvent?> event(String id) async {
-    final data = await _db.from('events').select(_eventCols).eq('id', id).maybeSingle();
+    final data = await _db.from('events').select(await _ec()).eq('id', id).maybeSingle();
     return data == null ? null : LoclEvent.fromJson(Map<String, dynamic>.from(data));
   }
 
@@ -386,7 +532,7 @@ class SupabaseLoclApi implements LoclApi {
       'starts_at': start.toUtc().toIso8601String(),
       'group_id': groupId,
       'is_public': isPublic,
-    }).select(_eventCols).single();
+    }).select(await _ec()).single();
     await _db.from('event_attendees').upsert({'event_id': data['id'], 'user_id': uid, 'status': 'going'});
     return LoclEvent.fromJson(Map<String, dynamic>.from(data));
   }
@@ -394,8 +540,25 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<Set<String>> myEventIds() async {
     if (userId == null) return {};
-    final data = await _db.from('event_attendees').select('event_id').eq('user_id', userId!);
+    final data = await _db.from('event_attendees').select('event_id').eq('user_id', userId!).eq('status', 'going');
     return {for (final r in _rows(data)) '${r['event_id']}'};
+  }
+
+  @override
+  Future<Set<String>> myInterestedEventIds() async {
+    if (userId == null) return {};
+    final data = await _db.from('event_attendees').select('event_id').eq('user_id', userId!).eq('status', 'interested');
+    return {for (final r in _rows(data)) '${r['event_id']}'};
+  }
+
+  @override
+  Future<void> setEventStatus(String eventId, String? status) async {
+    final uid = _uid;
+    if (status != null) {
+      await _db.from('event_attendees').upsert({'event_id': eventId, 'user_id': uid, 'status': status});
+    } else {
+      await _db.from('event_attendees').delete().eq('event_id', eventId).eq('user_id', uid);
+    }
   }
 
   @override
@@ -438,8 +601,9 @@ class SupabaseLoclApi implements LoclApi {
   Future<List<LoclList>> publicLists({int limit = 30}) async {
     var q = _db.from('lists').select(_listCols).eq('is_public', true);
     if (userId != null) q = q.neq('owner_id', userId!);
-    final data = await q.order('updated_at', ascending: false).limit(limit);
-    return [for (final r in _rows(data)) LoclList.fromJson(r)];
+    final data = await q.order('updated_at', ascending: false).limit(limit + 20);
+    // Leere oder fast leere Listen nicht zeigen (wirken wie Datenmüll).
+    return [for (final r in _rows(data)) LoclList.fromJson(r)].where((l) => l.spotIds.length >= 3).take(limit).toList();
   }
 
   @override
@@ -459,9 +623,81 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false}) async {
+    await _db.from('lists').update({
+      if (title != null) 'title': title.trim(),
+      if (description != null) 'description': description.trim().isEmpty ? null : description.trim(),
+      if (coverUrl != null || clearCover) 'cover_url': clearCover ? null : coverUrl,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }).eq('id', listId);
+  }
+
+  @override
+  Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media}) async {
+    final m = media?.take(ListEntry.maxMedia).toList();
+    await _db.from('list_spots').update({
+      if (note != null) 'note': note.trim().isEmpty ? null : note.trim().substring(0, math.min(note.trim().length, 280)),
+      // Neue Spalte media (Liste) plus das erste Medium in den alten Feldern,
+      // damit ältere App-Versionen weiter ein Bild sehen.
+      if (m != null) 'media': [for (final x in m) x.toJson()],
+      if (m != null) 'media_url': m.isEmpty ? null : m.first.url,
+      if (m != null) 'media_type': m.isEmpty ? null : m.first.type,
+      if (m != null) 'media_credit': m.isEmpty ? null : m.first.credit,
+    }).eq('list_id', listId).eq('spot_id', spotId);
+  }
+
+  /// Lädt ein Foto oder Video für eine Liste in den öffentlichen Bucket.
+  @override
+  Future<String> uploadListMedia(List<int> bytes, String mime) async {
+    final ext = mime.startsWith('video') ? 'mp4' : (mime.contains('png') ? 'png' : 'jpg');
+    final path = '$_uid/lists/${DateTime.now().millisecondsSinceEpoch}-${bytes.length}.$ext';
+    // Eigener Speicher "media" (Profilbilder-Speicher erlaubt nur Fotos bis 5 MB).
+    await _db.storage.from('media').uploadBinary(path, Uint8List.fromList(bytes), fileOptions: FileOptions(contentType: mime));
+    return _db.storage.from('media').getPublicUrl(path);
+  }
+
+  @override
   Future<void> addToList(String listId, String spotId) async {
     await _db.from('list_spots').upsert({'list_id': listId, 'spot_id': spotId, 'position': DateTime.now().millisecondsSinceEpoch ~/ 1000});
     await _db.from('lists').update({'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', listId);
+  }
+
+  @override
+  Future<void> deleteList(String listId) async {
+    await _db.from('lists').delete().eq('id', listId).eq('owner_id', _uid);
+  }
+
+  @override
+  Future<void> reorderList(String listId, List<String> spotIds) async {
+    for (var i = 0; i < spotIds.length; i++) {
+      await _db.from('list_spots').update({'position': i + 1}).eq('list_id', listId).eq('spot_id', spotIds[i]);
+    }
+    await _db.from('lists').update({'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', listId);
+  }
+
+  @override
+  Future<List<ActivityItem>> myActivity() async {
+    final rows = _rows(await _db.rpc('my_activity'));
+    final ids = {for (final r in rows) '${r['actor_id']}'}.toList();
+    final people = <String, LoclPerson>{};
+    if (ids.isNotEmpty) {
+      final data = await _db.from('profiles').select(_personCols).inFilter('id', ids);
+      for (final p in _rows(data)) {
+        people['${p['id']}'] = LoclPerson.fromJson(p);
+      }
+    }
+    return [
+      for (final r in rows)
+        if (people['${r['actor_id']}'] != null)
+          ActivityItem(
+            kind: '${r['kind']}',
+            at: DateTime.parse('${r['at']}').toLocal(),
+            actor: people['${r['actor_id']}']!,
+            refId: r['ref_id'] == null ? null : '${r['ref_id']}',
+            spotId: r['spot_id'] == null ? null : '${r['spot_id']}',
+            label: r['label'] as String?,
+          ),
+    ];
   }
 
   @override
@@ -485,7 +721,7 @@ class SupabaseLoclApi implements LoclApi {
     final ids = await _db.from('group_members').select('group_id').eq('user_id', userId!);
     final groupIds = [for (final r in _rows(ids)) '${r['group_id']}'];
     if (groupIds.isEmpty) return [];
-    final data = await _db.from('groups').select(_groupCols).inFilter('id', groupIds);
+    final data = await _db.from('groups').select(await _gc()).inFilter('id', groupIds);
     return [for (final r in _rows(data)) LoclGroup.fromJson(r)];
   }
 
@@ -498,13 +734,13 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<List<LoclGroup>> publicGroups({int limit = 30}) async {
-    final data = await _db.from('groups').select(_groupCols).eq('is_public', true).order('created_at', ascending: false).limit(limit);
+    final data = await _db.from('groups').select(await _gc()).eq('is_public', true).order('created_at', ascending: false).limit(limit);
     return [for (final r in _rows(data)) LoclGroup.fromJson(r)];
   }
 
   @override
   Future<LoclGroup?> group(String id) async {
-    final data = await _db.from('groups').select(_groupCols).eq('id', id).maybeSingle();
+    final data = await _db.from('groups').select(await _gc()).eq('id', id).maybeSingle();
     return data == null ? null : LoclGroup.fromJson(Map<String, dynamic>.from(data));
   }
 
@@ -515,7 +751,7 @@ class SupabaseLoclApi implements LoclApi {
       'name': name.trim(),
       'about': (about ?? '').trim().isEmpty ? null : about!.trim(),
       'city': city,
-    }).select(_groupCols).single();
+    }).select(await _gc()).single();
     return LoclGroup.fromJson(Map<String, dynamic>.from(data));
   }
 
@@ -537,15 +773,25 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio}) async {
+  Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio, int? figure}) async {
     final patch = <String, dynamic>{
       if (displayName != null) 'display_name': displayName.trim(),
       if (username != null) 'username': username.trim().toLowerCase(),
       if (interests != null) 'interests': interests,
       if (bio != null) 'bio': bio.trim().isEmpty ? null : bio.trim(),
+      if (figure != null) 'figure': figure.clamp(0, 7),
     };
     if (patch.isEmpty) return;
     await _db.from('profiles').update(patch).eq('id', _uid);
+  }
+
+  @override
+  Future<void> savePushDevice(String token, double lat, double lng) async {
+    double round(double v) => (v * 100).round() / 100;
+    await _db.from('push_devices').upsert({
+      'token': token, 'user_id': _uid, 'platform': 'ios',
+      'last_lat': round(lat), 'last_lng': round(lng), 'seen_at': DateTime.now().toUtc().toIso8601String(),
+    });
   }
 
   @override
@@ -555,6 +801,147 @@ class SupabaseLoclApi implements LoclApi {
       for (final r in _rows(data))
         if (r['user'] is Map) LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)),
     ];
+  }
+
+  @override
+  Future<Set<String>> groupHosts(String groupId) async {
+    final data = await _db.from('group_members').select('user_id').eq('group_id', groupId).eq('role', 'host');
+    return {for (final r in _rows(data)) '${r['user_id']}'};
+  }
+
+  @override
+  Future<void> updateGroup(String groupId, {String? name, String? about, String? coverUrl, String? category, bool? womenOnly}) async {
+    await _db.from('groups').update({
+      if (womenOnly != null) 'women_only': womenOnly,
+      if (name != null) 'name': name.trim(),
+      if (about != null) 'about': about.trim().isEmpty ? null : about.trim(),
+      if (coverUrl != null) 'cover_url': coverUrl,
+      if (category != null) 'category': category,
+    }).eq('id', groupId);
+  }
+
+  @override
+  Future<void> deleteGroup(String groupId) async {
+    await _db.from('groups').delete().eq('id', groupId).eq('owner_id', _uid);
+  }
+
+  @override
+  Future<void> removeMember(String groupId, String userId) async {
+    await _db.from('group_members').delete().eq('group_id', groupId).eq('user_id', userId);
+  }
+
+  @override
+  Future<List<ChatMessage>> meetupMessages(String meetupId) async {
+    final data = await _db.from('meetup_messages')
+        .select('id, body, created_at, user:profiles!meetup_messages_user_id_fkey($_personCols)')
+        .eq('meetup_id', meetupId).order('created_at').limit(300);
+    return [
+      for (final r in _rows(data))
+        if (r['user'] is Map)
+          ChatMessage(
+            id: '${r['id']}',
+            sender: LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)),
+            body: '${r['body']}',
+            createdAt: DateTime.parse('${r['created_at']}').toLocal(),
+          ),
+    ];
+  }
+
+  @override
+  Future<void> sendMeetupMessage(String meetupId, String body) async {
+    await _db.from('meetup_messages').insert({'meetup_id': meetupId, 'user_id': _uid, 'body': body});
+  }
+
+  @override
+  Future<void> setArrived(String meetupId) async {
+    await _db.from('meetup_joins').update({'arrived_at': DateTime.now().toUtc().toIso8601String()})
+        .eq('meetup_id', meetupId).eq('user_id', _uid);
+  }
+
+  @override
+  Future<String?> myGender() async {
+    if (userId == null) return null;
+    final r = await _db.from('user_private').select('gender').eq('user_id', _uid).maybeSingle();
+    return r?['gender'] as String?;
+  }
+
+  @override
+  Future<void> setGender(String? gender) async {
+    await _db.from('user_private').update({'gender': gender}).eq('user_id', _uid);
+  }
+
+  @override
+  Future<void> transferGroup(String groupId, String userId) async {
+    await _db.rpc('transfer_group', params: {'p_group': groupId, 'p_new': userId});
+  }
+
+  @override
+  Future<void> setMemberRole(String groupId, String userId, bool admin) async {
+    await _db.from('group_members').update({'role': admin ? 'host' : 'member'}).eq('group_id', groupId).eq('user_id', userId);
+  }
+
+  @override
+  Future<String> usernameCheck(String name) async {
+    try {
+      final r = await _db.rpc('username_check', params: {'p_name': name});
+      return '$r';
+    } catch (_) {
+      // Funktion noch nicht eingespielt: alte Prüfung.
+      final n = name.trim().toLowerCase();
+      if (!RegExp(r'^[a-z0-9_.]{3,24}$').hasMatch(n)) return 'invalid';
+      final data = await _db.from('profiles').select('id').eq('username', n).neq('id', _uid).limit(1);
+      return _rows(data).isEmpty ? 'ok' : 'taken';
+    }
+  }
+
+  @override
+  Future<List<LoclPerson>> friendPeople() async {
+    if (userId == null) return [];
+    final following = await followingPeople();
+    if (following.isEmpty) return [];
+    final data = await _db.from('follows').select('follower_id').eq('followee_id', _uid).inFilter('follower_id', [for (final p in following) p.id]);
+    final back = {for (final r in _rows(data)) '${r['follower_id']}'};
+    return [for (final p in following) if (back.contains(p.id)) p];
+  }
+
+  @override
+  Future<List<(String, DateTime)>> myVisits() async {
+    if (userId == null) return [];
+    final data = await _db.from('spot_visits').select('spot_id, last_visit_at').eq('user_id', _uid).order('last_visit_at', ascending: false).limit(500);
+    return [for (final r in _rows(data)) ('${r['spot_id']}', DateTime.tryParse('${r['last_visit_at']}')?.toLocal() ?? DateTime.now())];
+  }
+
+  @override
+  Future<List<(String, DateTime)>> mySaves() async {
+    if (userId == null) return [];
+    try {
+      final data = await _db.from('spot_saves').select('spot_id, created_at').eq('user_id', _uid).order('created_at', ascending: false).limit(500);
+      return [for (final r in _rows(data)) ('${r['spot_id']}', DateTime.tryParse('${r['created_at']}')?.toLocal() ?? DateTime.now())];
+    } catch (_) {
+      final data = await _db.from('spot_saves').select('spot_id').eq('user_id', _uid).limit(500);
+      return [for (final r in _rows(data)) ('${r['spot_id']}', DateTime.now())];
+    }
+  }
+
+  @override
+  Future<UserSettings> mySettings() async {
+    if (userId == null) return const UserSettings();
+    try {
+      final r = await _db.from('user_settings').select('dm_from, push_prefs, quiet_start, quiet_end').eq('user_id', _uid).maybeSingle();
+      return r == null ? const UserSettings() : UserSettings.fromJson(r);
+    } catch (_) {
+      return const UserSettings();
+    }
+  }
+
+  @override
+  Future<void> saveSettings(UserSettings s) async {
+    await _db.from('user_settings').upsert({'user_id': _uid, ...s.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()});
+  }
+
+  @override
+  Future<void> sendFeedback(String topic, String body, {String? appVersion, String? device}) async {
+    await _db.from('feedback').insert({'user_id': _uid, 'topic': topic, 'body': body.trim(), 'app_version': appVersion, 'device': device});
   }
 
   @override
@@ -640,11 +1027,23 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
+  Future<List<(String, int)>> groupSpots(String groupId) async {
+    final data = await _db.rpc('group_spots', params: {'p_group': groupId});
+    return [for (final r in _rows(data)) ('${r['spot_id']}', (r['members'] as num?)?.toInt() ?? 0)];
+  }
+
+  @override
+  Future<List<(String, int)>> spotGroups(String spotId) async {
+    final data = await _db.rpc('spot_groups', params: {'p_spot': spotId});
+    return [for (final r in _rows(data)) ('${r['group_id']}', (r['members'] as num?)?.toInt() ?? 0)];
+  }
+
+  @override
   Future<List<LoclMeetup>> meetups() async {
     final now = DateTime.now().toUtc().toIso8601String();
     final data = await _db.from('meetups')
-        .select('id, spot_id, starts_at, note, activity, group_id, event_id, area_lat, area_lng, host:profiles!meetups_host_id_fkey($_personCols), '
-            'joins:meetup_joins(user:profiles!meetup_joins_user_id_fkey($_personCols))')
+        .select('id, spot_id, starts_at, note, activity, group_id, event_id, area_lat, area_lng, spots_needed, image_url, host:profiles!meetups_host_id_fkey($_personCols), '
+            'joins:meetup_joins(status, user:profiles!meetup_joins_user_id_fkey($_personCols))')
         .gt('expires_at', now).order('starts_at', nullsFirst: false).limit(60);
     return [
       for (final r in _rows(data))
@@ -659,17 +1058,23 @@ class SupabaseLoclApi implements LoclApi {
             eventId: r['event_id'] == null ? null : '${r['event_id']}',
             areaLat: (r['area_lat'] as num?)?.toDouble(),
             areaLng: (r['area_lng'] as num?)?.toDouble(),
+            spotsNeeded: (r['spots_needed'] as num?)?.toInt(),
+            imageUrl: r['image_url'] as String?,
             host: LoclPerson.fromJson(Map<String, dynamic>.from(r['host'] as Map)),
             joiners: [
               for (final j in (r['joins'] as List? ?? const []))
-                if (j is Map && j['user'] is Map) LoclPerson.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
+                if (j is Map && j['user'] is Map && j['status'] != 'interested') LoclPerson.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
+            ],
+            interested: [
+              for (final j in (r['joins'] as List? ?? const []))
+                if (j is Map && j['user'] is Map && j['status'] == 'interested') LoclPerson.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
             ],
           ),
     ];
   }
 
   @override
-  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng}) async {
+  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng, int? spotsNeeded, String? imageUrl}) async {
     // Ohne Ort nur grob die Gegend speichern (auf ca. 1 km gerundet).
     double round(double v) => (v * 100).round() / 100;
     await _db.from('meetups').insert({
@@ -680,8 +1085,19 @@ class SupabaseLoclApi implements LoclApi {
       if (activity != null) 'activity': activity,
       if (groupId != null) 'group_id': groupId,
       if (eventId != null) 'event_id': eventId,
+      if (spotsNeeded != null) 'spots_needed': spotsNeeded,
+      if (imageUrl != null) 'image_url': imageUrl,
       if (spotId == null && lat != null && lng != null) ...{'area_lat': round(lat), 'area_lng': round(lng)},
     });
+  }
+
+  @override
+  Future<void> setMeetupStatus(String meetupId, String? status) async {
+    if (status != null) {
+      await _db.from('meetup_joins').upsert({'meetup_id': meetupId, 'user_id': _uid, 'status': status});
+    } else {
+      await _db.from('meetup_joins').delete().eq('meetup_id', meetupId).eq('user_id', _uid);
+    }
   }
 
   @override
@@ -754,7 +1170,28 @@ class SupabaseLoclApi implements LoclApi {
         body: '${r['body']}',
         createdAt: DateTime.parse('${r['created_at']}').toLocal(),
         readAt: r['read_at'] == null ? null : DateTime.tryParse('${r['read_at']}')?.toLocal(),
+        editedAt: r['edited_at'] == null ? null : DateTime.tryParse('${r['edited_at']}')?.toLocal(),
+        replyTo: r['reply_to'] == null ? null : '${r['reply_to']}',
       );
+
+  /// null = noch nicht geprüft; danach, ob edited_at/reply_to existieren.
+  bool? _chatV2;
+  @override
+  bool get chatEditing => _chatV2 == true;
+
+  /// Lädt mit den neuesten Spalten und fällt auf ältere Schemata zurück.
+  Future<dynamic> _chatQuery(Future<dynamic> Function(String extra) q) async {
+    if (_chatV2 != false) {
+      try {
+        final d = await q(', image_path, edited_at, reply_to');
+        _chatV2 = true;
+        return d;
+      } catch (_) {
+        _chatV2 = false;
+      }
+    }
+    try { return await q(', image_path'); } catch (_) { return q(''); }
+  }
 
   @override
   Future<List<ChatMessage>> groupMessages(String groupId) async {
@@ -764,14 +1201,104 @@ class SupabaseLoclApi implements LoclApi {
         // Gruppen-Chats sind flüchtig: nur die letzten 6 Stunden.
         .gte('created_at', DateTime.now().toUtc().subtract(const Duration(hours: 6)).toIso8601String())
         .order('created_at', ascending: false).limit(100);
-    dynamic data;
-    try { data = await q(', image_path'); } catch (_) { data = await q(''); }
+    final data = await _chatQuery(q);
     return _withExtras([for (final r in _rows(data).reversed) if (r['sender'] is Map) r], 'group');
   }
 
   @override
-  Future<void> sendGroupMessage(String groupId, String body) async {
-    await _db.from('group_messages').insert({'group_id': groupId, 'user_id': _uid, 'body': body});
+  Future<void> sendGroupMessage(String groupId, String body, {String? replyTo}) async {
+    await _db.from('group_messages').insert({'group_id': groupId, 'user_id': _uid, 'body': body,
+      if (replyTo != null && chatEditing) 'reply_to': replyTo});
+  }
+
+  @override
+  Future<void> deleteMessage(String messageId, String kind) async {
+    await _db.from(kind == 'dm' ? 'direct_messages' : 'group_messages').delete()
+        .eq('id', messageId).eq(kind == 'dm' ? 'sender_id' : 'user_id', _uid);
+  }
+
+  @override
+  Future<void> editMessage(String messageId, String kind, String body) async {
+    await _db.from(kind == 'dm' ? 'direct_messages' : 'group_messages').update({'body': body})
+        .eq('id', messageId).eq(kind == 'dm' ? 'sender_id' : 'user_id', _uid);
+  }
+
+  @override
+  TypingRoom typingRoom(String room) {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) return NoTypingRoom();
+    final meta = _db.auth.currentUser?.userMetadata;
+    final name = '${meta?['full_name'] ?? meta?['name'] ?? 'Jemand'}'.split(' ').first;
+    return _SupabaseTypingRoom(_db, room, me, name);
+  }
+
+  @override
+  Future<Map<String, ChatPref>> chatPrefs() async {
+    try {
+      final data = await _db.from('chat_prefs').select('partner_id, pinned, muted_until, hidden_before, marked_unread').eq('user_id', _uid);
+      return {
+        for (final r in _rows(data))
+          '${r['partner_id']}': ChatPref(
+            pinned: r['pinned'] == true,
+            mutedUntil: DateTime.tryParse('${r['muted_until']}')?.toLocal(),
+            hiddenBefore: DateTime.tryParse('${r['hidden_before']}')?.toLocal(),
+            unread: r['marked_unread'] == true,
+          ),
+      };
+    } catch (_) {
+      return {};
+    }
+  }
+
+  @override
+  Future<void> setChatPref(String partnerId, {bool? pinned, DateTime? mutedUntil, bool unmute = false, DateTime? hiddenBefore, bool? unread}) async {
+    await _db.from('chat_prefs').upsert({
+      'user_id': _uid,
+      'partner_id': partnerId,
+      if (pinned != null) 'pinned': pinned,
+      if (mutedUntil != null) 'muted_until': mutedUntil.toUtc().toIso8601String(),
+      if (unmute) 'muted_until': null,
+      if (hiddenBefore != null) 'hidden_before': hiddenBefore.toUtc().toIso8601String(),
+      if (unread != null) 'marked_unread': unread,
+    });
+  }
+
+  @override
+  Future<void> shareLocation(double lat, double lng) async {
+    // Die Datenbank rundet zusätzlich auf ~1 km und setzt das Ablaufdatum.
+    await _db.from('friend_locations').upsert({'user_id': _uid, 'lat': lat, 'lng': lng});
+  }
+
+  @override
+  Future<void> stopSharingLocation() async {
+    await _db.from('friend_locations').delete().eq('user_id', _uid);
+  }
+
+  @override
+  Future<Set<String>> demoUserIds() async {
+    final data = await _db.from('profiles').select('id').eq('is_demo', true).limit(1000);
+    return {for (final r in _rows(data)) r['id'] as String};
+  }
+
+  @override
+  Future<List<FriendLocation>> friendLocations() async {
+    try {
+      final data = await _db.from('friend_locations')
+          .select('lat, lng, updated_at, person:profiles!friend_locations_user_id_fkey($_personCols)')
+          .neq('user_id', _uid).gt('expires_at', DateTime.now().toUtc().toIso8601String());
+      return [
+        for (final r in _rows(data))
+          if (r['person'] is Map)
+            FriendLocation(
+              person: LoclPerson.fromJson(Map<String, dynamic>.from(r['person'] as Map)),
+              lat: (r['lat'] as num).toDouble(),
+              lng: (r['lng'] as num).toDouble(),
+              updatedAt: DateTime.parse('${r['updated_at']}').toLocal(),
+            ),
+      ];
+    } catch (_) {
+      return [];
+    }
   }
 
   @override
@@ -808,14 +1335,14 @@ class SupabaseLoclApi implements LoclApi {
         .select('id, body, created_at, read_at$extra, sender:profiles!direct_messages_sender_id_fkey($_personCols)')
         .or('and(sender_id.eq.$me,recipient_id.eq.$partnerId),and(sender_id.eq.$partnerId,recipient_id.eq.$me)')
         .order('created_at', ascending: false).limit(100);
-    dynamic data;
-    try { data = await q(', image_path'); } catch (_) { data = await q(''); }
+    final data = await _chatQuery(q);
     return _withExtras([for (final r in _rows(data).reversed) if (r['sender'] is Map) r], 'dm');
   }
 
   @override
-  Future<void> sendDm(String partnerId, String body) async {
-    await _db.from('direct_messages').insert({'sender_id': _uid, 'recipient_id': partnerId, 'body': body});
+  Future<void> sendDm(String partnerId, String body, {String? replyTo}) async {
+    await _db.from('direct_messages').insert({'sender_id': _uid, 'recipient_id': partnerId, 'body': body,
+      if (replyTo != null && chatEditing) 'reply_to': replyTo});
   }
 
   @override
@@ -1017,5 +1544,65 @@ class SupabaseLoclApi implements LoclApi {
   Future<void> deleteAccount() async {
     await _db.functions.invoke('delete-account');
     await _db.auth.signOut();
+  }
+}
+
+
+/// Kanal für "schreibt gerade…". [typing] liefert die Vornamen, die gerade tippen.
+abstract class TypingRoom {
+  Stream<Set<String>> get typing;
+  void ping();
+  void dispose();
+}
+
+class NoTypingRoom implements TypingRoom {
+  @override
+  Stream<Set<String>> get typing => const Stream.empty();
+  @override
+  void ping() {}
+  @override
+  void dispose() {}
+}
+
+class _SupabaseTypingRoom implements TypingRoom {
+  _SupabaseTypingRoom(this._db, String room, this._me, this._name) {
+    _ch = _db.channel('typing:$room', opts: const RealtimeChannelConfig(self: false));
+    _ch.onBroadcast(event: 'typing', callback: (payload) {
+      final id = '${payload['id']}';
+      if (id == _me) return;
+      _seen[id] = ('${payload['name']}', DateTime.now());
+      _emit();
+      Timer(const Duration(seconds: 4), _emit);
+    }).subscribe();
+  }
+  final SupabaseClient _db;
+  final String _me, _name;
+  late final RealtimeChannel _ch;
+  final _seen = <String, (String, DateTime)>{};
+  final _out = StreamController<Set<String>>.broadcast();
+  DateTime _last = DateTime(2000);
+
+  void _emit() {
+    if (_out.isClosed) return;
+    final now = DateTime.now();
+    _seen.removeWhere((_, v) => now.difference(v.$2).inMilliseconds > 3500);
+    _out.add({for (final v in _seen.values) v.$1});
+  }
+
+  @override
+  Stream<Set<String>> get typing => _out.stream;
+
+  @override
+  void ping() {
+    final now = DateTime.now();
+    if (now.difference(_last).inMilliseconds < 2000) return;
+    _last = now;
+    _ch.sendBroadcastMessage(event: 'typing', payload: {'id': _me, 'name': _name}).catchError((_) => ChannelResponse.error);
+  }
+
+  @override
+  void dispose() {
+    _out.close();
+    _db.removeChannel(_ch);
   }
 }

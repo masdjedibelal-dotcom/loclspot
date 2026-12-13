@@ -74,7 +74,7 @@ class MomentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = moment.mediaUrl != null ? LoclColors.white : spot.mood.onColor;
+    final fg = moment.mediaUrl != null ? LoclColors.white : LoclColors.ink;
     return Semantics(
       button: true,
       label: 'Moment bei ${spot.name} von ${moment.author.firstName}',
@@ -85,11 +85,11 @@ class MomentCard extends StatelessWidget {
           child: SizedBox(
             height: 320,
             child: Stack(fit: StackFit.expand, children: [
-              Container(color: spot.mood.color),
+              SpotFallback(spot),
               if (moment.mediaUrl != null && !moment.isVideo)
-                Image.network(moment.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
+                NetImage(moment.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
               else
-                _BigWord(word: moment.isVideo ? 'Video' : spot.moodWord, color: spot.mood.onColor),
+                _BigWord(word: moment.isVideo ? 'Video' : spot.moodWord, color: LoclColors.ink),
               if (moment.mediaUrl != null)
                 const DecoratedBox(
                   decoration: BoxDecoration(
@@ -107,7 +107,7 @@ class MomentCard extends StatelessWidget {
               Positioned(
                 left: 16, right: 16, bottom: 16,
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text([spot.meta, if (count > 1) '$count Momente'].join(' · '),
+                  Text([spot.meta, if (count > 1) plural(count, 'Moment', 'Momente')].join(' · '),
                       maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: LoclType.meta.copyWith(color: fg, fontSize: 13, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
@@ -181,6 +181,10 @@ class _Pill extends StatelessWidget {
       );
 }
 
+/// Mehrtägige Events (Markt, Wiesn) zeigen den heutigen Tag, solange sie laufen.
+bool _runsToday(LoclEvent e) => e.isMultiDay && e.runsOn(DateTime.now());
+DateTime _badgeDay(LoclEvent e) => _runsToday(e) ? DateTime.now() : e.start;
+
 /// Datumskachel für Events.
 class DateTile extends StatelessWidget {
   const DateTile({super.key, required this.event, this.color = LoclColors.violet, this.size = 56});
@@ -192,8 +196,8 @@ class DateTile extends StatelessWidget {
         width: size, height: size * 1.1,
         decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(18)),
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Text(event.dayShort, style: LoclType.meta.copyWith(color: LoclColors.onColor(color), fontWeight: FontWeight.w800)),
-          Text('${event.start.day}', style: LoclType.heading.copyWith(color: LoclColors.onColor(color), height: 1)),
+          Text(_runsToday(event) ? 'HEUTE' : event.dayShort, style: LoclType.meta.copyWith(color: LoclColors.onColor(color), fontWeight: FontWeight.w800)),
+          Text('${_badgeDay(event).day}', style: LoclType.heading.copyWith(color: LoclColors.onColor(color), height: 1)),
         ]),
       );
 }
@@ -210,21 +214,50 @@ class EventCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = spot?.mood.color ?? LoclColors.violet;
+    final store = context.store;
+    // Ohne eigenes Eventbild: kleines Google-Foto vom Ort (Belal 13.12.).
+    final cover = spot != null && event.isOfficial ? store.coverFor(spot!) : null;
+    if (event.imageUrl == null && event.isOfficial && spot != null && cover == null) {
+      Future.microtask(() => store.ensureCovers([spot!]));
+    }
+    final img = event.imageUrl ?? cover;
+    final day = _badgeDay(event);
     return SoftCard(
       padding: const EdgeInsets.all(12),
       onTap: () => LoclRoutes.event(context, event),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        DateTile(event: event, color: color),
+        if (img != null)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: Stack(children: [
+              NetImage(img, width: 64, height: 72, fit: BoxFit.cover),
+              Positioned(
+                left: 4, bottom: 4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(8)),
+                  child: Text(_runsToday(event) ? 'Heute' : '${event.dayShort} ${day.day}.', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800, fontSize: 11)),
+                ),
+              ),
+            ]),
+          )
+        else
+          DateTile(event: event, color: color),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(event.title, style: LoclType.card.copyWith(fontSize: 17)),
             const SizedBox(height: 4),
-            Text([event.timeText, if (spot != null) spot!.name, if (spot?.distanceText.isNotEmpty == true) spot!.distanceText, if (event.groupName != null) event.groupName!].join(' · '),
+            Text([event.timeTextOn(store.now), if (spot != null) spot!.name, if (spot?.distanceText.isNotEmpty == true) spot!.distanceText, if (event.groupName != null) event.groupName!].join(' · '),
                 style: LoclType.meta, maxLines: 2, overflow: TextOverflow.ellipsis),
+            if (event.isOfficial) ...[
+              const SizedBox(height: 4),
+              Text([if (event.categoryLabel != null) event.categoryLabel!, if (event.priceText != null) event.priceText!, if (event.sellsTickets) 'Tickets bei ${event.sourceLabel}'].join(' · '),
+                  style: LoclType.meta.copyWith(color: LoclColors.violet, fontWeight: FontWeight.w700), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ],
             const SizedBox(height: 6),
             Row(children: [
-              Icon(going ? Icons.check_circle_rounded : Icons.people_alt_outlined, size: 16, color: going ? LoclColors.mint : LoclColors.ink),
+              Icon(going ? Icons.check_circle_rounded : DaleIcons.friends, size: 16, color: going ? LoclColors.mint : LoclColors.ink),
               const SizedBox(width: 6),
               Text(going ? 'Du bist dabei · ${event.going} gesamt' : '${event.going} dabei',
                   style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
@@ -234,7 +267,7 @@ class EventCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(color: const Color(0xFFFFE3EC), borderRadius: BorderRadius.circular(999)),
-                child: Text(liveMoments > 0 ? 'Läuft gerade · $liveMoments Momente' : 'Läuft gerade',
+                child: Text(liveMoments > 0 ? 'Läuft gerade · ${plural(liveMoments, 'Moment', 'Momente')}' : 'Läuft gerade',
                     style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800)),
               ),
             ],
@@ -259,21 +292,87 @@ class GroupRow extends StatelessWidget {
         child: Row(children: [
           Container(
             width: 52, height: 52,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(color: group.color, borderRadius: BorderRadius.circular(18)),
             alignment: Alignment.center,
-            child: Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))),
+            child: group.coverUrl != null
+                ? NetImage(group.coverUrl!, width: 52, height: 52, fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))))
+                : Text(group.name.characters.first.toUpperCase(), style: LoclType.heading.copyWith(color: LoclColors.onColor(group.color))),
           ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(group.name, style: LoclType.card.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text(subtitle ?? '${group.memberCount} Mitglieder${group.about == null ? '' : ' · ${group.about}'}',
+              Text(subtitle ?? '${membersText(group.memberCount)}${group.about == null ? '' : ' · ${group.about}'}',
                   style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
             ]),
           ),
           if (trailing != null) trailing!,
         ]),
       );
+}
+
+/// Gruppen-Karte im gleichen Stil wie Aktivitäts- und Event-Karten:
+/// Kopf mit Titelbild und Kicker "GRUPPE", darunter Text, Mitglieder, Knopf.
+class GroupCard extends StatelessWidget {
+  const GroupCard({super.key, required this.group, this.subtitle, this.action});
+  final LoclGroup group;
+  final String? subtitle;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final g = group;
+    final kicker = ['GRUPPE', if (g.category != null) g.category!.toUpperCase(), if (g.womenOnly) 'NUR FÜR FRAUEN'].join(' · ');
+    return SoftCard(
+      padding: EdgeInsets.zero,
+      onTap: () => LoclRoutes.group(context, g),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          height: 96,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft, end: Alignment.bottomRight,
+              colors: [Color.lerp(g.color, const Color(0xFF1C1C1E), 0.35)!, const Color(0xFF1C1C1E)],
+            ),
+          ),
+          child: Stack(fit: StackFit.expand, children: [
+            if (g.coverUrl != null) NetImage(g.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x11000000), Color(0xAA000000)]),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
+                Text(kicker, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite.withValues(alpha: 0.85))),
+                Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.pureWhite)),
+              ]),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (g.about != null && g.about!.trim().isNotEmpty) ...[
+              Text(g.about!, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 14, height: 1.3)),
+              const SizedBox(height: 8),
+            ],
+            Row(children: [
+              Expanded(child: Text(subtitle ?? membersText(g.memberCount), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta)),
+              if (action != null) action!,
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
 }
 
 /// Kachel für eine Liste.
@@ -285,9 +384,9 @@ class ListCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => LoclListCover(
-        imageUrl: listCoverOf(context, list.spotIds),
+        imageUrl: list.coverUrl ?? listCoverOf(context, list.spotIds),
         title: list.title,
-        subtitle: '${list.spotIds.length} Spots · ${mine ? 'von dir' : list.owner.displayName}',
+        subtitle: '${plural(list.spotIds.length, 'Spot', 'Spots')} · ${mine ? 'von dir' : list.owner.displayName}',
         color: list.color,
         owner: personAvatarOf(list.owner, size: 28),
         height: height,

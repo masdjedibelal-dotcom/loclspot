@@ -65,7 +65,7 @@ class _LoginOptionsState extends State<LoginOptions> {
             const SizedBox(height: 10),
             LoclButton(
               label: 'Mit E-Mail-Code',
-              icon: Icons.mail_outline_rounded,
+              icon: DaleIcons.chat,
               expand: true,
               variant: LoclButtonVariant.soft,
               onPressed: _busy
@@ -184,7 +184,7 @@ class _EmailCodeSheetState extends State<_EmailCodeSheet> {
                 onChanged: (v) {
                   if (v.trim().length == 6) _verify();
                 },
-                decoration: loclInput('Code'),
+                decoration: loclInput('Code').copyWith(counterText: ''),
               ),
             if (_error != null) ...[
               const SizedBox(height: 6),

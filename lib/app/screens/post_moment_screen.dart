@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image/image.dart' as imglib;
 import 'package:image_picker/image_picker.dart';
 import '../../design/locl_design.dart';
@@ -11,11 +12,14 @@ import '../data/models.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/common.dart';
 
-/// Zwei schlichte Filter, die ein Foto schöner machen (plus Original).
+/// Zwei Filter, die zu einem Moment vor Ort passen (plus Original):
+/// draußen am Abend (Golden Hour) und drinnen/nachts (Nacht).
 const momentFilters = <(String, List<double>?)>[
   ('Original', null),
-  ('Golden', [1.08, 0.04, 0, 0, 8, 0.02, 1.02, 0, 0, 4, 0, 0, 0.88, 0, -4, 0, 0, 0, 1, 0]),
-  ('Klar', [1.16, -0.04, -0.04, 0, -4, -0.04, 1.16, -0.04, 0, -4, -0.04, -0.04, 1.16, 0, -2, 0, 0, 0, 1, 0]),
+  // Warmes Abendlicht: mehr Rot/Gelb, weniger Blau, leicht aufgehellt.
+  ('Golden Hour', [1.22, 0.10, 0, 0, 12, 0.06, 1.06, 0, 0, 6, 0, 0, 0.74, 0, -12, 0, 0, 0, 1, 0]),
+  // Nacht/Bar: kühler, mehr Kontrast, leicht violett, satte Schwarztöne.
+  ('Nacht', [1.18, 0, 0.10, 0, -30, 0, 1.08, 0.06, 0, -34, 0.08, 0.04, 1.38, 0, -18, 0, 0, 0, 1, 0]),
 ];
 
 Uint8List _encodeJpg((Uint8List, int, int) a) => Uint8List.fromList(imglib.encodeJpg(
@@ -75,10 +79,20 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
       if (_cams.isEmpty) _cams = await availableCameras();
       if (_cams.isEmpty) throw StateError('keine Kamera');
       _camIndex = index ?? _cams.indexWhere((c) => c.lensDirection == CameraLensDirection.back).clamp(0, _cams.length - 1);
+      // Erst die alte Kamera freigeben: iOS mag zwei offene Kameras nicht,
+      // das machte den Wechsel zur Selfie-Kamera ruckelig.
       final old = _cam;
+      if (old != null) {
+        setState(() => _cam = null);
+        await old.dispose();
+      }
       final c = CameraController(_cams[_camIndex], ResolutionPreset.high, enableAudio: true);
       await c.initialize();
-      await old?.dispose();
+      // Hochformat fest: sonst kam die Selfie-Kamera nach dem Wechsel
+      // gedreht bzw. auf dem Kopf an.
+      try {
+        await c.lockCaptureOrientation(DeviceOrientation.portraitUp);
+      } catch (_) {}
       if (!mounted) {
         await c.dispose();
         return;
@@ -92,7 +106,22 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
     }
   }
 
+  bool _switching = false;
+
+  /// Vorne/hinten wechseln (nicht durch alle Rück-Objektive schalten).
+  Future<void> _flipCamera() async {
+    if (_cams.length < 2 || _switching || _recording) return;
+    final cur = _cams[_camIndex].lensDirection;
+    final want = cur == CameraLensDirection.front ? CameraLensDirection.back : CameraLensDirection.front;
+    final i = _cams.indexWhere((c) => c.lensDirection == want);
+    if (i < 0) return;
+    setState(() => _switching = true);
+    await _initCamera(index: i);
+    if (mounted) setState(() => _switching = false);
+  }
+
   Future<void> _shoot() async {
+    if (_switching) return;
     final c = _cam;
     if (c == null || !c.value.isInitialized) return _capture();
     try {
@@ -207,6 +236,10 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
       if (file == null || !mounted) return;
       final bytes = await file.readAsBytes();
       final name = file.name.toLowerCase();
+      if (bytes.length > 50 * 1024 * 1024) {
+        if (mounted) showLoclSnack(context, 'Die Aufnahme ist zu groß (max. 50 MB).');
+        return;
+      }
       setState(() {
         _bytes = bytes;
         _ext = name.contains('.') ? name.split('.').last : (_video ? 'mp4' : 'jpg');
@@ -234,20 +267,31 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
             if (_problem != null || here.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text(_problem ?? 'Hier in der Nähe ist gerade kein Spot.', style: LoclType.text.copyWith(fontSize: 15)),
+                child: Text(_problem ?? 'Kein Spot in 200 m. Momente gehen nur an einem Spot.', style: LoclType.text.copyWith(fontSize: 15)),
               ),
-            for (final s in here.take(6))
+            for (final s in here.take(5))
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.place_rounded, color: _spot?.id == s.id ? LoclColors.pink : LoclColors.ink),
+                leading: DaleIcon(DaleIcons.place, color: _spot?.id == s.id ? LoclColors.pink : LoclColors.ink),
                 title: Text(s.name, style: LoclType.textStrong),
                 subtitle: Text('${s.categoryLabel} · ${s.distanceText}', style: LoclType.meta),
-                trailing: _spot?.id == s.id ? Icon(Icons.check_rounded, color: LoclColors.pink) : null,
+                trailing: _spot?.id == s.id && _sticker ? Icon(Icons.check_rounded, color: LoclColors.pink) : null,
                 onTap: () {
                   setState(() {
                     _spot = s;
+                    _sticker = true;
                     _event = null;
                   });
+                  Navigator.pop(c);
+                },
+              ),
+            if (_spot != null && !_video)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(_sticker ? Icons.hide_image_outlined : Icons.image_outlined, color: LoclColors.ink),
+                title: Text(_sticker ? 'Ort nicht im Bild zeigen' : 'Ort im Bild zeigen', style: LoclType.textStrong),
+                onTap: () {
+                  setState(() => _sticker = !_sticker);
                   Navigator.pop(c);
                 },
               ),
@@ -296,7 +340,9 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
     } catch (e) {
       if (!mounted) return;
       final msg = '$e'.contains('Nicht vor Ort')
-          ? 'Du bist zu weit weg von ${spot.name}. Momente gehen nur vor Ort.'
+          ? (spot.distanceKm != null
+              ? 'Du bist ${(spot.distanceKm! * 1000).round()} m von ${spot.name} weg. Momente gehen nur direkt am Spot.'
+              : 'Du bist zu weit weg von ${spot.name}. Momente gehen nur direkt am Spot.')
           : 'Posten hat nicht geklappt. Versuch es nochmal.';
       showLoclSnack(context, msg);
     } finally {
@@ -364,7 +410,8 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
             child: Semantics(
               button: true, label: _sticker ? 'Ort im Bild ausblenden' : 'Ort im Bild zeigen', excludeSemantics: true,
               child: GestureDetector(
-                onTap: () => setState(() => _sticker = !_sticker),
+                // Antippen: Ort wählen (bis zu 5 in der Nähe) oder ausblenden.
+                onTap: _pickPlace,
                 child: AnimatedOpacity(
                   duration: const Duration(milliseconds: 180),
                   opacity: _sticker ? 1 : 0.45,
@@ -377,7 +424,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
                       boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2))],
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(_sticker ? Icons.place_rounded : Icons.add_location_alt_outlined, size: 18,
+                      Icon(_sticker ? DaleIcons.place : Icons.add_location_alt_outlined, size: 18,
                           color: _sticker ? LoclColors.pink : LoclColors.pureWhite),
                       const SizedBox(width: 5),
                       Text(_sticker ? _spot!.name : 'Ort im Bild',
@@ -397,14 +444,14 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
             if (!hasShot && _cams.length > 1 && !_recording)
               RoundIconButton(
                 icon: Icons.cameraswitch_outlined, label: 'Kamera wechseln', glass: true,
-                onPressed: () => _initCamera(index: (_camIndex + 1) % _cams.length),
+                onPressed: _switching ? null : _flipCamera,
               ),
             if (hasShot)
               RoundIconButton(
                 icon: Icons.refresh_rounded, label: 'Neu aufnehmen', glass: true,
                 onPressed: () {
                   setState(() => _bytes = null);
-                  if (_cam == null) _capture();
+                  if (_cam == null && !_switching) _capture();
                 },
               ),
           ]),
@@ -423,33 +470,8 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
     return m == null || _video ? child : ColorFiltered(colorFilter: ColorFilter.matrix(m), child: child);
   }
 
-  Widget _filterChips() => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (var i = 0; i < momentFilters.length; i++)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Semantics(
-              button: true, selected: _filter == i, label: 'Filter ${momentFilters[i].$1}', excludeSemantics: true,
-              child: GestureDetector(
-                onTap: () => setState(() => _filter = i),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  height: 32,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _filter == i ? LoclColors.pureWhite : LoclColors.pureWhite.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(momentFilters[i].$1,
-                      style: LoclType.textStrong.copyWith(fontSize: 13, color: _filter == i ? const Color(0xFF111111) : LoclColors.pureWhite)),
-                ),
-              ),
-            ),
-          ),
-      ]);
-
   Widget _shutterBar() => Column(mainAxisSize: MainAxisSize.min, children: [
-        if (!_video) ...[_filterChips(), const SizedBox(height: 16)],
+
         Semantics(
           button: true, label: _video ? (_recording ? 'Aufnahme stoppen' : 'Video aufnehmen') : 'Foto machen', excludeSemantics: true,
           child: Pressable(
@@ -490,16 +512,17 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
   Widget _composer() {
     final spot = _spot;
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (!_video) ...[_filterChips(), const SizedBox(height: 10)],
+
       TextField(
         controller: _caption,
         maxLength: 200,
-        maxLines: 3, minLines: 1,
+        maxLines: 4, minLines: 1,
+        keyboardType: TextInputType.multiline,
         style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 17),
         decoration: InputDecoration(
           hintText: 'Schreib was dazu …',
           hintStyle: LoclType.textStrong.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.7), fontSize: 17),
-          counterText: '',
+          counterStyle: LoclType.meta.copyWith(fontSize: 11, color: LoclColors.pureWhite.withValues(alpha: 0.7)),
           border: InputBorder.none,
         ),
       ),
@@ -515,7 +538,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 decoration: BoxDecoration(color: LoclColors.pureWhite.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(999)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.place_rounded, size: 18, color: LoclColors.pureWhite),
+                  DaleIcon(DaleIcons.place, size: 18, color: LoclColors.pureWhite),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
@@ -536,7 +559,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
         ),
       ]),
       const SizedBox(height: 8),
-      Text('Sichtbar für Leute in der Nähe, verschwindet nach 24 Stunden.',
+      Text('Sichtbar für alle bis 3 km, 24 Stunden lang.',
           style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 12)),
     ]);
   }

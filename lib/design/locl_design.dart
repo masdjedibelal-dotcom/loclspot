@@ -1,6 +1,7 @@
 /// locl-Designsystem: alles mit einem Import.
 library;
 
+export 'dale_icons.dart';
 export 'locl_colors.dart';
 export 'locl_theme.dart';
 export 'locl_tokens.dart';
@@ -14,3 +15,4 @@ export 'widgets/locl_spot_card.dart';
 export 'widgets/locl_tab_bar.dart';
 export 'widgets/dale_wordmark.dart';
 export 'widgets/pressable.dart';
+export 'widgets/net_image.dart';

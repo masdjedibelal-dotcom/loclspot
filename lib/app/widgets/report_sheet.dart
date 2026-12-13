@@ -43,25 +43,16 @@ Future<void> reportContent(BuildContext context, {required String type, required
   try {
     await store.api.report(type, id, reason);
     if (context.mounted) showLoclSnack(context, 'Danke, wir schauen uns das an.');
-  } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+  } catch (e) {
+    if (context.mounted) showLoclSnack(context, errorText(e));
   }
 }
 
 /// Blockieren mit kurzer Rückfrage.
 Future<bool> blockPerson(BuildContext context, {required String id, required String name}) async {
   final store = context.store;
-  final ok = await showDialog<bool>(
-    context: context,
-    builder: (c) => AlertDialog(
-      title: Text('$name blockieren?'),
-      content: Text('$name kann dir nicht mehr schreiben, und ihr seht keine Momente und Treffen mehr voneinander.'),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Abbrechen')),
-        TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Blockieren')),
-      ],
-    ),
-  );
+  final ok = await showGlassConfirm(context, title: '$name blockieren?',
+      text: '$name kann dir nicht mehr schreiben, und ihr seht keine Momente und Aktivitäten mehr voneinander.', action: 'Blockieren');
   if (ok != true || !context.mounted) return false;
   if (!await ensureSignedIn(context)) return false;
   try {
@@ -69,8 +60,8 @@ Future<bool> blockPerson(BuildContext context, {required String id, required Str
     await store.refreshNearby();
     if (context.mounted) showLoclSnack(context, '$name ist blockiert.');
     return true;
-  } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+  } catch (e) {
+    if (context.mounted) showLoclSnack(context, errorText(e));
     return false;
   }
 }

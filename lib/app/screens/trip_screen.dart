@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -56,7 +57,7 @@ class _TripScreenState extends State<TripScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(color: LoclColors.violet, borderRadius: BorderRadius.circular(999)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.auto_awesome_rounded, size: 16, color: LoclColors.white),
+                    DaleIcon(DaleIcons.foryou, size: 16, color: LoclColors.white),
                     const SizedBox(width: 6),
                     Text('Tag planen', style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.white)),
                   ]),
@@ -80,7 +81,8 @@ class _TripScreenState extends State<TripScreen> {
                     Expanded(
                       child: TextField(
                         controller: _prompt,
-                        maxLines: 3, minLines: 1,
+                        maxLength: 300,
+                        maxLines: 4, minLines: 1,
                         style: LoclType.textStrong.copyWith(color: LoclColors.white, fontWeight: FontWeight.w600, fontSize: 14),
                         decoration: const InputDecoration.collapsed(hintText: 'Worauf hast du Lust?'),
                         onSubmitted: (_) => _run(),
@@ -140,8 +142,8 @@ class _TripScreenState extends State<TripScreen> {
             Container(
               width: 48, height: 46,
               alignment: Alignment.center,
-              decoration: BoxDecoration(color: s.mood.color, borderRadius: BorderRadius.circular(16)),
-              child: Text(s.time, style: LoclType.meta.copyWith(fontWeight: FontWeight.w800, color: s.mood.onColor)),
+              decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(16)),
+              child: Text(s.time, style: LoclType.meta.copyWith(fontWeight: FontWeight.w800, color: LoclColors.ink)),
             ),
             if (!last) Expanded(child: Container(width: 3, color: const Color(0xFFE9E2F2))),
           ]),

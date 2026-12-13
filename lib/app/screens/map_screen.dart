@@ -94,6 +94,7 @@ class _MapScreenState extends State<MapScreen> {
             rank: (s) => store.daleScore(s) - (s.distanceKm ?? 0) * 0.3,
             maxPins: 10,
             searchButton: true,
+            padding: const EdgeInsets.only(top: 192, bottom: 300),
             onAreaChanged: (la, ln) => store.exploreArea(la, ln),
             onVisible: (v) {
               // Namen nur für die sichtbaren Orte nachladen.
@@ -164,7 +165,7 @@ class _MapScreenState extends State<MapScreen> {
               : named.isEmpty
               ? Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: EmptyCard(title: 'Hier ist gerade nichts', text: 'Probier einen anderen Filter.', icon: Icons.map_outlined),
+                  child: EmptyCard(title: 'Gerade nichts in diesem Filter', icon: DaleIcons.map),
                 )
               : SpotCarousel(key: ValueKey(named.first.id), spots: named),
         ),

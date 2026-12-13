@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'data/models.dart';
+import 'screens/bell_screen.dart';
 import 'screens/chat_screen.dart';
 import 'screens/city_list_screen.dart';
 import 'screens/event_screen.dart';
@@ -46,13 +47,14 @@ class LoclRoutes {
   }
 
   static Future<void> trip(BuildContext c, {String? prompt}) => _push(c, TripScreen(prompt: prompt));
-  static Future<void> cityList(BuildContext c, {required String title, required String category, required Color color}) =>
-      _push(c, CityListScreen(title: title, category: category, color: color));
+  static Future<void> cityList(BuildContext c, {required String title, required String category, required Color color, double maxKm = 25}) =>
+      _push(c, CityListScreen(title: title, category: category, color: color, maxKm: maxKm));
   static Future<void> lists(BuildContext c) => _push(c, const ListsScreen(pushed: true));
   static Future<void> events(BuildContext c) => _push(c, const EventsScreen(pushed: true));
   static Future<void> friends(BuildContext c) => _push(c, const FriendsScreen());
   static Future<void> settings(BuildContext c) => _push(c, const SettingsScreen());
   static Future<void> inbox(BuildContext c) => _push(c, const InboxScreen());
+  static Future<void> bell(BuildContext c, {bool notifications = false}) => _push(c, BellScreen(notifications: notifications));
   static Future<void> dm(BuildContext c, LoclPerson p) => _push(c, ChatScreen.dm(partner: p));
   static Future<void> groupChat(BuildContext c, LoclGroup g) => _push(c, ChatScreen.group(group: g));
 }

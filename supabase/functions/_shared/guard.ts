@@ -20,7 +20,8 @@ export async function guard(req: Request, db: SupabaseClient, cors: Record<strin
   const { data: ok, error } = await db.rpc("rate_hit", { p_key: key, p_fn: l.fn, p_max: max });
   if (error) {
     console.error("rate_hit", error.message);
-    return null; // Zähler kaputt: lieber durchlassen als die App lahmlegen
+    // Zähler kaputt: bei kostenpflichtigen Aufrufen lieber ablehnen.
+    return Response.json({ error: "Gerade nicht verfügbar. Versuch es gleich nochmal." }, { status: 503, headers: cors });
   }
   if (ok === false) {
     return Response.json({ error: "Tageslimit erreicht. Morgen geht es weiter." }, { status: 429, headers: cors });

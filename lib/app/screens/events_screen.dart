@@ -19,31 +19,23 @@ class EventsScreen extends StatefulWidget {
 }
 
 class _EventsScreenState extends State<EventsScreen> {
-  String _filter = 'Alle';
+  String _when = 'Jederzeit';
+  bool _mine = false;
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final now = store.now;
-    final today = DateTime(now.year, now.month, now.day);
-    bool weekend(LoclEvent e) {
-      final d = DateTime(e.start.year, e.start.month, e.start.day);
-      final diff = d.difference(today).inDays;
-      return diff >= 0 && diff < 8 && (e.start.weekday >= 5);
-    }
-
-    final myGroupIds = store.myGroups.map((g) => g.id).toSet();
-    final all = store.events;
-    final filtered = switch (_filter) {
-      'Heute' => all.where((e) => store.eventsOn(now).contains(e) || e.isLive(now)).toList(),
-      'Wochenende' => all.where(weekend).toList(),
-      'Meine Gruppen' => all.where((e) => e.groupId != null && myGroupIds.contains(e.groupId)).toList(),
-      'Zugesagt' => all.where((e) => store.isGoing(e.id)).toList(),
-      _ => all,
-    };
+    // Nur Events (Aktivitäten stehen in der Community), nach Zeit gefiltert.
+    final filtered = store.events
+        .where((e) => (e.isLive(now) && _when != 'Morgen') || (e.start.isAfter(now) && fitsWhen(e.start, _when, now)))
+        .where((e) => !_mine || store.isGoing(e.id) || store.isInterested(e.id))
+        .toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
     final live = filtered.where((e) => e.isLive(now)).toList();
     final todayList = filtered.where((e) => !e.isLive(now) && store.eventsOn(now).contains(e)).toList();
     final later = filtered.where((e) => !e.isLive(now) && !store.eventsOn(now).contains(e)).toList();
+    final empty = filtered.isEmpty;
     final bySpot = store.momentsBySpot;
 
     Widget card(LoclEvent e) => Padding(
@@ -65,7 +57,7 @@ class _EventsScreenState extends State<EventsScreen> {
             TabHeader(title: 'Events', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
               RoundIconButton(
-                icon: Icons.add_rounded, label: 'Leute suchen', background: LoclColors.pink, foreground: LoclColors.white,
+                icon: Icons.add_rounded, label: 'Aktivität starten', background: LoclColors.pink, foreground: LoclColors.white,
                 onPressed: () => startMeetupAnywhere(context),
               ),
             ]),
@@ -75,24 +67,19 @@ class _EventsScreenState extends State<EventsScreen> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 children: [
-                  for (final f in ['Alle', 'Heute', 'Wochenende', 'Meine Gruppen', 'Zugesagt'])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: LoclChip(label: f, selected: _filter == f, onTap: () => setState(() => _filter = f)),
-                    ),
+                  WhenPill(value: _when, onChanged: (w) => setState(() => _when = w)),
+                  const FilterDivider(),
+                  SmallChip(label: 'Meine', selected: _mine, onTap: () => setState(() => _mine = !_mine)),
                 ],
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (filtered.isEmpty)
+                if (empty)
                   EmptyCard(
-                    icon: Icons.event_outlined,
-                    title: 'Noch keine Events hier',
-                    text: 'Events gehören immer zu einem Spot. Such dir einen Ort aus und plan was, allein oder mit deiner Gruppe.',
-                    action: 'Spot suchen',
-                    onAction: () => LoclRoutes.search(context),
+                    icon: DaleIcons.today,
+                    title: _when == 'Jederzeit' && !_mine ? 'Gerade keine Events in deiner Nähe' : 'Nichts gefunden',
                   ),
                 if (live.isNotEmpty) ...[
                   const LoclSectionLabel('Läuft gerade'),

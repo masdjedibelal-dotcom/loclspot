@@ -58,6 +58,11 @@ dependencies:
   home_widget: ^0.10.0
   camera: ^0.12.2
   image: ^4.13.1
+  flutter_slidable: ^5.2.0
+  video_compress: ^3.1.4
+  cached_network_image: ^4.1.1
+  add_2_calendar: ^3.1.1
+  app_links: ^7.2.2
 
 dev_dependencies:
   flutter_test:
@@ -90,6 +95,10 @@ flutter:
 
   # locl-Designsystem (SIL Open Font License, Lizenzen in assets/fonts/OFL-*.txt)
   fonts:
+    # Eigenes Icon-Set "dale Icons" (Quelle: tool/dale_icons)
+    - family: DaleIcons
+      fonts:
+        - asset: assets/fonts/DaleIcons.ttf
     - family: BricolageGrotesque
       fonts:
         - asset: assets/fonts/BricolageGrotesque-Bold.ttf

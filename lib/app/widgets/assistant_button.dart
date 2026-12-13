@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../routes.dart';
 import 'common.dart';
@@ -37,7 +38,7 @@ class AssistantButton extends StatelessWidget {
               Container(
                 width: 36, height: 36,
                 decoration: BoxDecoration(color: LoclColors.violet, shape: BoxShape.circle),
-                child: Icon(Icons.auto_awesome_rounded, color: LoclColors.white, size: 18),
+                child: DaleIcon(DaleIcons.foryou, color: LoclColors.white, size: 18),
               ),
               const SizedBox(width: 10),
               Text('Tag planen', style: LoclType.heading),
@@ -52,6 +53,7 @@ class AssistantButton extends StatelessWidget {
             const SizedBox(height: 14),
             TextField(
               controller: text,
+              maxLength: 300, minLines: 1, maxLines: 4,
               textInputAction: TextInputAction.go,
               onSubmitted: (v) {
                 if (v.trim().isNotEmpty) go(v.trim());
@@ -81,7 +83,7 @@ class AssistantButton extends StatelessWidget {
               boxShadow: [BoxShadow(color: LoclColors.violet.withValues(alpha: 0.4), blurRadius: 18, offset: const Offset(0, 8))],
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.auto_awesome_rounded, color: LoclColors.white, size: 20),
+              DaleIcon(DaleIcons.foryou, color: LoclColors.white, size: 20),
               const SizedBox(width: 8),
               Text('Tag planen', style: LoclType.textStrong.copyWith(color: LoclColors.white, fontSize: 14)),
             ]),

@@ -65,7 +65,31 @@ class LoclTheme {
           borderRadius: BorderRadius.all(Radius.circular(LoclRadius.m)),
         ),
       ),
+      // Menüs wie Apples Liquid Glass: hell durchscheinend, feiner Rand, normale Schrift.
+      popupMenuTheme: PopupMenuThemeData(
+        color: LoclColors.white.withValues(alpha: 0.92),
+        surfaceTintColor: Colors.transparent,
+        elevation: 12,
+        shadowColor: Colors.black.withValues(alpha: 0.18),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: LoclColors.ink.withValues(alpha: 0.08)),
+        ),
+        textStyle: LoclType.menu,
+        labelTextStyle: WidgetStatePropertyAll(LoclType.menu),
+        menuPadding: const EdgeInsets.symmetric(vertical: 6),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: LoclColors.white.withValues(alpha: 0.96),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+        titleTextStyle: LoclType.pageTitle,
+        contentTextStyle: LoclType.text.copyWith(fontSize: 15),
+      ),
       bottomSheetTheme: BottomSheetThemeData(
+        showDragHandle: true,
+        dragHandleColor: LoclColors.line,
+        surfaceTintColor: Colors.transparent,
         backgroundColor: LoclColors.white,
         shape: RoundedRectangleBorder(
           borderRadius:

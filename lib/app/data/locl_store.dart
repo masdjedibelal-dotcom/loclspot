@@ -7,7 +7,10 @@ import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'locl_api.dart';
 import 'badges.dart';
+import 'interests.dart';
 import 'models.dart';
+import 'push.dart';
+import 'here.dart';
 import 'trip_planner.dart';
 
 typedef Locator = Future<(double, double)?> Function();
@@ -71,19 +74,53 @@ class LoclStore extends ChangeNotifier {
   final Map<String, PlaceInfo> _info = {};
   final Map<String, PlaceInfo> _fullInfo = {};
   List<String> _nearbyIds = [];
-  List<LoclMoment> moments = [];
+  // ---------------------------------------------------- Test-Schalter
+  // Belal 13.12.: "App voll / App leer" nur zum Testen (später raus).
+  // Leer = alles von Test-Bots (is_demo) wird ausgeblendet, wie für eine
+  // echte neue Person. Die Bots laufen im Backend weiter.
+  bool demoHidden = false;
+  Set<String> _demoIds = {};
+  bool _isBot(LoclPerson p) => p.isDemo || _demoIds.contains(p.id);
+  bool hideBot(LoclPerson p) => demoHidden && _isBot(p);
+
+  Future<void> setDemoHidden(bool hide) async {
+    demoHidden = hide;
+    (await SharedPreferences.getInstance()).setBool('test_demo_hidden', hide);
+    if (hide && _demoIds.isEmpty) {
+      try {
+        _demoIds = await api.demoUserIds();
+      } catch (e) {
+        debugPrint('LoclStore.demoUserIds: $e');
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> _loadDemoSwitch() async {
+    final hide = (await SharedPreferences.getInstance()).getBool('test_demo_hidden') ?? false;
+    if (hide != demoHidden) await setDemoHidden(hide);
+  }
+
+  List<LoclMoment> _moments = [];
+  List<LoclMoment> get moments => demoHidden ? [for (final m in _moments) if (!_isBot(m.author)) m] : _moments;
+  set moments(List<LoclMoment> v) => _moments = v;
   List<LoclEvent> events = [];
 
   LoclPerson? me;
   Set<String> following = {};
   Set<String> saved = {};
   Set<String> myEventIds = {};
+  Set<String> myInterestedEventIds = {};
   Set<String> visited = {};
   List<LoclList> myLists = [];
   List<LoclList> followedLists = [];
-  List<LoclList> forYouLists = [];
+  List<LoclList> _forYouLists = [];
+  List<LoclList> get forYouLists => demoHidden ? [for (final l in _forYouLists) if (!_isBot(l.owner)) l] : _forYouLists;
+  set forYouLists(List<LoclList> v) => _forYouLists = v;
   List<LoclGroup> myGroups = [];
-  List<LoclGroup> publicGroups = [];
+  List<LoclGroup> _publicGroups = [];
+  List<LoclGroup> get publicGroups => demoHidden ? [for (final g in _publicGroups) if (!_demoIds.contains(g.ownerId)) g] : _publicGroups;
+  set publicGroups(List<LoclGroup> v) => _publicGroups = v;
   Set<String> interests = {'Kaffee', 'Natur', 'Neue Leute'};
   TripPlan? lastTrip;
 
@@ -122,8 +159,11 @@ class LoclStore extends ChangeNotifier {
   String? get userId => api.userId;
 
   // ---------- Lesen ----------
-  LoclSpot? spot(String id) => _spots[id];
-  List<LoclSpot> get nearby => [for (final id in _nearbyIds) if (_spots[id] != null) _spots[id]!];
+  LoclSpot? spot(String id) {
+    final s = _spots[id];
+    return s == null || s.isBlocked ? null : s;
+  }
+  List<LoclSpot> get nearby => [for (final id in _nearbyIds) if (_spots[id] != null && !_spots[id]!.isBlocked) _spots[id]!];
   List<LoclSpot> get namedNearby => nearby.where((s) => s.hasName).toList();
   PlaceInfo? fullInfo(String placeId) => _fullInfo[placeId];
 
@@ -136,19 +176,98 @@ class LoclStore extends ChangeNotifier {
     return out;
   }
 
-  List<LoclEvent> eventsOn(DateTime day) =>
-      events.where((e) => e.start.year == day.year && e.start.month == day.month && e.start.day == day.day).toList();
+  /// Events an einem Tag; mehrtägige (Märkte, Wiesn) an jedem Tag, an dem sie offen sind.
+  List<LoclEvent> eventsOn(DateTime day) => events.where((e) => e.runsOn(day)).toList();
+
+  /// Für kleine UI-Zustände außerhalb des Stores (z. B. "Ich bin da").
+  void touch() => notifyListeners();
 
   bool isGoing(String eventId) => myEventIds.contains(eventId);
+  bool isInterested(String eventId) => myInterestedEventIds.contains(eventId);
   bool isSaved(String spotId) => saved.contains(spotId);
+
+  /// Gesehene Momente (nur auf dem Gerät, wie bei Storys üblich).
+  Set<String> seenMoments = {};
+  static const _seenKey = 'seen_moments';
+  bool isSeen(String momentId) => seenMoments.contains(momentId);
+  Future<void> loadSeen() async {
+    final prefs = await SharedPreferences.getInstance();
+    seenMoments = (prefs.getStringList(_seenKey) ?? const []).toSet();
+    for (final e in prefs.getStringList(_hereNoKey) ?? const <String>[]) {
+      final i = e.lastIndexOf('|');
+      if (i > 0) _hereNo[e.substring(0, i)] = int.tryParse(e.substring(i + 1)) ?? 0;
+    }
+  }
+
+  /// "Bist du hier?" mit Nein beantwortet: am selben Spot 24 h nicht mehr
+  /// fragen, an keinem Spot 3 h lang. Bleibt über App-Neustarts erhalten.
+  final Map<String, int> _hereNo = {};
+  static const _hereNoKey = 'here_no';
+  bool mayAskHere(String spotId) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final last = _hereNo.values.fold<int>(0, (a, b) => b > a ? b : a);
+    if (nowMs - last < const Duration(hours: 3).inMilliseconds) return false;
+    final mine = _hereNo[spotId];
+    return mine == null || nowMs - mine > const Duration(hours: 24).inMilliseconds;
+  }
+
+  void declineHere(String spotId) {
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    _hereNo[spotId] = nowMs;
+    _hereNo.removeWhere((_, t) => nowMs - t > const Duration(days: 2).inMilliseconds);
+    SharedPreferences.getInstance().then((p) => p.setStringList(_hereNoKey, [for (final e in _hereNo.entries) '${e.key}|${e.value}']));
+    notifyListeners();
+  }
+
+  void markSeen(String momentId) {
+    if (!seenMoments.add(momentId)) return;
+    // Nur die letzten 500 merken (Momente leben 24 h).
+    final list = seenMoments.toList();
+    if (list.length > 500) seenMoments = list.sublist(list.length - 500).toSet();
+    SharedPreferences.getInstance().then((p) => p.setStringList(_seenKey, seenMoments.toList()));
+    notifyListeners();
+  }
+  bool spotSeen(String spotId) => (momentsBySpot[spotId] ?? const <LoclMoment>[]).every((m) => seenMoments.contains(m.id));
   bool isFollowing(String personId) => following.contains(personId);
   bool isMember(String groupId) => myGroups.any((g) => g.id == groupId);
   bool followsList(String listId) => followedLists.any((l) => l.id == listId);
   bool hasVisited(String spotId) => visited.contains(spotId);
 
+  /// Heute schon eingecheckt (in dieser App-Sitzung).
+  final Set<String> _checkedInToday = {};
+  bool hasVisitedToday(String spotId) => _checkedInToday.contains(spotId);
+
+  /// Einchecken + als besucht markieren.
+  Future<void> checkInHere(LoclSpot s) async {
+    await api.checkIn(s.id);
+    _checkedInToday.add(s.id);
+    if (!visited.contains(s.id)) await toggleVisited(s.id);
+    unawaited(markActive());
+    notifyListeners();
+  }
+
   // ---------- Laden ----------
   /// Alle bekannten Spots mit Ort (für die Karte).
-  List<LoclSpot> get located => _spots.values.where((s) => s.lat != null && s.category != 'other').toList();
+  List<LoclSpot> get located {
+    final chains = chainLike;
+    return _spots.values
+        .where((s) => s.lat != null && s.category != 'other' && !s.isBlocked && !s.isJunk && !chains.contains(s.info?.name.toLowerCase()))
+        .toList();
+  }
+
+  /// Namen, die mindestens 3-mal vorkommen, gelten als Kette (Belal 13.12.:
+  /// Ketten ganz raus, nur über die Suche auffindbar).
+  Set<String> get chainLike {
+    final n = <String, int>{};
+    for (final s in _spots.values) {
+      final name = s.info?.name.toLowerCase();
+      if (name != null && name.length > 2) n[name] = (n[name] ?? 0) + 1;
+    }
+    return {for (final e in n.entries) if (e.value >= 3) e.key};
+  }
+
+  /// Darf der Spot in Feed, Karte und Listen stehen?
+  bool showable(LoclSpot s) => !s.isBlocked && !s.isJunk && !chainLike.contains(s.info?.name.toLowerCase());
 
   /// Lädt Spots rund um einen Kartenausschnitt nach.
   Future<void> exploreArea(double la, double ln) async {
@@ -158,10 +277,30 @@ class LoclStore extends ChangeNotifier {
         s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
         _remember(s);
       }
-      await ensureInfo(spots.take(20).toList());
+      // Genug Namen laden, damit die Karte 8-12 Orte zeigen kann.
+      spots.sort((a, b) => distanceKm(la, ln, a.lat ?? la, a.lng ?? ln).compareTo(distanceKm(la, ln, b.lat ?? la, b.lng ?? ln)));
+      await ensureInfo(spots.take(40).toList());
       notifyListeners();
     } catch (e) {
       debugPrint('LoclStore.exploreArea: $e');
+    }
+  }
+
+  /// Alle bekannten Spots bis [km] um mich aus der Datenbank (für die
+  /// Auto-Reichweite im Feed). Einmal pro Reichweite und Sitzung.
+  final Set<int> _areaLoaded = {};
+  Future<void> loadArea(double km) async {
+    if (!hasLocation || !_areaLoaded.add(km.round())) return;
+    try {
+      final spots = await api.spotsInArea(lat, lng, km);
+      for (final s in spots) {
+        s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
+        _remember(s);
+      }
+      notifyListeners();
+    } catch (e) {
+      _areaLoaded.remove(km.round());
+      debugPrint('LoclStore.loadArea: $e');
     }
   }
 
@@ -171,7 +310,12 @@ class LoclStore extends ChangeNotifier {
 
   Future<void> loadCityTop() async {
     try {
-      final spots = await api.spotsNearby(lat, lng, radius: 10000);
+      // Google-Suche reicht nur 5 km weit; für "Ganze Stadt" zusätzlich alle
+      // schon bekannten Spots bis 25 km aus der eigenen Datenbank.
+      final spots = [
+        ...await api.spotsNearby(lat, lng, radius: 5000),
+        ...await api.spotsInArea(lat, lng, 25).catchError((_) => <LoclSpot>[]),
+      ];
       for (final s in spots) {
         s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
         _remember(s);
@@ -199,17 +343,45 @@ class LoclStore extends ChangeNotifier {
 
   /// Automatische Stadt-Liste einer Kategorie ("Top Kaffee in deiner Stadt"):
   /// alle bekannten Orte bis 25 km, nach dale-Ranking, ohne Kino/Theater.
-  List<LoclSpot> cityList(String category, {int n = 10}) {
+  List<LoclSpot> cityList(String category, {int n = 10, double maxKm = 25}) {
     final pool = _spots.values
         .where((s) => s.category == category &&
-            (s.distanceKm ?? 0) <= 25 && !s.isVenue)
+            (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm && !s.isVenue && !s.isJunk && s.hasName)
         .toList()
-      ..sort((a, b) => daleScore(b).compareTo(daleScore(a)));
+      // Umgebung: Nähe zählt stark (jeder km kostet deutlich), Stadt: gar nicht.
+      ..sort((a, b) {
+        // Qualität (Bewertung + Anzahl) zählt am meisten, dazu Leben bei dale.
+        final w = maxKm < 25 ? 0.6 : 0.0;
+        double sc(LoclSpot s) => spotQuality(s) * 3 + daleScore(s) - (s.distanceKm ?? maxKm) * w;
+        return sc(b).compareTo(sc(a));
+      });
+    if (maxKm >= 25) {
+      // Ganze Stadt: höchstens 3 Spots aus der eigenen Umgebung, damit sich
+      // die Liste spürbar von "In deiner Umgebung" unterscheidet.
+      final near = pool.where((s) => (s.distanceKm ?? 99) <= 4).take(3).toSet();
+      return [...pool.where((s) => near.contains(s) || (s.distanceKm ?? 99) > 4)].take(n).toList();
+    }
     return pool.take(n).toList();
   }
 
   /// Offene "Wer kommt mit?"-Treffen in der Nähe (bis 3 km).
-  List<LoclMeetup> meetups = [];
+  List<LoclMeetup> _meetups = [];
+  List<LoclMeetup> get meetups => demoHidden ? [for (final m in _meetups) if (!_isBot(m.host)) m] : _meetups;
+  set meetups(List<LoclMeetup> v) => _meetups = v;
+
+  /// Alle aktiven Gesuche (nicht nur in der Nähe), für "Alle Gesuche".
+  List<LoclMeetup> _allMeetups = [];
+  List<LoclMeetup> get allMeetups => demoHidden ? [for (final m in _allMeetups) if (!_isBot(m.host)) m] : _allMeetups;
+  set allMeetups(List<LoclMeetup> v) => _allMeetups = v;
+
+  /// Entfernung eines Gesuchs zu mir in km (null = unbekannt).
+  double? meetupDistance(LoclMeetup m) {
+    if (m.spotId != null) {
+      final s = _spots[m.spotId];
+      return s?.lat == null ? null : distanceKm(lat, lng, s!.lat!, s.lng!);
+    }
+    return m.areaLat == null ? null : distanceKm(lat, lng, m.areaLat!, m.areaLng!);
+  }
 
   Future<void> loadMeetups() async {
     if (!signedIn) {
@@ -231,6 +403,7 @@ class LoclStore extends ChangeNotifier {
         return m.areaLat != null && distanceKm(lat, lng, m.areaLat!, m.areaLng!) <= 10;
       }
       meetups = [for (final m in all) if (near(m) || m.host.id == userId) m];
+      allMeetups = all;
       final withSpot = [for (final m in meetups) if (m.spotId != null && _spots[m.spotId] != null) _spots[m.spotId]!];
       await ensureInfo(withSpot);
       unawaited(ensureCovers(withSpot));
@@ -242,26 +415,104 @@ class LoclStore extends ChangeNotifier {
 
   bool joinedMeetup(LoclMeetup m) => m.host.id == userId || m.joiners.any((p) => p.id == userId);
 
-  Future<void> toggleMeetup(LoclMeetup m) async {
-    final join = !m.joiners.any((p) => p.id == userId);
-    await api.setMeetupJoined(m.id, join);
-    m.joiners = join ? [...m.joiners, if (me != null) me!] : m.joiners.where((p) => p.id != userId).toList();
+  bool interestedMeetup(LoclMeetup m) => m.interested.any((p) => p.id == userId);
+
+  Future<void> toggleMeetup(LoclMeetup m) => setMeetupStatus(m, m.joiners.any((p) => p.id == userId) ? null : 'going');
+
+  Future<void> toggleMeetupInterest(LoclMeetup m) => setMeetupStatus(m, interestedMeetup(m) ? null : 'interested');
+
+  /// 'going', 'interested' oder null. Beides schließt sich aus.
+  Future<void> setMeetupStatus(LoclMeetup m, String? status) async {
+    await api.setMeetupStatus(m.id, status);
+    final others = m.joiners.where((p) => p.id != userId).toList();
+    final otherInt = m.interested.where((p) => p.id != userId).toList();
+    m.joiners = [...others, if (status == 'going' && me != null) me!];
+    m.interested = [...otherInt, if (status == 'interested' && me != null) me!];
     notifyListeners();
   }
 
-  Future<void> createMeetup({String? spotId, DateTime? at, String? note, String? activity, String? groupId, String? eventId}) async {
-    await api.createMeetup(spotId: spotId, startsAt: at, note: note, activity: activity, groupId: groupId, eventId: eventId, lat: lat, lng: lng);
+  Future<void> createMeetup({String? spotId, DateTime? at, String? note, String? activity, String? groupId, String? eventId, int? spotsNeeded, List<int>? image}) async {
+    final imageUrl = image == null ? null : await api.uploadListMedia(image, 'image/jpeg');
+    await api.createMeetup(spotId: spotId, startsAt: at, note: note, activity: activity, groupId: groupId, eventId: eventId, lat: lat, lng: lng,
+        spotsNeeded: spotsNeeded, imageUrl: imageUrl);
     await loadMeetups();
   }
 
-  /// Gesuche einer Gruppe (z. B. "Tennis München"): direkt der Gruppe
-  /// zugeordnet oder mit passender Aktivität im Gruppennamen.
-  List<LoclMeetup> meetupsForGroup(LoclGroup g) {
-    final name = '${g.name} ${g.about ?? ''}'.toLowerCase();
-    return [
-      for (final m in meetups)
-        if (m.groupId == g.id || (m.activity != null && m.activity != 'Sonstiges' && name.contains(m.activity!.toLowerCase()))) m,
-    ];
+  /// Gesuche einer Gruppe: direkt der Gruppe zugeordnet oder mit gleichem
+  /// Interesse (z. B. Tennis-Gesuch in der Tennis-Community).
+  List<LoclMeetup> meetupsForGroup(LoclGroup g) => [for (final m in meetups) if (meetupFitsGroup(m, g)) m];
+
+  /// Passende Community zu einem Gesuch (eigene zuerst, dann öffentliche).
+  LoclGroup? groupForMeetup(LoclMeetup m) {
+    if (m.groupId != null) {
+      for (final g in [...myGroups, ...publicGroups]) {
+        if (g.id == m.groupId) return g;
+      }
+    }
+    final mine = myGroups.map((g) => g.id).toSet();
+    final cands = [...publicGroups.where((g) => !mine.contains(g.id)), ...myGroups].where((g) => meetupFitsGroup(m, g)).toList();
+    return cands.isEmpty ? null : cands.first;
+  }
+
+  /// Meine Interessen (Profil).
+  Set<String> get myInterests => {...?me?.interests};
+
+  /// Wie gut passt etwas zu meinen Interessen (Anzahl Überschneidungen).
+  int interestScore(Set<String> tags) => tags.intersection(myInterests).length;
+
+  /// Im Onboarding erst nach der Erklärung nach dem Standort fragen.
+  bool deferLocation = false;
+
+  /// Eigener Standort live (Belal 13.12.: hing ein paar km daneben).
+  /// Solange die App offen ist, folgt die Position dem GPS; nach ~400 m
+  /// wird die Umgebung neu geladen.
+  StreamSubscription<Position>? _posSub;
+  (double, double)? _loadedAt;
+  DateTime _lastReload = DateTime(2000);
+
+  void startTracking() {
+    // Nur mit echtem GPS (Tests geben einen eigenen Locator mit).
+    if (_posSub != null || !identical(_locator, deviceLocation)) return;
+    _loadedAt ??= (lat, lng);
+    try {
+      _posSub = Geolocator.getPositionStream(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, distanceFilter: 30),
+      ).listen(_onPosition, onError: (_) {});
+    } catch (_) {}
+  }
+
+  void _onPosition(Position p) {
+    lat = p.latitude;
+    lng = p.longitude;
+    hasLocation = true;
+    for (final s in _spots.values) {
+      if (s.lat != null) s.distanceKm = distanceKm(lat, lng, s.lat!, s.lng!);
+    }
+    final from = _loadedAt;
+    final t = DateTime.now();
+    if (from == null || (distanceKm(from.$1, from.$2, lat, lng) > 0.4 && t.difference(_lastReload).inSeconds > 60)) {
+      _loadedAt = (lat, lng);
+      _lastReload = t;
+      unawaited(refreshNearby().catchError((_) {}));
+    }
+    notifyListeners();
+  }
+
+  /// Standort (erneut) holen und die Umgebung neu laden.
+  Future<bool> relocate() async {
+    deferLocation = false;
+    final loc = await _locator();
+    if (loc == null) return false;
+    lat = loc.$1;
+    lng = loc.$2;
+    hasLocation = true;
+    _loadedAt = (lat, lng);
+    try {
+      await refreshNearby();
+    } catch (_) {}
+    startTracking();
+    notifyListeners();
+    return true;
   }
 
   Future<void> load() async {
@@ -269,12 +520,16 @@ class LoclStore extends ChangeNotifier {
     error = null;
     notifyListeners();
     await _restorePrefs();
+    await _loadDemoSwitch();
+    await loadSeen();
     _authSub ??= api.authChanges.listen((_) => _loadUser());
-    final loc = await _locator();
+    final loc = deferLocation ? null : await _locator();
     if (loc != null) {
       lat = loc.$1;
       lng = loc.$2;
       hasLocation = true;
+      _loadedAt = (lat, lng);
+      startTracking();
     }
     try {
       await refreshNearby();
@@ -295,15 +550,29 @@ class LoclStore extends ChangeNotifier {
     }
     spots.sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
     _nearbyIds = [for (final s in spots) s.id];
-    await ensureInfo(spots.take(20).toList());
-    await Future.wait([_loadMoments(), _loadEvents(), _loadLive(), loadMeetups()]);
+    await ensureInfo(spots.take(40).toList());
+    await Future.wait([
+      _loadMoments(),
+      _loadEvents(),
+      _loadLive(),
+      loadMeetups(),
+      // Titelbilder der nächsten Orte gleich mitladen (kein Nachspringen).
+      ensureCovers(spots.where((s) => s.hasName).take(12).toList()).timeout(const Duration(seconds: 4), onTimeout: () {}),
+    ]);
     unawaited(loadCityTop());
     notifyListeners();
     unawaited(HomeWidgetSync.push(this));
+    unawaited(PushService.touch());
+    unawaited(HereService.sync(this));
+    unawaited(syncFriendLocations());
+    unawaited(loadActivity());
   }
 
   /// "Gerade hier": Check-ins der letzten 2 Stunden pro Spot.
-  Map<String, int> live = {};
+  Map<String, int> _live = {};
+  /// Check-ins kennen wir nur als Zahl: im Test-Modus "leer" zählen sie nicht.
+  Map<String, int> get live => demoHidden ? const {} : _live;
+  set live(Map<String, int> v) => _live = v;
 
   Future<void> _loadLive() async {
     try {
@@ -399,6 +668,7 @@ class LoclStore extends ChangeNotifier {
       following = {};
       saved = {};
       myEventIds = {};
+      myInterestedEventIds = {};
       visited = {};
       myLists = [];
       followedLists = [];
@@ -419,6 +689,9 @@ class LoclStore extends ChangeNotifier {
         following = results[1] as Set<String>;
         saved = results[2] as Set<String>;
         myEventIds = results[3] as Set<String>;
+        try {
+          myInterestedEventIds = await api.myInterestedEventIds();
+        } catch (_) {}
         visited = (results[4] as List<String>).toSet();
         myLists = results[5] as List<LoclList>;
         followedLists = results[6] as List<LoclList>;
@@ -459,7 +732,7 @@ class LoclStore extends ChangeNotifier {
         debugPrint('LoclStore.fetchSpots: $e');
       }
     }
-    final out = [for (final id in ids) if (_spots[id] != null) _spots[id]!];
+    final out = [for (final id in ids) if (_spots[id] != null && !_spots[id]!.isBlocked) _spots[id]!];
     await ensureInfo(out);
     return out;
   }
@@ -543,7 +816,7 @@ class LoclStore extends ChangeNotifier {
     }).toList()
       ..sort((a, b) => (daleScore(b) - (b.distanceKm ?? 0) * 0.3).compareTo(daleScore(a) - (a.distanceKm ?? 0) * 0.3));
     final seen = <String>{};
-    return [...google, ...local].where((s) => seen.add(s.id)).take(40).toList();
+    return [...google, ...local].where((s) => !s.isBlocked && seen.add(s.id)).take(40).toList();
   }
 
   Future<List<LoclMoment>> momentsForSpot(String spotId) async {
@@ -552,7 +825,7 @@ class LoclStore extends ChangeNotifier {
     try {
       urls = await api.mediaUrls(list.map((m) => m.mediaPath).toList());
     } catch (_) {}
-    return [for (final m in list) m.withUrl(urls[m.mediaPath])];
+    return [for (final m in list) if (!hideBot(m.author)) m.withUrl(urls[m.mediaPath])];
   }
 
   /// Spots im Umkreis von 200 m, an denen man gerade posten darf.
@@ -568,7 +841,7 @@ class LoclStore extends ChangeNotifier {
       if (s.lat == null) continue;
       s.distanceKm = distanceKm(lat, lng, s.lat!, s.lng!);
       _remember(s);
-      if (s.distanceKm! <= 0.2) here.add(_spots[s.id]!);
+      if (s.distanceKm! <= 0.2 && !_spots[s.id]!.isBlocked) here.add(_spots[s.id]!);
     }
     here.sort((a, b) => a.distanceKm!.compareTo(b.distanceKm!));
     await ensureInfo(here);
@@ -628,11 +901,18 @@ class LoclStore extends ChangeNotifier {
     await api.setFollow(personId, now);
   }
 
-  Future<void> toggleGoing(LoclEvent e) async {
-    final now = !myEventIds.contains(e.id);
-    now ? myEventIds.add(e.id) : myEventIds.remove(e.id);
+  Future<void> toggleGoing(LoclEvent e) => setEventStatus(e, isGoing(e.id) ? null : 'going');
+
+  Future<void> toggleInterested(LoclEvent e) => setEventStatus(e, isInterested(e.id) ? null : 'interested');
+
+  /// 'going', 'interested' oder null. Beides schließt sich aus.
+  Future<void> setEventStatus(LoclEvent e, String? status) async {
+    myEventIds.remove(e.id);
+    myInterestedEventIds.remove(e.id);
+    if (status == 'going') myEventIds.add(e.id);
+    if (status == 'interested') myInterestedEventIds.add(e.id);
     notifyListeners();
-    await api.setGoing(e.id, now);
+    await api.setEventStatus(e.id, status);
     final fresh = await api.event(e.id);
     if (fresh != null) {
       events = [for (final x in events) x.id == e.id ? fresh : x];
@@ -653,6 +933,40 @@ class LoclStore extends ChangeNotifier {
     myLists = [l, ...myLists];
     notifyListeners();
     return l;
+  }
+
+  // ---------- Glocke (Aktivität) ----------
+  List<ActivityItem> _activity = [];
+  List<ActivityItem> get activity => demoHidden ? [for (final a in _activity) if (!_isBot(a.actor)) a] : _activity;
+  set activity(List<ActivityItem> v) => _activity = v;
+  DateTime? _activitySeen;
+  /// Neue Einträge seit dem letzten Öffnen des Aktivität-Tabs.
+  int get newActivity => activity.where((a) => _activitySeen == null || a.at.isAfter(_activitySeen!)).length;
+
+  Future<void> loadActivity() async {
+    if (!signedIn) return;
+    try {
+      _activitySeen ??= DateTime.tryParse((await SharedPreferences.getInstance()).getString('activity.seen') ?? '');
+      activity = await api.myActivity();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('LoclStore: Aktivität: $e');
+    }
+  }
+
+  Future<void> markActivitySeen() async {
+    _activitySeen = DateTime.now();
+    notifyListeners();
+    (await SharedPreferences.getInstance()).setString('activity.seen', _activitySeen!.toIso8601String());
+  }
+
+  /// Eigene Listen neu laden (nach Bearbeiten, Sortieren, Hinzufügen).
+  Future<void> refreshMyLists() async {
+    if (userId == null) return;
+    try {
+      myLists = await api.listsOf(userId!);
+      notifyListeners();
+    } catch (_) {}
   }
 
   Future<void> addToList(LoclList list, String spotId) async {
@@ -676,6 +990,14 @@ class LoclStore extends ChangeNotifier {
     return g;
   }
 
+  Future<void> refreshGroups() async {
+    try {
+      myGroups = await api.myGroups();
+      publicGroups = await api.publicGroups();
+      notifyListeners();
+    } catch (_) {}
+  }
+
   Future<void> toggleMember(LoclGroup g) async {
     final join = !isMember(g.id);
     await api.setMember(g.id, join);
@@ -683,8 +1005,8 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> updateProfile({String? displayName, String? username, String? bio}) async {
-    await api.updateProfile(displayName: displayName, username: username, bio: bio);
+  Future<void> updateProfile({String? displayName, String? username, String? bio, int? figure}) async {
+    await api.updateProfile(displayName: displayName, username: username, bio: bio, figure: figure);
     if (userId != null) me = await api.profile(userId!);
     notifyListeners();
   }
@@ -708,7 +1030,41 @@ class LoclStore extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       final i = prefs.getStringList('locl_interests');
       if (i != null) interests = i.toSet();
+      sharingLocation = prefs.getBool('share.loc') ?? false;
     } catch (_) {}
+  }
+
+  // ---------- Standort mit Freunden teilen (freiwillig) ----------
+  /// Aus, bis man es selbst einschaltet. Geteilt wird nur grob (~1 km),
+  /// nur mit Freunden (gegenseitig folgen), und es läuft nach 3 h ab.
+  bool sharingLocation = false;
+  List<FriendLocation> _friendLocations = [];
+  List<FriendLocation> get friendLocations => demoHidden ? [for (final f in _friendLocations) if (!_isBot(f.person)) f] : _friendLocations;
+  set friendLocations(List<FriendLocation> v) => _friendLocations = v;
+  DateTime? _lastShared;
+
+  Future<void> setSharingLocation(bool on) async {
+    sharingLocation = on;
+    _lastShared = null;
+    notifyListeners();
+    (await SharedPreferences.getInstance()).setBool('share.loc', on);
+    if (!signedIn) return;
+    on ? await syncFriendLocations() : await api.stopSharingLocation();
+  }
+
+  Future<void> syncFriendLocations() async {
+    if (!signedIn) return;
+    try {
+      final t = DateTime.now();
+      if (sharingLocation && hasLocation && (_lastShared == null || t.difference(_lastShared!).inMinutes >= 10)) {
+        await api.shareLocation(lat, lng);
+        _lastShared = t;
+      }
+      friendLocations = await api.friendLocations();
+      notifyListeners();
+    } catch (e) {
+      debugPrint('LoclStore: Standort teilen: $e');
+    }
   }
 
   Future<TripPlan> planTrip(String prompt) async {
@@ -751,6 +1107,7 @@ class LoclStore extends ChangeNotifier {
   @override
   void dispose() {
     _authSub?.cancel();
+    _posSub?.cancel();
     super.dispose();
   }
 }

@@ -1,4 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
+import '../data/push.dart';
+import '../data/share_links.dart';
+import '../widgets/common.dart';
 import '../../design/locl_design.dart';
 import '../routes.dart';
 import 'home_screen.dart';
@@ -30,6 +34,7 @@ class ShellScreen extends StatefulWidget {
 
 class ShellScreenState extends State<ShellScreen> {
   late int _tab = widget.initialTab.clamp(0, ShellTab.values.length - 1);
+
   /// Beim Runterscrollen wird die Leiste kleiner, beim Hochscrollen wieder groß.
   bool _small = false;
 
@@ -47,6 +52,26 @@ class ShellScreenState extends State<ShellScreen> {
   }
 
   static const _pages = [HomeScreen(), ListsScreen(), GroupsScreen(), ProfileScreen()];
+
+  void _mapChanged() => setState(() {});
+
+  @override
+  void dispose() {
+    homeMapOpen.removeListener(_mapChanged);
+    super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    homeMapOpen.addListener(_mapChanged);
+    // Push: nach dem ersten Bild fragen, damit die App schon zu sehen ist.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) PushService.start(context.store, () => context);
+      // Teilen-Links (dale.app/a/…) erst nach dem ersten Bild öffnen.
+      if (mounted) ShareLinks.start();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,14 +91,22 @@ class ShellScreenState extends State<ShellScreen> {
           AnimatedPositioned(
             duration: const Duration(milliseconds: 260),
             curve: Curves.easeOutCubic,
-            left: _small ? 54 : 14, right: _small ? 54 : 14,
-            bottom: (_small ? 8 : 14) + MediaQuery.paddingOf(context).bottom * 0.5,
-            child: LoclTabBar(
-              small: _small,
-              items: LoclTabBar.defaultItems,
-              currentIndex: _tab,
-              onTap: selectTab,
-              onCenter: () => LoclRoutes.camera(context),
+            left: _small || (homeMapOpen.value && _tab == 0) ? 54 : 14,
+            right: _small || (homeMapOpen.value && _tab == 0) ? 54 : 14,
+            bottom: (_small || (homeMapOpen.value && _tab == 0) ? 8 : 14) + MediaQuery.paddingOf(context).bottom * 0.5,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: homeMapOpen,
+              builder: (_, map, __) => LoclTabBar(
+                // Auf der Karte automatisch klein (mehr Platz für die Karte).
+                small: _small || (map && _tab == 0),
+                items: LoclTabBar.defaultItems,
+                currentIndex: _tab,
+                onTap: (i) {
+                  HapticFeedback.selectionClick();
+                  selectTab(i);
+                },
+                onCenter: () => LoclRoutes.camera(context),
+              ),
             ),
           ),
       ]),

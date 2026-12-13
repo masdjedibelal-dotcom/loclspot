@@ -6,8 +6,8 @@ class AppConfig {
   static const bool emailCodeLogin = bool.fromEnvironment('EMAIL_CODE_LOGIN');
 
   /// Website mit Datenschutz, Impressum, Nutzungsbedingungen und Community-Regeln.
-  /// Sobald die Domain da ist, hier (oder per --dart-define=LEGAL_BASE_URL=...) eintragen.
-  static const String legalBaseUrl = String.fromEnvironment('LEGAL_BASE_URL', defaultValue: 'https://dale.app');
+  /// Netlify (Belal 13.12.); eigene Domain später per Repo-Variable APP_LINK_DOMAIN.
+  static const String legalBaseUrl = String.fromEnvironment('LEGAL_BASE_URL', defaultValue: 'https://dale-muenchen.netlify.app');
   static const String supportEmail = String.fromEnvironment('SUPPORT_EMAIL', defaultValue: 'hallo@dale.app');
 
   static const String _oauthRedirectScheme = 'com.masdjedi.loclspots';

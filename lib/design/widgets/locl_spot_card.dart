@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'net_image.dart';
 import 'pressable.dart';
 import '../locl_colors.dart';
 import '../locl_tokens.dart';
@@ -135,7 +136,7 @@ class LoclMoodTile extends StatelessWidget {
         width: double.infinity,
         color: mood.color,
         child: imageUrl != null
-            ? Image.network(imageUrl!, fit: BoxFit.cover)
+            ? NetImage(imageUrl!, fit: BoxFit.cover)
             : Align(
                 alignment: Alignment.bottomLeft,
                 child: Padding(

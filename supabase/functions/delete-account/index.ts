@@ -1,4 +1,4 @@
-// Löscht das eigene Konto (App-Store-Pflicht): Medien im Bucket "moments" und den Auth-Nutzer.
+// Löscht das eigene Konto (App-Store-Pflicht): alle eigenen Dateien und den Auth-Nutzer.
 // Alle Tabellen hängen per "on delete cascade" am Profil.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -15,8 +15,20 @@ Deno.serve(async (req) => {
   const { data, error } = await admin.auth.getUser(token);
   if (error || !data.user) return Response.json({ error: "Nicht angemeldet" }, { status: 401, headers: cors });
   const uid = data.user.id;
-  const { data: files } = await admin.storage.from("moments").list(uid, { limit: 1000 });
-  if (files?.length) await admin.storage.from("moments").remove(files.map((f) => `${uid}/${f.name}`));
+  // Alle eigenen Dateien löschen (DSGVO): Momente, Profilbild, Listen-Medien, Chat-Fotos.
+  const wipe = async (bucket: string, dir: string) => {
+    const { data: items } = await admin.storage.from(bucket).list(dir, { limit: 1000 });
+    const files: string[] = [];
+    for (const it of items ?? []) {
+      const path = `${dir}/${it.name}`;
+      if (it.id === null) await wipe(bucket, path); // Unterordner, z. B. lists/
+      else files.push(path);
+    }
+    if (files.length) await admin.storage.from(bucket).remove(files);
+  };
+  for (const b of ["moments", "avatars", "media", "chat"]) {
+    try { await wipe(b, uid); } catch (e) { console.error("wipe", b, e); }
+  }
   const { error: delErr } = await admin.auth.admin.deleteUser(uid);
   if (delErr) return Response.json({ error: delErr.message }, { status: 500, headers: cors });
   return Response.json({ deleted: true }, { headers: cors });

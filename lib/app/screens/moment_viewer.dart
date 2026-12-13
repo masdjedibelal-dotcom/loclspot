@@ -7,6 +7,7 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/list_media.dart' show MediaCredit;
 import '../widgets/badges_view.dart';
 import '../widgets/report_sheet.dart';
 
@@ -114,6 +115,7 @@ class _MomentViewerState extends State<MomentViewer> {
   void _prepareVideo() {
     final list = _moments;
     final m = list.isEmpty ? null : list[_i.clamp(0, list.length - 1)];
+    if (m != null) context.store.markSeen(m.id);
     final url = m?.isVideo == true ? m!.mediaUrl : null;
     if (_video?.dataSource == url) return;
     _video?.dispose();
@@ -164,6 +166,8 @@ class _MomentViewerState extends State<MomentViewer> {
       showDragHandle: true,
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (m.credit != null)
+            ListTile(leading: const Icon(Icons.info_outline_rounded), title: const Text('Bildnachweis'), subtitle: Text(m.credit!), onTap: () => Navigator.pop(c)),
           ListTile(leading: const Icon(Icons.flag_outlined), title: const Text('Moment melden'), onTap: () => Navigator.pop(c, 'report')),
           ListTile(leading: const Icon(Icons.block_rounded), title: Text('${m.author.firstName} blockieren'), onTap: () => Navigator.pop(c, 'block')),
         ]),
@@ -178,8 +182,8 @@ class _MomentViewerState extends State<MomentViewer> {
         await store.refreshNearby();
         if (mounted) showLoclSnack(context, '${m.author.firstName} ist blockiert.');
       }
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    } catch (e) {
+      if (mounted) showLoclSnack(context, errorText(e));
     }
   }
 
@@ -226,8 +230,8 @@ class _MomentViewerState extends State<MomentViewer> {
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter, end: Alignment.bottomCenter,
-              colors: [Color(0x66111111), Color(0x00111111), Color(0x00111111), Color(0x99111111)],
-              stops: [0, 0.2, 0.6, 1],
+              colors: [Color(0x80111111), Color(0x00111111), Color(0x00111111), Color(0xCC111111)],
+              stops: [0, 0.22, 0.55, 1],
             ),
           ),
         ),
@@ -275,19 +279,28 @@ class _MomentViewerState extends State<MomentViewer> {
             ]),
             const SizedBox(height: 10),
             Row(children: [
+              // Wie bei Instagram/TikTok: Person oben links, Ort darunter.
+              GestureDetector(onTap: () => LoclRoutes.person(context, m.author), child: personAvatarOf(m.author, size: 38)),
+              const SizedBox(width: 10),
               Expanded(
-                child: GestureDetector(
-                  onTap: () => LoclRoutes.spot(context, spot),
-                  child: Row(children: [
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(spot.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(color: LoclColors.pureWhite)),
-                        Text('${spot.meta} · ${m.leftText(store.now)}', maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.9))),
-                      ]),
-                    ),
-                  ]),
-                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  GestureDetector(
+                    onTap: () => LoclRoutes.person(context, m.author),
+                    child: Row(children: [
+                      Flexible(child: Text(m.author.firstName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 15))),
+                      const SizedBox(width: 6),
+                      Text(m.agoText(store.now), style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.8), fontSize: 13)),
+                      const SizedBox(width: 6),
+                      LevelBadge(person: m.author),
+                    ]),
+                  ),
+                  GestureDetector(
+                    onTap: () => LoclRoutes.spot(context, spot),
+                    child: Text('📍 ${spot.name}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontSize: 13, fontWeight: FontWeight.w600)),
+                  ),
+                ]),
               ),
               IconButton(
                 tooltip: 'Mehr',
@@ -302,60 +315,74 @@ class _MomentViewerState extends State<MomentViewer> {
             ]),
           ]),
         ),
+        // Reaktionen als Leiste rechts (wie TikTok), Zahl darunter.
         Positioned(
-          left: 14, right: 14, bottom: MediaQuery.paddingOf(context).bottom + 16,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              padding: const EdgeInsets.fromLTRB(10, 10, 14, 10),
-              decoration: BoxDecoration(color: LoclColors.white.withValues(alpha: 0.94), borderRadius: BorderRadius.circular(20)),
-              child: Row(children: [
-                GestureDetector(onTap: () => LoclRoutes.person(context, m.author), child: personAvatarOf(m.author, size: 40)),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      Flexible(child: Text('${m.author.firstName} · ${m.agoText(store.now)}, vor Ort', overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800))),
-                      Padding(padding: const EdgeInsets.only(left: 6), child: LevelBadge(person: m.author)),
-                    ]),
-                    if (m.caption != null) Text(m.caption!, style: LoclType.textStrong.copyWith(fontWeight: FontWeight.w600)),
-                    if (m.credit != null) Text(m.credit!, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 10)),
-                  ]),
-                ),
-              ]),
-            ),
-            const SizedBox(height: 10),
-            Builder(builder: (_) {
-              _loadReactions(m.id);
-              final r = _reactions[m.id];
-              return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                for (final e in _emojis)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
+          right: 10, bottom: MediaQuery.paddingOf(context).bottom + 96,
+          child: Builder(builder: (_) {
+            _loadReactions(m.id);
+            final r = _reactions[m.id];
+            return Column(mainAxisSize: MainAxisSize.min, children: [
+              for (final e in _emojis)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Semantics(
+                    button: true, label: 'Reagieren mit $e',
                     child: GestureDetector(
                       onTap: () => _react(m, e),
                       child: AnimatedScale(
-                        scale: r?.$2 == e ? 1.12 : 1,
+                        scale: r?.$2 == e ? 1.15 : 1,
                         duration: const Duration(milliseconds: 260),
                         curve: Curves.elasticOut,
-                        child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
-                        decoration: BoxDecoration(
-                          color: r?.$2 == e ? LoclColors.pink : LoclColors.pureWhite.withValues(alpha: 0.22),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text((r?.$1[e] ?? 0) > 0 ? '$e ${r!.$1[e]}' : e,
-                            style: const TextStyle(fontSize: 18, color: Color(0xFFFFFFFF), fontWeight: FontWeight.w800)),
-                      ),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 180),
+                            width: 44, height: 44,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: r?.$2 == e ? LoclColors.pink : const Color(0x33FFFFFF),
+                            ),
+                            child: Text(e, style: const TextStyle(fontSize: 22)),
+                          ),
+                          if ((r?.$1[e] ?? 0) > 0)
+                            Text('${r!.$1[e]}', style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontSize: 12, fontWeight: FontWeight.w800)),
+                        ]),
                       ),
                     ),
                   ),
-              ]);
-            }),
-            const SizedBox(height: 10),
-            LoclButton(
-              label: 'Zum Spot', icon: Icons.place_outlined, expand: true, variant: LoclButtonVariant.dark,
-              onPressed: () => LoclRoutes.spot(context, spot),
+                ),
+            ]);
+          }),
+        ),
+        // Text direkt aufs Bild, darunter der Ort zum Hingehen.
+        Positioned(
+          left: 16, right: 76, bottom: MediaQuery.paddingOf(context).bottom + 18,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (m.caption != null && m.caption!.trim().isNotEmpty)
+              Text(m.caption!,
+                  style: LoclType.textStrong.copyWith(
+                    color: LoclColors.pureWhite, fontSize: 18, height: 1.3,
+                    shadows: const [Shadow(color: Color(0x99000000), blurRadius: 8)],
+                  )),
+            // Bildnachweis (CC-Lizenz) nur als kleines "i", Text auf Antippen.
+            if (m.credit != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: MediaCredit(m.credit!, light: true),
+              ),
+            const SizedBox(height: 12),
+            GestureDetector(
+              onTap: () => LoclRoutes.spot(context, spot),
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(12, 9, 14, 9),
+                decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(999)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  DaleIcon(DaleIcons.place, size: 18, color: LoclColors.pink),
+                  const SizedBox(width: 6),
+                  Flexible(child: Text('Zum Spot · ${spot.name}', maxLines: 1, overflow: TextOverflow.ellipsis,
+                      style: LoclType.textStrong.copyWith(color: const Color(0xFF111111), fontSize: 14))),
+                ]),
+              ),
             ),
           ]),
         ),

@@ -13,11 +13,10 @@ class LevelBadge extends StatelessWidget {
     final store = context.store;
     final mine = person.id == store.userId;
     final b = computeBadges(mine ? store.myStats : pseudoStats(person));
-    final top = ([...b]..sort((x, y) => y.tier.compareTo(x.tier))).first;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(8)),
-      child: Text('${top.tier > 0 ? '${top.def.emoji} ' : ''}Lvl ${levelOf(b)}',
+      child: Text(levelName(levelOf(b)),
           style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pink)),
     );
   }
@@ -25,7 +24,7 @@ class LevelBadge extends StatelessWidget {
 
 /// Badge-Raster mit Fortschritt, für das eigene Profil und Profile anderer.
 class BadgesSection extends StatelessWidget {
-  const BadgesSection({super.key, required this.badges, this.streak, this.title = 'Deine Badges'});
+  const BadgesSection({super.key, required this.badges, this.streak, this.title = 'Deine Abzeichen'});
   final List<EarnedBadge> badges;
   final int? streak;
   final String title;
@@ -51,7 +50,7 @@ class BadgesSection extends StatelessWidget {
         const SizedBox(height: 12),
         GridView.count(
           crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 0.86,
+          mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 0.86 / MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 1.6),
           children: [
             for (final b in badges)
               GestureDetector(
@@ -95,7 +94,7 @@ class WeeklyQuest extends StatelessWidget {
     final tasks = [
       ('Einen neuen Spot besuchen', st['kenner']! > 0),
       ('Einen Moment vor Ort posten', st['moment']! > 0),
-      ('Bei einem Treffen mitmachen', st['mitnehmer']! > 0),
+      ('Bei einer Aktivität mitmachen', st['mitnehmer']! > 0),
     ];
     final done = tasks.where((t) => t.$2).length;
     return SoftCard(

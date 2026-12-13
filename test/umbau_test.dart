@@ -1,0 +1,226 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mingalive/app/data/live_now.dart';
+import 'package:mingalive/app/data/share_links.dart';
+import 'package:mingalive/app/data/locl_store.dart';
+import 'package:mingalive/app/data/models.dart';
+import 'package:mingalive/app/locl_app.dart';
+import 'package:mingalive/app/widgets/home_parts.dart';
+import 'package:mingalive/app/widgets/meetup_card.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'fake_api.dart';
+
+/// Tests zum Umbau "Aktivitäten zuerst" (13.12.).
+void main() {
+  late FakeLoclApi api;
+  late LoclStore store;
+
+  LoclStore makeStore({String? uid}) {
+    api = FakeLoclApi(uid: uid);
+    return LoclStore(api: api, locator: () async => (48.1374, 11.5755), clock: () => DateTime(2026, 12, 10, 12));
+  }
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    store = makeStore(uid: 'u1');
+  });
+
+  Future<void> phone(WidgetTester tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  Future<void> settle(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
+  LoclSpot spot(String name, {String type = 'cafe', double? rating, int? count}) =>
+      LoclSpot(id: name, placeId: name, category: 'cafe', lat: 48.1, lng: 11.5, info: PlaceInfo(name: name, type: type, rating: rating, ratingCount: count));
+
+  group('Qualität und Ketten', () {
+    test('Gutes Café schlägt Kette mit vielen Bewertungen', () {
+      final cafe = spot('Café Kosmos', rating: 4.7, count: 300);
+      final chain = spot('Irgendein Laden', rating: 4.3, count: 8000);
+      expect(spotQuality(cafe), greaterThan(spotQuality(chain)));
+    });
+
+    test('Fast Food, Supermarkt und bekannte Ketten sind raus', () {
+      expect(spot('Burgerbude', type: 'fast_food_restaurant').isJunk, isTrue);
+      expect(spot('Markt', type: 'supermarket').isJunk, isTrue);
+      expect(spot("McDonald's Sendlinger Tor").isJunk, isTrue);
+      expect(spot('Starbucks Marienplatz').isJunk, isTrue);
+      expect(spot('Café Frischhut').isJunk, isFalse);
+      expect(LoclSpot(id: 'x', placeId: 'x', category: 'cafe', hidden: true).isJunk, isTrue);
+    });
+  });
+
+  group('Reihenfolge', () {
+    test('Freunde > Aktivitäten > Event > Menge', () {
+      final friend = Ranking.score(friends: 1);
+      final acts = Ranking.score(acts: 2);
+      final event = Ranking.score(event: true);
+      final crowd = Ranking.score(busy: 2);
+      expect(friend, greaterThan(acts));
+      expect(acts, greaterThan(event));
+      expect(event, greaterThan(crowd));
+    });
+
+    testWidgets('Aktivität mit Freund vor fremder Aktivität', (tester) async {
+      await store.signedInChanged();
+      final live = LiveNow(store);
+      final stranger = LoclMeetup(id: 'a', host: const LoclPerson(id: 'x', name: 'Max'), startsAt: store.now.add(const Duration(minutes: 30)));
+      final withFriend = LoclMeetup(id: 'b', host: FakeLoclApi.lena, startsAt: store.now.add(const Duration(hours: 5)));
+      store.following.add('u2');
+      expect(live.rankMeetup(withFriend), greaterThan(live.rankMeetup(stranger)));
+    });
+  });
+
+  testWidgets('Home: Deine Leute, Was geht gerade?, Mach mit; Schalter öffnet Karte', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    expect(find.text('Deine Leute'), findsOneWidget);
+    expect(find.text('Was geht gerade?'), findsOneWidget);
+    expect(find.text('Für dich'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Mach mit'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Mach mit'), findsOneWidget);
+    expect(find.byType(StartPlusButton), findsWidgets);
+    // Kein Events-Abschnitt mehr auf Home.
+    expect(find.text('Events'), findsNothing);
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Karte').first);
+    await settle(tester);
+    expect(find.text('Deine Leute'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Glocke zeigt Deine Pläne und Mitteilungen', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Deine Pläne und Mitteilungen'));
+    await settle(tester);
+    expect(find.text('Deine Pläne'), findsWidgets);
+    expect(find.text('Mitteilungen'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Entdecken und Community nach dem Umbau', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Entdecken').last);
+    await settle(tester);
+    expect(find.text('Plan mir den Tag'), findsOneWidget);
+    expect(find.text('Diese Woche'), findsOneWidget);
+    expect(find.text('Feierabend-Drinks'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Community').last);
+    await settle(tester);
+    expect(find.text('Deine Gruppen'), findsOneWidget);
+    expect(find.text('Isarläufer'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('Test-Schalter App leer blendet Bots aus', () async {
+    const bot = LoclPerson(id: 'b', name: 'Bot', isDemo: true);
+    const real = LoclPerson(id: 'r', name: 'Echt');
+    store.meetups = [LoclMeetup(id: 'm1', host: bot, activity: 'Tennis'), LoclMeetup(id: 'm2', host: real, activity: 'Kaffee')];
+    store.live = {'s': 5};
+    await store.setDemoHidden(true);
+    expect(store.meetups.map((m) => m.id), ['m2']);
+    expect(store.live, isEmpty);
+    await store.setDemoHidden(false);
+    expect(store.meetups.length, 2);
+    expect(store.live['s'], 5);
+  });
+
+  testWidgets('Pin-Zeile: Aktivität bald, sonst nichts erfunden', (tester) async {
+    await store.signedInChanged();
+    final s = LoclSpot(id: 'sx', placeId: 'px', category: 'sport', lat: 48.1, lng: 11.5);
+    expect(LiveNow(store).pinLine(s), isNull);
+    store.meetups = [LoclMeetup(id: 'm', host: const LoclPerson(id: 'x', name: 'Max'), spotId: 'sx', activity: 'Bouldern', startsAt: store.now.add(const Duration(minutes: 40)))];
+    final live = LiveNow(store);
+    expect(live.pinLine(s), 'Bouldern in 40 Min.');
+    expect(live.openActs('sx'), 1);
+  });
+
+  testWidgets('Figur zeigt Profilbild-Kopf und Shirt-Farbe', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Center(child: PersonFigure(person: LoclPerson(id: 'u', name: 'Lena', figure: 3)))));
+    final paint = tester.widget<CustomPaint>(find.descendant(of: find.byType(PersonFigure), matching: find.byType(CustomPaint)).first);
+    expect((paint.painter! as FigureBodyPainter).color, figureColors[3]);
+  });
+
+  test('Teilen-Links: Aktivität und Profil, fremde Links nicht', () {
+    const base = 'https://dale.app';
+    expect(ShareLinks.targetOf(Uri.parse('https://dale.app/a/abc-123'), base: base), {'type': 'meetup', 'id': 'abc-123'});
+    expect(ShareLinks.targetOf(Uri.parse('https://www.dale.app/@lena'), base: base), {'type': 'username', 'name': 'lena'});
+    expect(ShareLinks.targetOf(Uri.parse('dale://a/xyz'), base: base), {'type': 'meetup', 'id': 'xyz'});
+    expect(ShareLinks.targetOf(Uri.parse('https://example.com/a/abc'), base: base), isNull);
+    expect(ShareLinks.targetOf(Uri.parse('https://dale.app/datenschutz'), base: base), isNull);
+    expect(ShareLinks.targetOf(Uri.parse('com.masdjedi.loclspots://share'), base: base), {'type': 'shared'});
+    expect(ShareLinks.targetOf(Uri.parse('com.masdjedi.loclspots://share?text=https%3A%2F%2Fvm.tiktok.com%2Fabc'), base: base),
+        {'type': 'shared', 'text': 'https://vm.tiktok.com/abc'});
+  });
+
+  test('Geteilter Link wird zur Aktivitäts-Beschreibung (max. 140 Zeichen)', () {
+    expect(sharedNote('https://vm.tiktok.com/abc'), 'Wer kommt mit? https://vm.tiktok.com/abc');
+    expect(sharedNote('x' * 500).length, 140);
+  });
+
+  testWidgets('Orts-Blatt: Andrang-Zeilen, Aktivität mit Bin dabei, Ganze Seite', (tester) async {
+    await phone(tester);
+    await store.signedInChanged();
+    final s = LoclSpot(id: 'sx', placeId: 'px', category: 'sport', lat: 48.1, lng: 11.5, info: const PlaceInfo(name: 'Boulderwelt'));
+    var opened = false;
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    store.meetups = [
+      LoclMeetup(id: 'm', host: const LoclPerson(id: 'x', name: 'Max'), spotId: 'sx', activity: 'Bouldern', note: 'Bouldern für Anfänger', startsAt: store.now.add(const Duration(minutes: 40)))
+    ];
+    final ctx = tester.element(find.text('Deine Leute'));
+    showPlaceSheet(ctx, s, onOpen: () => opened = true);
+    await settle(tester);
+    expect(find.text('Boulderwelt'), findsWidgets);
+    expect(find.text('Bin dabei'), findsOneWidget);
+    expect(find.text('Ganze Seite'), findsOneWidget);
+    await tester.tap(find.text('Ganze Seite'));
+    await settle(tester);
+    expect(opened, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Aktivitäts-Seite: Wann/Wo/Plätze, freie Plätze, Chat-Hinweis', (tester) async {
+    await phone(tester);
+    await store.signedInChanged();
+    final m = LoclMeetup(id: 'm2', host: const LoclPerson(id: 'x', name: 'Max'), activity: 'Tennis', note: 'Wer spielt Tennis?', spotsNeeded: 3, startsAt: store.now.add(const Duration(hours: 2)));
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    showMeetup(tester.element(find.text('Deine Leute')), m);
+    await settle(tester);
+    expect(find.text('Wer spielt Tennis?'), findsOneWidget);
+    expect(find.text('Wann'), findsOneWidget);
+    expect(find.text('Plätze'), findsOneWidget);
+    expect(find.text('Noch 3'), findsOneWidget);
+    expect(find.text('frei'), findsNWidgets(3));
+    expect(find.textContaining('Postfach'), findsOneWidget);
+    expect(find.text('Bin dabei'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Entdecken: Top-Listen als ein Block, Alle öffnet alle Listen', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Entdecken').last);
+    await settle(tester);
+    expect(find.text('Top-Listen'), findsOneWidget);
+    expect(find.textContaining('Beste Orte'), findsNothing);
+    await tester.scrollUntilVisible(find.text('Listen von Leuten'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Listen von Leuten'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

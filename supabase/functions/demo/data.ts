@@ -28,15 +28,14 @@ export const LISTS: ListDef[] = [
     { name: "Ohana Tagescafé", note: "Bowls und Sonne auf der Terrasse." },
     { name: "Café Dankl", note: "Klein, gemütlich, Haidhausen." },
   ]},
-  { owner: "david.neu", title: "Neu in München", emoji: "✨", description: "Frisch eröffnet und schon Gesprächsthema.", places: [
+  { owner: "david.neu", title: "Frisch eröffnet", emoji: "✨", description: "Neu in der Stadt und schon Gesprächsthema.", places: [
     { name: "Orfanos Croissanterie", note: "Croissants, für die Leute Schlange stehen." },
     { name: "Florentine Tagesbar", note: "Morgens Kaffee, abends Wein." },
-    { name: "Herr Bartels", note: "Neue Bar mit sehr guten Drinks." },
-    { name: "SPIN Bar München", note: "Ping-Pong und Drinks, gut für Gruppen." },
+    { name: "SPIN Bar München", note: "Hi-Fi-Bar: Vinyl, gute Boxen, Drinks." },
     { name: "Casele München", note: "Italienisch, gemütlich, neu." },
   ]},
   { owner: "felix.dach", title: "Über den Dächern", emoji: "🌇", description: "Rooftops und Terrassen für den Sonnenuntergang.", places: [
-    { name: "Fitzroy Rooftop", note: "Bester Blick auf die Frauenkirche." },
+    { name: "Fitzroy Rooftop", note: "Rooftop im Werksviertel, weiter Blick über die Stadt." },
     { name: "Frau im Mond", note: "Terrasse mitten in der Stadt." },
     { name: "The LOUIS Roof Terrace", note: "Schick, mit Blick auf den Viktualienmarkt." },
     { name: "Deutsche Eiche Dachterrasse", note: "Entspannt, Glockenbach-Vibes." },

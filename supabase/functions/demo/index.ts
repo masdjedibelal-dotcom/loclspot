@@ -10,6 +10,8 @@ import { extraBots, GROUPS, groupChatter, dmReply, OPENERS } from "./social.ts";
 import { makeLife } from "./life.ts";
 import { listMedia } from "./media.ts";
 import { faceCheck, faces } from "./faces.ts";
+import { curated } from "./curated.ts";
+import { category } from "./cats.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -17,18 +19,6 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 // SHA-256 des Demo-Schlüssels (der Schlüssel selbst steht nicht im Code)
 const SECRET_SHA256 = "1853170d0c4ff26e7587b9365754339779eab57366234be95fd6238127bcc5fa";
 const UA = { "User-Agent": "locl-demo/1.0 (https://github.com/masdjedibelal-dotcom/loclspot)" };
-
-function category(t: string): string {
-  const x = t ?? "";
-  if (/cafe|coffee|bakery|breakfast|brunch|tea_house|dessert|confectionery/.test(x)) return "cafe";
-  if (/night_club|live_music/.test(x)) return "nightlife";
-  if (/beer_garden/.test(x)) return "outdoor";
-  if (/bar|pub/.test(x)) return "bar";
-  if (/park|beach|garden|hiking|lake|river|market|plaza|tourist_attraction|observation/.test(x)) return "outdoor";
-  if (/museum|gallery|theater|cinema/.test(x)) return "culture";
-  if (/restaurant|food|meal/.test(x)) return "food";
-  return "other";
-}
 
 // ---------- Spots über Google auflösen ----------
 async function resolvePlace(name: string): Promise<{ id: string; lat: number; lng: number; category: string } | null> {
@@ -52,7 +42,7 @@ async function resolvePlace(name: string): Promise<{ id: string; lat: number; ln
   });
   const p = (await res.json()).places?.[0];
   if (!p?.location) return null;
-  const cat = category([p.primaryType, ...(p.types ?? [])].join(" "));
+  const cat = category(p.primaryType, p.types ?? []);
   const { data: spot, error } = await db.from("spots").upsert({
     google_place_id: p.id, category: cat, city: "München",
     lat: p.location.latitude, lng: p.location.longitude, location_cached_at: new Date().toISOString(),
@@ -194,21 +184,69 @@ async function answerQuestions(users: string[]) {
   return n;
 }
 
-/** Postet einen Moment mit Wikimedia-Foto für einen Bot am Spot. Gibt die Moment-ID zurück. */
+// ---------- Echte Fotos vom Ort (Belal 13.12.) ----------
+// 1) Commons-Foto, das höchstens 150 m vom Ort aufgenommen wurde (frei lizenziert, mit Nachweis).
+// 2) Sonst das Google-Foto des Orts, nur live in der App geladen ("gplace/<place_id>"),
+//    nie gespeichert. Nur für Test-Bots (is_demo). Keine Textsuche mehr (lieferte falsche Bilder).
+const usedGeo = new Set<string>();
+async function geoPhoto(lat: number, lng: number): Promise<{ url: string; credit: string } | null> {
+  const u = new URL("https://commons.wikimedia.org/w/api.php");
+  Object.entries({
+    action: "query", format: "json", generator: "geosearch", ggscoord: `${lat}|${lng}`, ggsradius: "150",
+    ggsnamespace: "6", ggslimit: "30", prop: "imageinfo", iiprop: "url|extmetadata|size", iiurlwidth: "1080",
+  }).forEach(([k, v]) => u.searchParams.set(k, v));
+  const r = await fetch(u, { headers: UA });
+  if (!r.ok) return null;
+  const pages = Object.values((await r.json()).query?.pages ?? {}) as any[];
+  const strip = (x: string) => String(x ?? "").replace(/<[^>]+>/g, "").trim();
+  const ok = pages
+    .map((p) => p.imageinfo?.[0])
+    .filter((i) => i?.thumburl && i.width >= 800 && /\.jpe?g$/i.test(new URL(i.url).pathname))
+    .filter((i) => !/map|karte|plan|logo|schild|sign|wappen|abfall|müll|muell|toilet|19\d\d|18\d\d/i.test(decodeURIComponent(new URL(i.url).pathname)))
+    .filter((i) => {
+      const lic = String(i.extmetadata?.LicenseShortName?.value ?? "");
+      return /^(cc0|public domain|cc by|cc-by|pd)/i.test(lic) && !/nc|nd/i.test(lic);
+    })
+    .filter((i) => !usedGeo.has(i.thumburl));
+  if (!ok.length) return null;
+  const i = ok[Math.floor(Math.random() * Math.min(ok.length, 6))];
+  usedGeo.add(i.thumburl);
+  const credit = `Foto: ${strip(i.extmetadata?.Artist?.value) || "Wikimedia Commons"} · ${strip(i.extmetadata?.LicenseShortName?.value) || "CC"} · Wikimedia Commons`;
+  return { url: i.thumburl, credit: credit.slice(0, 200) };
+}
+
+const USE_COMMONS = false;
+
+/** Postet einen Moment mit echtem Foto vom Ort für einen Bot. Gibt die Moment-ID zurück. */
 async function postMoment(uid: string, p: { name: string; spot: { id: string; lat: number; lng: number; category: string } }, caption: string) {
-  const photo = (p.name ? await commonsPhoto(p.name + " München") : null) ?? (await commonsPhoto(`Munich ${p.spot.category}`));
-  if (!photo) return null;
-  const img = await fetch(photo.url, { headers: UA });
-  if (!img.ok) return null;
-  const path = `${uid}/demo-${Date.now()}.jpg`;
-  const up = await db.storage.from("moments").upload(path, await img.arrayBuffer(), { contentType: "image/jpeg" });
-  if (up.error) return null;
+  let path: string | null = null;
+  let credit = "";
+  // Belal 13.12. 16:30: nur Google-Fotos vom jeweiligen Ort (Commons-Geofotos aus).
+  const photo = USE_COMMONS ? await geoPhoto(p.spot.lat, p.spot.lng).catch(() => null) : null;
+  if (photo) {
+    const img = await fetch(photo.url, { headers: UA });
+    if (img.ok) {
+      const file = `${uid}/demo-${Date.now()}.jpg`;
+      const up = await db.storage.from("moments").upload(file, await img.arrayBuffer(), { contentType: "image/jpeg" });
+      if (!up.error) { path = file; credit = photo.credit; }
+    }
+  }
+  if (!path) {
+    const { data: sp } = await db.from("spots").select("google_place_id").eq("id", p.spot.id).maybeSingle();
+    if (!sp?.google_place_id) return null;
+    path = `gplace/${sp.google_place_id}`;
+    credit = "Foto: Google Maps";
+  }
   const { data, error } = await db.from("moments").insert({
     author_id: uid, spot_id: p.spot.id, media_path: path, media_type: "image",
-    caption: (caption || pick(CAPTIONS[p.spot.category] ?? CAPTIONS.other)).slice(0, 200), media_credit: photo.credit,
+    caption: (caption || pick(CAPTIONS[p.spot.category] ?? CAPTIONS.other)).slice(0, 200), media_credit: credit,
     posted_lat: p.spot.lat, posted_lng: p.spot.lng,
   }).select("id").single();
-  if (error) { console.error("moment", error.message); await db.storage.from("moments").remove([path]); return null; }
+  if (error) {
+    console.error("moment", error.message);
+    if (!path.startsWith("gplace/")) await db.storage.from("moments").remove([path]);
+    return null;
+  }
   return data.id as string;
 }
 
@@ -301,7 +339,6 @@ async function createBot(b: { username: string; name: string; bio: string; inter
   return data.user.id;
 }
 
-const LIST_TITLES = ["Meine Lieblingscafés", "Date-Spots", "Sonntagsrunde", "Für Besuch von außerhalb", "Nach dem Sport", "Regenwetter-Plan"];
 
 async function social(friendId?: string) {
   const log: string[] = [];
@@ -319,18 +356,7 @@ async function social(friendId?: string) {
     last_visit_at: new Date(Date.now() - Math.random() * 40 * 86400e3).toISOString(),
   });
   if (visits.length) await db.from("spot_visits").upsert(visits, { onConflict: "user_id,spot_id" });
-  for (let i = 0; i < LIST_TITLES.length; i++) {
-    const owner = extra[(i * 5) % extra.length];
-    if (!owner) continue;
-    const { data: ex } = await db.from("lists").select("id").eq("owner_id", owner).eq("title", LIST_TITLES[i]).maybeSingle();
-    if (ex) continue;
-    const { data: l } = await db.from("lists").insert({ owner_id: owner, title: LIST_TITLES[i], is_public: true, emoji: pick(["☕", "💘", "🌿", "🍻", "🏃", "🌧️"]) }).select("id").single();
-    if (!l) continue;
-    const picks = spotIds.filter(() => Math.random() < 0.15).slice(0, 7);
-    if (picks.length) await db.from("list_spots").upsert(picks.map((sid: string, k: number) => ({ list_id: l.id, spot_id: sid, position: k })), { onConflict: "list_id,spot_id" });
-    const fans = users.filter((x) => x !== owner && Math.random() < 0.3).map((x) => ({ user_id: x, list_id: l.id }));
-    if (fans.length) await db.from("list_follows").upsert(fans, { ignoreDuplicates: true });
-  }
+  // Keine Zufallslisten mehr: Listen nur noch mit passenden Orten (LISTS oder Tagespläne).
   // Bots folgen sich gegenseitig (dichter)
   const follows = [];
   for (const a of extra) for (const b of users) if (a !== b && Math.random() < 0.2) follows.push({ follower_id: a, followee_id: b });
@@ -514,6 +540,7 @@ Deno.serve(async (req) => {
       : body.action === "facecheck" ? await faceCheck(db)
       : body.action === "faces" ? await faces(db, Math.min(Number(body.max) || 8, 15))
       : body.action === "listmedia" ? await listMedia(db, { videos: Number(body.videos ?? 0), force: !!body.force })
+      : body.action === "curated" ? await curated(db, { write: !!body.write })
       : body.action === "clear" ? await clear()
       : body.action === "social" ? await social(typeof body.friend === "string" ? body.friend : undefined)
       : body.action === "dm" ? await (async () => { const ids = await botIds(); return { replies: await dmTick(ids), meetups: await meetupTick(ids) }; })()

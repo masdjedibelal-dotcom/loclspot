@@ -4,8 +4,12 @@ import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
+import '../widgets/avatar_stack.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
+import '../widgets/invite.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 /// Ein Event: wann, wo, wer kommt, zusagen.
 class EventScreen extends StatefulWidget {
@@ -41,17 +45,29 @@ class _EventScreenState extends State<EventScreen> {
     });
   }
 
-  Future<void> _toggle() async {
+  Future<void> _toggle({bool interested = false}) async {
     if (!await ensureSignedIn(context, reason: 'Melde dich an, um zuzusagen.')) return;
     if (!mounted) return;
     setState(() => _busy = true);
+    HapticFeedback.lightImpact();
     try {
-      await context.store.toggleGoing(_event);
+      final store = context.store;
+      interested ? await store.toggleInterested(_event) : await store.toggleGoing(_event);
       await _load();
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt.');
+    } catch (e) {
+      if (mounted) showLoclSnack(context, errorText(e));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Color _onHead(Color color) => _event.imageUrl != null ? LoclColors.pureWhite : LoclColors.onColor(color);
+
+  Future<void> _openTickets() async {
+    final u = Uri.tryParse(_event.ticketUrl ?? '');
+    if (u == null) return;
+    if (!await launchUrl(u, mode: LaunchMode.externalApplication) && mounted) {
+      showLoclSnack(context, 'Link ließ sich nicht öffnen.');
     }
   }
 
@@ -59,6 +75,7 @@ class _EventScreenState extends State<EventScreen> {
   Widget build(BuildContext context) {
     final store = context.store;
     final going = store.isGoing(_event.id);
+    final interested = store.isInterested(_event.id);
     final spot = _spot;
     final color = spot?.mood.color ?? LoclColors.violet;
     return Scaffold(
@@ -66,9 +83,26 @@ class _EventScreenState extends State<EventScreen> {
       body: Stack(children: [
         ListView(padding: EdgeInsets.zero, children: [
           Container(
-            color: color,
-            padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + 70, 20, 28),
+            decoration: BoxDecoration(
+              color: _event.imageUrl != null ? Colors.black : color,
+              image: _event.imageUrl != null
+                  ? DecorationImage(
+                      image: NetworkImage(_event.imageUrl!),
+                      fit: BoxFit.cover,
+                      colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.45), BlendMode.darken),
+                    )
+                  : null,
+            ),
+            padding: EdgeInsets.fromLTRB(20, MediaQuery.paddingOf(context).top + (_event.imageUrl != null ? 150 : 70), 20, 28),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (_event.isOfficial)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    [if (_event.categoryLabel != null) _event.categoryLabel!, _event.source == 'dale' ? 'dale-Tipp' : 'Offizielles Event'].join(' · ').toUpperCase(),
+                    style: LoclType.meta.copyWith(color: _onHead(color), fontWeight: FontWeight.w800, letterSpacing: 0.6),
+                  ),
+                ),
               if (_event.isLive(store.now))
                 Container(
                   margin: const EdgeInsets.only(bottom: 10),
@@ -76,10 +110,10 @@ class _EventScreenState extends State<EventScreen> {
                   decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(999)),
                   child: Text('Läuft gerade', style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800)),
                 ),
-              Text(_event.title, style: LoclType.title.copyWith(color: LoclColors.onColor(color))),
+              Text(_event.title, style: LoclType.title.copyWith(color: _onHead(color))),
               const SizedBox(height: 8),
-              Text('${_event.dateText} · ${_event.timeText}',
-                  style: LoclType.textStrong.copyWith(color: LoclColors.onColor(color))),
+              Text(_event.headlineOn(store.now),
+                  style: LoclType.textStrong.copyWith(color: _onHead(color))),
             ]),
           ),
           Padding(
@@ -90,7 +124,7 @@ class _EventScreenState extends State<EventScreen> {
                   color: LoclColors.cream,
                   onTap: () => LoclRoutes.spot(context, spot),
                   child: Row(children: [
-                    const Icon(Icons.place_outlined),
+                    const DaleIcon(DaleIcons.place),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -101,6 +135,24 @@ class _EventScreenState extends State<EventScreen> {
                     const Icon(Icons.chevron_right_rounded),
                   ]),
                 ),
+              if (_event.ticketUrl != null) ...[
+                const SizedBox(height: 10),
+                SoftCard(
+                  color: LoclColors.lilac,
+                  onTap: _openTickets,
+                  child: Row(children: [
+                    Icon(_event.sellsTickets ? Icons.confirmation_number_outlined : Icons.info_outline_rounded),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(_event.sellsTickets ? 'Tickets' : 'Mehr Infos', style: LoclType.card.copyWith(fontSize: 16)),
+                        Text([if (_event.priceText != null) _event.priceText!, 'bei ${_event.sourceLabel}'].join(' · '), style: LoclType.meta),
+                      ]),
+                    ),
+                    const Icon(Icons.open_in_new_rounded, size: 20),
+                  ]),
+                ),
+              ],
               if (_event.groupName != null) ...[
                 const SizedBox(height: 10),
                 Text('Gruppe: ${_event.groupName}', style: LoclType.textStrong),
@@ -117,53 +169,83 @@ class _EventScreenState extends State<EventScreen> {
                 const SizedBox(height: 14),
                 Text(_event.description!, style: LoclType.text),
               ],
+              if (_event.attribution != null) ...[
+                const SizedBox(height: 10),
+                Text(_event.attribution!, style: LoclType.meta.copyWith(fontSize: 11)),
+              ],
               const SizedBox(height: 18),
               // Gesuche zu diesem Event (von Leuten, getrennt vom offiziellen Event).
               Row(children: [
-                const Expanded(child: LoclSectionLabel('Wer kommt mit?')),
+                const Expanded(child: LoclSectionLabel('Aktivitäten')),
                 TextButton(
                   onPressed: () => startMeetup(context, store.spot(_event.spotId), event: _event),
-                  child: Text('+ Leute suchen', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
+                  child: Text('+ Aktivität starten', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14)),
                 ),
               ]),
               Builder(builder: (context) {
                 final gesuche = store.meetups.where((m) => m.eventId == _event.id).toList();
                 if (gesuche.isEmpty) {
-                  return Text('Noch niemand sucht Begleitung. Du willst nicht allein hin? Such Leute.', style: LoclType.meta.copyWith(fontSize: 14));
+                  return const EmptyLine('Noch keine Aktivität zu diesem Event');
                 }
                 return Column(children: [
                   for (final m in gesuche) Padding(padding: const EdgeInsets.only(bottom: 8), child: MeetupCard(meetup: m, showSpot: false, width: null)),
                 ]);
               }),
               const SizedBox(height: 18),
-              LoclSectionLabel('${_event.going} sind dabei'),
+              LoclSectionLabel(_event.going == 0 ? 'Noch keine Zusagen' : '${_event.going} gehen hin'),
+              if (_event.interested > 0)
+                Padding(padding: const EdgeInsets.only(top: 2), child: Text('${_event.interested} interessiert', style: LoclType.meta)),
               const SizedBox(height: 8),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final p in _people)
-                  GestureDetector(
-                    onTap: () => LoclRoutes.person(context, p),
-                    child: Chip(
-                      avatar: personAvatarOf(p, size: 24),
-                      label: Text(p.firstName, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
-                      backgroundColor: LoclColors.lilac,
-                      side: BorderSide.none,
-                      shape: const StadiumBorder(),
-                    ),
-                  ),
-              ]),
+              if (_people.isNotEmpty)
+                AvatarStack(
+                  people: _people,
+                  total: _event.going > _people.length ? _event.going : _people.length,
+                  size: 38,
+                  suffix: 'Alle ansehen',
+                  onTap: () => showPeopleSheet(context, title: 'Dabei', people: _people),
+                ),
             ]),
           ),
         ]),
         SafeArea(child: const Padding(padding: EdgeInsets.fromLTRB(14, 8, 14, 0), child: BackButtonRound(glass: true))),
         Positioned(
           left: 16, right: 16, bottom: MediaQuery.paddingOf(context).bottom + 16,
-          child: LoclButton(
-            label: going ? 'Du bist dabei' : 'Ich bin dabei',
-            icon: going ? Icons.check_rounded : Icons.add_rounded,
-            variant: going ? LoclButtonVariant.success : LoclButtonVariant.primary,
-            expand: true,
-            onPressed: _busy ? null : _toggle,
-          ),
+          child: Row(children: [
+            Expanded(
+              child: LoclButton(
+                label: 'Interessiert',
+                icon: interested ? Icons.star_rounded : Icons.star_outline_rounded,
+                variant: LoclButtonVariant.soft,
+                expand: true,
+                onPressed: _busy ? null : () => _toggle(interested: true),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: LoclButton(
+                label: going ? 'Ich gehe hin ✓' : 'Ich gehe hin',
+                variant: going ? LoclButtonVariant.success : LoclButtonVariant.primary,
+                expand: true,
+                onPressed: _busy ? null : _toggle,
+              ),
+            ),
+            if (spot != null) ...[
+              const SizedBox(width: 8),
+              Semantics(
+                button: true,
+                label: 'Freunde einladen',
+                child: Material(
+                  color: LoclColors.lilac,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => inviteFriends(context, spot, what: _event.title, at: _event.start),
+                    child: SizedBox(width: 52, height: 52, child: DaleIcon(DaleIcons.invite, size: 20, color: LoclColors.ink)),
+                  ),
+                ),
+              ),
+            ],
+          ]),
         ),
       ]),
     );

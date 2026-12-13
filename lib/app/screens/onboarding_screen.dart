@@ -37,18 +37,18 @@ class _InterestsScreenState extends State<InterestsScreen> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
-                    value: 0.66, minHeight: 8,
+                    value: 0.33, minHeight: 8,
                     backgroundColor: LoclColors.lilac, color: LoclColors.pink,
                   ),
                 ),
               ),
               const SizedBox(width: 12),
-              Text('2 von 3', style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
+              Text('1 von 3', style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
             ]),
             const SizedBox(height: 18),
             Text('Worauf hast du Lust?', style: LoclType.title),
             const SizedBox(height: 10),
-            Text('Wähl mindestens drei. Daraus sortieren wir die Spots in deiner Nähe.',
+            Text('Wähl mindestens drei. Danach schlagen wir dir Spots, Aktivitäten und Gruppen vor.',
                 style: LoclType.text.copyWith(color: LoclColors.grey)),
             const SizedBox(height: 18),
             Expanded(
@@ -83,18 +83,27 @@ class _InterestsScreenState extends State<InterestsScreen> {
   }
 }
 
-/// Interessen zur Auswahl beim Start.
+/// Interessen zur Auswahl beim Start. Belal 13.12.: ausgewählt muss
+/// man es sehen, deshalb nur kräftige Farben (keine hellen Pastelltöne).
 final loclInterests = [
   ('Kaffee', LoclColors.sun),
-  ('Brunch', LoclColors.blush),
+  ('Brunch', LoclColors.hotPink),
   ('Natur', LoclColors.mint),
   ('Drinks', LoclColors.violet),
-  ('Essen gehen', LoclColors.hotPink),
+  ('Essen gehen', LoclColors.pink),
   ('Kultur', LoclColors.sky),
-  ('Sport', LoclColors.ice),
-  ('Neue Leute', LoclColors.lilac),
+  ('Sport', LoclColors.mint),
+  ('Neue Leute', LoclColors.pink),
   ('Musik', LoclColors.sun),
   ('Flohmarkt', LoclColors.mint),
   ('Laufen', LoclColors.sky),
   ('Rooftops', LoclColors.violet),
+  ('Tennis', LoclColors.mint),
+  ('Fitness', LoclColors.sky),
+  ('Yoga', LoclColors.hotPink),
+  ('Tanzen', LoclColors.pink),
+  ('Bouldern', LoclColors.sun),
+  ('Brettspiele', LoclColors.violet),
+  ('Fotografie', LoclColors.sky),
+  ('Konzerte', LoclColors.violet),
 ];
