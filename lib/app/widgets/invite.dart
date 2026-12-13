@@ -297,7 +297,7 @@ class _InviteSheetState extends State<_InviteSheet> {
                   Padding(padding: const EdgeInsets.only(top: 4, bottom: 4), child: Text('Gruppen', style: LoclType.meta)),
                   for (final g in groups)
                     _PickRow(
-                      leading: CircleAvatar(radius: 18, backgroundColor: LoclColors.lilac, child: Icon(DaleIcons.groups, size: 18, color: LoclColors.ink)),
+                      leading: CircleAvatar(radius: 18, backgroundColor: LoclColors.lilac, child: DaleIcon(DaleIcons.groups, size: 18, color: LoclColors.ink)),
                       title: g.name,
                       subtitle: 'Ganze Gruppe',
                       selected: _pickedGroups.contains(g.id),
@@ -399,7 +399,7 @@ class _Picked extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(4, 3, 4, 3),
           decoration: BoxDecoration(color: LoclColors.blush, borderRadius: BorderRadius.circular(999)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (person != null) personAvatarOf(person!, size: 24) else Icon(icon, size: 18, color: LoclColors.pink),
+            if (person != null) personAvatarOf(person!, size: 24) else DaleIcon(icon, size: 18, color: LoclColors.pink),
             const SizedBox(width: 6),
             Text(label, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700)),
             GestureDetector(onTap: onRemove, child: const Padding(padding: EdgeInsets.all(4), child: Icon(Icons.close_rounded, size: 14))),

@@ -97,7 +97,7 @@ class _ShareCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Row(children: [
-                const Icon(DaleIcons.place, size: 16, color: berry),
+                const DaleIcon(DaleIcons.place, size: 16, color: berry),
                 const SizedBox(width: 6),
                 Expanded(child: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: Colors.white, fontSize: 14))),
               ]),

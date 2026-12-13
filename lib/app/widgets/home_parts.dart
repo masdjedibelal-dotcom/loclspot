@@ -56,7 +56,7 @@ class ViewSwitch extends StatelessWidget {
               width: 36,
               height: 30,
               decoration: BoxDecoration(color: active ? const Color(0xFF111111) : Colors.transparent, borderRadius: BorderRadius.circular(15)),
-              child: Icon(icon, size: 17, color: active ? Colors.white : const Color(0xFF6B6B6B)),
+              child: DaleIcon(icon, size: 17, color: active ? Colors.white : const Color(0xFF6B6B6B)),
             ),
           ),
         );
@@ -123,7 +123,7 @@ class FilterPill extends StatelessWidget {
     final text = icon == null
         ? label0
         : Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 17, color: selected ? Colors.white : LoclColors.pink),
+            DaleIcon(icon, size: 17, color: selected ? Colors.white : LoclColors.pink),
             if (showText) ...[const SizedBox(width: 6), label0],
           ]);
     return Semantics(
@@ -190,7 +190,7 @@ class _TickerFace extends StatelessWidget {
           ? null
           : p != null
               ? Text(p.name.isEmpty ? '?' : p.name.characters.first.toUpperCase(), style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111)))
-              : Icon(it.icon ?? DaleIcons.live, size: 16, color: LoclColors.pink),
+              : DaleIcon(it.icon ?? DaleIcons.live, size: 16, color: LoclColors.pink),
     );
     return SizedBox(
       width: 36,
@@ -370,8 +370,8 @@ class PlaceCard extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
                 child: photo == null
-                    ? Icon(categoryIcon(spot.category), color: fg, size: 30)
-                    : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(categoryIcon(spot.category), color: fg, size: 30)),
+                    ? DaleIcon(categoryIcon(spot.category), color: fg, size: 30)
+                    : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(categoryIcon(spot.category), color: fg, size: 30)),
               ),
               if (acts > 0)
                 Positioned(

@@ -152,7 +152,7 @@ Widget _pill(String t, {Color bg = Colors.white, Color fg = const Color(0xFF1111
             width: 28,
             height: 28,
             decoration: BoxDecoration(color: iconBg ?? LoclColors.butter, shape: BoxShape.circle),
-            child: Icon(icon, size: 16, color: fg),
+            child: DaleIcon(icon, size: 16, color: fg),
           ),
           const SizedBox(width: 7),
         ],
@@ -215,7 +215,7 @@ class _ActsVisual extends StatelessWidget {
             decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(26), boxShadow: _shadow),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
               Row(children: [
-                Icon(icon, size: 20, color: const Color(0xFF111111)),
+                DaleIcon(icon, size: 20, color: const Color(0xFF111111)),
                 const SizedBox(width: 6),
                 Text(meta, style: LoclType.meta.copyWith(fontSize: 13, color: const Color(0xFF333333), fontWeight: FontWeight.w700)),
               ]),
@@ -287,7 +287,7 @@ class _MomentVisual extends StatelessWidget {
               width: 76,
               height: 76,
               decoration: BoxDecoration(color: const Color(0xFF111111), shape: BoxShape.circle, boxShadow: _shadow, border: Border.all(color: Colors.white, width: 4)),
-              child: const Icon(DaleIcons.camera, color: Colors.white, size: 32),
+              child: const DaleIcon(DaleIcons.camera, color: Colors.white, size: 32),
             ),
           ),
           Positioned(right: 0, top: 8, child: _pill('24 Std.', icon: Icons.timer_outlined, iconBg: LoclColors.blush, fg: LoclColors.pink)),

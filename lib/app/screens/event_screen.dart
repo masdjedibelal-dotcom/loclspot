@@ -124,7 +124,7 @@ class _EventScreenState extends State<EventScreen> {
                   color: LoclColors.cream,
                   onTap: () => LoclRoutes.spot(context, spot),
                   child: Row(children: [
-                    const Icon(DaleIcons.place),
+                    const DaleIcon(DaleIcons.place),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -240,7 +240,7 @@ class _EventScreenState extends State<EventScreen> {
                   child: InkWell(
                     customBorder: const CircleBorder(),
                     onTap: () => inviteFriends(context, spot, what: _event.title, at: _event.start),
-                    child: SizedBox(width: 52, height: 52, child: Icon(DaleIcons.invite, size: 20, color: LoclColors.ink)),
+                    child: SizedBox(width: 52, height: 52, child: DaleIcon(DaleIcons.invite, size: 20, color: LoclColors.ink)),
                   ),
                 ),
               ),

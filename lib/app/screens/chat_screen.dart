@@ -298,7 +298,7 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Row(children: [
           Expanded(child: Text(label, style: LoclType.menu.copyWith(color: color))),
           const SizedBox(width: 24),
-          Icon(icon, size: 20, color: color),
+          DaleIcon(icon, size: 20, color: color),
         ]),
       ),
     );
@@ -356,7 +356,7 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
           child: Row(children: [
-            Icon(icon, size: 22, color: LoclColors.ink),
+            DaleIcon(icon, size: 22, color: LoclColors.ink),
             const SizedBox(width: 14),
             Text(label, style: LoclType.menu),
           ]),
@@ -475,7 +475,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ? null
                         : IconButton(
                             tooltip: 'Nachricht',
-                            icon: const Icon(DaleIcons.chat),
+                            icon: const DaleIcon(DaleIcons.chat),
                             onPressed: () {
                               Navigator.pop(c);
                               LoclRoutes.dm(context, p);
@@ -515,7 +515,7 @@ class _ChatScreenState extends State<ChatScreen> {
           if (isGroup)
             IconButton(
               tooltip: 'Mitglieder',
-              icon: const Icon(DaleIcons.friends),
+              icon: const DaleIcon(DaleIcons.friends),
               onPressed: () => _showMembers(widget.group!),
             ),
           Builder(
@@ -840,7 +840,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             IconButton(
                               tooltip: 'Foto aufnehmen',
                               onPressed: _sending ? null : () => _sendPhoto(ImageSource.camera),
-                              icon: Icon(DaleIcons.camera, color: LoclColors.grey),
+                              icon: DaleIcon(DaleIcons.camera, color: LoclColors.grey),
                             )
                           else
                             const SizedBox(width: 14),

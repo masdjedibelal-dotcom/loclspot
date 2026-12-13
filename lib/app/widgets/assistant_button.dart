@@ -38,7 +38,7 @@ class AssistantButton extends StatelessWidget {
               Container(
                 width: 36, height: 36,
                 decoration: BoxDecoration(color: LoclColors.violet, shape: BoxShape.circle),
-                child: Icon(DaleIcons.foryou, color: LoclColors.white, size: 18),
+                child: DaleIcon(DaleIcons.foryou, color: LoclColors.white, size: 18),
               ),
               const SizedBox(width: 10),
               Text('Tag planen', style: LoclType.heading),
@@ -83,7 +83,7 @@ class AssistantButton extends StatelessWidget {
               boxShadow: [BoxShadow(color: LoclColors.violet.withValues(alpha: 0.4), blurRadius: 18, offset: const Offset(0, 8))],
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(DaleIcons.foryou, color: LoclColors.white, size: 20),
+              DaleIcon(DaleIcons.foryou, color: LoclColors.white, size: 20),
               const SizedBox(width: 8),
               Text('Tag planen', style: LoclType.textStrong.copyWith(color: LoclColors.white, fontSize: 14)),
             ]),

@@ -47,7 +47,7 @@ class RoundIconButton extends StatelessWidget {
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onPressed,
-        child: SizedBox(width: 44, height: 44, child: Icon(icon, size: 22, color: foreground)),
+        child: SizedBox(width: 44, height: 44, child: DaleIcon(icon, size: 22, color: foreground)),
       ),
     );
     return Semantics(
@@ -221,7 +221,7 @@ class EmptyLine extends StatelessWidget {
         mainAxisSize: center ? MainAxisSize.min : MainAxisSize.max,
         mainAxisAlignment: center ? MainAxisAlignment.center : MainAxisAlignment.start,
         children: [
-          Icon(icon, size: 20, color: LoclColors.grey),
+          DaleIcon(icon, size: 20, color: LoclColors.grey),
           const SizedBox(width: 10),
           Flexible(child: Text(text, style: LoclType.textStrong.copyWith(fontSize: 15, color: LoclColors.grey))),
         ],
@@ -419,7 +419,7 @@ PopupMenuItem<T> loclMenuItem<T>(T value, IconData icon, String label, {bool des
     child: Row(children: [
       Expanded(child: Text(label, style: LoclType.menu.copyWith(color: color))),
       const SizedBox(width: 16),
-      Icon(icon, size: 20, color: color),
+      DaleIcon(icon, size: 20, color: color),
     ]),
   );
 }
@@ -610,7 +610,7 @@ class SpotFallback extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         color: LoclColors.ink.withValues(alpha: 0.06),
         alignment: Alignment.center,
-        child: spot == null ? null : Icon(categoryIcon(spot!.category), size: iconSize, color: LoclColors.ink.withValues(alpha: 0.35)),
+        child: spot == null ? null : DaleIcon(categoryIcon(spot!.category), size: iconSize, color: LoclColors.ink.withValues(alpha: 0.35)),
       );
 }
 
@@ -658,7 +658,7 @@ class SelectPill extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(16)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, size: 15, color: LoclColors.white),
+                DaleIcon(icon, size: 15, color: LoclColors.white),
                 const SizedBox(width: 5),
                 Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.white)),
                 Icon(Icons.expand_more_rounded, size: 18, color: LoclColors.white),

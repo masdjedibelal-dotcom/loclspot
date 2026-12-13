@@ -203,7 +203,7 @@ class _Result extends StatelessWidget {
                 Container(
                   width: 44, height: 44,
                   decoration: BoxDecoration(color: color ?? LoclColors.lilac, borderRadius: BorderRadius.circular(14)),
-                  child: Icon(icon, color: LoclColors.onColor(color ?? LoclColors.lilac), size: 20),
+                  child: DaleIcon(icon, color: LoclColors.onColor(color ?? LoclColors.lilac), size: 20),
                 ),
             const SizedBox(width: 12),
             Expanded(

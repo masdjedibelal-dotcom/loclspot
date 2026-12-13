@@ -144,7 +144,7 @@ class _ListsScreenState extends State<ListsScreen> {
                     width: 40,
                     height: 40,
                     decoration: const BoxDecoration(color: Color(0xFF111111), shape: BoxShape.circle),
-                    child: const Icon(DaleIcons.foryou, color: Colors.white, size: 20),
+                    child: const DaleIcon(DaleIcons.foryou, color: Colors.white, size: 20),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
@@ -308,7 +308,7 @@ class _MoodChip extends StatelessWidget {
               width: 28,
               height: 28,
               decoration: BoxDecoration(color: selected ? bg : Colors.white.withValues(alpha: 0.7), shape: BoxShape.circle),
-              child: Icon(categoryIcon(category), size: 15, color: fg),
+              child: DaleIcon(categoryIcon(category), size: 15, color: fg),
             ),
             const SizedBox(width: 7),
             Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: selected ? Colors.white : const Color(0xFF111111))),
@@ -347,7 +347,7 @@ class _WeekCard extends StatelessWidget {
               height: 110,
               width: double.infinity,
               child: Stack(fit: StackFit.expand, children: [
-                if (img != null) NetImage(img, fit: BoxFit.cover) else Container(color: bg, child: Icon(DaleIcons.today, size: 36, color: fg)),
+                if (img != null) NetImage(img, fit: BoxFit.cover) else Container(color: bg, child: DaleIcon(DaleIcons.today, size: 36, color: fg)),
                 Positioned(
                   left: 8,
                   top: 8,

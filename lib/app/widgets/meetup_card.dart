@@ -402,7 +402,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           for (final s in spots)
             ListTile(
               contentPadding: EdgeInsets.zero,
-              leading: const Icon(DaleIcons.place),
+              leading: const DaleIcon(DaleIcons.place),
               title: Text(s.name, style: LoclType.textStrong),
               subtitle: Text('${s.categoryLabel} · ${s.distanceText}', style: LoclType.meta),
               onTap: () => Navigator.pop(c, s),
@@ -430,7 +430,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
             child: Row(children: [
-              Icon(icon, size: 20, color: LoclColors.ink),
+              DaleIcon(icon, size: 20, color: LoclColors.ink),
               const SizedBox(width: 10),
               Text(title, style: LoclType.text),
               const SizedBox(width: 10),
@@ -453,7 +453,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
           Text('In welcher Gruppe?', style: LoclType.heading),
           for (final g in groups)
-            ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(DaleIcons.groups), title: Text(g.name, style: LoclType.textStrong), onTap: () => Navigator.pop(c, g)),
+            ListTile(contentPadding: EdgeInsets.zero, leading: const DaleIcon(DaleIcons.groups), title: Text(g.name, style: LoclType.textStrong), onTap: () => Navigator.pop(c, g)),
         ]),
       ),
     );
@@ -707,7 +707,7 @@ class MeetupPage extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       child: Row(children: [
-                        Icon(DaleIcons.chat, size: 20, color: LoclColors.ink),
+                        DaleIcon(DaleIcons.chat, size: 20, color: LoclColors.ink),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
@@ -769,7 +769,7 @@ class MeetupPage extends StatelessWidget {
                         if (!await ensureSignedIn(context, reason: 'Melde dich an, um zu schreiben.')) return;
                         if (context.mounted) LoclRoutes.dm(context, m.host);
                       },
-                      icon: Icon(DaleIcons.chat, size: 18, color: LoclColors.grey),
+                      icon: DaleIcon(DaleIcons.chat, size: 18, color: LoclColors.grey),
                       label: Text('Nachricht', style: LoclType.meta.copyWith(fontSize: 13)),
                     ),
                   if (!mine)
@@ -894,12 +894,12 @@ Widget _metaIcons(BuildContext context, LoclMeetup m, bool showSpot, Color c) {
   final style = LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: c);
   final hasPlace = showSpot && where != 'Ort offen';
   return Row(children: [
-    Icon(DaleIcons.clock, size: 13, color: c),
+    DaleIcon(DaleIcons.clock, size: 13, color: c),
     const SizedBox(width: 3),
     Text(m.startsAt == null ? 'offen' : meetupWhen(m, store.now).replaceFirst('Um ', ''), style: style),
     if (hasPlace) ...[
       const SizedBox(width: 8),
-      Icon(DaleIcons.place, size: 13, color: c),
+      DaleIcon(DaleIcons.place, size: 13, color: c),
       const SizedBox(width: 2),
       Flexible(child: Text(where, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
     ],

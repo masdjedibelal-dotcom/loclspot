@@ -69,7 +69,7 @@ class _CityListScreenState extends State<CityListScreen> {
             child: SizedBox(
               height: 190,
               child: Stack(fit: StackFit.expand, children: [
-                Container(color: widget.color, alignment: const Alignment(0.85, 0), child: Icon(categoryIcon(widget.category), size: 90, color: Colors.black.withValues(alpha: 0.12))),
+                Container(color: widget.color, alignment: const Alignment(0.85, 0), child: DaleIcon(categoryIcon(widget.category), size: 90, color: Colors.black.withValues(alpha: 0.12))),
                 if (spots.isNotEmpty && store.coverFor(spots.first) != null)
                   NetImage(store.coverFor(spots.first)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
                 const DecoratedBox(
@@ -87,7 +87,7 @@ class _CityListScreenState extends State<CityListScreen> {
                       child: Text(widget.title.replaceAll(' in der Nähe', ''),
                           maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 28, color: Colors.white)),
                     ),
-                    Icon(categoryIcon(widget.category), color: Colors.white, size: 22),
+                    DaleIcon(categoryIcon(widget.category), color: Colors.white, size: 22),
                   ]),
                 ),
               ]),
@@ -122,8 +122,8 @@ class _CityListScreenState extends State<CityListScreen> {
                       width: 56, height: 56, clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(16)),
                       child: store.coverFor(spots[i]) != null
-                          ? NetImage(store.coverFor(spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Icon(categoryIcon(spots[i].category), color: LoclColors.grey))
-                          : Icon(categoryIcon(spots[i].category), color: LoclColors.grey),
+                          ? NetImage(store.coverFor(spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(categoryIcon(spots[i].category), color: LoclColors.grey))
+                          : DaleIcon(categoryIcon(spots[i].category), color: LoclColors.grey),
                     ),
                     const SizedBox(width: 12),
                     Expanded(

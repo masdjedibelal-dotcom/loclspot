@@ -225,7 +225,7 @@ class _SpotScreenState extends State<SpotScreen> {
                 width: 30,
                 height: 30,
                 decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(10)),
-                child: Icon(icon, size: 17, color: LoclColors.pink),
+                child: DaleIcon(icon, size: 17, color: LoclColors.pink),
               ),
               const SizedBox(width: 10),
             ],
@@ -245,7 +245,7 @@ class _SpotScreenState extends State<SpotScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, size: 16, color: const Color(0xFF111111)),
+                DaleIcon(icon, size: 16, color: const Color(0xFF111111)),
                 const SizedBox(width: 6),
                 Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111))),
               ]),
@@ -261,7 +261,7 @@ class _SpotScreenState extends State<SpotScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(999)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 15, color: color ?? LoclColors.ink),
+            DaleIcon(icon, size: 15, color: color ?? LoclColors.ink),
             const SizedBox(width: 5),
             Text(text, style: LoclType.meta.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: color ?? LoclColors.ink)),
           ]),
@@ -274,7 +274,7 @@ class _SpotScreenState extends State<SpotScreen> {
           child: Stack(fit: StackFit.expand, children: [
             Container(color: bg),
             if (cover != null) NetImage(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
-            else Align(alignment: const Alignment(0.8, 0.1), child: Icon(categoryIcon(s.category), size: 120, color: fg.withValues(alpha: 0.18))),
+            else Align(alignment: const Alignment(0.8, 0.1), child: DaleIcon(categoryIcon(s.category), size: 120, color: fg.withValues(alpha: 0.18))),
             if (cover != null)
               const DecoratedBox(
                 decoration: BoxDecoration(
@@ -352,7 +352,7 @@ class _SpotScreenState extends State<SpotScreen> {
                     width: 36,
                     height: 36,
                     decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LoclColors.gradient),
-                    child: const Icon(DaleIcons.friends, size: 18, color: Colors.white),
+                    child: const DaleIcon(DaleIcons.friends, size: 18, color: Colors.white),
                   ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -410,7 +410,7 @@ class _SpotScreenState extends State<SpotScreen> {
                         decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(18)),
                         padding: const EdgeInsets.all(12),
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Icon(DaleIcons.camera, color: LoclColors.grey, size: 28),
+                          DaleIcon(DaleIcons.camera, color: LoclColors.grey, size: 28),
                           const SizedBox(height: 8),
                           Text(moments.isEmpty ? 'Heute noch kein Moment. Bist du da?' : 'Du bist hier? Zeig es.',
                               textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
@@ -520,7 +520,7 @@ class _SpotScreenState extends State<SpotScreen> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(children: [
-                    Icon(DaleIcons.place, size: 18, color: LoclColors.grey),
+                    DaleIcon(DaleIcons.place, size: 18, color: LoclColors.grey),
                     const SizedBox(width: 10),
                     Expanded(child: Text(info!.address ?? info.shortAddress!, style: LoclType.meta.copyWith(fontSize: 13))),
                   ]),

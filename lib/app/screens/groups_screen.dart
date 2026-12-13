@@ -309,7 +309,7 @@ class _MyGroupCard extends StatelessWidget {
                     width: 38,
                     height: 38,
                     decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle),
-                    child: const Icon(DaleIcons.chat, size: 18, color: Color(0xFF111111)),
+                    child: const DaleIcon(DaleIcons.chat, size: 18, color: Color(0xFF111111)),
                   ),
                 ),
               ),
@@ -322,7 +322,7 @@ class _MyGroupCard extends StatelessWidget {
                 Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 20, color: white)),
                 const SizedBox(height: 4),
                 Row(children: [
-                  const Icon(DaleIcons.friends, size: 14, color: white),
+                  const DaleIcon(DaleIcons.friends, size: 14, color: white),
                   const SizedBox(width: 4),
                   Text('${group.memberCount}', style: meta),
                   if (open.isNotEmpty) ...[

@@ -103,7 +103,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       child: Container(
                         width: 26, height: 26,
                         decoration: BoxDecoration(color: LoclColors.ink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 2)),
-                        child: Icon(DaleIcons.camera, size: 13, color: LoclColors.white),
+                        child: DaleIcon(DaleIcons.camera, size: 13, color: LoclColors.white),
                       ),
                     ),
                   ]),

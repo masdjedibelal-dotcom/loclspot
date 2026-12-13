@@ -384,11 +384,7 @@ class _SpotMapState extends State<SpotMap> {
         canvas.restore();
       } else {
         final icon = categoryIcon(s.category);
-        final ip = TextPainter(
-          text: TextSpan(text: String.fromCharCode(icon.codePoint), style: TextStyle(fontSize: 15, fontFamily: icon.fontFamily, package: icon.fontPackage, color: fg)),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        ip.paint(canvas, c - Offset(ip.width / 2, ip.height / 2));
+        paintDaleIcon(canvas, icon, c, 15, fg);
       }
     } else if (img != null || (d.line == null && d.friends.isEmpty)) {
       // Kachel (Entwurf): Foto vom Moment, sonst Farbe + Symbol, mit Story-Rand.
@@ -407,11 +403,7 @@ class _SpotMapState extends State<SpotMap> {
         _drawCover(canvas, img, pic.outerRect);
       } else {
         final icon = categoryIcon(s.category);
-        final ip = TextPainter(
-          text: TextSpan(text: String.fromCharCode(icon.codePoint), style: TextStyle(fontSize: 24, fontFamily: icon.fontFamily, package: icon.fontPackage, color: fg)),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        ip.paint(canvas, pic.outerRect.center - Offset(ip.width / 2, ip.height / 2));
+        paintDaleIcon(canvas, icon, pic.outerRect.center, 24, fg);
       }
       canvas.restore();
       // Zeile unter dem Bild (überlappt die Kachel leicht)
@@ -451,14 +443,7 @@ class _SpotMapState extends State<SpotMap> {
       } else {
         canvas.drawCircle(c, 12, Paint()..color = bg);
         final icon = categoryIcon(s.category);
-        final ip = TextPainter(
-          text: TextSpan(
-            text: String.fromCharCode(icon.codePoint),
-            style: TextStyle(fontSize: 14, fontFamily: icon.fontFamily, package: icon.fontPackage, color: fg),
-          ),
-          textDirection: TextDirection.ltr,
-        )..layout();
-        ip.paint(canvas, c - Offset(ip.width / 2, ip.height / 2));
+        paintDaleIcon(canvas, icon, c, 14, fg);
       }
       tp.paint(canvas, Offset(c.dx + 12 + 6, pill.center.dy - tp.height / 2));
     }
@@ -1006,7 +991,7 @@ class _Pin extends StatelessWidget {
                     border: Border.all(color: LoclColors.white, width: 3),
                     boxShadow: const [BoxShadow(color: Color(0x40111111), blurRadius: 12, offset: Offset(0, 4))],
                   ),
-                  child: highlight ? Icon(DaleIcons.place, size: 20, color: spot.mood.onColor) : null,
+                  child: highlight ? DaleIcon(DaleIcons.place, size: 20, color: spot.mood.onColor) : null,
                 ),
           if (highlight) ...[
             const SizedBox(height: 4),
@@ -1065,3 +1050,15 @@ IconData categoryIcon(String category) => switch (category) {
       'shopping' => DaleIcons.shopping,
       _ => DaleIcons.place,
     };
+
+/// dale-Symbol auf die Leinwand: erst der weiche Fleck, dann die Form.
+void paintDaleIcon(Canvas canvas, IconData icon, Offset center, double size, Color color) {
+  final back = DaleIcons.backOf(icon);
+  for (final (i, c) in [if (back != null) (back, color.withValues(alpha: 0.28)), (icon, color)]) {
+    final tp = TextPainter(
+      text: TextSpan(text: String.fromCharCode(i.codePoint), style: TextStyle(fontSize: size, fontFamily: i.fontFamily, package: i.fontPackage, color: c)),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
+  }
+}

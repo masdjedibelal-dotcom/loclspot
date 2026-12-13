@@ -72,7 +72,7 @@ class _PermissionsScreenState extends State<PermissionsScreen> {
             width: 52,
             height: 52,
             decoration: BoxDecoration(color: tint, borderRadius: BorderRadius.circular(16)),
-            child: Icon(icon, color: iconColor, size: 26),
+            child: DaleIcon(icon, color: iconColor, size: 26),
           ),
           const SizedBox(width: 14),
           Expanded(
@@ -229,7 +229,7 @@ class _StarterScreenState extends State<StarterScreen> {
           if (g.coverUrl != null)
             Image.network(g.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())
           else
-            Align(alignment: const Alignment(0.85, -0.6), child: Icon(DaleIcons.groups, size: 64, color: Colors.white.withValues(alpha: 0.5))),
+            Align(alignment: const Alignment(0.85, -0.6), child: DaleIcon(DaleIcons.groups, size: 64, color: Colors.white.withValues(alpha: 0.5))),
           const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xB3000000)]),
@@ -297,7 +297,7 @@ class _StarterScreenState extends State<StarterScreen> {
             Expanded(
               child: ListView(children: [
                 Row(children: [
-                  const Icon(DaleIcons.crowd, size: 18, color: LoclColors.pink),
+                  const DaleIcon(DaleIcons.crowd, size: 18, color: LoclColors.pink),
                   const SizedBox(width: 6),
                   Text('Diese Woche', style: LoclType.textStrong.copyWith(fontSize: 16)),
                 ]),
@@ -311,7 +311,7 @@ class _StarterScreenState extends State<StarterScreen> {
                 const SizedBox(height: 12),
                 if (_groups.isNotEmpty) ...[
                   Row(children: [
-                    const Icon(DaleIcons.groups, size: 18, color: LoclColors.pink),
+                    const DaleIcon(DaleIcons.groups, size: 18, color: LoclColors.pink),
                     const SizedBox(width: 6),
                     Text('Gruppen für dich', style: LoclType.textStrong.copyWith(fontSize: 16)),
                   ]),

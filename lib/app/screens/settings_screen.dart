@@ -21,7 +21,7 @@ Future<void> changeAvatar(BuildContext context) async {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(DaleIcons.camera), title: Text('Foto aufnehmen', style: LoclType.textStrong), onTap: () => Navigator.pop(c, ImageSource.camera)),
+          ListTile(leading: const DaleIcon(DaleIcons.camera), title: Text('Foto aufnehmen', style: LoclType.textStrong), onTap: () => Navigator.pop(c, ImageSource.camera)),
           ListTile(leading: const Icon(Icons.photo_library_outlined), title: Text('Aus Mediathek wählen', style: LoclType.textStrong), onTap: () => Navigator.pop(c, ImageSource.gallery)),
         ]),
       ),
@@ -280,7 +280,7 @@ class _Tile extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) => ListTile(
-        leading: Icon(icon, color: LoclColors.ink),
+        leading: DaleIcon(icon, color: LoclColors.ink),
         title: Text(title, style: LoclType.textStrong),
         subtitle: sub == null || sub!.isEmpty ? null : Text(sub!, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
         trailing: const Icon(Icons.chevron_right_rounded),
@@ -295,7 +295,7 @@ class _Explain extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => ListTile(
-        leading: Icon(icon, color: LoclColors.ink),
+        leading: DaleIcon(icon, color: LoclColors.ink),
         title: Text(title, style: LoclType.textStrong),
         subtitle: Text(text, style: LoclType.meta.copyWith(height: 1.35)),
       );
@@ -456,7 +456,7 @@ class _PrefTilesState extends State<_PrefTiles> {
       return Column(children: [
         for (final (k, icon, title, sub) in _pushKinds)
           SwitchListTile(
-            secondary: Icon(icon),
+            secondary: DaleIcon(icon),
             title: Text(title, style: LoclType.textStrong),
             subtitle: sub == null ? null : Text(sub, style: LoclType.meta),
             value: s?.pushOn(k) ?? true,
@@ -485,7 +485,7 @@ class _PrefTilesState extends State<_PrefTiles> {
     return Column(children: [
       Builder(
         builder: (b) => ListTile(
-          leading: const Icon(DaleIcons.camera),
+          leading: const DaleIcon(DaleIcons.camera),
           title: Text('Wer sieht deine Momente?', style: LoclType.textStrong),
           subtitle: Text(s?.momentsFrom == 'friends' ? 'Nur Freunde' : 'Alle in der Nähe', style: LoclType.meta),
           trailing: const Icon(Icons.unfold_more_rounded),

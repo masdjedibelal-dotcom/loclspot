@@ -101,7 +101,7 @@ class LoclTabBar extends StatelessWidget {
                 color: LoclColors.ink.withValues(alpha: 0.06),
                 border: Border.all(color: LoclColors.ink, width: 1.8),
               ),
-              child: Icon(DaleIcons.camera, color: LoclColors.ink, size: small ? 20 : 22),
+              child: DaleIcon(DaleIcons.camera, color: LoclColors.ink, size: small ? 20 : 22),
             ),
           ),
         ),
@@ -123,7 +123,7 @@ class LoclTabBar extends StatelessWidget {
           AnimatedScale(
             duration: const Duration(milliseconds: 200),
             scale: active ? 1.08 : 1,
-            child: Icon(item.icon, size: small ? 22 : 24, color: color),
+            child: DaleIcon(item.icon, size: small ? 22 : 24, color: color),
           ),
           if (!small) ...[
             const SizedBox(height: 2),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../dale_icons.dart';
 import '../locl_colors.dart';
 import '../locl_type.dart';
 
@@ -38,7 +39,7 @@ class LoclButton extends StatelessWidget {
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        if (icon != null) ...[Icon(icon, size: 20, color: fg), const SizedBox(width: 8)],
+        if (icon != null) ...[DaleIcon(icon, size: 20, color: fg), const SizedBox(width: 8)],
         Flexible(
           child: Text(label,
               overflow: TextOverflow.ellipsis,

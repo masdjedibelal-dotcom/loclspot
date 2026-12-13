@@ -484,7 +484,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(children: [
-        if (friends > 0) chip(const Icon(DaleIcons.friends, size: 15, color: Color(0xFF111111)), friends == 1 ? '1 Freund' : '$friends Freunde'),
+        if (friends > 0) chip(const DaleIcon(DaleIcons.friends, size: 15, color: Color(0xFF111111)), friends == 1 ? '1 Freund' : '$friends Freunde'),
         if (full > 0) chip(dot(const Color(0xFFF0783C)), '$full sehr voll'),
         if (acts > 0) chip(dot(const Color(0xFF2E9E6A)), acts == 1 ? '1 Aktivität' : '$acts Aktivitäten'),
       ]),
@@ -929,7 +929,7 @@ class _PeopleStories extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(seen ? 20 : 17.5),
                 child: Stack(fit: StackFit.expand, children: [
-                  Container(color: bg, alignment: Alignment.center, child: Icon(categoryIcon(sp?.category ?? 'other'), color: fg, size: 40)),
+                  Container(color: bg, alignment: Alignment.center, child: DaleIcon(categoryIcon(sp?.category ?? 'other'), color: fg, size: 40)),
                   if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
                   const DecoratedBox(
                     decoration: BoxDecoration(
@@ -990,7 +990,7 @@ class _PeopleStories extends StatelessWidget {
           width: 28,
           height: 28,
           decoration: BoxDecoration(color: bg, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-          child: Icon(categoryIcon(sp?.category ?? 'other'), size: 15, color: fg),
+          child: DaleIcon(categoryIcon(sp?.category ?? 'other'), size: 15, color: fg),
         ),
         title: sp?.hasName == true ? sp!.name : 'In der Nähe',
         sub: n == 1 ? m.agoText(store.now) : plural(n, 'Moment', 'Momente'),

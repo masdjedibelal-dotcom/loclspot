@@ -147,7 +147,7 @@ class TopListTile extends StatelessWidget {
                   image: NetworkImage(img), fit: BoxFit.cover, onError: (_, __) {}, colorFilter: const ColorFilter.mode(Color(0x66000000), BlendMode.darken)),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(icon, color: fg),
+          DaleIcon(icon, color: fg),
           const Spacer(),
           Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 16, color: fg)),
           Text(top.isEmpty ? 'Wird gerade gesammelt' : 'Top ${top.length}', style: LoclType.meta.copyWith(color: fg, fontSize: 12)),
