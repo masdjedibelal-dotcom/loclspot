@@ -170,6 +170,8 @@ abstract class LoclApi {
   Future<void> shareLocation(double lat, double lng);
   Future<void> stopSharingLocation();
   Future<List<FriendLocation>> friendLocations();
+  /// IDs der Test-Bots (profiles.is_demo), für den Test-Schalter "App leer".
+  Future<Set<String>> demoUserIds();
   Future<void> markRead(String partnerId);
   /// Reagiert auf eine Chat-Nachricht (kind: group/dm); null nimmt die Reaktion weg.
   Future<void> reactMessage(String messageId, String kind, String? emoji);
@@ -1262,6 +1264,12 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> stopSharingLocation() async {
     await _db.from('friend_locations').delete().eq('user_id', _uid);
+  }
+
+  @override
+  Future<Set<String>> demoUserIds() async {
+    final data = await _db.from('profiles').select('id').eq('is_demo', true).limit(1000);
+    return {for (final r in _rows(data)) r['id'] as String};
   }
 
   @override

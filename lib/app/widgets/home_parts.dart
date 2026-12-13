@@ -495,7 +495,7 @@ class PlaceSheet extends StatelessWidget {
         if (m.spotId == spot.id && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))) m
     ]..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
     final tag = [
-      if (crowd != null) crowd else if (events.isNotEmpty) 'Event · ${events.first.isLive(now) ? 'läuft' : 'heute ${hm(events.first.start)}'}',
+      if (crowd != null) '$crowd ↑' else if (events.isNotEmpty) 'Event · ${events.first.isLive(now) ? 'läuft' : 'heute ${hm(events.first.start)}'}',
       spot.categoryLabel,
     ].join(' · ').toUpperCase();
     final rows = <(Color, String, String)>[
@@ -521,7 +521,7 @@ class PlaceSheet extends StatelessWidget {
             if (present >= 3) ...[
               const SizedBox(width: 10),
               Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                Text(crowd ?? 'Normal', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600)),
+                Text(crowd == null ? 'Normal' : '$crowd ↑', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 4),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(3),

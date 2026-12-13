@@ -300,6 +300,8 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<List<FriendLocation>> friendLocations() async => [];
   @override
+  Future<Set<String>> demoUserIds() async => {};
+  @override
   Future<void> reactMessage(String messageId, String kind, String? emoji) async {}
   @override
   Future<void> sendChatImage({String? groupId, String? partnerId, required List<int> bytes, required String mime}) async {}

@@ -125,6 +125,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  test('Test-Schalter App leer blendet Bots aus', () async {
+    const bot = LoclPerson(id: 'b', name: 'Bot', isDemo: true);
+    const real = LoclPerson(id: 'r', name: 'Echt');
+    store.meetups = [LoclMeetup(id: 'm1', host: bot, activity: 'Tennis'), LoclMeetup(id: 'm2', host: real, activity: 'Kaffee')];
+    store.live = {'s': 5};
+    await store.setDemoHidden(true);
+    expect(store.meetups.map((m) => m.id), ['m2']);
+    expect(store.live, isEmpty);
+    await store.setDemoHidden(false);
+    expect(store.meetups.length, 2);
+    expect(store.live['s'], 5);
+  });
+
   testWidgets('Pin-Zeile: Aktivität bald, sonst nichts erfunden', (tester) async {
     await store.signedInChanged();
     final s = LoclSpot(id: 'sx', placeId: 'px', category: 'sport', lat: 48.1, lng: 11.5);

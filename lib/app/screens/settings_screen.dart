@@ -166,6 +166,29 @@ class SettingsScreen extends StatelessWidget {
       backgroundColor: LoclColors.white,
       appBar: loclAppBar('Einstellungen'),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 40), children: [
+        // Nur zum Testen (Belal 13.12.), vor dem Store-Start wieder raus.
+        _Section('Test', [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: false, label: Text('App voll')),
+                ButtonSegment(value: true, label: Text('App leer')),
+              ],
+              selected: {store.demoHidden},
+              showSelectedIcon: false,
+              onSelectionChanged: (v) => store.setDemoHidden(v.first),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+            child: Text(
+                store.demoHidden
+                    ? 'Leer: nichts von den Test-Bots (Momente, Aktivitäten, Gruppen, Listen, Andrang). So sieht es für eine neue Person aus.'
+                    : 'Voll: mit allem, was die Test-Bots posten.',
+                style: LoclType.meta),
+          ),
+        ]),
         _Section('Profil', [
           ListTile(
             leading: me != null ? personAvatarOf(me, size: 40) : const Icon(Icons.account_circle_outlined),

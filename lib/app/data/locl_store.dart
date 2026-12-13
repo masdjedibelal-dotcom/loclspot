@@ -74,7 +74,36 @@ class LoclStore extends ChangeNotifier {
   final Map<String, PlaceInfo> _info = {};
   final Map<String, PlaceInfo> _fullInfo = {};
   List<String> _nearbyIds = [];
-  List<LoclMoment> moments = [];
+  // ---------------------------------------------------- Test-Schalter
+  // Belal 13.12.: "App voll / App leer" nur zum Testen (später raus).
+  // Leer = alles von Test-Bots (is_demo) wird ausgeblendet, wie für eine
+  // echte neue Person. Die Bots laufen im Backend weiter.
+  bool demoHidden = false;
+  Set<String> _demoIds = {};
+  bool _isBot(LoclPerson p) => p.isDemo || _demoIds.contains(p.id);
+  bool hideBot(LoclPerson p) => demoHidden && _isBot(p);
+
+  Future<void> setDemoHidden(bool hide) async {
+    demoHidden = hide;
+    (await SharedPreferences.getInstance()).setBool('test_demo_hidden', hide);
+    if (hide && _demoIds.isEmpty) {
+      try {
+        _demoIds = await api.demoUserIds();
+      } catch (e) {
+        debugPrint('LoclStore.demoUserIds: $e');
+      }
+    }
+    notifyListeners();
+  }
+
+  Future<void> _loadDemoSwitch() async {
+    final hide = (await SharedPreferences.getInstance()).getBool('test_demo_hidden') ?? false;
+    if (hide != demoHidden) await setDemoHidden(hide);
+  }
+
+  List<LoclMoment> _moments = [];
+  List<LoclMoment> get moments => demoHidden ? [for (final m in _moments) if (!_isBot(m.author)) m] : _moments;
+  set moments(List<LoclMoment> v) => _moments = v;
   List<LoclEvent> events = [];
 
   LoclPerson? me;
@@ -85,9 +114,13 @@ class LoclStore extends ChangeNotifier {
   Set<String> visited = {};
   List<LoclList> myLists = [];
   List<LoclList> followedLists = [];
-  List<LoclList> forYouLists = [];
+  List<LoclList> _forYouLists = [];
+  List<LoclList> get forYouLists => demoHidden ? [for (final l in _forYouLists) if (!_isBot(l.owner)) l] : _forYouLists;
+  set forYouLists(List<LoclList> v) => _forYouLists = v;
   List<LoclGroup> myGroups = [];
-  List<LoclGroup> publicGroups = [];
+  List<LoclGroup> _publicGroups = [];
+  List<LoclGroup> get publicGroups => demoHidden ? [for (final g in _publicGroups) if (!_demoIds.contains(g.ownerId)) g] : _publicGroups;
+  set publicGroups(List<LoclGroup> v) => _publicGroups = v;
   Set<String> interests = {'Kaffee', 'Natur', 'Neue Leute'};
   TripPlan? lastTrip;
 
@@ -332,10 +365,14 @@ class LoclStore extends ChangeNotifier {
   }
 
   /// Offene "Wer kommt mit?"-Treffen in der Nähe (bis 3 km).
-  List<LoclMeetup> meetups = [];
+  List<LoclMeetup> _meetups = [];
+  List<LoclMeetup> get meetups => demoHidden ? [for (final m in _meetups) if (!_isBot(m.host)) m] : _meetups;
+  set meetups(List<LoclMeetup> v) => _meetups = v;
 
   /// Alle aktiven Gesuche (nicht nur in der Nähe), für "Alle Gesuche".
-  List<LoclMeetup> allMeetups = [];
+  List<LoclMeetup> _allMeetups = [];
+  List<LoclMeetup> get allMeetups => demoHidden ? [for (final m in _allMeetups) if (!_isBot(m.host)) m] : _allMeetups;
+  set allMeetups(List<LoclMeetup> v) => _allMeetups = v;
 
   /// Entfernung eines Gesuchs zu mir in km (null = unbekannt).
   double? meetupDistance(LoclMeetup m) {
@@ -483,6 +520,7 @@ class LoclStore extends ChangeNotifier {
     error = null;
     notifyListeners();
     await _restorePrefs();
+    await _loadDemoSwitch();
     await loadSeen();
     _authSub ??= api.authChanges.listen((_) => _loadUser());
     final loc = deferLocation ? null : await _locator();
@@ -524,7 +562,10 @@ class LoclStore extends ChangeNotifier {
   }
 
   /// "Gerade hier": Check-ins der letzten 2 Stunden pro Spot.
-  Map<String, int> live = {};
+  Map<String, int> _live = {};
+  /// Check-ins kennen wir nur als Zahl: im Test-Modus "leer" zählen sie nicht.
+  Map<String, int> get live => demoHidden ? const {} : _live;
+  set live(Map<String, int> v) => _live = v;
 
   Future<void> _loadLive() async {
     try {
@@ -777,7 +818,7 @@ class LoclStore extends ChangeNotifier {
     try {
       urls = await api.mediaUrls(list.map((m) => m.mediaPath).toList());
     } catch (_) {}
-    return [for (final m in list) m.withUrl(urls[m.mediaPath])];
+    return [for (final m in list) if (!hideBot(m.author)) m.withUrl(urls[m.mediaPath])];
   }
 
   /// Spots im Umkreis von 200 m, an denen man gerade posten darf.
@@ -888,7 +929,9 @@ class LoclStore extends ChangeNotifier {
   }
 
   // ---------- Glocke (Aktivität) ----------
-  List<ActivityItem> activity = [];
+  List<ActivityItem> _activity = [];
+  List<ActivityItem> get activity => demoHidden ? [for (final a in _activity) if (!_isBot(a.actor)) a] : _activity;
+  set activity(List<ActivityItem> v) => _activity = v;
   DateTime? _activitySeen;
   /// Neue Einträge seit dem letzten Öffnen des Aktivität-Tabs.
   int get newActivity => activity.where((a) => _activitySeen == null || a.at.isAfter(_activitySeen!)).length;
@@ -988,7 +1031,9 @@ class LoclStore extends ChangeNotifier {
   /// Aus, bis man es selbst einschaltet. Geteilt wird nur grob (~1 km),
   /// nur mit Freunden (gegenseitig folgen), und es läuft nach 3 h ab.
   bool sharingLocation = false;
-  List<FriendLocation> friendLocations = [];
+  List<FriendLocation> _friendLocations = [];
+  List<FriendLocation> get friendLocations => demoHidden ? [for (final f in _friendLocations) if (!_isBot(f.person)) f] : _friendLocations;
+  set friendLocations(List<FriendLocation> v) => _friendLocations = v;
   DateTime? _lastShared;
 
   Future<void> setSharingLocation(bool on) async {
