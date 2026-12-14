@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
+import '../data/locl_store.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
@@ -27,12 +28,15 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
   List<ChatMessage>? _msgs;
   Timer? _poll;
   bool _sending = false;
+  LoclStore? _store;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      _store = context.store;
+      _store!.api.markMeetupRead(widget.meetup.id).catchError((_) {});
       _load();
       _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load());
     });
@@ -41,6 +45,10 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
   @override
   void dispose() {
     _poll?.cancel();
+    final st = _store;
+    if (st != null) {
+      st.api.markMeetupRead(widget.meetup.id).then((_) => st.loadBadge()).catchError((_) {});
+    }
     _text.dispose();
     super.dispose();
   }

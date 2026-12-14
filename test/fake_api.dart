@@ -102,6 +102,10 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> sendMeetupMessage(String meetupId, String body) async {}
   @override
+  Future<(int, int)> myBadge() async => (0, 0);
+  @override
+  Future<void> markMeetupRead(String meetupId) async {}
+  @override
   Future<void> setArrived(String meetupId) async {}
   @override
   Future<String?> myGender() async => null;

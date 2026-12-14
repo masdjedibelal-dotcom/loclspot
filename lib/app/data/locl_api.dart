@@ -137,6 +137,10 @@ abstract class LoclApi {
   /// Mini-Chat einer Aktivität (nur Ersteller + Zusagen).
   Future<List<ChatMessage>> meetupMessages(String meetupId);
   Future<void> sendMeetupMessage(String meetupId, String body);
+  /// Zahl am Icon/Postfach: (ungelesene Chats, offene Gesuch-Anfragen).
+  Future<(int, int)> myBadge();
+  /// Aktivitäts-/Gesuch-Chat als gelesen merken.
+  Future<void> markMeetupRead(String meetupId);
 
   /// "Ich bin da" bei einer Aktivität.
   Future<void> setArrived(String meetupId);
@@ -868,6 +872,20 @@ class SupabaseLoclApi implements LoclApi {
             createdAt: DateTime.parse('${r['created_at']}').toLocal(),
           ),
     ];
+  }
+
+  @override
+  Future<(int, int)> myBadge() async {
+    if (userId == null) return (0, 0);
+    final rows = _rows(await _db.rpc('my_badge'));
+    if (rows.isEmpty) return (0, 0);
+    return ((rows.first['chats'] as num?)?.toInt() ?? 0, (rows.first['requests'] as num?)?.toInt() ?? 0);
+  }
+
+  @override
+  Future<void> markMeetupRead(String meetupId) async {
+    if (userId == null) return;
+    await _db.from('meetup_reads').upsert({'user_id': _uid, 'meetup_id': meetupId, 'read_at': DateTime.now().toUtc().toIso8601String()});
   }
 
   @override

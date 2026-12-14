@@ -57,6 +57,9 @@ import GoogleMaps
       case "pendingOpen":
         result(self?.pendingOpen.map { Self.payload($0) })
         self?.pendingOpen = nil
+      case "setBadge":
+        UIApplication.shared.applicationIconBadgeNumber = (call.arguments as? Int) ?? 0
+        result(nil)
       case "clearBadge":
         UIApplication.shared.applicationIconBadgeNumber = 0
         result(nil)

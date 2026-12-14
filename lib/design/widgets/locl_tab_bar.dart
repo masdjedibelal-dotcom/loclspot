@@ -7,9 +7,11 @@ import '../locl_colors.dart';
 import '../locl_type.dart';
 
 class LoclTabItem {
-  const LoclTabItem({required this.icon, required this.label});
+  const LoclTabItem({required this.icon, required this.label, this.dot = false});
   final IconData icon;
   final String label;
+  /// Kleiner pinker Punkt: hier wartet etwas auf dich.
+  final bool dot;
 }
 
 /// Schwebende Tab-Leiste aus Glas. Alle Tabs gleich: Symbol mit kleinem
@@ -111,7 +113,17 @@ class LoclTabBar extends StatelessWidget {
           AnimatedScale(
             duration: const Duration(milliseconds: 200),
             scale: active ? 1.08 : 1,
-            child: DaleIcon(item.icon, size: small ? 22 : 24, color: color),
+            child: Stack(clipBehavior: Clip.none, children: [
+              DaleIcon(item.icon, size: small ? 22 : 24, color: color),
+              if (item.dot)
+                Positioned(
+                  right: -3, top: -2,
+                  child: Container(
+                    width: 9, height: 9,
+                    decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 1.5)),
+                  ),
+                ),
+            ]),
           ),
           if (!small) ...[
             const SizedBox(height: 2),

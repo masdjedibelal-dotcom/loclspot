@@ -1128,7 +1128,28 @@ class LoclStore extends ChangeNotifier {
   /// Neue Einträge seit dem letzten Öffnen des Aktivität-Tabs.
   int get newActivity => activity.where((a) => _activitySeen == null || a.at.isAfter(_activitySeen!)).length;
 
+  /// Belal 14.12.: Zahl nur, wo man handeln muss.
+  int unreadChats = 0;
+  int openRequests = 0;
+  int get attention => unreadChats + openRequests;
+
+  Future<void> loadBadge() async {
+    if (!signedIn) return;
+    try {
+      final (c, r) = await api.myBadge();
+      if (c != unreadChats || r != openRequests) {
+        unreadChats = c;
+        openRequests = r;
+        notifyListeners();
+      }
+      unawaited(PushService.setBadge(attention));
+    } catch (e) {
+      debugPrint('LoclStore: Zahl: $e');
+    }
+  }
+
   Future<void> loadActivity() async {
+    unawaited(loadBadge());
     if (!signedIn) return;
     try {
       _activitySeen ??= DateTime.tryParse((await SharedPreferences.getInstance()).getString('activity.seen') ?? '');

@@ -343,10 +343,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ---------------------------------------------------------------- Kopf
 
-  Widget _iconBadge({required IconData icon, required String label, required int count, required VoidCallback onTap}) =>
+  Widget _iconBadge({required IconData icon, required String label, required int count, required VoidCallback onTap, bool dotOnly = false}) =>
       Stack(clipBehavior: Clip.none, children: [
         RoundIconButton(icon: icon, label: label, onPressed: onTap),
-        if (count > 0)
+        if (count > 0 && dotOnly)
+          Positioned(
+            right: 4, top: 4,
+            child: IgnorePointer(
+              child: Container(
+                width: 10, height: 10,
+                decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 1.5)),
+              ),
+            ),
+          )
+        else if (count > 0)
           Positioned(
             right: 0,
             top: 0,
@@ -394,6 +404,8 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: DaleIcons.bell,
             label: 'Mitteilungen',
             count: store.newActivity,
+            // Glocke: nur ein Punkt, keine Zahl (Belal 14.12.).
+            dotOnly: true,
             onTap: () async {
               if (!await ensureSignedIn(context)) return;
               if (mounted) LoclRoutes.bell(context);
@@ -403,10 +415,11 @@ class _HomeScreenState extends State<HomeScreen> {
           _iconBadge(
             icon: DaleIcons.chat,
             label: 'Postfach',
-            count: 0,
+            count: store.unreadChats,
             onTap: () async {
               if (!await ensureSignedIn(context)) return;
-              if (mounted) LoclRoutes.inbox(context);
+              if (mounted) await LoclRoutes.inbox(context);
+              if (mounted) unawaited(context.store.loadBadge());
             },
           ),
           const SizedBox(width: 8),

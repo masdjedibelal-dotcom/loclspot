@@ -99,7 +99,11 @@ class ShellScreenState extends State<ShellScreen> {
               builder: (_, map, __) => LoclTabBar(
                 // Auf der Karte automatisch klein (mehr Platz für die Karte).
                 small: _small || (map && _tab == 0),
-                items: LoclTabBar.defaultItems,
+                items: [
+                  for (final (i, it) in LoclTabBar.defaultItems.indexed)
+                    // Community-Punkt: jemand fragt für dein Gesuch an.
+                    i == 2 && context.store.openRequests > 0 ? LoclTabItem(icon: it.icon, label: it.label, dot: true) : it,
+                ],
                 currentIndex: _tab,
                 onTap: (i) {
                   HapticFeedback.selectionClick();

@@ -7,6 +7,7 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../design/locl_design.dart';
 import '../data/locl_api.dart' show TypingRoom;
+import '../data/locl_store.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/chat_share.dart';
@@ -92,8 +93,19 @@ class _ChatScreenState extends State<ChatScreen> {
     (await SharedPreferences.getInstance()).setBool('chat.hint', true);
   }
 
+  LoclStore? _badgeStore;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _badgeStore ??= context.store;
+  }
+
   @override
   void dispose() {
+    // Gelesen-Stand ist gesetzt: Zahl am Icon/Postfach neu holen.
+    final st = _badgeStore;
+    if (st != null) Future.delayed(const Duration(milliseconds: 400), st.loadBadge);
     _poll?.cancel();
     _typingSub?.cancel();
     _room?.dispose();

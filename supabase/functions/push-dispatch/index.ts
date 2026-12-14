@@ -50,6 +50,7 @@ const CATEGORY: Record<string, string> = {
   dm: "messages", dm_request: "messages", meetup_msg: "messages",
   meetup_join: "activity", meetup_reminder: "activity", meetup_after: "activity", weekend: "activity",
   follow: "follows", nearby: "nearby", activity_nearby: "nearby",
+  gesuch_request: "activity", gesuch_accepted: "activity",
 };
 
 // Eigene Einstellungen: Kategorie aus oder Ruhezeit -> kein Push. Fehlt die Tabelle, wird gesendet.
@@ -75,6 +76,13 @@ async function sendTo(userId: string, kind: string, msg: Msg, ref?: string) {
   if (kind !== "selftest" && !(await allowed(userId, kind))) return 0;
   const { data: devices } = await db.from("push_devices").select("token").eq("user_id", userId);
   if (!devices?.length) return 0;
+  // Belal 14.12.: Zahl am App-Icon = ungelesene Chats + offene Gesuch-Anfragen.
+  let badge: number | undefined;
+  try {
+    const { data: b } = await db.rpc("badge_count", { p_user: userId });
+    const row = Array.isArray(b) ? b[0] : b;
+    if (row) badge = Number(row.chats ?? 0) + Number(row.requests ?? 0);
+  } catch (_) { /* ohne Zahl senden */ }
   const jwt = await apnsJwt();
   if (!jwt) {
     console.log("push: APNS-Schlüssel fehlt noch");
@@ -91,7 +99,7 @@ async function sendTo(userId: string, kind: string, msg: Msg, ref?: string) {
         "apns-priority": "10",
         "content-type": "application/json",
       },
-      body: JSON.stringify({ aps: { alert: { title: msg.title, body: msg.body }, sound: "default" }, ...msg.data }),
+      body: JSON.stringify({ aps: { alert: { title: msg.title, body: msg.body }, sound: "default", ...(badge != null ? { badge } : {}) }, ...msg.data }),
     });
     if (res.ok) sent++;
     else {
@@ -243,10 +251,31 @@ async function cron() {
 async function handle(type: string, r: any) {
   switch (type) {
     case "meetup_joins": {
-      if (r.status === "interested") return;
-      const { data: m } = await db.from("meetups").select("id, host_id, activity, note").eq("id", r.meetup_id).maybeSingle();
+      if (r.status !== "going" && r.status !== "requested") return;
+      const { data: m } = await db.from("meetups").select("id, host_id, activity, note, kind").eq("id", r.meetup_id).maybeSingle();
       if (!m || m.host_id === r.user_id) return;
       if (await blocked(m.host_id, r.user_id)) return;
+      const what = m.activity ?? (m.note ? String(m.note).slice(0, 60) : null);
+      // Gesuch: jemand fragt an -> an Ersteller.
+      if (r.status === "requested") {
+        if (r.old_status === "requested") return;
+        const p = await person(r.user_id);
+        return sendTo(m.host_id, "gesuch_request", {
+          title: `${nameOf(p)} möchte mitmachen`,
+          body: what ? `Bei deinem Gesuch: ${what}. Annehmen oder ablehnen?` : "Bei deinem Gesuch. Annehmen oder ablehnen?",
+          data: { type: "meetup", id: m.id },
+        }, `${m.id}:${r.user_id}`);
+      }
+      // Ersteller hat angenommen -> an die Person.
+      if (r.old_status === "requested") {
+        const h = await person(m.host_id);
+        return sendTo(r.user_id, "gesuch_accepted", {
+          title: "Du bist dabei",
+          body: `${nameOf(h)} hat dich angenommen${what ? ` (${what})` : ""}. Schreibt euch zusammen.`,
+          data: { type: "meetup_chat", id: m.id },
+        }, m.id);
+      }
+      if (r.old_status === "going") return;
       const p = await person(r.user_id);
       return sendTo(m.host_id, "meetup_join", {
         title: `${nameOf(p)} kommt mit`,
@@ -276,6 +305,8 @@ async function handle(type: string, r: any) {
       if (await blocked(r.follower_id, r.followee_id)) return;
       if (await recently(r.followee_id, "follow", 24 * 60, r.follower_id)) return;
       const mutual = await follows(r.followee_id, r.follower_id);
+      // Belal 14.12.: "folgt dir" nur in der Glocke, Push nur bei "Ihr seid jetzt Freunde".
+      if (!mutual) return;
       return sendTo(r.followee_id, "follow", {
         title: mutual ? `Ihr seid jetzt Freunde` : `${nameOf(p)} folgt dir jetzt`,
         body: mutual ? `Du siehst jetzt, was ${nameOf(p)} vorhat.` : "Folg zurück, dann seid ihr Freunde.",
@@ -328,7 +359,7 @@ async function handle(type: string, r: any) {
         if (done.has(d.user_id)) continue;
         const dist = km(d.last_lat, d.last_lng, spot.lat, spot.lng);
         if (dist > 2) continue;
-        if (await recently(d.user_id, "nearby", 60)) continue;
+        if (await recently(d.user_id, "nearby", 24 * 60)) continue; // höchstens 1 pro Tag
         done.add(d.user_id);
         await sendTo(d.user_id, "nearby", {
           title: `${nameOf(p)} hat in deiner Nähe gepostet`,

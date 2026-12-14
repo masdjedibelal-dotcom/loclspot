@@ -28,6 +28,7 @@ class PushService {
     _asked = true;
     _store = store;
     _context = context;
+    WidgetsBinding.instance.addObserver(_BadgeOnResume());
     _ch.setMethodCallHandler(_onCall);
     try {
       // K17: nicht beim Start fragen. Noch nie gefragt? Dann erst nach dem
@@ -36,7 +37,6 @@ class PushService {
       if (st != 'notDetermined') await _ch.invokeMethod('register');
       final pending = await _ch.invokeMethod<Map>('pendingOpen');
       if (pending != null) _open(Map<String, String>.from(pending.map((k, v) => MapEntry('$k', '$v'))));
-      await _ch.invokeMethod('clearBadge');
     } catch (e) {
       debugPrint('Push: $e');
     }
@@ -47,7 +47,10 @@ class PushService {
       case 'token':
         token = call.arguments as String?;
         await touch();
+      case 'received':
+        unawaited(_store?.loadBadge());
       case 'open':
+        unawaited(_store?.loadBadge());
         final m = call.arguments as Map?;
         if (m != null) _open(Map<String, String>.from(m.map((k, v) => MapEntry('$k', '$v'))));
     }
@@ -82,6 +85,14 @@ class PushService {
   static Future<void> openSettings() async {
     try {
       await _ch.invokeMethod('openSettings');
+    } catch (_) {}
+  }
+
+  /// Zahl am App-Icon (ungelesene Chats + offene Anfragen).
+  static Future<void> setBadge(int n) async {
+    if (kIsWeb || !Platform.isIOS) return;
+    try {
+      await _ch.invokeMethod('setBadge', n);
     } catch (_) {}
   }
 
@@ -141,5 +152,14 @@ class PushService {
       case 'weekend':
         if (ctx.mounted) ShellScreen.goTo(ctx, ShellTab.home);
     }
+  }
+}
+
+
+/// Beim Zurückkehren in die App die Zahl am Icon neu holen.
+class _BadgeOnResume extends WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(PushService._store?.loadBadge());
   }
 }
