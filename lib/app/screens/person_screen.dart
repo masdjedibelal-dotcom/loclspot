@@ -48,10 +48,19 @@ class _PersonScreenState extends State<PersonScreen> {
         _lists = (results[1] as List<LoclList>).where((l) => l.isPublic).toList();
         _visited = spots;
       });
+      _loadCovers(0);
     } catch (_) {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Titelbilder für "War hier" (Belal 14.12.: Kacheln blieben grau, weil hier
+  /// nie Fotos angefragt wurden). Immer nur der gerade sichtbare 12er-Block,
+  /// ein Aufruf pro Block; der Store fragt jeden Ort pro Sitzung nur einmal.
+  void _loadCovers(int from) {
+    if (from >= _visited.length) return;
+    context.store.ensureCovers(_visited.skip(from).take(12).toList());
   }
 
   Future<void> _follow() async {
@@ -62,7 +71,6 @@ class _PersonScreenState extends State<PersonScreen> {
   }
 
   void _menu() {
-    final store = context.store;
     showModalBottomSheet<void>(
       context: context,
       builder: (ctx) => SafeArea(
@@ -80,13 +88,8 @@ class _PersonScreenState extends State<PersonScreen> {
             title: const Text('Blockieren'),
             onTap: () async {
               Navigator.pop(ctx);
-              if (!await ensureSignedIn(context)) return;
-              await store.api.block(_p.id);
-              await store.refreshNearby();
-              if (mounted) {
-                showLoclSnack(context, '${_p.displayName} ist blockiert.');
-                Navigator.maybePop(context);
-              }
+              // Mit Rückfrage wie überall (blockPerson); danach Profil schließen.
+              if (await blockPerson(context, id: _p.id, name: _p.displayName) && mounted) Navigator.maybePop(context);
             },
           ),
         ]),
@@ -118,6 +121,7 @@ class _PersonScreenState extends State<PersonScreen> {
         onNotification: (n) {
           // Infinite Scroll: am Ende weitere Orte zeigen.
           if (_tab == 'War hier' && n.metrics.extentAfter < 400 && _visitedShown < _visited.length) {
+            _loadCovers(_visitedShown);
             setState(() => _visitedShown += 12);
           }
           return false;
@@ -230,25 +234,6 @@ class _PersonScreenState extends State<PersonScreen> {
                         children: [for (final s in _visited.take(_visitedShown)) _SpotTile(spot: s)],
                       )),
           ),
-          // Go-live-Liste Punkt 6: Melden/Blockieren sichtbar, nicht nur im Menü.
-          if (!me) ...[
-            const SizedBox(height: 28),
-            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-              TextButton.icon(
-                onPressed: () => reportContent(context, type: 'profile', id: _p.id, what: 'Profil'),
-                icon: Icon(Icons.flag_outlined, size: 16, color: LoclColors.grey),
-                label: Text('Melden', style: LoclType.meta.copyWith(fontSize: 13)),
-              ),
-              Text('·', style: LoclType.meta),
-              TextButton.icon(
-                onPressed: () async {
-                  if (await blockPerson(context, id: _p.id, name: _p.displayName) && context.mounted) Navigator.maybePop(context);
-                },
-                icon: Icon(Icons.block_rounded, size: 16, color: LoclColors.grey),
-                label: Text('Blockieren', style: LoclType.meta.copyWith(fontSize: 13)),
-              ),
-            ]),
-          ],
         ]),
       ),
     );
