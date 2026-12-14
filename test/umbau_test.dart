@@ -222,8 +222,8 @@ void main() {
     await settle(tester);
     expect(find.text('Top Spots'), findsOneWidget);
     expect(find.textContaining('Beste Orte'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Listen von Leuten'), 300, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Listen von Leuten'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Empfehlungen aus der Community'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Empfehlungen aus der Community'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

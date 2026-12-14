@@ -184,7 +184,7 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
       body: SafeArea(
         bottom: false,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
-          const TabHeader(title: 'Listen von Leuten', leading: BackButtonRound()),
+          const TabHeader(title: 'Empfehlungen aus der Community', leading: BackButtonRound()),
           Row(children: [
             for (final t in ['Neu', 'Meine & gefolgt'])
               Padding(padding: const EdgeInsets.only(right: 8), child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t))),

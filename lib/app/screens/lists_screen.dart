@@ -255,13 +255,10 @@ class _ListsScreenState extends State<ListsScreen> {
                 ),
               ),
             ],
-            // ----------------------------------------------- Empfehlungen
-            if (editorial.isNotEmpty) ...[
-              title('Empfehlungen von dale'),
-              Padding(padding: pad, child: Column(children: listGrid(editorial.take(4).toList()))),
-            ],
             // ------------------------------------- Aus der Community
-            title('Listen von Leuten',
+            // Belal 14.12.: "Empfehlungen von dale" und "Listen von Leuten" sind
+            // ein Bereich; dale-Listen stehen darin vorne.
+            title('Empfehlungen aus der Community',
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   RoundIconButton(icon: Icons.add_rounded, label: 'Neue Liste', onPressed: _newList),
                   TextButton(
@@ -282,7 +279,7 @@ class _ListsScreenState extends State<ListsScreen> {
                 ]),
                 const SizedBox(height: 14),
                 if (_tab == 'Neu')
-                  ...listGrid(community.take(4).toList(), empty: 'Noch keine Listen von anderen')
+                  ...listGrid([...editorial.take(2), ...community.where((l) => !editorial.contains(l))].take(4).toList(), empty: 'Noch keine Empfehlungen')
                 else if (store.myLists.isEmpty && followed.isEmpty)
                   EmptyCard(icon: Icons.bookmark_border_rounded, title: 'Noch keine Listen', action: 'Liste anlegen', onAction: _newList)
                 else
