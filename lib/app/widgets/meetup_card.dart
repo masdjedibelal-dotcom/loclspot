@@ -975,7 +975,8 @@ class _MeetupPageState extends State<MeetupPage> {
                 const SizedBox(height: 16),
                 // K9: Chat-Knopf mit Schloss, geht nach "Bin dabei" auf.
                 Material(
-                  color: const Color(0xFFF7F7F7),
+                  // Theme-Farbe: im Dunkelmodus war die Zeile weiß mit weißer Schrift (Simulator-Test 14.12.).
+                  color: LoclColors.cream,
                   borderRadius: BorderRadius.circular(16),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(16),
