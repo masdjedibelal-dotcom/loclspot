@@ -362,7 +362,7 @@ class _TripScreenState extends State<TripScreen> {
               child: Container(
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: LoclColors.white,
+                  color: LoclColors.card,
                   borderRadius: BorderRadius.circular(22),
                   boxShadow: LoclColors.dark ? null : const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))],
                 ),
@@ -416,7 +416,7 @@ class _TripScreenState extends State<TripScreen> {
                         ),
                       if (s.note.isNotEmpty) ...[
                         const SizedBox(height: 6),
-                        Text(s.note, style: LoclType.text.copyWith(fontSize: 14, height: 1.4, color: const Color(0xFF444444))),
+                        Text(s.note, style: LoclType.text.copyWith(fontSize: 14, height: 1.4, color: LoclColors.grey)),
                       ],
                     ]),
                   ),

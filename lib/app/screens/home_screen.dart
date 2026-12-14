@@ -665,10 +665,10 @@ class _HomeScreenState extends State<HomeScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: Row(children: [
-              GlassBox(
-                radius: 18,
-                padding: const EdgeInsets.fromLTRB(8, 4, 12, 4),
-                child: const Row(mainAxisSize: MainAxisSize.min, children: [DaleGlyph(size: 24), SizedBox(width: 3), DaleWordmark(size: 22)]),
+              // Belal 14.12.: Logo schwebt frei, ohne Glas-Hintergrund.
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 4, 12, 4),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [DaleGlyph(size: 24), SizedBox(width: 3), DaleWordmark(size: 22)]),
               ),
               const Spacer(),
               ViewSwitch(feed: false, onChanged: _setFeed),
@@ -887,32 +887,19 @@ class _HomeScreenState extends State<HomeScreen> {
                       itemBuilder: (_, i) {
                         final pad = EdgeInsets.only(left: i == 0 ? 14 : 5, right: 5, top: 12);
                         if (i >= shown.length) {
-                          // Belal 14.12.: hinten "Mehr sehen" → große Karte.
+                          // Belal 14.12.: hinten "Mehr sehen" → große Karte. Keine Karte,
+                          // nur Kreis-Icon mit Text darunter wie "Posten" bei den Momenten.
                           return Padding(
                             padding: pad,
-                            child: Semantics(
-                              button: true,
-                              label: 'Mehr auf der Karte sehen',
-                              excludeSemantics: true,
-                              child: Pressable(
-                                onTap: () {
-                                  _focus = _miniSel;
-                                  _setFeed(false);
-                                },
-                                child: Container(
-                                  decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(20)),
-                                  padding: const EdgeInsets.all(14),
-                                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                    DaleIcon(DaleIcons.map, size: 30, color: LoclColors.pureWhite),
-                                    const SizedBox(height: 8),
-                                    Text('Mehr sehen',
-                                        textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 14)),
-                                    Text('+${places.length - 5} auf der Karte',
-                                        textAlign: TextAlign.center,
-                                        style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 12)),
-                                  ]),
-                                ),
-                              ),
+                            child: MoreTile(
+                              icon: DaleIcons.map,
+                              label: 'Mehr sehen',
+                              sub: '+${places.length - 5} auf der Karte',
+                              semantics: 'Mehr auf der Karte sehen',
+                              onTap: () {
+                                _focus = _miniSel;
+                                _setFeed(false);
+                              },
                             ),
                           );
                         }
@@ -1462,7 +1449,7 @@ class _HereSheet extends StatelessWidget {
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('BIST DU GERADE HIER?', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: fg, letterSpacing: 0.3)),
+                Text('BIST DU GERADE HIER?', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: placeTextColor(spot.category), letterSpacing: 0.3)),
                 const SizedBox(height: 2),
                 Text(spot.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 20)),
               ]),

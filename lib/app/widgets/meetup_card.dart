@@ -449,18 +449,7 @@ class MeetupRow extends StatelessWidget {
           width: width,
           child: i < shown.length
               ? MeetupTile(meetup: shown[i])
-              : Pressable(
-                  onTap: onAll!,
-                  child: Container(
-                    decoration: BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(20), border: Border.all(color: LoclColors.line)),
-                    alignment: Alignment.center,
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text('Alle ${meetups.length}', style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.ink)),
-                      const SizedBox(height: 4),
-                      Text('ansehen ›', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.pink)),
-                    ]),
-                  ),
-                ),
+              : MoreTile(icon: Icons.arrow_forward_rounded, label: 'Alle ${meetups.length}', sub: 'ansehen', onTap: onAll!),
         ),
       ),
     );
@@ -963,7 +952,7 @@ class _MeetupPageState extends State<MeetupPage> {
                         if (group != null) '${store.isMember(group.id) ? 'Aus deiner Gruppe' : 'Aus der Gruppe'} ${group.name}',
                         if (m.interested.isNotEmpty) '${m.interested.length} interessiert',
                       ].join(' · '),
-                      style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                      style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
                 ],
                 // "Ich wähle aus": Anfragen annehmen oder ablehnen (nur Ersteller).
                 if (mine && m.picks) ...[
@@ -1043,7 +1032,7 @@ class _MeetupPageState extends State<MeetupPage> {
                     margin: const EdgeInsets.symmetric(horizontal: 24),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(14)),
-                    textStyle: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontSize: 13),
+                    textStyle: LoclType.meta.copyWith(color: LoclColors.white, fontSize: 13),
                     message: 'Triff dich nur an öffentlichen Orten, sag jemandem Bescheid, wo du bist, und geh, wenn sich etwas falsch anfühlt.',
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 10),

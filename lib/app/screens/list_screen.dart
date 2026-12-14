@@ -507,7 +507,7 @@ class _ListScreenState extends State<ListScreen> {
                         child: Container(
                           padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
                           decoration: BoxDecoration(
-                            color: LoclColors.white,
+                            color: LoclColors.card,
                             borderRadius: BorderRadius.circular(26),
                             border: Border.all(color: LoclColors.line),
                             boxShadow: LoclColors.dark ? null : const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))],

@@ -394,7 +394,7 @@ class _FitGroupCard extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
                 const SizedBox(height: 2),
-                Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: fg)),
+                Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: placeTextColor(theme))),
                 const SizedBox(height: 8),
                 join,
               ]),
