@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/app/data/locl_store.dart';
 import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
+import 'package:mingalive/app/widgets/home_parts.dart' show PlaceCard;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dark_check.dart';
 import 'fake_api.dart';
@@ -98,6 +99,12 @@ void main() {
       api.names['p$i'] = 'Café Nummer $i';
     }
     await tester.pumpWidget(LoclApp(store: s, skipIntro: true));
+    await settle(tester);
+    // Bei wenig Leben stehen Plan mir den Tag und Events über den Orten.
+    if (find.text('Gerade offen und gut').evaluate().isNotEmpty || find.byType(PlaceCard).evaluate().isEmpty) {
+      await tester.scrollUntilVisible(find.text('Gerade offen und gut'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -320));
+    }
     await settle(tester);
     await swipeCarouselsToEnd(tester);
     await settle(tester);

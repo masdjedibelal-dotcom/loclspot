@@ -87,10 +87,7 @@ class _ListsScreenState extends State<ListsScreen> {
     return store.events.where(fits).toList()..sort((a, b) => live.rankEvent(b).compareTo(live.rankEvent(a)));
   }
 
-  void _askFriends(LoclEvent e) {
-    final s = context.store.spot(e.spotId);
-    SharePlus.instance.share(ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
-  }
+  void _askFriends(LoclEvent e) => askFriendsForEvent(e, spot: context.store.spot(e.spotId));
 
   @override
   Widget build(BuildContext context) {
@@ -437,4 +434,10 @@ Future<void> createNewList(BuildContext context) async {
   } catch (_) {
     if (context.mounted) showLoclSnack(context, 'Anlegen hat nicht geklappt. Versuch es gleich nochmal.');
   }
+}
+
+/// "Freunde fragen" bei einem Event: Teilen-Blatt mit Titel, Zeit und Ort.
+void askFriendsForEvent(LoclEvent e, {LoclSpot? spot}) {
+  final s = spot;
+  SharePlus.instance.share(ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
 }

@@ -18,6 +18,7 @@ import '../widgets/meetup_card.dart';
 import '../widgets/coach.dart';
 import '../widgets/home_parts.dart';
 import '../widgets/spot_map.dart';
+import 'lists_screen.dart' show EventTile, askFriendsForEvent;
 import 'meetups_screen.dart';
 import 'shell_screen.dart';
 
@@ -424,6 +425,109 @@ class _HomeScreenState extends State<HomeScreen> {
     return [for (final x in out.take(12)) x.$2];
   }
 
+  // ------------------------------------------------------- Leere App
+
+  /// Wenig los (Belal 14.12.): unter 3 Aktivitäten, unter 3 frischen Momenten
+  /// in der Nähe und unter 5 Leuten an Orten. Dann zeigt Home, was man heute
+  /// trotzdem machen kann (Plan mir den Tag, Events, gute offene Orte,
+  /// dale-Treffen, eine dale-Liste). Wirkt auch mit dem Test-Schalter "App leer".
+  bool _isQuiet(LiveNow live, List<LoclMeetup> acts) {
+    final store = context.store;
+    final now = store.now;
+    final moments = store.moments.where((m) => now.difference(m.createdAt).inHours < 6 && (store.spot(m.spotId)?.distanceKm ?? 99) <= 3).length;
+    var people = 0;
+    for (final p in live.people.values) {
+      people += p.length;
+    }
+    return acts.length < 3 && moments < 3 && people < 5;
+  }
+
+  /// Events von heute; gibt es kaum welche, die der Woche.
+  (List<LoclEvent>, String) _quietEvents() {
+    final store = context.store;
+    final now = store.now;
+    final live = LiveNow.of(store);
+    int byRank(LoclEvent a, LoclEvent b) => live.rankEvent(b).compareTo(live.rankEvent(a));
+    final today = store.events.where((e) => eventInRange(e, 'Heute', now)).toList()..sort(byRank);
+    if (today.length >= 2) return (today, 'Heute los');
+    final week = store.events.where((e) => eventInRange(e, 'Diese Woche', now)).toList()..sort(byRank);
+    return (week, 'Diese Woche los');
+  }
+
+  Widget _sectionTitle(String t, {VoidCallback? onAll, String all = 'Alle'}) => Padding(
+        padding: const EdgeInsets.fromLTRB(18, 22, 8, 8),
+        child: Row(children: [
+          Expanded(child: Text(t, style: LoclType.heading.copyWith(fontSize: 18))),
+          if (onAll != null) AllLink(label: all, onPressed: onAll),
+        ]),
+      );
+
+  /// Oben bei wenig Leben: "Plan mir den Tag" groß, dann Events.
+  List<Widget> _quietTop() {
+    final store = context.store;
+    final (events, title) = _quietEvents();
+    final shown = events.take(10).toList();
+    final evSpots = [for (final e in shown) if (store.spot(e.spotId) case final sp?) sp];
+    if (evSpots.any((sp) => store.coverFor(sp) == null || !sp.hasName)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        store.ensureInfo(evSpots);
+        store.ensureCovers(evSpots);
+      });
+    }
+    return [
+      const Padding(padding: EdgeInsets.fromLTRB(14, 16, 14, 0), child: PlanDayCard()),
+      if (shown.isNotEmpty) ...[
+        _sectionTitle(title, onAll: () => LoclRoutes.events(context)),
+        SizedBox(
+          height: textScaled(context, 236),
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            children: [
+              for (final e in shown) Padding(padding: const EdgeInsets.only(right: 10), child: EventTile(event: e, onAsk: () => askFriendsForEvent(e, spot: store.spot(e.spotId)))),
+            ],
+          ),
+        ),
+      ],
+      _sectionTitle('Gerade offen und gut', onAll: () => _setFeed(false), all: 'Karte'),
+    ];
+  }
+
+  /// Unten bei wenig Leben: dale-Treffen, Aktivitäten (oder "Starte die
+  /// erste"), eine Liste von dale.
+  List<Widget> _quietBottom(List<LoclMeetup> acts) {
+    final store = context.store;
+    final now = store.now;
+    final week = now.add(const Duration(days: 7));
+    final dale = [
+      for (final m in store.allMeetups)
+        if (m.host.username == 'dale' && !m.isFull && m.startsAt != null && m.startsAt!.isAfter(now) && m.startsAt!.isBefore(week)) m
+    ]..sort((a, b) => a.startsAt!.compareTo(b.startsAt!));
+    final others = acts.where((m) => !dale.contains(m)).toList();
+    final lists = store.forYouLists.where((l) => l.owner.username == 'dale' && l.spotIds.length >= 3).toList();
+    // Jede Stunde eine andere dale-Liste, damit Home nicht immer gleich aussieht.
+    final list = lists.isEmpty ? null : lists[now.hour % lists.length];
+    void openAll() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen()));
+    return [
+      if (dale.isNotEmpty) ...[
+        _sectionTitle('Diese Woche mit dale'),
+        MeetupRow(meetups: dale, padding: const EdgeInsets.symmetric(horizontal: 14)),
+      ],
+      _sectionTitle('Aktivitäten', onAll: openAll),
+      if (others.isNotEmpty)
+        MeetupRow(meetups: others, padding: const EdgeInsets.symmetric(horizontal: 14), onAll: openAll)
+      else
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: EmptyCard(title: 'Noch keine Aktivität in deiner Nähe', action: 'Starte die erste', onAction: () => startMeetupAnywhere(context)),
+        ),
+      if (list != null) ...[
+        _sectionTitle('Von dale für heute', onAll: () => ShellScreen.goTo(context, ShellTab.discover)),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: ListCard(list: list, height: 170)),
+      ],
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -480,7 +584,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Kopf im Feed (Belal 14.12.: keine Bereichs-Überschriften, oben links nur,
   /// wie viel los ist und wo): Glocke, Postfach, Schalter.
-  Widget _header(LiveNow live, String? district) {
+  Widget _header(LiveNow live, String? district, {bool quiet = false}) {
     final store = context.store;
     var score = 0;
     for (final p in live.people.values) {
@@ -529,7 +633,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Semantics(
           header: true,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(vibeLine(score), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
+            Text(quiet ? 'Heute in' : vibeLine(score), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
             Text(district ?? 'deiner Nähe', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 24, height: 1.1)),
           ]),
         ),
@@ -789,6 +893,9 @@ class _HomeScreenState extends State<HomeScreen> {
         if ((s.distanceKm ?? 99) < 2 && s.info != null) s.info!.area
     ]);
     final friendsLine = _friendsLine(live);
+    // Leere App (wenig Momente, Aktivitäten, Leute): Home zeigt, was man
+    // heute trotzdem machen kann.
+    final quiet = _isQuiet(live, allActs);
     _cardIds = [for (final s in places.take(5)) s.id];
     _homeIds = [for (final s in places) s.id];
     _maybeAskHere(live);
@@ -811,7 +918,7 @@ class _HomeScreenState extends State<HomeScreen> {
           controller: _scroll,
           padding: EdgeInsets.only(top: top, bottom: tabBarSpace(context)),
           children: [
-            _header(live, district),
+            _header(live, district, quiet: quiet),
             // Bis die erste Ladung komplett ist (Orte, Namen, Titelbilder,
             // Momente, Aktivitäten): Skeleton statt springender Zwischenstände.
             if (store.loading) ...[
@@ -827,11 +934,12 @@ class _HomeScreenState extends State<HomeScreen> {
               if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: LiveTicker(items: ticker)),
               const SizedBox(height: 12),
               _PeopleStories(live: live),
+              if (quiet) ..._quietTop(),
               // Belal 14.12.: keine Überschriften ("Momente", "Wo ist was los?"),
               // Ort steht oben im Kopf.
               const SizedBox(height: 8),
               if (friendsLine != null) friendsLine,
-              if (note != null)
+              if (note != null && !quiet)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
                   child: Text(note, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
@@ -932,6 +1040,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                   }),
                 ),
+              if (quiet) ..._quietBottom(allActs) else ...[
               // ------------------------------------------------- Mach mit
               // Belal 14.12.: keine Überschrift, nur "Alle"; Starten gibt es erst dort.
               // Belal 14.12.: kleine Zeile "Aktivitäten" links, "Alle" rechts.
@@ -957,6 +1066,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     meetups: allActs,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     onAll: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen()))),
+              ],
               const Padding(padding: EdgeInsets.fromLTRB(18, 14, 18, 0), child: GoogleAttribution()),
             ],
           ],

@@ -84,10 +84,12 @@ void main() {
     await settle(tester);
     expect(find.text('Momente'), findsNothing);
     expect(find.text('Wo ist was los?'), findsNothing);
-    expect(find.textContaining('los hier in').evaluate().isNotEmpty || find.text('Gerade ruhig hier in').evaluate().isNotEmpty, isTrue);
+    // Wenig los (Testdaten): Kopf "Heute in", Plan mir den Tag groß oben.
+    expect(find.textContaining('los hier in').evaluate().isNotEmpty || find.text('Heute in').evaluate().isNotEmpty, isTrue);
+    if (find.text('Heute in').evaluate().isNotEmpty) expect(find.byType(PlanDayCard), findsOneWidget);
     // Filter gibt es im Feed nicht mehr, nur auf der großen Karte.
     expect(find.text('Für dich'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Aktivitäten').first, 300, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(find.text('Aktivitäten'), 300, scrollable: find.byType(Scrollable).first);
     expect(find.text('Was kannst du machen?'), findsNothing);
     // Kein Events-Abschnitt mehr auf Home.
     expect(find.text('Events'), findsNothing);
@@ -121,7 +123,8 @@ void main() {
     expect(find.text('Feierabend-Drinks'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Community').last);
     await settle(tester);
-    expect(find.text('Deine Gruppen'), findsOneWidget);
+    // Ohne eigene Gruppen kein leerer "Deine Gruppen"-Block (leere App).
+    expect(find.text('Deine Gruppen').evaluate().isNotEmpty || store.myGroups.isEmpty, isTrue);
     expect(find.text('Isarläufer'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
