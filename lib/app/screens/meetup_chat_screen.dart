@@ -107,8 +107,8 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
   Widget build(BuildContext context) {
     final store = context.store;
     final m = widget.meetup;
+    final live = [...store.meetups, ...store.allMeetups, ...store.gesuche].where((x) => x.id == m.id).firstOrNull ?? m;
     final msgs = _msgs;
-    final people = [m.host, ...m.joiners];
     return Scaffold(
       backgroundColor: LoclColors.white,
       appBar: loclAppBar(m.activity ?? 'Aktivität', actions: [
@@ -119,16 +119,9 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
         ),
       ]),
       body: Column(children: [
-        // Kopf: wann, wer kommt
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Row(children: [
-            DaleIcon(DaleIcons.clock, size: 16, color: LoclColors.grey),
-            const SizedBox(width: 6),
-            Expanded(child: Text(meetupWhenWhere(context, m), style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis)),
-            Text(plural(people.length, 'Person', 'Leute'), style: LoclType.meta),
-          ]),
-        ),
+        // Kopf (Belal 14.12.): Aktivität als Karte zum Antippen, darunter
+        // die Mitglieder wie bei WhatsApp.
+        _ChatHead(meetup: live, onMembers: () => showChatMembers(context, live)),
         const Divider(height: 1),
         Expanded(
           child: msgs == null
@@ -213,6 +206,139 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
     );
   }
 }
+
+class _ChatHead extends StatelessWidget {
+  const _ChatHead({required this.meetup, required this.onMembers});
+  final LoclMeetup meetup;
+  final VoidCallback onMembers;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final m = meetup;
+    final spot = m.spotId == null ? null : store.spot(m.spotId!);
+    final img = m.imageUrl ?? (spot == null ? null : store.coverFor(spot));
+    final people = [m.host, ...m.joiners];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      child: Material(
+        color: LoclColors.ink.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              showMeetup(context, m);
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+              child: Row(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 52,
+                    height: 52,
+                    child: Stack(fit: StackFit.expand, children: [
+                      Container(
+                        color: activityColor(m.activity),
+                        child: Icon(activityIcon(m.activity ?? ''), size: 24, color: const Color(0xFF111111)),
+                      ),
+                      if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                    ]),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(m.activity ?? (m.isGesuch ? 'Leute gesucht' : 'Aktivität'),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15)),
+                    const SizedBox(height: 2),
+                    Text(meetupWhenWhere(context, m), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13)),
+                  ]),
+                ),
+                Text('Ansehen', style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+                Icon(Icons.chevron_right_rounded, size: 20, color: LoclColors.grey),
+              ]),
+            ),
+          ),
+          Divider(height: 1, indent: 10, endIndent: 10, color: LoclColors.ink.withValues(alpha: 0.08)),
+          InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onMembers();
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+              child: Row(children: [
+                LoclAvatarStack(
+                  size: 26,
+                  avatars: [for (final p in people.take(5)) personAvatarOf(p, size: 26)],
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    people.map((p) => p.id == store.userId ? 'Du' : p.firstName).join(', '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: LoclType.meta.copyWith(fontSize: 13),
+                  ),
+                ),
+                Text(plural(people.length, 'Mitglied', 'Mitglieder'),
+                    style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+                Icon(Icons.chevron_right_rounded, size: 20, color: LoclColors.grey),
+              ]),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Mitglieder eines Aktivitäts-Chats wie bei WhatsApp: Liste mit Bild, Name,
+/// "Gestartet" beim Ersteller; Tippen öffnet das Profil.
+Future<void> showChatMembers(BuildContext context, LoclMeetup m) => showGlassSheet(
+      context,
+      builder: (c) {
+        final store = context.store;
+        final people = [m.host, ...m.joiners];
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(plural(people.length, 'Mitglied', 'Mitglieder'), style: LoclType.pageTitle),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
+                child: ListView(shrinkWrap: true, children: [
+                  for (final p in people)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: personAvatarOf(p, size: 44),
+                      title: Text(p.id == store.userId ? 'Du' : p.displayName, style: LoclType.textStrong),
+                      subtitle: p.username == null ? null : Text(p.handle, style: LoclType.meta),
+                      trailing: p.id == m.host.id
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(10)),
+                              child: Text('Gestartet', style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+                            )
+                          : null,
+                      onTap: p.id == store.userId
+                          ? null
+                          : () {
+                              Navigator.pop(c);
+                              LoclRoutes.person(context, p);
+                            },
+                    ),
+                ]),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
 
 /// Nach dem Treffen ("Wie war's?"): Moment posten und mit den Leuten in
 /// Kontakt bleiben (gegenseitig folgen = Freunde).

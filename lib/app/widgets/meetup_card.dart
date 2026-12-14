@@ -341,6 +341,24 @@ class _Gesuch {
   final LoclGroup? group;
 }
 
+/// Passende Aktivität zum Ort vorschlagen (Boulderhalle -> Bouldern, Bar ->
+/// Ausgehen ...). Null, wenn der Ort nichts Eindeutiges hergibt.
+String? activityForSpot(LoclSpot s) {
+  final t = '${s.info?.type ?? ''} ${s.info?.typeLabel ?? ''} ${s.name}'.toLowerCase();
+  bool has(List<String> w) => w.any(t.contains);
+  if (has(['boulder', 'kletter', 'climb'])) return 'Bouldern';
+  if (has(['padel'])) return 'Padel';
+  if (has(['tennis'])) return 'Tennis';
+  if (has(['yoga'])) return 'Yoga';
+  if (has(['fitness', 'gym'])) return 'Fitness';
+  if (has(['fußball', 'fussball', 'soccer', 'bolzplatz'])) return 'Fußball';
+  if (has(['tanz', 'dance', 'salsa'])) return 'Tanzen';
+  if (has(['spiele', 'board_game', 'brettspiel'])) return 'Brettspiele';
+  if (has(['cafe', 'café', 'coffee', 'kaffee', 'bakery'])) return 'Kaffee';
+  if (has(['bar', 'pub', 'night_club', 'biergarten', 'beer', 'wine', 'kneipe'])) return 'Ausgehen';
+  return null;
+}
+
 class _GesuchSheet extends StatefulWidget {
   const _GesuchSheet({this.spot, this.group, this.event, this.note, this.activity});
 
@@ -384,7 +402,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     super.initState();
     _spot = widget.spot;
     _group = widget.group;
-    _activity = widget.activity;
+    _activity = widget.activity ?? (widget.spot == null ? null : activityForSpot(widget.spot!));
     // Schon vorbelegt (Spot/Gruppe): "Mehr" gleich offen zeigen.
     _more = widget.spot != null || widget.group != null;
     _note.addListener(() => setState(() {}));
@@ -623,11 +641,12 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           label: 'Aktivität starten',
           expand: true,
           // Aktiv, sobald klar ist, was ihr macht (Symbol oder Text).
-          onPressed: _activity == null && _note.text.trim().isEmpty
+          // Belal 14.12.: An einem Ort reicht der Ort, "Was" ist dann freiwillig.
+          onPressed: _activity == null && _note.text.trim().isEmpty && _spot == null
               ? null
               : () => Navigator.pop(
             context,
-            _Gesuch(activity: _activity, note: _note.text, spot: _spot, at: _at(), group: _group, spotsNeeded: _need, image: _image),
+            _Gesuch(activity: _activity, note: _activity == null && _note.text.trim().isEmpty ? 'Treffen bei ${_spot!.name}' : _note.text, spot: _spot, at: _at(), group: _group, spotsNeeded: _need, image: _image),
           ),
         ),
       ),
