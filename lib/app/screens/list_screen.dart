@@ -576,18 +576,10 @@ class _ListScreenState extends State<ListScreen> {
                                   child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                                     Container(width: 3, decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(2))),
                                     const SizedBox(width: 12),
+                                    // Belal 14.12.: kein Ersteller pro Ort, der steht oben.
                                     Expanded(
-                                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                        Text(_list.entries[_spots[i].id]!.note!.trim(),
-                                            style: LoclType.heading.copyWith(fontSize: 19, fontWeight: FontWeight.w600, height: 1.3)),
-                                        const SizedBox(height: 8),
-                                        Row(children: [
-                                          personAvatarOf(_list.owner, size: 20),
-                                          const SizedBox(width: 6),
-                                          Text(mine ? 'Du' : _list.owner.firstName,
-                                              style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink)),
-                                        ]),
-                                      ]),
+                                      child: Text(_list.entries[_spots[i].id]!.note!.trim(),
+                                          style: LoclType.heading.copyWith(fontSize: 19, fontWeight: FontWeight.w600, height: 1.3)),
                                     ),
                                   ]),
                                 ),
