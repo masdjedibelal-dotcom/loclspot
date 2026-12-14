@@ -117,8 +117,8 @@ Future<void> editProfile(BuildContext context) async {
                 TextField(
                   controller: bio,
                   maxLength: 150,
-                  minLines: 2,
-                  maxLines: 5,
+                  minLines: 4,
+                  maxLines: 8,
                   keyboardType: TextInputType.multiline,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: loclInput('Über dich', hint: 'z. B. Kaffee-Fan, neu in der Stadt'),

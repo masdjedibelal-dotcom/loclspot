@@ -171,7 +171,7 @@ class _EventScreenState extends State<EventScreen> {
                   if (gesuche.isEmpty && _loading)
                     const SkeletonList(count: 2, padding: EdgeInsets.zero)
                   else if (gesuche.isEmpty)
-                    DetailEmptyAction('Geh mit anderen hin: Aktivität starten', onTap: () => startMeetup(context, store.spot(_event.spotId), event: _event))
+                    DetailEmptyAction('Noch niemand sucht Begleitung.', link: 'Aktivität starten', onTap: () => startMeetup(context, store.spot(_event.spotId), event: _event))
                   else
                     for (final m in gesuche) Padding(padding: const EdgeInsets.only(bottom: 8), child: ActivityJoinCard(m: m)),
                 ]);

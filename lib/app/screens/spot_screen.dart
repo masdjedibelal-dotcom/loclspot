@@ -38,7 +38,7 @@ class _SpotScreenState extends State<SpotScreen> {
   bool _dismissedHere = false;
   final _scroll = ScrollController();
   bool _collapsed = false;
-  List<(LoclGroup, int)> _groups = [];
+  List<SpotVisit> _visits = [];
 
   @override
   void initState() {
@@ -74,16 +74,10 @@ class _SpotScreenState extends State<SpotScreen> {
       store.api.spotStats(s.id).catchError((_) => (0, 0)),
       store.signedIn ? store.api.plansForSpot(s.id).catchError((_) => <(LoclPerson, DateTime)>[]) : Future.value(<(LoclPerson, DateTime)>[]),
     ]);
-    final gs = await store.api.spotGroups(s.id).catchError((_) => <(String, int)>[]);
-    final groups = <(LoclGroup, int)>[];
-    for (final r in gs) {
-      final g = await store.api.group(r.$1).catchError((_) => null);
-      if (g != null) groups.add((g, r.$2));
-    }
     if (!mounted) return;
     setState(() {
       _loading = false;
-      _groups = groups;
+      _visits = results[4] as List<SpotVisit>;
       _full = results[0] as PlaceInfo?;
       _moments = results[2] as List<LoclMoment>;
       _events = results[3] as List<LoclEvent>;
@@ -215,6 +209,11 @@ class _SpotScreenState extends State<SpotScreen> {
       if (now.difference(m.createdAt).inMinutes < 120 && !people.any((p) => p.id == m.author.id)) people.add(m.author);
     }
     final total = present > people.length ? present : people.length;
+    // Leute, die hier waren: Freunde mit Besuch, dann wer heute hier gepostet hat.
+    final been = <LoclPerson>[];
+    for (final p in [for (final v in _visits) v.person, for (final m in [..._moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt))) m.author]) {
+      if (p.id != store.userId && !people.any((x) => x.id == p.id) && !been.any((x) => x.id == p.id)) been.add(p);
+    }
     final named = friends.isNotEmpty ? friends : people;
     final hereLine = named.isEmpty
         ? (total == 0 ? null : (total == 1 ? '1 Person hier' : '$total hier'))
@@ -301,55 +300,31 @@ class _SpotScreenState extends State<SpotScreen> {
             ],
             // Live von hier: große Moment-Kacheln.
             heading('Live von hier', icon: DaleIcons.live, note: moments.isEmpty ? null : '${moments.length == 1 ? '1 Moment' : '${moments.length} Momente'} · letzte 24 Std.'),
-            SizedBox(
-              height: 210,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                children: [
-                  if (_loading && moments.isEmpty)
-                    for (var i = 0; i < 3; i++)
-                      const Padding(padding: EdgeInsets.only(right: 8), child: SkeletonBox(width: 130, height: 210, radius: 18)),
-                  for (final (i, m) in moments.indexed)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: _MomentTile(moment: m, now: now, fallback: bg, onTap: () => LoclRoutes.moments(context, [s.id], start: i)),
-                    ),
-                  if (!_loading && (moments.isEmpty || _near))
-                    Pressable(
-                      onTap: () => LoclRoutes.postMoment(context, spot: s),
-                      child: Container(
-                        width: 130,
-                        decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(18)),
-                        padding: const EdgeInsets.all(12),
-                        // K13: Story-Kachel wie "Deine Story": Kamera mit Plus, ein Wort.
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          Stack(clipBehavior: Clip.none, children: [
-                            DaleIcon(DaleIcons.camera, color: LoclColors.ink, size: 34),
-                            Positioned(
-                              right: -6,
-                              bottom: -4,
-                              child: Container(
-                                width: 20,
-                                height: 20,
-                                decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle, border: Border.all(color: LoclColors.cream, width: 2)),
-                                child: const Icon(Icons.add_rounded, size: 14, color: Colors.white),
-                              ),
-                            ),
-                          ]),
-                          const SizedBox(height: 10),
-                          Text('Dein Moment', textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(fontSize: 13)),
-                        ]),
+            if (!_loading && moments.isEmpty)
+              DetailEmptyAction('Heute noch keine Momente von hier.', link: 'Moment posten', onTap: () => LoclRoutes.postMoment(context, spot: s))
+            else
+              SizedBox(
+                height: 210,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
+                  children: [
+                    if (_loading && moments.isEmpty)
+                      for (var i = 0; i < 3; i++)
+                        const Padding(padding: EdgeInsets.only(right: 8), child: SkeletonBox(width: 130, height: 210, radius: 18)),
+                    for (final (i, m) in moments.indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _MomentTile(moment: m, now: now, fallback: bg, onTap: () => LoclRoutes.moments(context, [s.id], start: i)),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
             // Aktivitäten hier, mit dem einen Plus.
             heading(acts.isEmpty ? 'Aktivitäten hier' : '${acts.length} ${acts.length == 1 ? 'Aktivität' : 'Aktivitäten'} hier',
                 icon: DaleIcons.activity, trailing: StartPlusButton(spot: s)),
             if (acts.isEmpty)
-              DetailEmptyAction('Starte hier die erste Aktivität', onTap: () => startMeetup(context, s))
+              DetailEmptyAction('Noch keine Aktivitäten hier.', link: 'Aktivität starten', onTap: () => startMeetup(context, s))
             else ...[
               for (final m in acts.take(5)) Padding(padding: const EdgeInsets.only(bottom: 8), child: ActivityJoinCard(m: m)),
               if (acts.length > 5)
@@ -386,33 +361,10 @@ class _SpotScreenState extends State<SpotScreen> {
               for (final e in _spotEvents(s))
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: EventCard(event: e, spot: s, going: store.isGoing(e.id), live: e.isLive(store.now))),
             ],
-            if (_groups.isNotEmpty) ...[
-              // K14: Gruppen als kleine Chips mit Bild; Tipp öffnet die Gruppe.
-              heading('Gruppen, die oft hier sind', icon: DaleIcons.groups),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final (g, _) in _groups)
-                  Pressable(
-                    onTap: () => LoclRoutes.group(context, g),
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(4, 4, 12, 4),
-                      decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(999)),
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        ClipOval(
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            color: g.color,
-                            child: g.coverUrl != null
-                                ? NetImage(g.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
-                                : Center(child: Text(g.name.characters.first, style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white))),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(g.name, style: LoclType.textStrong.copyWith(fontSize: 13)),
-                      ]),
-                    ),
-                  ),
-              ]),
+            // Belal 14.12.: statt Gruppen die Leute, die hier waren.
+            if (been.isNotEmpty) ...[
+              heading('Leute waren hier', icon: DaleIcons.friends),
+              DetailPeople(people: been, following: store.following, meId: store.userId),
             ],
             if (info?.address != null || info?.shortAddress != null) ...[
               const SizedBox(height: 18),

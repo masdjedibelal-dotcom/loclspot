@@ -177,6 +177,8 @@ void showLoclSnack(BuildContext context, String text) {
 InputDecoration loclInput(String label, {String? hint}) => InputDecoration(
       labelText: label,
       hintText: hint,
+      // Belal 14.12.: mehrzeilige Felder wie in anderen Apps, Label oben links.
+      alignLabelWithHint: true,
       // Zeichenzähler sichtbar (z. B. 12/140), klein und grau.
       counterStyle: LoclType.meta.copyWith(fontSize: 11),
       filled: true,

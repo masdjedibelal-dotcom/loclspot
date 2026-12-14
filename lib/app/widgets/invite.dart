@@ -345,7 +345,7 @@ class _InviteSheetState extends State<_InviteSheet> {
           ],
           const SizedBox(height: 12),
           TextField(
-            controller: _text, maxLength: 140, minLines: 2, maxLines: 4,
+            controller: _text, maxLength: 140, minLines: 4, maxLines: 8,
             keyboardType: TextInputType.multiline, textCapitalization: TextCapitalization.sentences,
             decoration: loclInput('Nachricht', hint: 'z. B. Lust auf ein Bier? Ich bin um 7 da.'),
           ),
@@ -574,8 +574,8 @@ class _SpotPickSheetState extends State<_SpotPickSheet> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: _note,
-                  minLines: 1,
-                  maxLines: 3,
+                  minLines: 4,
+                  maxLines: 8,
                   maxLength: 140,
                   keyboardType: TextInputType.multiline,
                   textCapitalization: TextCapitalization.sentences,

@@ -129,28 +129,32 @@ class DetailPeople extends StatelessWidget {
 
 /// Ruhige Zeile mit Plus statt leerem Abschnitt ("Starte hier die erste Aktivität").
 class DetailEmptyAction extends StatelessWidget {
-  const DetailEmptyAction(this.label, {super.key, required this.onTap});
-  final String label;
-  final VoidCallback onTap;
+  /// Belal 14.12.: leere Abschnitte ohne grauen Kasten, nur ein Satz wie in
+  /// anderen Apps, dahinter höchstens ein Textlink.
+  const DetailEmptyAction(this.text, {super.key, this.link, this.onTap});
+  final String text;
+  final String? link;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => Pressable(
-        onTap: onTap,
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(18)),
-          child: Row(children: [
-            Container(
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(12)),
-              child: Icon(Icons.add_rounded, color: LoclColors.pink),
-            ),
-            const SizedBox(width: 12),
-            Expanded(child: Text(label, style: LoclType.textStrong.copyWith(fontSize: 14))),
-            Icon(Icons.chevron_right_rounded, color: LoclColors.grey),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 2, bottom: 4),
+        child: Text.rich(
+          TextSpan(children: [
+            TextSpan(text: text),
+            if (link != null && onTap != null) ...[
+              const TextSpan(text: ' '),
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: GestureDetector(
+                  onTap: onTap,
+                  child: Text('$link ›', style: LoclType.textStrong.copyWith(fontSize: 15, color: LoclColors.pink)),
+                ),
+              ),
+            ],
           ]),
+          style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.grey),
         ),
       );
 }

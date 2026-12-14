@@ -728,9 +728,10 @@ class _GesuchSheetState extends State<_GesuchSheet> {
           TextField(
               controller: _note,
               maxLength: 140,
-              maxLines: 4,
-              minLines: 1,
+              maxLines: 8,
+              minLines: 4,
               keyboardType: TextInputType.multiline,
+              textCapitalization: TextCapitalization.sentences,
               decoration: loclInput('Was genau?', hint: 'z. B. Endlich mal wieder Tennis, mittleres Niveau')),
           _label('Wann?'),
           Wrap(spacing: 8, runSpacing: 8, children: [

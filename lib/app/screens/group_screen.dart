@@ -186,8 +186,8 @@ class _GroupScreenState extends State<GroupScreen> {
             TextField(
               controller: about,
               maxLength: 280,
-              minLines: 2,
-              maxLines: 5,
+              minLines: 4,
+              maxLines: 8,
               keyboardType: TextInputType.multiline,
               textCapitalization: TextCapitalization.sentences,
               decoration: loclInput('Beschreibung'),
