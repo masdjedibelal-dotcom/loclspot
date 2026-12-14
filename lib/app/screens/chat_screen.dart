@@ -10,6 +10,7 @@ import '../data/locl_api.dart' show TypingRoom;
 import '../data/locl_store.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/chat_backdrop.dart';
 import '../widgets/chat_share.dart';
 import '../widgets/invite.dart';
 import '../widgets/activity_list.dart';
@@ -577,7 +578,7 @@ class _ChatScreenState extends State<ChatScreen> {
       body: Column(children: [
         if (!_loading && _isRequest) _requestBanner(),
         Expanded(
-          child: _loading
+          child: ChatBackdrop(child: _loading
               ? const Center(
                   child: CircularProgressIndicator(color: LoclColors.pink))
               : _messages.isEmpty
@@ -645,6 +646,13 @@ class _ChatScreenState extends State<ChatScreen> {
                                           ? CrossAxisAlignment.end
                                           : CrossAxisAlignment.start,
                                       children: [
+                                        // Belal 14.12.: Bilder ohne Blase, wie bei WhatsApp.
+                                        if (m.imageUrl != null && m.replyTo == null)
+                                          BareChatImage(
+                                              url: m.imageUrl!,
+                                              time: _time(m.createdAt),
+                                              name: showName ? m.sender.firstName : null)
+                                        else
                                         Container(
                                           constraints: BoxConstraints(
                                               maxWidth:
@@ -656,7 +664,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                           decoration: BoxDecoration(
                                             color: mine
                                                 ? LoclColors.myBubble
-                                                : LoclColors.cream,
+                                                : ChatBackdrop.otherBubble,
                                             borderRadius:
                                                 BorderRadius.circular(18),
                                           ),
@@ -784,7 +792,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                         );
                       },
-                    ),
+                    )),
         ),
         SafeArea(
           top: false,

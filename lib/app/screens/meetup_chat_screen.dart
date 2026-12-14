@@ -5,6 +5,7 @@ import '../../design/locl_design.dart';
 import '../data/locl_store.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/chat_backdrop.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
@@ -124,7 +125,7 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
         _ChatHead(meetup: live, onMembers: () => showChatMembers(context, live)),
         const Divider(height: 1),
         Expanded(
-          child: msgs == null
+          child: ChatBackdrop(child: msgs == null
               ? const SingleChildScrollView(child: SkeletonList(count: 6))
               : msgs.isEmpty
                   ? Center(
@@ -159,7 +160,7 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                                       decoration: BoxDecoration(
-                                        color: mine ? LoclColors.myBubble : LoclColors.ink.withValues(alpha: 0.06),
+                                        color: mine ? LoclColors.myBubble : ChatBackdrop.otherBubble,
                                         borderRadius: BorderRadius.circular(18),
                                       ),
                                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -174,7 +175,7 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
                           ),
                         );
                       },
-                    ),
+                    )),
         ),
         SafeArea(
           top: false,
