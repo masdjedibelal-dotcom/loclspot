@@ -598,9 +598,15 @@ class LoclEvent {
   }
 
   String get timeText => '${start.hour}${start.minute == 0 ? '' : ':${start.minute.toString().padLeft(2, '0')}'} Uhr';
-  String get dateText => isMultiDay
-      ? '${start.day}.${start.month}. – ${end!.day}.${end!.month}.'
-      : '$dayLong, ${start.day}.${start.month}.';
+  String get dateText {
+    // Jahr nur, wenn das Event nicht in diesem Jahr liegt ("16.10. – 24.10.2027").
+    final y = DateTime.now().year;
+    final last = end ?? start;
+    final yr = last.year != y ? '${last.year}' : '';
+    return isMultiDay
+        ? '${start.day}.${start.month}.${start.year != last.year ? '${start.year}' : ''} – ${end!.day}.${end!.month}.$yr'
+        : '$dayLong, ${start.day}.${start.month}.$yr';
+  }
 
   bool isLive(DateTime now) {
     if (isMultiDay) {

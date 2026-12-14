@@ -743,7 +743,9 @@ class _GenderTileState extends State<_GenderTile> {
                   if (v == null || v == _g || !mounted) return;
                   try {
                     await context.store.api.setGender(v);
-                    if (mounted) setState(() => _g = v);
+                    if (!mounted) return;
+                    context.store.gender = v;
+                    setState(() => _g = v);
                   } catch (e) {
                     if (mounted) showLoclSnack(context, errorText(e));
                   }

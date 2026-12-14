@@ -91,11 +91,13 @@ class _StarterScreenState extends State<StarterScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                   Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 17, color: Colors.white)),
                   const SizedBox(height: 2),
-                  Row(children: [
-                    const Icon(Icons.person_rounded, size: 14, color: Colors.white70),
-                    const SizedBox(width: 4),
-                    Text('${g.memberCount}', style: LoclType.meta.copyWith(fontSize: 13, color: Colors.white70)),
-                  ]),
+                  g.memberCount < 5
+                      ? Text(groupSizeText(g.memberCount), style: LoclType.meta.copyWith(fontSize: 13, color: Colors.white70))
+                      : Row(children: [
+                          const Icon(Icons.person_rounded, size: 14, color: Colors.white70),
+                          const SizedBox(width: 4),
+                          Text('${g.memberCount}', style: LoclType.meta.copyWith(fontSize: 13, color: Colors.white70)),
+                        ]),
                 ]),
               ),
               Material(

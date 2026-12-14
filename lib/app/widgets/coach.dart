@@ -59,7 +59,12 @@ class Tour {
 
   /// Solange die Tour läuft oder noch kommen kann, warten andere Blätter
   /// (z. B. "Bist du gerade hier?").
-  static bool get busy => !off && (_running || _done != true);
+  static bool get busy => !off && (_running || _done != true || _justEnded);
+
+  /// Nach der Tour erst mal Ruhe: "Bist du gerade hier?" frühestens
+  /// 3 Minuten später (Simulator-Test 14.12.: sonst zu viel in der ersten Minute).
+  static DateTime? endedAt;
+  static bool get _justEnded => endedAt != null && DateTime.now().difference(endedAt!) < const Duration(minutes: 3);
   static bool get off => Platform.environment.containsKey('FLUTTER_TEST');
 
   static const steps = [
@@ -121,6 +126,7 @@ class Tour {
     entry = OverlayEntry(builder: (_) => _TourOverlay(onDone: () {
           entry.remove();
           _running = false;
+          endedAt = DateTime.now();
         }));
     overlay.insert(entry);
   }

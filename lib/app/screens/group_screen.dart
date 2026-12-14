@@ -389,7 +389,7 @@ class _GroupScreenState extends State<GroupScreen> {
                   child: DefaultTextStyle.merge(
                     style: const TextStyle(color: Colors.white),
                     child: _members.isEmpty
-                        ? Text(membersText(_group.memberCount), style: LoclType.meta.copyWith(color: Colors.white))
+                        ? Text(groupSizeText(_group.memberCount), style: LoclType.meta.copyWith(color: Colors.white))
                         : GestureDetector(
                             onTap: () => showPeopleSheet(context, title: 'Mitglieder', people: _members),
                             child: Row(mainAxisSize: MainAxisSize.min, children: [

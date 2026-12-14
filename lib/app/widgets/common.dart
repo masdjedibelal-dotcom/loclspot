@@ -770,6 +770,10 @@ class _PullToCloseState extends State<_PullToClose> {
 /// "1 Mitglied" / "5 Mitglieder".
 String membersText(int n) => n == 1 ? '1 Mitglied' : '$n Mitglieder';
 
+/// Für Gruppen-Karten: unter 5 Mitgliedern "Neue Gruppe" statt "1 Mitglied",
+/// das wirkte leer (Simulator-Test 14.12.).
+String groupSizeText(int n) => n < 5 ? 'Neue Gruppe' : membersText(n);
+
 /// Rückfrage in Liquid Glass statt Material-Dialog. Destruktive Aktion in Rot.
 Future<bool> showGlassConfirm(BuildContext context,
     {required String title, String? text, required String action, bool destructive = true, String cancel = 'Abbrechen'}) async {

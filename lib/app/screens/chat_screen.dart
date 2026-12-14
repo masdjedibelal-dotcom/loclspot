@@ -18,7 +18,7 @@ import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/report_sheet.dart';
-import '../widgets/meetup_card.dart' show activityColor, activityIcon, meetupWhen;
+import '../widgets/meetup_card.dart' show activitySurface, activityIcon, meetupText, meetupWhen;
 import 'meetup_chat_screen.dart';
 import 'shell_screen.dart';
 
@@ -507,7 +507,8 @@ class _ChatScreenState extends State<ChatScreen> {
     final mt = widget.meetup == null
         ? null
         : [...store.meetups, ...store.allMeetups, ...store.gesuche].where((x) => x.id == widget.meetup!.id).firstOrNull ?? widget.meetup!;
-    final title = widget.partner?.name ?? widget.group?.name ?? mt?.activity ?? 'Aktivität';
+    // Aktivitäts-Chat heißt wie die Aktivität, nicht nur nach der Kategorie ("Kaffee").
+    final title = widget.partner?.name ?? widget.group?.name ?? (mt == null ? 'Aktivität' : meetupText(context, mt));
     final isGroup = widget.partner == null;
     return Scaffold(
       backgroundColor: LoclColors.white,
@@ -553,7 +554,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ],
             Flexible(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(title, overflow: TextOverflow.ellipsis, style: LoclType.pageTitle),
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.pageTitle),
                 AnimatedSize(
                   duration: const Duration(milliseconds: 150),
                   child: _typers.isEmpty
@@ -583,7 +584,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(32),
-                        child: EmptyLine('Noch keine Nachrichten', icon: DaleIcons.chat, center: true),
+                        child: EmptyLine(widget.partner == null ? 'Noch keine Nachrichten, sag kurz Hallo.' : 'Noch keine Nachrichten', icon: DaleIcons.chat, center: true),
                       ),
                     )
                   : ListView.builder(
@@ -1165,18 +1166,18 @@ class _InboxScreenState extends State<InboxScreen> {
                 child: Container(
                   width: 210,
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(color: activityColor(m.activity), borderRadius: BorderRadius.circular(16)),
+                  decoration: BoxDecoration(color: activitySurface(m.activity), borderRadius: BorderRadius.circular(16)),
                   child: Row(children: [
-                    Icon(activityIcon(m.activity ?? ''), size: 22, color: const Color(0xFF111111)),
+                    Icon(activityIcon(m.activity ?? ''), size: 22, color: LoclColors.ink),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Text(m.activity ?? 'Aktivität', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14, color: const Color(0xFF111111))),
+                        Text(meetupText(context, m), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.ink)),
                         Text(m.isGesuch ? 'Gesuch · ${m.joiners.length + 1} dabei' : '${meetupWhen(m, now)} · ${m.joiners.length + 1} dabei', maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
                       ]),
                     ),
-                    const DaleIcon(DaleIcons.chat, size: 18, color: Color(0xFF111111)),
+                    DaleIcon(DaleIcons.chat, size: 18, color: LoclColors.ink),
                   ]),
                 ),
               );

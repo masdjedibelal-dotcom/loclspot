@@ -167,6 +167,14 @@ String sharedNote(String shared) {
 }
 
 /// Helle Farbe je Aktivität (immer dieselbe für dieselbe Aktivität).
+/// Fläche in Aktivitätsfarbe, im Dunkelmodus abgedunkelt (helle Pastellflächen
+/// stachen dort heraus, Simulator-Test 14.12.). Schrift darauf: LoclColors.ink.
+Color activitySurface(String? activity, {double lighten = 0}) {
+  final c = activityColor(activity);
+  if (LoclColors.dark) return Color.lerp(c, const Color(0xFF1A1A1A), 0.8)!;
+  return lighten > 0 ? Color.lerp(c, Colors.white, lighten)! : c;
+}
+
 Color activityColor(String? activity) {
   final colors = [LoclColors.lavender, LoclColors.butter, LoclColors.mintLight, LoclColors.ice, LoclColors.blush];
   final key = activity ?? 'Aktivität';
@@ -671,21 +679,21 @@ class _GesuchSheetState extends State<_GesuchSheet> {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 180),
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: Color.lerp(color, Colors.white, 0.35), borderRadius: BorderRadius.circular(18)),
+      decoration: BoxDecoration(color: activitySurface(a, lighten: 0.35), borderRadius: BorderRadius.circular(18)),
       child: Row(children: [
         Container(
           width: 46,
           height: 46,
-          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(14)),
-          child: Icon(activityIcon(a ?? ''), size: 24, color: const Color(0xFF111111)),
+          decoration: BoxDecoration(color: (LoclColors.dark ? Colors.white.withValues(alpha: 0.08) : Colors.white.withValues(alpha: 0.7)), borderRadius: BorderRadius.circular(14)),
+          child: Icon(activityIcon(a ?? ''), size: 24, color: LoclColors.ink),
         ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(note.isNotEmpty ? note : (a ?? 'Was hast du vor?'),
-                maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 16, color: const Color(0xFF111111))),
+                maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 16, color: LoclColors.ink)),
             const SizedBox(height: 2),
-            Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12.5, color: const Color(0xFF333333))),
+            Text(facts, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12.5, color: LoclColors.ink.withValues(alpha: 0.75))),
           ]),
         ),
       ]),
@@ -836,7 +844,14 @@ class _GesuchSheetState extends State<_GesuchSheet> {
       ),
       bottomNavigationBar: Padding(
         padding: EdgeInsets.fromLTRB(20, 8, 20, bottom + 12),
-        child: LoclButton(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          // Sagt, was fehlt, statt nur ausgegraut zu sein (Simulator-Test 14.12.).
+          if (_activity == null && _note.text.trim().isEmpty && _spot == null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text('Wähl oben, was ihr macht, oder schreib es kurz.', textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 13)),
+            ),
+          LoclButton(
           label: 'Aktivität starten',
           expand: true,
           // Aktiv, sobald klar ist, was ihr macht (Symbol oder Text).
@@ -848,6 +863,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
             _Gesuch(activity: _activity, note: _activity == null && _note.text.trim().isEmpty ? 'Treffen bei ${_spot!.name}' : _note.text, spot: _spot, at: _at(), group: _group, spotsNeeded: _need, image: _image, picks: _picks),
           ),
         ),
+        ]),
       ),
     );
   }

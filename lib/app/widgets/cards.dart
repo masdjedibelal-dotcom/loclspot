@@ -305,7 +305,7 @@ class GroupRow extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(group.name, style: LoclType.card.copyWith(fontSize: 16), maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text(subtitle ?? '${membersText(group.memberCount)}${group.about == null ? '' : ' · ${group.about}'}',
+              Text(subtitle ?? '${groupSizeText(group.memberCount)}${group.about == null ? '' : ' · ${group.about}'}',
                   style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
             ]),
           ),
@@ -364,7 +364,7 @@ class GroupCard extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: Text(subtitle ?? membersText(g.memberCount), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta)),
+              Expanded(child: Text(subtitle ?? groupSizeText(g.memberCount), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta)),
               if (open > 0) ...[
                 Container(width: 7, height: 7, decoration: const BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle)),
                 const SizedBox(width: 4),
