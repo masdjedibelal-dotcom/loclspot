@@ -9,11 +9,6 @@ name: iOS → Simulator-Rundgang
 # test_password (wird im Log maskiert; danach Passwort in Supabase wechseln).
 
 on:
-  # Vorübergehend auch bei Push auf den Test-Branch (nur Rundgang-Dateien),
-  # damit der Workflow ohne Merge startet. Vor dem Merge entfernen.
-  push:
-    branches: [claude/project-thread-ruzym2]
-    paths: [integration_test/**, .github/workflows/ios-simulator-tour.yml]
   workflow_dispatch:
     inputs:
       test_password:
