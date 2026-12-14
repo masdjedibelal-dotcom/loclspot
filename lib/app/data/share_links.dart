@@ -1,3 +1,4 @@
+import 'analytics.dart';
 import 'dart:async';
 import 'package:app_links/app_links.dart';
 import 'dart:io' show Platform;
@@ -69,6 +70,7 @@ class ShareLinks {
   static void _handle(Uri u) {
     final t = targetOf(u);
     if (t == null) return;
+    Analytics.capture('link_opened', {'type': t['type']});
     if (t['type'] == 'shared' && t['text'] == null) {
       unawaited(checkShared());
     } else {

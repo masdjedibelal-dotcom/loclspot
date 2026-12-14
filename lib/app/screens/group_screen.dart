@@ -1,3 +1,4 @@
+import '../data/share_track.dart';
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
@@ -135,7 +136,7 @@ class _GroupScreenState extends State<GroupScreen> {
   Future<bool> _confirm(String title, String text, String action) =>
       showGlassConfirm(context, title: title, text: text, action: action);
 
-  void _share() => SharePlus.instance.share(ShareParams(
+  void _share() => SharePlus.instance.shareAs('group', ShareParams(
       text: 'Komm in die Gruppe „${_group.name}“ auf dale${_group.about != null ? ': ${_group.about}' : ''}'));
 
   // ------------------------------------------------------------ Verwaltung

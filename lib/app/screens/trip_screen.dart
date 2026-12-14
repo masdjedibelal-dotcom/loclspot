@@ -1,3 +1,4 @@
+import '../data/share_track.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
@@ -316,7 +317,7 @@ class _TripScreenState extends State<TripScreen> {
               label: 'Teilen',
               icon: Icons.ios_share_rounded,
               variant: LoclButtonVariant.soft,
-              onPressed: () => SharePlus.instance.share(ShareParams(text: '${plan.title}\n${plan.stops.map((s) => '${s.time} ${s.title}').join('\n')}')),
+              onPressed: () => SharePlus.instance.shareAs('day_plan', ShareParams(text: '${plan.title}\n${plan.stops.map((s) => '${s.time} ${s.title}').join('\n')}')),
             ),
           ]),
         ),

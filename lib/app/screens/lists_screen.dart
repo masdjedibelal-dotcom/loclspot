@@ -1,3 +1,4 @@
+import '../data/share_track.dart';
 import 'package:flutter/material.dart';
 import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
@@ -451,5 +452,5 @@ Future<void> createNewList(BuildContext context) async {
 /// "Freunde fragen" bei einem Event: Teilen-Blatt mit Titel, Zeit und Ort.
 void askFriendsForEvent(LoclEvent e, {LoclSpot? spot}) {
   final s = spot;
-  SharePlus.instance.share(ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
+  SharePlus.instance.shareAs('event', ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
 }

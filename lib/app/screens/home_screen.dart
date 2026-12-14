@@ -1,3 +1,4 @@
+import '../data/analytics.dart';
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
@@ -45,6 +46,8 @@ class HomeScreen extends StatefulWidget {
 final homeMapOpen = ValueNotifier<bool>(false);
 
 class _HomeScreenState extends State<HomeScreen> {
+  /// Ruhig-Modus nur beim Wechsel melden (Statistik).
+  bool? _trackedQuiet;
   bool _feed = true;
   bool _tourAsked = false;
   HomeFilter _filter = HomeFilter.forYou;
@@ -885,6 +888,10 @@ class _HomeScreenState extends State<HomeScreen> {
     // Leere App (wenig Momente, Aktivitäten, Leute): Home zeigt, was man
     // heute trotzdem machen kann.
     final quiet = _isQuiet(live, allActs);
+    if (quiet != _trackedQuiet && !store.loading) {
+      _trackedQuiet = quiet;
+      Analytics.capture('home_shown', {'quiet': quiet, 'activities': allActs.length});
+    }
     final (qEvents, qTitle) = quiet ? _quietEvents() : (const <LoclEvent>[], '');
     final shownEvents = qEvents.take(10).toList();
     // Belal 14.12. abends: jedes Ding nur einmal. Was in "Heute los" steht,

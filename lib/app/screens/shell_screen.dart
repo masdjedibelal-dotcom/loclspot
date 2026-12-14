@@ -1,3 +1,4 @@
+import '../data/analytics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import '../data/push.dart';
@@ -45,6 +46,7 @@ class ShellScreenState extends State<ShellScreen> {
   late final Set<int> _seen = {_tab};
 
   void selectTab(int i) => setState(() {
+        if (i != _tab) Analytics.screen('tab_${ShellTab.values[i.clamp(0, ShellTab.values.length - 1)].name}');
         _tab = i;
         _seen.add(i);
         _small = false;
@@ -71,6 +73,7 @@ class ShellScreenState extends State<ShellScreen> {
   @override
   void initState() {
     super.initState();
+    Analytics.screen('tab_${ShellTab.values[_tab].name}');
     homeMapOpen.addListener(_mapChanged);
     // Push: nach dem ersten Bild fragen, damit die App schon zu sehen ist.
     WidgetsBinding.instance.addPostFrameCallback((_) {

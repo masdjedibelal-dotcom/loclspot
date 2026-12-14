@@ -1,3 +1,4 @@
+import '../data/share_track.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -608,7 +609,7 @@ Future<void> shareDaleLink(BuildContext context) async {
   final link = (u != null && u.isNotEmpty)
       ? '${AppConfig.legalBaseUrl}/@$u${code != null ? '?i=$code' : ''}'
       : 'https://apps.apple.com/app/id6845815702';
-  await SharePlus.instance.share(ShareParams(
+  await SharePlus.instance.shareAs('invite', ShareParams(
     text: 'Ich bin jetzt bei dale. Da sehen wir, was um uns los ist, und machen spontan was aus. Kommst du dazu? $link',
     subject: 'Komm zu dale',
   ));

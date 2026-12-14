@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'analytics.dart';
 import 'models.dart';
 import 'levels.dart';
 
@@ -401,10 +402,12 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots}) async {
+    Analytics.capture('day_plan_requested', {'spots': spots.length});
     final res = await _db.functions
         .invoke('plan-day', body: {'prompt': prompt, 'now': now, 'spots': spots})
         .timeout(const Duration(seconds: 45));
     final data = res.data;
+    Analytics.capture('day_plan_received', {'ok': data is Map && data['stops'] != null, 'stops': data is Map && data['stops'] is List ? (data['stops'] as List).length : 0});
     if (data is! Map || data['stops'] == null) return null;
     return Map<String, dynamic>.from(data);
   }
@@ -517,6 +520,7 @@ class SupabaseLoclApi implements LoclApi {
       await _db.storage.from('moments').remove([path]);
       rethrow;
     }
+    Analytics.capture('moment_posted', {'media': isVideo ? 'video' : 'photo', 'at_event': eventId != null, 'caption': (caption ?? '').trim().isNotEmpty});
   }
 
   // ---------- Events ----------
@@ -600,6 +604,7 @@ class SupabaseLoclApi implements LoclApi {
     final uid = _uid;
     if (going) {
       await _db.from('event_attendees').upsert({'event_id': eventId, 'user_id': uid, 'status': 'going'});
+      Analytics.capture('event_going');
     } else {
       await _db.from('event_attendees').delete().eq('event_id', eventId).eq('user_id', uid);
     }
@@ -656,6 +661,7 @@ class SupabaseLoclApi implements LoclApi {
       'description': description,
       'is_public': isPublic,
     }).select(_listCols).single();
+    Analytics.capture('list_created', {'public': isPublic});
     return LoclList.fromJson(Map<String, dynamic>.from(data));
   }
 
@@ -697,6 +703,7 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> addToList(String listId, String spotId) async {
     await _db.from('list_spots').upsert({'list_id': listId, 'spot_id': spotId, 'position': DateTime.now().millisecondsSinceEpoch ~/ 1000});
+    Analytics.capture('spot_added_to_list');
     await _db.from('lists').update({'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', listId);
   }
 
@@ -747,6 +754,7 @@ class SupabaseLoclApi implements LoclApi {
     final uid = _uid;
     if (follow) {
       await _db.from('list_follows').upsert({'list_id': listId, 'user_id': uid});
+      Analytics.capture('list_followed');
     } else {
       await _db.from('list_follows').delete().eq('list_id', listId).eq('user_id', uid);
     }
@@ -798,8 +806,10 @@ class SupabaseLoclApi implements LoclApi {
     final uid = _uid;
     if (member) {
       await _db.from('group_members').upsert({'group_id': groupId, 'user_id': uid, 'role': 'member'});
+      Analytics.capture('group_joined');
     } else {
       await _db.from('group_members').delete().eq('group_id', groupId).eq('user_id', uid);
+      Analytics.capture('group_left');
     }
   }
 
@@ -821,6 +831,8 @@ class SupabaseLoclApi implements LoclApi {
     };
     if (patch.isEmpty) return;
     await _db.from('profiles').update(patch).eq('id', _uid);
+    if (username != null) Analytics.capture('username_set');
+    if (interests != null) Analytics.capture('interests_set', {'count': interests.length, 'interests': interests});
   }
 
   @override
@@ -911,12 +923,14 @@ class SupabaseLoclApi implements LoclApi {
   Future<void> sendMeetupMessage(String meetupId, String body, {String? replyTo}) async {
     await _db.from('meetup_messages').insert({'meetup_id': meetupId, 'user_id': _uid, 'body': body,
       if (replyTo != null && meetupChatV2) 'reply_to': replyTo});
+    Analytics.capture('chat_message_sent', {'chat': 'activity', 'reply': replyTo != null});
   }
 
   @override
   Future<void> setArrived(String meetupId) async {
     await _db.from('meetup_joins').update({'arrived_at': DateTime.now().toUtc().toIso8601String()})
         .eq('meetup_id', meetupId).eq('user_id', _uid);
+    Analytics.capture('activity_arrived');
   }
 
   @override
@@ -954,6 +968,7 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> acceptInvite(String code) async {
     await _db.rpc('accept_invite', params: {'p_code': code});
+    Analytics.capture('invite_accepted');
   }
 
   @override
@@ -1056,6 +1071,7 @@ class SupabaseLoclApi implements LoclApi {
     final uid = _uid;
     if (follow) {
       await _db.from('follows').upsert({'follower_id': uid, 'followee_id': personId});
+      Analytics.capture('person_followed');
     } else {
       await _db.from('follows').delete().eq('follower_id', uid).eq('followee_id', personId);
     }
@@ -1219,14 +1235,26 @@ class SupabaseLoclApi implements LoclApi {
       if (joinMode != 'open') 'join_mode': joinMode,
       if (spotId == null && lat != null && lng != null) ...{'area_lat': round(lat), 'area_lng': round(lng)},
     });
+    Analytics.capture('activity_started', {
+      'kind': kind,
+      'join_mode': joinMode,
+      'has_spot': spotId != null,
+      'has_time': startsAt != null,
+      'in_group': groupId != null,
+      'at_event': eventId != null,
+      'activity': activity,
+      'spots_needed': spotsNeeded,
+    });
   }
 
   @override
   Future<void> setMeetupStatus(String meetupId, String? status) async {
     if (status != null) {
       await _db.from('meetup_joins').upsert({'meetup_id': meetupId, 'user_id': _uid, 'status': status});
+      Analytics.capture(status == 'going' ? 'activity_joined' : 'activity_interested', {'status': status});
     } else {
       await _db.from('meetup_joins').delete().eq('meetup_id', meetupId).eq('user_id', _uid);
+      Analytics.capture('activity_left');
     }
   }
 
@@ -1234,8 +1262,10 @@ class SupabaseLoclApi implements LoclApi {
   Future<void> setMeetupJoined(String meetupId, bool joined) async {
     if (joined) {
       await _db.from('meetup_joins').upsert({'meetup_id': meetupId, 'user_id': _uid});
+      Analytics.capture('activity_joined');
     } else {
       await _db.from('meetup_joins').delete().eq('meetup_id', meetupId).eq('user_id', _uid);
+      Analytics.capture('activity_left');
     }
   }
 
@@ -1295,6 +1325,7 @@ class SupabaseLoclApi implements LoclApi {
     } else {
       await _db.from('direct_messages').insert({'sender_id': _uid, 'recipient_id': partnerId, 'body': '📷 Foto', 'image_path': path});
     }
+    Analytics.capture('chat_message_sent', {'chat': meetupId != null ? 'activity' : groupId != null ? 'group' : 'dm', 'image': true});
   }
   ChatMessage _msg(Map<String, dynamic> r) => ChatMessage(
         id: '${r['id']}',
@@ -1353,6 +1384,7 @@ class SupabaseLoclApi implements LoclApi {
   Future<void> sendGroupMessage(String groupId, String body, {String? replyTo}) async {
     await _db.from('group_messages').insert({'group_id': groupId, 'user_id': _uid, 'body': body,
       if (replyTo != null && chatEditing) 'reply_to': replyTo});
+    Analytics.capture('chat_message_sent', {'chat': 'group', 'reply': replyTo != null});
   }
 
   @override
@@ -1488,6 +1520,7 @@ class SupabaseLoclApi implements LoclApi {
   Future<void> sendDm(String partnerId, String body, {String? replyTo}) async {
     await _db.from('direct_messages').insert({'sender_id': _uid, 'recipient_id': partnerId, 'body': body,
       if (replyTo != null && chatEditing) 'reply_to': replyTo});
+    Analytics.capture('chat_message_sent', {'chat': 'dm', 'reply': replyTo != null});
   }
 
   @override
@@ -1522,6 +1555,7 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> askQuestion(String spotId, String body) async {
     await _db.from('spot_questions').insert({'spot_id': spotId, 'user_id': _uid, 'body': body});
+    Analytics.capture('spot_question_asked');
   }
 
   @override
@@ -1550,6 +1584,7 @@ class SupabaseLoclApi implements LoclApi {
       await _db.from('moment_reactions').delete().eq('moment_id', momentId).eq('user_id', _uid);
     } else {
       await _db.from('moment_reactions').upsert({'moment_id': momentId, 'user_id': _uid, 'emoji': emoji});
+      Analytics.capture('moment_reacted');
     }
   }
 
@@ -1557,6 +1592,7 @@ class SupabaseLoclApi implements LoclApi {
   Future<void> checkIn(String spotId) async {
     final now = DateTime.now().toUtc().toIso8601String();
     await _db.from('spot_visits').upsert({'user_id': _uid, 'spot_id': spotId, 'last_visit_at': now, 'checked_in_at': now});
+    Analytics.capture('spot_checked_in');
   }
 
   @override
@@ -1608,6 +1644,7 @@ class SupabaseLoclApi implements LoclApi {
         if (quote != null) 'quote': quote.trim().isEmpty ? null : quote.trim(),
         if (quote != null) 'recommended': quote.trim().isNotEmpty,
       });
+      Analytics.capture('spot_visited', {'recommended': quote != null && quote.trim().isNotEmpty});
     } else {
       await _db.from('spot_visits').delete().eq('user_id', uid).eq('spot_id', spotId);
     }
@@ -1625,6 +1662,7 @@ class SupabaseLoclApi implements LoclApi {
     final uid = _uid;
     if (saved) {
       await _db.from('spot_saves').upsert({'user_id': uid, 'spot_id': spotId});
+      Analytics.capture('spot_saved');
     } else {
       await _db.from('spot_saves').delete().eq('user_id', uid).eq('spot_id', spotId);
     }
@@ -1632,11 +1670,16 @@ class SupabaseLoclApi implements LoclApi {
 
   // ---------- Moderation, Konto ----------
   @override
-  Future<void> report(String type, String id, String reason) =>
-      _db.from('reports').insert({'reporter_id': _uid, 'target_type': type, 'target_id': id, 'reason': reason});
+  Future<void> report(String type, String id, String reason) async {
+    await _db.from('reports').insert({'reporter_id': _uid, 'target_type': type, 'target_id': id, 'reason': reason});
+    Analytics.capture('report_sent', {'type': type});
+  }
 
   @override
-  Future<void> block(String userId) => _db.from('blocks').upsert({'blocker_id': _uid, 'blocked_id': userId});
+  Future<void> block(String userId) async {
+    await _db.from('blocks').upsert({'blocker_id': _uid, 'blocked_id': userId});
+    Analytics.capture('user_blocked');
+  }
 
   @override
   Future<void> unblock(String userId) => _db.from('blocks').delete().eq('blocker_id', _uid).eq('blocked_id', userId);
@@ -1663,6 +1706,7 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> signInWithAppleIdToken(String idToken, String rawNonce, {String? fullName}) async {
     await _db.auth.signInWithIdToken(provider: OAuthProvider.apple, idToken: idToken, nonce: rawNonce);
+    _trackSignIn('apple');
     if (fullName != null && fullName.trim().isNotEmpty) {
       final me = await profile(_uid);
       if (me != null && me.name.trim().isEmpty) {
@@ -1674,6 +1718,7 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> signInWithGoogleIdToken(String idToken, String? accessToken, {String? fullName}) async {
     await _db.auth.signInWithIdToken(provider: OAuthProvider.google, idToken: idToken, accessToken: accessToken);
+    _trackSignIn('google');
     if (fullName != null && fullName.trim().isNotEmpty) {
       final me = await profile(_uid);
       if (me != null && me.name.trim().isEmpty) await updateProfile(displayName: fullName);
@@ -1686,10 +1731,24 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> verifyEmailCode(String email, String code) async {
     await _db.auth.verifyOTP(email: email, token: code, type: OtpType.email);
+    _trackSignIn('email');
+  }
+
+  /// Login-Ereignis. signed_up = Konto in den letzten 10 Minuten angelegt (Funnel).
+  void _trackSignIn(String method) {
+    final u = _db.auth.currentUser;
+    Analytics.identify(u?.id);
+    final created = DateTime.tryParse(u?.createdAt ?? '');
+    final isNew = created != null && DateTime.now().toUtc().difference(created.toUtc()).inMinutes < 10;
+    Analytics.capture(isNew ? 'signed_up' : 'signed_in', {'method': method});
   }
 
   @override
-  Future<void> signOut() => _db.auth.signOut();
+  Future<void> signOut() async {
+    Analytics.capture('signed_out');
+    await Analytics.flush();
+    await _db.auth.signOut();
+  }
 
   @override
   @override
@@ -1702,10 +1761,13 @@ class SupabaseLoclApi implements LoclApi {
   Future<void> setBirthdate(DateTime date) async {
     final d = '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
     await _db.from('user_private').insert({'user_id': _uid, 'birthdate': d});
+    Analytics.capture('age_confirmed');
   }
 
   Future<void> deleteAccount() async {
     await _db.functions.invoke('delete-account');
+    Analytics.capture('account_deleted');
+    await Analytics.flush();
     await _db.auth.signOut();
   }
 }
