@@ -235,7 +235,7 @@ class _EventScreenState extends State<EventScreen> {
               const SizedBox(width: 8),
               Semantics(
                 button: true,
-                label: 'Freunde einladen',
+                label: 'Freunde fragen',
                 child: Material(
                   color: LoclColors.lilac,
                   shape: const CircleBorder(),

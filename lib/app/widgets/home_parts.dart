@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
@@ -9,6 +10,7 @@ import '../data/start_areas.dart';
 import 'cards.dart';
 import 'common.dart';
 import 'meetup_card.dart';
+import 'invite.dart' show inviteFriends;
 import 'spot_map.dart';
 import '../routes.dart';
 
@@ -950,34 +952,66 @@ String? crowdWord(int present, {bool growing = false}) => present >= 12
         ? 'Wird voll'
         : null;
 
-/// Das eine pinke Plus für "Aktivität starten" (überall gleich).
+/// Das eine pinke Plus (überall gleich, Belal 14.12.): öffnet ein kleines
+/// Menü mit den zwei Wegen, etwas draus zu machen:
+/// - "Aktivität starten" (Plus): offen, Leute in der Nähe machen mit.
+/// - "Freunde fragen" (Einladen-Symbol): direkt und privat an Freunde.
 class StartPlusButton extends StatelessWidget {
-  const StartPlusButton({super.key, this.spot, this.size = 40, this.soft = false});
+  const StartPlusButton({super.key, this.spot, this.event, this.size = 40, this.soft = false});
   final LoclSpot? spot;
+  final LoclEvent? event;
   final double size;
 
   /// Leise Variante für Listen mit vielen Zeilen (Belal 13.12.: ruhiger).
   final bool soft;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        label: 'Aktivität starten',
-        excludeSemantics: true,
-        child: Pressable(
-          onTap: () => spot == null ? startMeetupAnywhere(context) : startMeetup(context, spot),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: soft ? LoclColors.blush : LoclColors.pink,
-              shape: BoxShape.circle,
-              boxShadow: soft ? null : [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))],
+  Widget build(BuildContext context) => Builder(
+        builder: (b) => Semantics(
+          button: true,
+          label: 'Aktivität starten oder Freunde fragen',
+          excludeSemantics: true,
+          child: Pressable(
+            onTap: () => planHere(b, spot: spot, event: event),
+            child: Container(
+              width: size,
+              height: size,
+              decoration: BoxDecoration(
+                color: soft ? LoclColors.blush : LoclColors.pink,
+                shape: BoxShape.circle,
+                boxShadow: soft ? null : [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))],
+              ),
+              child: Icon(Icons.add_rounded, color: soft ? LoclColors.pink : Colors.white, size: size * 0.55),
             ),
-            child: Icon(Icons.add_rounded, color: soft ? LoclColors.pink : Colors.white, size: size * 0.55),
           ),
         ),
       );
+}
+
+/// Feste Symbole und Begriffe für die zwei Wege (überall gleich).
+const startActivityIcon = Icons.add_rounded;
+const askFriendsIcon = DaleIcons.invite;
+const startActivityLabel = 'Aktivität starten';
+const askFriendsLabel = 'Freunde fragen';
+
+/// Menü am Plus: [anchor] ist der Knopf. Ohne Ort gibt es nur "Aktivität starten".
+Future<void> planHere(BuildContext anchor, {LoclSpot? spot, LoclEvent? event}) async {
+  HapticFeedback.selectionClick();
+  final s = spot ?? (event == null ? null : anchor.store.spot(event.spotId));
+  if (s == null) {
+    await startMeetupAnywhere(anchor);
+    return;
+  }
+  final pick = await showGlassMenu<String>(anchor, const [
+    GlassMenuItem('start', startActivityIcon, '$startActivityLabel · für alle'),
+    GlassMenuItem('ask', askFriendsIcon, '$askFriendsLabel · nur Freunde'),
+  ], width: 260);
+  if (pick == null || !anchor.mounted) return;
+  if (pick == 'start') {
+    await startMeetup(anchor, s, event: event);
+  } else {
+    await inviteFriends(anchor, s, what: event?.title, at: event?.start);
+  }
 }
 
 /// Shirt-Farben der Figur (profiles.figure 0–7).

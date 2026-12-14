@@ -304,7 +304,7 @@ class _SpotScreenState extends State<SpotScreen> {
                 const Spacer(),
                 textButton(DaleIcons.route, 'Route', _route),
                 const SizedBox(width: 8),
-                textButton(DaleIcons.invite, 'Einladen', () => inviteFriends(context, s)),
+                textButton(askFriendsIcon, askFriendsLabel, () => inviteFriends(context, s)),
               ]),
             ),
             Positioned(

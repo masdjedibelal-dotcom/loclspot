@@ -11,7 +11,6 @@ import 'shell_screen.dart';
 import 'package:share_plus/share_plus.dart';
 import '../data/live_now.dart';
 import '../widgets/home_parts.dart';
-import '../widgets/meetup_card.dart';
 import '../widgets/spot_map.dart';
 import 'all_lists_screen.dart';
 
@@ -419,38 +418,8 @@ class EventTile extends StatelessWidget {
               Text([if (s != null && s.hasName) s.name, if (s != null) s.distanceText].where((e) => e.isNotEmpty).join(' · '),
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
               const SizedBox(height: 8),
-              Row(children: [
-                Expanded(
-                  child: Material(
-                    color: LoclColors.cream,
-                    shape: const StadiumBorder(),
-                    child: InkWell(
-                      customBorder: const StadiumBorder(),
-                      onTap: onAsk,
-                      child: Container(
-                        height: 34,
-                        alignment: Alignment.center,
-                        child: Text('Freunde fragen', style: LoclType.textStrong.copyWith(fontSize: 13)),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Semantics(
-                  button: true,
-                  label: 'Aktivität starten',
-                  excludeSemantics: true,
-                  child: Pressable(
-                    onTap: () => startMeetup(context, s, event: event),
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle),
-                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
-                    ),
-                  ),
-                ),
-              ]),
+              // Belal 14.12.: ein Plus, das fragt: Aktivität starten oder Freunde fragen.
+              Align(alignment: Alignment.centerRight, child: StartPlusButton(spot: s, event: event, size: 34)),
             ]),
           ),
         ]),

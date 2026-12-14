@@ -1025,10 +1025,10 @@ class MeetupPage extends StatelessWidget {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                   child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    const DaleIcon(DaleIcons.friends, size: 18, color: Color(0xFF111111)),
+                    const DaleIcon(DaleIcons.invite, size: 18, color: Color(0xFF111111)),
                     const SizedBox(width: 6),
                     Flexible(
-                        child: Text('Freunde',
+                        child: Text('Freunde fragen',
                             maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111)))),
                   ]),
                 ),
