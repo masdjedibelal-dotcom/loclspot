@@ -9,6 +9,7 @@ import 'home_screen.dart';
 import 'groups_screen.dart';
 import 'lists_screen.dart';
 import 'profile_screen.dart';
+import '../widgets/coach.dart';
 
 /// Die vier Tabs neben dem Kamera-Knopf.
 enum ShellTab { home, discover, community, profile }
@@ -37,6 +38,8 @@ class ShellScreenState extends State<ShellScreen> {
 
   /// Beim Runterscrollen wird die Leiste kleiner, beim Hochscrollen wieder groß.
   bool _small = false;
+
+  int get tab => _tab;
 
   void selectTab(int i) => setState(() {
         _tab = i;
@@ -96,7 +99,7 @@ class ShellScreenState extends State<ShellScreen> {
             bottom: (_small || (homeMapOpen.value && _tab == 0) ? 8 : 14) + MediaQuery.paddingOf(context).bottom * 0.5,
             child: ValueListenableBuilder<bool>(
               valueListenable: homeMapOpen,
-              builder: (_, map, __) => LoclTabBar(
+              builder: (_, map, __) => TourTarget(id: 'tabs', child: LoclTabBar(
                 // Auf der Karte automatisch klein (mehr Platz für die Karte).
                 small: _small || (map && _tab == 0),
                 items: [
@@ -110,7 +113,7 @@ class ShellScreenState extends State<ShellScreen> {
                   selectTab(i);
                 },
                 onCenter: () => LoclRoutes.camera(context),
-              ),
+              )),
             ),
           ),
       ]),

@@ -41,6 +41,7 @@ final homeMapOpen = ValueNotifier<bool>(false);
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _feed = true;
+  bool _tourAsked = false;
   HomeFilter _filter = HomeFilter.forYou;
   bool _newArea = false;
   String? _focus;
@@ -200,7 +201,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// "Bist du gerade bei …?" als kleines Blatt von unten (Belal 13.12.),
   /// nicht mehr als Banner. Höchstens einmal pro Ort und Sitzung.
   void _maybeAskHere(LiveNow live) {
-    if (!HomeScreen.askHere || _hereOpen || context.store.loading) return;
+    if (!HomeScreen.askHere || _hereOpen || context.store.loading || Tour.busy) return;
     final here = _hereSpot();
     if (here == null) return;
     _hereOpen = true;
@@ -509,12 +510,8 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
           const SizedBox(width: 8),
-          CoachMark(
-            id: 'map_switch',
-            order: 1,
-            title: 'Feed oder Karte',
-            text: 'Hier wechselst du zur großen Karte mit allem, was gerade um dich los ist.',
-            icon: Icons.map_rounded,
+          TourTarget(
+            id: 'map',
             child: ViewSwitch(feed: _feed, onChanged: _setFeed),
           ),
         ]),
@@ -771,6 +768,13 @@ class _HomeScreenState extends State<HomeScreen> {
     _cardIds = [for (final s in places.take(5)) s.id];
     _homeIds = [for (final s in places) s.id];
     _maybeAskHere(live);
+    // Einführung einmal nach dem ersten Login, wenn alles geladen ist.
+    if (!store.loading && !_tourAsked) {
+      _tourAsked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Tour.maybeStart(context, ready: () => mounted && _feed && !context.store.loading && (context.findAncestorStateOfType<ShellScreenState>()?.tab ?? 0) == 0);
+      });
+    }
     // Belal 14.12.: beim Scrollen nichts unter Uhrzeit und Akku – fester
     // Streifen in Hintergrundfarbe hinter der Statusleiste.
     return Stack(children: [
@@ -1081,11 +1085,8 @@ class _PeopleStories extends StatelessWidget {
 
     // Hohe Story-Kacheln wie im Entwurf (Belal 13.12.).
     const cw = 104.0, ch = 156.0;
-    final me = CoachMark(
-      id: 'post_moment',
-      title: 'Momente posten',
-      text: 'Zeig mit einem Foto, was gerade bei dir los ist. Geht nur vor Ort und bleibt 24 Stunden.',
-      icon: Icons.photo_camera_rounded,
+    final me = TourTarget(
+      id: 'post',
       child: Semantics(
       button: true,
       label: 'Moment posten',

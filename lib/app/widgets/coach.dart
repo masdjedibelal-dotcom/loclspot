@@ -6,157 +6,173 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../design/locl_design.dart';
 
-/// Tipps beim ersten Mal (Belal 14.12.): nur für die wichtigen Funktionen,
-/// je Tipp genau einmal. Der Bildschirm wird abgedunkelt, das Element bekommt
-/// einen Lichtkegel mit pulsierendem Ring, daneben eine Sprechblase mit Titel,
-/// kurzem Satz und "Verstanden". Immer nur ein Tipp gleichzeitig; liegen auf
-/// einer Seite mehrere, kommen sie nacheinander (nach [order]).
-class CoachMark extends StatefulWidget {
-  const CoachMark({
-    super.key,
-    required this.id,
-    required this.title,
-    required this.text,
-    required this.child,
-    this.icon,
-    this.order = 0,
-    this.circle = false,
-  });
-
-  /// Eindeutig, wird gemerkt ("coach_<id>").
+/// Einführungs-Tour (Belal 14.12.): genau einmal nach dem ersten Login,
+/// 4 Schritte, alle auf dem Home-Bildschirm, nacheinander in einer Ebene.
+/// Danach nie wieder, auch keine einzelnen Schritte. Startet erst, wenn das
+/// Home fertig geladen ist und nichts darüber liegt.
+///
+/// Elemente melden sich mit [TourTarget] an. [slot]/[slots] teilt ein Element
+/// in gleich breite Teile (z. B. die Tab-Leiste mit 5 Plätzen).
+class TourTarget extends StatefulWidget {
+  const TourTarget({super.key, required this.id, required this.child});
   final String id;
-  final String title;
-  final String text;
-  final IconData? icon;
   final Widget child;
 
-  /// Kleinere Zahl kommt zuerst.
-  final int order;
-
-  /// Lichtkegel rund statt abgerundetes Rechteck.
-  final bool circle;
-
   @override
-  State<CoachMark> createState() => _CoachMarkState();
+  State<TourTarget> createState() => _TourTargetState();
 }
 
-class _Coach {
-  static bool _active = false;
-  static final Set<String> _done = {};
-  static SharedPreferences? _prefs;
-  static final ValueNotifier<int> _tick = ValueNotifier(0);
-  static bool get off => Platform.environment.containsKey('FLUTTER_TEST');
-}
-
-class _CoachMarkState extends State<CoachMark> {
+class _TourTargetState extends State<TourTarget> {
   final _key = GlobalKey();
-  Timer? _t;
 
   @override
   void initState() {
     super.initState();
-    if (_Coach.off) return;
-    _Coach._tick.addListener(_schedule);
-    _schedule();
+    Tour._targets[widget.id] = _key;
   }
 
   @override
   void dispose() {
-    _t?.cancel();
-    _Coach._tick.removeListener(_schedule);
+    if (Tour._targets[widget.id] == _key) Tour._targets.remove(widget.id);
     super.dispose();
-  }
-
-  void _schedule() {
-    _t?.cancel();
-    // Kurz warten, bis die Seite steht und Übergänge fertig sind; kleinere
-    // order zuerst.
-    _t = Timer(Duration(milliseconds: 900 + widget.order * 150), _try);
-  }
-
-  Future<void> _try() async {
-    if (!mounted || _Coach._active || _Coach._done.contains(widget.id)) return;
-    final p = _Coach._prefs ??= await SharedPreferences.getInstance();
-    if (p.getBool('coach_${widget.id}') ?? false) {
-      _Coach._done.add(widget.id);
-      return;
-    }
-    if (!mounted || _Coach._active) return;
-    // Nur auf der obersten Seite und wenn kein Blatt offen ist.
-    final route = ModalRoute.of(context);
-    if (route != null && !route.isCurrent) return;
-    if (!TickerMode.valuesOf(context).enabled) return;
-    final box = _key.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.attached || !box.hasSize) return;
-    final rect = box.localToGlobal(Offset.zero) & box.size;
-    final screen = MediaQuery.sizeOf(context);
-    if (rect.bottom < 0 || rect.top > screen.height || rect.width == 0) return;
-    _Coach._active = true;
-    _Coach._done.add(widget.id);
-    await p.setBool('coach_${widget.id}', true);
-    if (!mounted) {
-      _Coach._active = false;
-      return;
-    }
-    final overlay = Overlay.of(context, rootOverlay: true);
-    late OverlayEntry entry;
-    entry = OverlayEntry(
-      builder: (_) => _CoachOverlay(
-        rect: rect,
-        circle: widget.circle,
-        title: widget.title,
-        text: widget.text,
-        icon: widget.icon,
-        onDone: () {
-          entry.remove();
-          _Coach._active = false;
-          // Nächster Tipp auf dieser Seite darf kommen.
-          _Coach._tick.value++;
-        },
-      ),
-    );
-    overlay.insert(entry);
   }
 
   @override
   Widget build(BuildContext context) => KeyedSubtree(key: _key, child: widget.child);
 }
 
-class _CoachOverlay extends StatefulWidget {
-  const _CoachOverlay({required this.rect, required this.circle, required this.title, required this.text, required this.onDone, this.icon});
-  final Rect rect;
-  final bool circle;
+class TourStep {
+  const TourStep(this.target, this.title, this.text, this.icon, {this.slot, this.slots = 1, this.circle = false});
+  final String target;
   final String title;
   final String text;
-  final IconData? icon;
-  final VoidCallback onDone;
-
-  @override
-  State<_CoachOverlay> createState() => _CoachOverlayState();
+  final IconData icon;
+  final int? slot;
+  final int slots;
+  final bool circle;
 }
 
-class _CoachOverlayState extends State<_CoachOverlay> with TickerProviderStateMixin {
-  late final _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 520))..forward();
+class Tour {
+  static final Map<String, GlobalKey> _targets = {};
+  static bool _running = false;
+  static bool? _done;
+
+  /// Solange die Tour läuft oder noch kommen kann, warten andere Blätter
+  /// (z. B. "Bist du gerade hier?").
+  static bool get busy => !off && (_running || _done != true);
+  static bool get off => Platform.environment.containsKey('FLUTTER_TEST');
+
+  static const steps = [
+    TourStep('post', 'Zeig, was los ist', 'Ein Foto von da, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.', Icons.photo_camera_rounded),
+    TourStep('map', 'Alles auf der Karte', 'Hier siehst du auf einen Blick, wo gerade was los ist und wo deine Freunde sind.', Icons.map_rounded),
+    TourStep('tabs', 'Entdecken', 'Top Spots, Events und "Plan mir den Tag", wenn du nicht weißt, wohin.', Icons.explore_rounded, slot: 1, slots: 5),
+    TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine.', Icons.groups_rounded, slot: 3, slots: 5),
+  ];
+
+  static Rect? _rectOf(TourStep s) {
+    final box = _targets[s.target]?.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    var r = box.localToGlobal(Offset.zero) & box.size;
+    if (s.slot != null) {
+      final w = r.width / s.slots;
+      r = Rect.fromLTWH(r.left + w * s.slot!, r.top, w, r.height);
+    }
+    return r;
+  }
+
+  /// Vom Home aufrufen, wenn es fertig geladen ist. Prüft selbst, ob die
+  /// Tour schon lief und ob gerade nichts darüber liegt.
+  static Future<void> maybeStart(BuildContext context, {required bool Function() ready}) async {
+    if (off || _running) return;
+    final p = await SharedPreferences.getInstance();
+    _done = p.getBool('tour_done') ?? false;
+    if (_done!) return;
+    _running = true;
+    // Warten, bis alles steht (Ladebildschirm weg, Übergänge fertig).
+    for (var i = 0; i < 40; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      if (!context.mounted) {
+        _running = false;
+        return;
+      }
+      final h = MediaQuery.sizeOf(context).height;
+      bool seen(TourStep s) {
+        final r = _rectOf(s);
+        return r != null && r.top >= 0 && r.bottom <= h;
+      }
+      if (ready() && ModalRoute.isCurrentOf(context) != false && steps.every(seen)) break;
+      if (i == 39) {
+        _running = false;
+        _done = true; // diesmal nicht geklappt, andere Blätter nicht blockieren
+        return;
+      }
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 700));
+    if (!context.mounted || !ready() || ModalRoute.isCurrentOf(context) == false) {
+      _running = false;
+      return;
+    }
+    // Ab jetzt gilt sie als gesehen, auch wenn die App mittendrin schließt.
+    await p.setBool('tour_done', true);
+    _done = true;
+    if (!context.mounted) return;
+    final overlay = Overlay.of(context, rootOverlay: true);
+    late OverlayEntry entry;
+    entry = OverlayEntry(builder: (_) => _TourOverlay(onDone: () {
+          entry.remove();
+          _running = false;
+        }));
+    overlay.insert(entry);
+  }
+}
+
+class _TourOverlay extends StatefulWidget {
+  const _TourOverlay({required this.onDone});
+  final VoidCallback onDone;
+  @override
+  State<_TourOverlay> createState() => _TourOverlayState();
+}
+
+class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixin {
+  int _i = 0;
+  late final _in = AnimationController(vsync: this, duration: const Duration(milliseconds: 420))..forward();
+  late final _move = AnimationController(vsync: this, duration: const Duration(milliseconds: 420), value: 1);
   late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400))..repeat();
+  Rect _from = Rect.zero, _to = Rect.zero;
   bool _closing = false;
 
   @override
   void initState() {
     super.initState();
+    _to = _from = (Tour._rectOf(Tour.steps[0]) ?? Rect.zero).inflate(8);
     HapticFeedback.lightImpact();
   }
 
   @override
   void dispose() {
     _in.dispose();
+    _move.dispose();
     _pulse.dispose();
     super.dispose();
+  }
+
+  Future<void> _next() async {
+    if (_closing) return;
+    HapticFeedback.selectionClick();
+    if (_i + 1 >= Tour.steps.length) return _close();
+    final r = Tour._rectOf(Tour.steps[_i + 1]);
+    if (r == null) return _close();
+    setState(() {
+      _from = Rect.lerp(_from, _to, Curves.easeInOutCubic.transform(_move.value))!;
+      _to = r.inflate(8);
+      _i++;
+    });
+    _move.forward(from: 0);
   }
 
   Future<void> _close() async {
     if (_closing) return;
     _closing = true;
-    HapticFeedback.selectionClick();
     await _in.reverse();
     widget.onDone();
   }
@@ -164,98 +180,119 @@ class _CoachOverlayState extends State<_CoachOverlay> with TickerProviderStateMi
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    final hole = widget.rect.inflate(8);
-    final below = hole.center.dy < size.height * 0.55;
-    const bw = 300.0;
-    final left = (hole.center.dx - bw / 2).clamp(16.0, size.width - bw - 16);
-    final arrowX = (hole.center.dx - left).clamp(24.0, bw - 24);
+    final step = Tour.steps[_i];
+    final last = _i == Tour.steps.length - 1;
     final fade = CurvedAnimation(parent: _in, curve: Curves.easeOut);
-    final pop = CurvedAnimation(parent: _in, curve: Curves.elasticOut, reverseCurve: Curves.easeIn);
-    final bubble = Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(22),
-      elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            if (widget.icon != null) ...[
-              Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(gradient: LoclColors.gradient, borderRadius: BorderRadius.circular(11)),
-                child: Icon(widget.icon, size: 18, color: Colors.white),
-              ),
-              const SizedBox(width: 10),
-            ],
-            Expanded(child: Text(widget.title, style: LoclType.heading.copyWith(fontSize: 17, color: const Color(0xFF111111)))),
-          ]),
-          const SizedBox(height: 6),
-          Text(widget.text, style: LoclType.text.copyWith(fontSize: 14, height: 1.4, color: const Color(0xFF444444))),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: _close,
-              style: TextButton.styleFrom(foregroundColor: LoclColors.pink),
-              child: Text('Verstanden', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.pink)),
-            ),
-          ),
-        ]),
-      ),
-    );
     return Material(
       type: MaterialType.transparency,
-      child: Stack(children: [
-        // Abdunkeln mit Loch um das Element; Tipp irgendwo schließt.
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: _close,
-            child: FadeTransition(
-              opacity: fade,
-              child: CustomPaint(painter: _HolePainter(hole: hole, circle: widget.circle)),
-            ),
-          ),
+      child: FadeTransition(
+        opacity: fade,
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_move, _pulse]),
+          builder: (context, _) {
+            final hole = Rect.lerp(_from, _to, Curves.easeInOutCubic.transform(_move.value))!;
+            final below = _to.center.dy < size.height * 0.5;
+            const bw = 320.0;
+            final left = (_to.center.dx - bw / 2).clamp(16.0, size.width - bw - 16);
+            final arrowX = (_to.center.dx - left).clamp(26.0, bw - 26);
+            return Stack(children: [
+              Positioned.fill(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _next,
+                  child: CustomPaint(painter: _HolePainter(hole: hole, circle: step.circle)),
+                ),
+              ),
+              Positioned.fromRect(
+                rect: hole.inflate(14),
+                child: IgnorePointer(
+                  child: CustomPaint(painter: _RingPainter(hole: hole, circle: step.circle, t: _pulse.value, offset: hole.inflate(14).topLeft)),
+                ),
+              ),
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 380),
+                curve: Curves.easeOutCubic,
+                left: left,
+                width: bw,
+                top: below ? _to.bottom + 14 : null,
+                bottom: below ? null : size.height - _to.top + 14,
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (below) Padding(padding: EdgeInsets.only(left: arrowX - 9), child: CustomPaint(size: const Size(18, 9), painter: _Arrow(up: true))),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 260),
+                    transitionBuilder: (c, a) => FadeTransition(
+                      opacity: a,
+                      child: SlideTransition(position: Tween(begin: const Offset(0.06, 0), end: Offset.zero).animate(a), child: c),
+                    ),
+                    child: _bubble(step, last, key: ValueKey(_i)),
+                  ),
+                  if (!below) Padding(padding: EdgeInsets.only(left: arrowX - 9), child: CustomPaint(size: const Size(18, 9), painter: _Arrow(up: false))),
+                ]),
+              ),
+            ]);
+          },
         ),
-        // Pulsierender Ring um das Element.
-        Positioned.fromRect(
-          rect: hole.inflate(14),
-          child: IgnorePointer(
-            child: AnimatedBuilder(
-              animation: _pulse,
-              builder: (_, __) {
-                final t = _pulse.value;
-                return FadeTransition(
-                  opacity: fade,
-                  child: CustomPaint(painter: _RingPainter(hole: hole, circle: widget.circle, t: t, offset: hole.inflate(14).topLeft)),
-                );
-              },
-            ),
-          ),
-        ),
-        // Sprechblase mit Spitze zum Element.
-        Positioned(
-          left: left,
-          width: bw,
-          top: below ? hole.bottom + 14 : null,
-          bottom: below ? null : size.height - hole.top + 14,
-          child: FadeTransition(
-            opacity: fade,
-            child: ScaleTransition(
-              scale: pop,
-              alignment: Alignment(arrowX / bw * 2 - 1, below ? -1 : 1),
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                if (below) Padding(padding: EdgeInsets.only(left: arrowX - 9), child: CustomPaint(size: const Size(18, 9), painter: _Arrow(up: true))),
-                bubble,
-                if (!below) Padding(padding: EdgeInsets.only(left: arrowX - 9), child: CustomPaint(size: const Size(18, 9), painter: _Arrow(up: false))),
-              ]),
-            ),
-          ),
-        ),
-      ]),
+      ),
     );
   }
+
+  Widget _bubble(TourStep step, bool last, {Key? key}) => Container(
+        key: key,
+        padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(24),
+          boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 8))],
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Container(
+              width: 38,
+              height: 38,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(gradient: LoclColors.gradient, borderRadius: BorderRadius.circular(12)),
+              child: Icon(step.icon, size: 20, color: Colors.white),
+            ),
+            const SizedBox(width: 12),
+            Expanded(child: Text(step.title, style: LoclType.heading.copyWith(fontSize: 18, color: const Color(0xFF111111)))),
+          ]),
+          const SizedBox(height: 8),
+          Text(step.text, style: LoclType.text.copyWith(fontSize: 14.5, height: 1.4, color: const Color(0xFF444444))),
+          const SizedBox(height: 12),
+          Row(children: [
+            // Fortschritt als Punkte.
+            for (var k = 0; k < Tour.steps.length; k++)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 250),
+                margin: const EdgeInsets.only(right: 5),
+                width: k == _i ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: k == _i ? LoclColors.pink : const Color(0xFFDDDDDD),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+            const Spacer(),
+            if (!last)
+              TextButton(
+                onPressed: _close,
+                style: TextButton.styleFrom(foregroundColor: const Color(0xFF888888)),
+                child: Text('Überspringen', style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w600)),
+              ),
+            const SizedBox(width: 4),
+            GestureDetector(
+              onTap: _next,
+              child: Container(
+                height: 38,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(gradient: LoclColors.gradient, borderRadius: BorderRadius.circular(999)),
+                child: Text(last ? "Los geht's" : 'Weiter', style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white)),
+              ),
+            ),
+          ]),
+        ]),
+      );
 }
 
 class _HolePainter extends CustomPainter {

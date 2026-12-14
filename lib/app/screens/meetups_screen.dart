@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../widgets/coach.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
@@ -17,14 +16,7 @@ class MeetupsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: LoclColors.cream,
         appBar: loclAppBar(spot == null ? 'Aktivitäten' : 'Aktivitäten hier', background: LoclColors.cream, actions: [
-          CoachMark(
-            id: 'start_activity',
-            title: 'Aktivität starten',
-            text: 'Sag, worauf du Lust hast. Leute in der Nähe sehen es und machen mit.',
-            icon: Icons.add_rounded,
-            circle: true,
-            child: AddButtonRound(label: 'Aktivität starten', onPressed: () => spot == null ? startMeetupAnywhere(context) : startMeetup(context, spot)),
-          ),
+          AddButtonRound(label: 'Aktivität starten', onPressed: () => spot == null ? startMeetupAnywhere(context) : startMeetup(context, spot)),
         ]),
         body: MeetupsList(spot: spot),
       );
