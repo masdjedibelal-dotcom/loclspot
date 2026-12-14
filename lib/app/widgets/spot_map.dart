@@ -306,6 +306,10 @@ class _SpotMapState extends State<SpotMap> {
       // Belebte Spots pulsieren, die Heatmap atmet langsam.
       _pulse = Timer.periodic(const Duration(milliseconds: 160), (_) {
         if (!mounted || isCovered(context)) return;
+        // Senior-Check 14.12.: Jeder Takt schickt alle Kreise neu an die
+        // Google-Karte. Nur takten, wenn wirklich etwas pulsiert und
+        // niemand gerade die Karte bewegt.
+        if (_userMoving || !_hasMotion) return;
         setState(() {
           _phase = (_phase + 0.08) % 1;
           _breath = (_breath + 0.025) % 1;
@@ -412,6 +416,13 @@ class _SpotMapState extends State<SpotMap> {
   static bool _isPhoto(SpotPinData d) => d.moment && d.image != null;
 
   /// Eigener Puls-Takt pro Pin: voller = schneller (bis 2,2x), versetzt je Ort.
+  bool get _hasMotion {
+    if (widget.bubbles.isNotEmpty) return true;
+    if (widget.pins.values.any((d) => d.pulse > 0)) return true;
+    final now = DateTime.now();
+    return _popUntil.values.any((t) => t.isAfter(now));
+  }
+
   double _pinPhase(String id, int pulse) => (_phase * (1 + pulse / 12) + (id.hashCode % 100) / 100) % 1;
 
   /// Wie hoch die Mitte des Pins über der Spitze liegt (für den Puls).

@@ -774,6 +774,8 @@ class LoclStore extends ChangeNotifier {
     await _restorePrefs();
     await _loadDemoSwitch();
     await loadSeen();
+    // Vor dem Abo setzen: sonst lädt das erste Anmelde-Ereignis alles doppelt.
+    _wasSignedIn = signedIn;
     _authSub ??= api.authChanges.listen((_) => _onAuthChanged());
     final loc = deferLocation ? null : await _locator();
     if (loc != null) {
@@ -796,9 +798,26 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> refreshNearby() async {
+  /// Senior-Check 14.12.: Beim Start lief das hier 4x gleichzeitig (load,
+  /// Anmelde-Ereignis, Standort). Jetzt teilen sich alle denselben Lauf.
+  Future<void>? _nearbyRun;
+  Future<void> refreshNearby() => _nearbyRun ??= _refreshNearby().whenComplete(() => _nearbyRun = null);
+
+  Future<void> _refreshNearby() async {
+    // Ohne Anmeldung lehnt der Server ab (401): gar nicht erst fragen.
+    if (!signedIn) return;
     CachedClient.fresh();
-    final spots = await api.spotsNearby(lat, lng, radius: 2000);
+    // Schnell zuerst: Spots direkt aus unserer Datenbank (ca. 0,3 s). Der
+    // Abgleich mit Google über die Edge Function (1–2 s) läuft danach still
+    // und ergänzt neue Spots. Nur wenn hier noch gar nichts bekannt ist,
+    // warten wir auf die Funktion.
+    final la = lat, ln = lng;
+    var spots = await api.spotsInBox(la, ln, radius: 2000);
+    if (spots.length < 10) {
+      spots = await api.spotsNearby(la, ln, radius: 2000);
+    } else {
+      unawaited(_syncNearby(la, ln));
+    }
     for (final s in spots) {
       s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
       _remember(s);
@@ -832,6 +851,27 @@ class LoclStore extends ChangeNotifier {
     unawaited(HereService.sync(this));
     unawaited(syncFriendLocations());
     unawaited(loadActivity());
+  }
+
+  /// Google-Abgleich nach dem schnellen Start: neue Spots dazunehmen.
+  Future<void> _syncNearby(double la, double ln) async {
+    try {
+      final fresh = await api.spotsNearby(la, ln, radius: 2000);
+      final known = _nearbyIds.toSet();
+      final added = [for (final s in fresh) if (!known.contains(s.id)) s];
+      if (added.isEmpty) return;
+      for (final s in added) {
+        s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
+        _remember(s);
+      }
+      final all = [for (final id in [..._nearbyIds, for (final s in added) s.id]) if (_spots[id] != null) _spots[id]!]
+        ..sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
+      _nearbyIds = [for (final s in all) s.id];
+      await ensureInfo(added.take(10).toList());
+      notifyListeners();
+    } catch (e) {
+      debugPrint('LoclStore._syncNearby: $e');
+    }
   }
 
   /// "Gerade hier": Check-ins der letzten 2 Stunden pro Spot.
@@ -991,7 +1031,8 @@ class LoclStore extends ChangeNotifier {
       }
     }
     try {
-      final lists = api.publicLists();
+      // Senior-Check 14.12.: 44 öffentliche Listen, bei 30 fehlten 14.
+      final lists = api.publicLists(limit: 80);
       final groups = api.publicGroups();
       forYouLists = await lists;
       publicGroups = await groups;

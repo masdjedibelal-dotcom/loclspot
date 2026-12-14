@@ -503,7 +503,9 @@ class _GroupScreenState extends State<GroupScreen> {
           const SizedBox(height: 12),
           SizedBox(
             height: 150,
-            child: Row(children: [
+            // Senior-Check 14.12.: 3 x 140 px passten nicht auf schmale
+            // Bildschirme (12 px Überlauf). Wie die echte Reihe: rechts abgeschnitten.
+            child: ListView(scrollDirection: Axis.horizontal, physics: const NeverScrollableScrollPhysics(), padding: EdgeInsets.zero, children: [
               for (var i = 0; i < 3; i++)
                 const Padding(
                   padding: EdgeInsets.only(right: 10),

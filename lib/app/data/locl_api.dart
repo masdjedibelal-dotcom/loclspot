@@ -13,6 +13,8 @@ abstract class LoclApi {
 
   // Spots
   Future<List<LoclSpot>> spotsNearby(double lat, double lng, {int radius = 1500});
+  /// Nur aus unserer Datenbank, ohne Google-Abgleich (schnell, für den Start).
+  Future<List<LoclSpot>> spotsInBox(double lat, double lng, {int radius = 1500});
   Future<List<LoclSpot>> spotsByIds(List<String> ids);
   /// Bekannte Spots aus der eigenen Datenbank im Umkreis (ohne Google-Kosten).
   Future<List<LoclSpot>> spotsInArea(double lat, double lng, double km);
@@ -322,10 +324,16 @@ class SupabaseLoclApi implements LoclApi {
     } catch (_) {
       // Außerhalb Deutschlands oder Funktion nicht erreichbar: direkt aus der Tabelle lesen.
     }
+    return spotsInBox(lat, lng, radius: radius);
+  }
+
+  @override
+  Future<List<LoclSpot>> spotsInBox(double lat, double lng, {int radius = 1500}) async {
     final b = _box(lat, radius / 1000);
     final data = await _db.from('spots').select(_spotCols)
         .gte('lat', lat - b.dLat).lte('lat', lat + b.dLat)
         .gte('lng', lng - b.dLng).lte('lng', lng + b.dLng)
+        .eq('hidden', false)
         .limit(200);
     return [for (final r in _rows(data)) LoclSpot.fromJson(r)];
   }
@@ -874,7 +882,8 @@ class SupabaseLoclApi implements LoclApi {
       try {
         data = await q(', image_path, edited_at, reply_to');
         _meetupV2 = true;
-      } catch (_) {
+      } catch (e) {
+        if (!_isSchemaError(e)) rethrow;
         _meetupV2 = false;
       }
     }
@@ -1297,6 +1306,10 @@ class SupabaseLoclApi implements LoclApi {
         replyTo: r['reply_to'] == null ? null : '${r['reply_to']}',
       );
 
+  /// Fehlt eine Spalte oder Beziehung im Schema? (Nicht: Netz, Zeitüberschreitung.)
+  static bool _isSchemaError(Object e) =>
+      e is PostgrestException && const {'42703', 'PGRST204', 'PGRST200', '42P01'}.contains(e.code);
+
   /// null = noch nicht geprüft; danach, ob edited_at/reply_to existieren.
   bool? _chatV2;
   @override
@@ -1309,11 +1322,19 @@ class SupabaseLoclApi implements LoclApi {
         final d = await q(', image_path, edited_at, reply_to');
         _chatV2 = true;
         return d;
-      } catch (_) {
+      } catch (e) {
+        // Senior-Check 14.12.: nur bei fehlender Spalte zurückfallen. Ein
+        // Netzfehler schaltete sonst Bilder/Bearbeiten bis zum Neustart ab.
+        if (!_isSchemaError(e)) rethrow;
         _chatV2 = false;
       }
     }
-    try { return await q(', image_path'); } catch (_) { return q(''); }
+    try {
+      return await q(', image_path');
+    } catch (e) {
+      if (!_isSchemaError(e)) rethrow;
+      return q('');
+    }
   }
 
   @override

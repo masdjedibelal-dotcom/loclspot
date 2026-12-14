@@ -43,9 +43,7 @@ class _SpotScreenState extends State<SpotScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load().catchError((_) {}).whenComplete(() {
-          if (mounted && _loading) setState(() => _loading = false);
-        }));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
     _scroll.addListener(() {
       // Ab hier liegt der große Titel unter der Leiste: kompakte Leiste mit Namen zeigen.
       final c = _scroll.offset > 120;
@@ -57,6 +55,18 @@ class _SpotScreenState extends State<SpotScreen> {
   void dispose() {
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// Senior-Check 14.12.: Ohne Netz blieb die Seite ewig im Ladezustand.
+  /// Nach 10 s ehrlich sagen, dass es nicht geklappt hat, mit "Nochmal".
+  bool _failed = false;
+  Future<void> _start() async {
+    try {
+      await _load().timeout(const Duration(seconds: 10));
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+    if (mounted && _loading) setState(() => _loading = false);
   }
 
   /// Belal 14.12.: beim Nachladen Platzhalter statt kurz leerer Abschnitte.
@@ -302,6 +312,16 @@ class _SpotScreenState extends State<SpotScreen> {
                   LoclButton(label: 'Ja', height: 36, variant: LoclButtonVariant.dark, onPressed: _checkIn),
                 ]),
               ),
+            ],
+            if (_failed) ...[
+              const SizedBox(height: 14),
+              DetailEmptyAction('Keine Verbindung.', link: 'Nochmal versuchen', onTap: () {
+                setState(() {
+                  _failed = false;
+                  _loading = true;
+                });
+                _start();
+              }),
             ],
             // Live von hier: große Moment-Kacheln.
             heading('Live von hier', icon: DaleIcons.live, note: moments.isEmpty ? null : '${moments.length == 1 ? '1 Moment' : '${moments.length} Momente'} · letzte 24 Std.'),
