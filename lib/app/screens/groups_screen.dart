@@ -300,23 +300,6 @@ class _MyGroupCard extends StatelessWidget {
               ),
             ),
             Positioned(
-              top: 10,
-              right: 10,
-              child: Semantics(
-                button: true,
-                label: 'Chat',
-                child: Pressable(
-                  onTap: () => LoclRoutes.groupChat(context, group),
-                  child: Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle),
-                    child: const DaleIcon(DaleIcons.chat, size: 18, color: Color(0xFF111111)),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
               left: 14,
               right: 14,
               bottom: 12,

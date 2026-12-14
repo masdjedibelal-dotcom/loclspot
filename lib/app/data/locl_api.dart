@@ -161,7 +161,8 @@ abstract class LoclApi {
   Future<void> setMeetupJoined(String meetupId, bool joined);
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
   // Chats
-  Future<List<ChatMessage>> groupMessages(String groupId);
+  /// [window]: Chat 6 Std., Schwarzes Brett 7 Tage (Belal 14.12.).
+  Future<List<ChatMessage>> groupMessages(String groupId, {Duration window = const Duration(hours: 6)});
   Future<void> sendGroupMessage(String groupId, String body, {String? replyTo});
   Future<List<Conversation>> inbox();
   Future<List<ChatMessage>> conversation(String partnerId);
@@ -1240,12 +1241,12 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<List<ChatMessage>> groupMessages(String groupId) async {
+  Future<List<ChatMessage>> groupMessages(String groupId, {Duration window = const Duration(hours: 6)}) async {
     Future<dynamic> q(String extra) => _db.from('group_messages')
         .select('id, body, created_at$extra, sender:profiles!group_messages_user_id_fkey($_personCols)')
         .eq('group_id', groupId)
         // Gruppen-Chats sind flüchtig: nur die letzten 6 Stunden.
-        .gte('created_at', DateTime.now().toUtc().subtract(const Duration(hours: 6)).toIso8601String())
+        .gte('created_at', DateTime.now().toUtc().subtract(window).toIso8601String())
         .order('created_at', ascending: false).limit(100);
     final data = await _chatQuery(q);
     return _withExtras([for (final r in _rows(data).reversed) if (r['sender'] is Map) r], 'group');
