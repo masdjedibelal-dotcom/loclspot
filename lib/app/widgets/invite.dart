@@ -65,11 +65,11 @@ class InviteBubble extends StatelessWidget {
       WidgetsBinding.instance.addPostFrameCallback((_) => store.fetchSpots([spotId]));
     }
     final cover = spot == null ? null : store.coverFor(spot);
-    final fg = mine ? LoclColors.pureWhite : LoclColors.ink;
+    final fg = LoclColors.ink;
     return SizedBox(
       width: 230,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(share ? '📍 SPOT-TIPP' : '📍 EINLADUNG', style: LoclType.meta.copyWith(fontSize: 10.5, fontWeight: FontWeight.w800, color: mine ? LoclColors.pureWhite : LoclColors.pink)),
+        Text(share ? '📍 SPOT-TIPP' : '📍 EINLADUNG', style: LoclType.meta.copyWith(fontSize: 10.5, fontWeight: FontWeight.w800, color: LoclColors.pink)),
         const SizedBox(height: 6),
         GestureDetector(
           onTap: spot == null ? null : () => LoclRoutes.spot(context, spot),

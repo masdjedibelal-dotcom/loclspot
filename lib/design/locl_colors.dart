@@ -39,6 +39,9 @@ class LoclColors {
   // Helle Avatar-Hintergründe. Im Dunkelmodus gedämpft (Belal 13.12.:
   // sonst zu großer Kontrast zum schwarzen Hintergrund).
   static Color get blush => soft(const Color(0xFFFFD6E4));
+  /// Eigene Chat-Nachrichten: helles Beere statt kräftigem Pink (Belal 14.12.),
+  /// Text bleibt Tinte.
+  static Color get myBubble => dark ? const Color(0xFF4A2231) : const Color(0xFFF9DCE6);
   static Color get butter => soft(const Color(0xFFFFF0C2));
   static Color get ice => soft(const Color(0xFFCFEFFF));
   static Color get mintLight => soft(const Color(0xFFD9F7EC));

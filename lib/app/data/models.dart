@@ -904,7 +904,24 @@ class LoclMeetup {
     this.interested = const [],
     this.spotsNeeded,
     this.imageUrl,
+    this.kind = 'activity',
+    this.joinMode = 'open',
+    this.requested = const [],
+    this.declined = const [],
   });
+
+  /// 'activity' oder 'gesuch' ("Leute gesucht" in Gruppen, Belal 14.12.).
+  final String kind;
+  bool get isGesuch => kind == 'gesuch';
+
+  /// 'open' = alle direkt dabei, 'pick' = Ersteller wählt aus Anfragen.
+  final String joinMode;
+  bool get picks => joinMode == 'pick';
+
+  /// Offene Anfragen (nur bei 'pick') und Abgelehnte.
+  List<LoclPerson> requested;
+  List<LoclPerson> declined;
+
   /// Wie viele Leute gesucht werden (null = egal).
   final int? spotsNeeded;
   /// Optionales Foto zur Aktivität.

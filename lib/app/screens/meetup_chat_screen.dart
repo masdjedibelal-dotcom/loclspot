@@ -45,6 +45,31 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
     super.dispose();
   }
 
+  Future<void> _actions(BuildContext bubble, ChatMessage msg, bool mine) async {
+    HapticFeedback.mediumImpact();
+    final pick = await showGlassMenu<String>(bubble, [
+      const GlassMenuItem('copy', Icons.copy_rounded, 'Kopieren'),
+      if (mine) const GlassMenuItem('delete', Icons.delete_outline_rounded, 'Löschen', destructive: true),
+    ], width: 200);
+    if (!mounted || pick == null) return;
+    if (pick == 'copy') {
+      await Clipboard.setData(ClipboardData(text: msg.body));
+      HapticFeedback.selectionClick();
+      return;
+    }
+    final ok = await showGlassConfirm(context, title: 'Nachricht löschen?', text: 'Sie wird für alle im Chat gelöscht.', action: 'Löschen');
+    if (ok != true || !mounted) return;
+    final before = _msgs;
+    setState(() => _msgs = [for (final x in _msgs ?? const <ChatMessage>[]) if (x.id != msg.id) x]);
+    try {
+      await context.store.api.deleteMessage(msg.id, 'meetup');
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _msgs = before);
+      showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
+    }
+  }
+
   Future<void> _load() async {
     try {
       final m = await context.store.api.meetupMessages(widget.meetup.id);
@@ -126,16 +151,22 @@ class _MeetupChatScreenState extends State<MeetupChatScreen> {
                               ],
                               ConstrainedBox(
                                 constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.7),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: mine ? LoclColors.ink : LoclColors.ink.withValues(alpha: 0.06),
-                                    borderRadius: BorderRadius.circular(18),
+                                child: Builder(
+                                  builder: (bubble) => GestureDetector(
+                                    // Langes Drücken wie in Chat-Apps: Kopieren, eigene löschen.
+                                    onLongPress: () => _actions(bubble, msg, mine),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                      decoration: BoxDecoration(
+                                        color: mine ? LoclColors.myBubble : LoclColors.ink.withValues(alpha: 0.06),
+                                        borderRadius: BorderRadius.circular(18),
+                                      ),
+                                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                        if (!mine) Text(msg.sender.firstName, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
+                                        Text(msg.body, style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.ink)),
+                                      ]),
+                                    ),
                                   ),
-                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    if (!mine) Text(msg.sender.firstName, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
-                                    Text(msg.body, style: LoclType.text.copyWith(fontSize: 15, color: mine ? LoclColors.white : LoclColors.ink)),
-                                  ]),
                                 ),
                               ),
                             ]),

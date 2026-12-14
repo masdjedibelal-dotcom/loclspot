@@ -456,12 +456,58 @@ class LoclStore extends ChangeNotifier {
 
   /// Offene "Wer kommt mit?"-Treffen in der Nähe (bis 3 km).
   List<LoclMeetup> _meetups = [];
-  List<LoclMeetup> get meetups => demoHidden ? [for (final m in _meetups) if (!_isBot(m.host)) m] : _meetups;
+  /// Nur Aktivitäten; Gesuche ("Leute gesucht") stehen in [gesuche].
+  List<LoclMeetup> get meetups => [for (final m in _meetups) if (!m.isGesuch && !(demoHidden && _isBot(m.host))) m];
   set meetups(List<LoclMeetup> v) => _meetups = v;
 
   /// Alle aktiven Gesuche (nicht nur in der Nähe), für "Alle Gesuche".
   List<LoclMeetup> _allMeetups = [];
-  List<LoclMeetup> get allMeetups => demoHidden ? [for (final m in _allMeetups) if (!_isBot(m.host)) m] : _allMeetups;
+  List<LoclMeetup> get allMeetups => [for (final m in _allMeetups) if (!m.isGesuch && !(demoHidden && _isBot(m.host))) m];
+
+  /// "Leute gesucht" (Belal 14.12.): Gesuche in Gruppen, alle geladenen.
+  List<LoclMeetup> get gesuche => [for (final m in _allMeetups) if (m.isGesuch && !(demoHidden && _isBot(m.host))) m];
+  List<LoclMeetup> gesucheForGroup(LoclGroup g) => [for (final m in gesuche) if (m.groupId == g.id) m];
+
+  bool requestedMeetup(LoclMeetup m) => m.requested.any((p) => p.id == userId);
+  bool declinedMeetup(LoclMeetup m) => m.declined.any((p) => p.id == userId);
+
+  Future<void> createGesuch({required LoclGroup group, required String activity, required String note, int? spotsNeeded, required bool picks, String? spotId}) async {
+    await api.createMeetup(
+        spotId: spotId, note: note, activity: activity, groupId: group.id, lat: lat, lng: lng, spotsNeeded: spotsNeeded, kind: 'gesuch', joinMode: picks ? 'pick' : 'open');
+    await loadMeetups();
+  }
+
+  Future<void> updateGesuch(LoclMeetup m, {required String activity, required String note, int? spotsNeeded, required bool picks, String? spotId}) async {
+    await api.updateMeetup(m.id,
+        note: note, activity: activity, spotsNeeded: spotsNeeded, clearSpotsNeeded: spotsNeeded == null, joinMode: picks ? 'pick' : 'open', spotId: spotId, clearSpot: spotId == null);
+    await loadMeetups();
+  }
+
+  Future<void> closeMeetup(LoclMeetup m) async {
+    await api.closeMeetup(m.id);
+    _allMeetups = [for (final x in _allMeetups) if (x.id != m.id) x];
+    _meetups = [for (final x in _meetups) if (x.id != m.id) x];
+    notifyListeners();
+  }
+
+  Future<void> deleteMeetup(LoclMeetup m) async {
+    await api.deleteMeetup(m.id);
+    _allMeetups = [for (final x in _allMeetups) if (x.id != m.id) x];
+    _meetups = [for (final x in _meetups) if (x.id != m.id) x];
+    notifyListeners();
+  }
+
+  /// Ersteller: Anfrage annehmen oder ablehnen.
+  Future<void> decideRequest(LoclMeetup m, LoclPerson p, bool accept) async {
+    await api.setJoinStatus(m.id, p.id, accept ? 'going' : 'declined');
+    m.requested = [for (final x in m.requested) if (x.id != p.id) x];
+    if (accept) {
+      m.joiners = [...m.joiners, p];
+    } else {
+      m.declined = [...m.declined, p];
+    }
+    notifyListeners();
+  }
   set allMeetups(List<LoclMeetup> v) => _allMeetups = v;
 
   /// Entfernung eines Gesuchs zu mir in km (null = unbekannt).
@@ -516,6 +562,11 @@ class LoclStore extends ChangeNotifier {
     await api.setMeetupStatus(m.id, status);
     final others = m.joiners.where((p) => p.id != userId).toList();
     final otherInt = m.interested.where((p) => p.id != userId).toList();
+    // Bei "Ich wähle aus" wird aus der Zusage eine Anfrage (DB-Trigger).
+    if (m.picks && m.host.id != userId) {
+      m.requested = [...m.requested.where((p) => p.id != userId), if (status == 'going' && me != null) me!];
+      if (status == 'going') status = null;
+    }
     m.joiners = [...others, if (status == 'going' && me != null) me!];
     m.interested = [...otherInt, if (status == 'interested' && me != null) me!];
     notifyListeners();

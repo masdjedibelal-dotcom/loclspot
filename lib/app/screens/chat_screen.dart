@@ -235,9 +235,10 @@ class _ChatScreenState extends State<ChatScreen> {
                 child: LoclGlass(
                   radius: 16,
                   child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    _popItem(ctx, Icons.reply_rounded, 'Antworten', '__reply'),
+                    if (!mine) _popItem(ctx, Icons.reply_rounded, 'Antworten', '__reply'),
                     if (isText || parseInvite(m.body).$1.isNotEmpty) _popItem(ctx, Icons.copy_rounded, 'Kopieren', '__copy'),
                     if (canEdit) _popItem(ctx, Icons.edit_outlined, 'Bearbeiten', '__edit'),
+                    if (mine) _popItem(ctx, Icons.delete_outline_rounded, 'Löschen', '__delete', destructive: true),
                   ]),
                 ),
               ),
@@ -606,7 +607,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 child: Dismissible(
                                   // Nach rechts wischen = antworten (wie bei WhatsApp).
                                   key: ValueKey('swipe-${m.id}'),
-                                  direction: DismissDirection.startToEnd,
+                                  direction: mine ? DismissDirection.none : DismissDirection.startToEnd,
                                   dismissThresholds: const {DismissDirection.startToEnd: 0.2},
                                   confirmDismiss: (_) async {
                                     HapticFeedback.selectionClick();
@@ -642,7 +643,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                               12, 8, 12, 8),
                                           decoration: BoxDecoration(
                                             color: mine
-                                                ? LoclColors.pink
+                                                ? LoclColors.myBubble
                                                 : LoclColors.cream,
                                             borderRadius:
                                                 BorderRadius.circular(18),
@@ -695,25 +696,14 @@ class _ChatScreenState extends State<ChatScreen> {
                                                   Text(m.body,
                                                       style: LoclType.text
                                                           .copyWith(
-                                                              color: mine
-                                                                  ? LoclColors
-                                                                      .pureWhite
-                                                                  : LoclColors
-                                                                      .ink,
+                                                              color: LoclColors.ink,
                                                               fontSize: 15)),
                                                 const SizedBox(height: 2),
                                                 Text(m.editedAt != null ? 'Bearbeitet ${_time(m.createdAt)}' : _time(m.createdAt),
                                                     style: LoclType.meta
                                                         .copyWith(
                                                             fontSize: 11,
-                                                            color: mine
-                                                                ? LoclColors
-                                                                    .pureWhite
-                                                                    .withValues(
-                                                                        alpha:
-                                                                            0.75)
-                                                                : LoclColors
-                                                                    .grey)),
+                                                            color: LoclColors.grey)),
                                               ]),
                                         ),
                                         if (m.reactions.isNotEmpty)
@@ -899,14 +889,14 @@ class _ChatScreenState extends State<ChatScreen> {
     for (final x in _messages) {
       if (x.id == id) { q = x; break; }
     }
-    final fg = mine ? LoclColors.pureWhite : LoclColors.ink;
+    final fg = LoclColors.ink;
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
       decoration: BoxDecoration(
-        color: (mine ? LoclColors.pureWhite : LoclColors.ink).withValues(alpha: 0.12),
+        color: LoclColors.ink.withValues(alpha: mine ? 0.06 : 0.08),
         borderRadius: BorderRadius.circular(10),
-        border: Border(left: BorderSide(color: mine ? LoclColors.pureWhite : LoclColors.pink, width: 3)),
+        border: Border(left: BorderSide(color: LoclColors.pink, width: 3)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(q == null ? 'Nachricht' : (q.sender.id == context.store.userId ? 'Du' : q.sender.firstName),
