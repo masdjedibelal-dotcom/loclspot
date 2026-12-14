@@ -59,24 +59,15 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
   Timer? _recTimer;
   int _filter = 0;
   bool _sticker = true;
+  // Position des Orts-Stickers als Anteil von Breite/Höhe (verschiebbar).
+  double _sx = 18 / 390, _sy = 0.6;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _start();
-      _loadAudience();
     });
-  }
-
-  /// Hinweis unten passend zur Einstellung "Wer sieht deine Momente?".
-  bool _friendsOnly = false;
-  Future<void> _loadAudience() async {
-    if (!context.store.signedIn) return;
-    try {
-      final s = await context.store.api.mySettings();
-      if (mounted) setState(() => _friendsOnly = s.momentsFrom == 'friends');
-    } catch (_) {}
   }
 
   @override
@@ -224,7 +215,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
         ellipsis: '…',
       )..layout(maxWidth: w * 0.7);
       final ph = 34 * k;
-      final r = RRect.fromRectAndRadius(Rect.fromLTWH(18 * k, h * 0.6, tp.width + 46 * k, ph), Radius.circular(ph / 2));
+      final r = RRect.fromRectAndRadius(Rect.fromLTWH(w * _sx, h * _sy, tp.width + 46 * k, ph), Radius.circular(ph / 2));
       canvas.drawRRect(
           r.shift(Offset(0, 2 * k)),
           Paint()
@@ -451,40 +442,6 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
               ),
             ),
           ),
-        // Ort als Sticker im Bild (nur Fotos), antippen blendet ihn aus
-        if (!_video && _spot != null)
-          Positioned(
-            left: 18,
-            top: MediaQuery.sizeOf(context).height * 0.6,
-            child: Semantics(
-              button: true,
-              label: _sticker ? 'Spot im Bild ausblenden' : 'Spot im Bild zeigen',
-              excludeSemantics: true,
-              child: GestureDetector(
-                // Antippen: Ort wählen (bis zu 5 in der Nähe) oder ausblenden.
-                onTap: _pickPlace,
-                child: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 180),
-                  opacity: _sticker ? 1 : 0.45,
-                  child: Container(
-                    height: 34,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: _sticker ? LoclColors.pureWhite : LoclColors.pureWhite.withValues(alpha: 0.25),
-                      borderRadius: BorderRadius.circular(17),
-                      boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2))],
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(_sticker ? DaleIcons.place : Icons.add_location_alt_outlined, size: 18, color: _sticker ? LoclColors.pink : LoclColors.pureWhite),
-                      const SizedBox(width: 5),
-                      Text(_sticker ? _spot!.name : 'Spot im Bild',
-                          style: LoclType.textStrong.copyWith(fontSize: 15, color: _sticker ? const Color(0xFF111111) : LoclColors.pureWhite)),
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-          ),
         // Oben: schließen bzw. neu aufnehmen
         Positioned(
           top: MediaQuery.paddingOf(context).top + 8,
@@ -500,7 +457,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
                 glass: true,
                 onPressed: _switching ? null : _flipCamera,
               ),
-            if (hasShot)
+            if (hasShot) ...[
               RoundIconButton(
                 icon: Icons.refresh_rounded,
                 label: 'Neu aufnehmen',
@@ -510,6 +467,10 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
                   if (_cam == null && !_switching) _capture();
                 },
               ),
+              const SizedBox(width: 10),
+              // Belal 14.12.: Teilen fest oben rechts.
+              LoclButton(label: _busy ? 'Wird geteilt …' : 'Teilen', height: 44, onPressed: _busy ? null : _post),
+            ],
           ]),
         ),
         // Unten: vor der Aufnahme Auslöser + Foto/Video, danach Text, Ort und Teilen
@@ -519,6 +480,56 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
           bottom: bottom + 16,
           child: hasShot ? _composer() : _shutterBar(),
         ),
+        // Belal 14.12.: Der Ort steht nur einmal da, als Sticker im Bild.
+        // Antippen = Ort wählen, ziehen = verschieben. Liegt über allem
+        // anderen, damit er auch unten im Bild reagiert.
+        if (hasShot)
+          Builder(builder: (_) {
+            final size = MediaQuery.sizeOf(context);
+            final spot = _spot;
+            final on = _sticker && spot != null;
+            return Positioned(
+              left: _sx * size.width,
+              top: _sy * size.height,
+              child: Semantics(
+                button: true,
+                label: spot == null ? 'Spot wählen' : 'Spot: ${spot.name}',
+                excludeSemantics: true,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _pickPlace,
+                  onPanUpdate: (d) => setState(() {
+                    _sx = (_sx + d.delta.dx / size.width).clamp(0.0, 0.75);
+                    _sy = (_sy + d.delta.dy / size.height).clamp(0.12, 0.86);
+                  }),
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Container(
+                      height: 34,
+                      constraints: BoxConstraints(maxWidth: size.width * 0.8),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      decoration: BoxDecoration(
+                        color: on ? LoclColors.pureWhite : LoclColors.pureWhite.withValues(alpha: 0.25),
+                        borderRadius: BorderRadius.circular(17),
+                        boxShadow: const [BoxShadow(color: Color(0x40000000), blurRadius: 8, offset: Offset(0, 2))],
+                      ),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(on ? DaleIcons.place : Icons.add_location_alt_outlined, size: 18, color: on ? LoclColors.pink : LoclColors.pureWhite),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                              spot == null ? 'Spot wählen' : (_sticker ? [spot.name, if (_event != null) _event!.title].join(' · ') : 'Spot im Bild'),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: LoclType.textStrong.copyWith(fontSize: 15, color: on ? const Color(0xFF111111) : LoclColors.pureWhite)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
       ]),
     );
   }
@@ -571,60 +582,19 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
         ]),
       ]);
 
-  Widget _composer() {
-    final spot = _spot;
-    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      TextField(
+  Widget _composer() => TextField(
         controller: _caption,
         maxLength: 200,
         maxLines: 4,
         minLines: 1,
         keyboardType: TextInputType.multiline,
+        textCapitalization: TextCapitalization.sentences,
         style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 17),
         decoration: InputDecoration(
           hintText: 'Schreib was dazu …',
           hintStyle: LoclType.textStrong.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.7), fontSize: 17),
-          counterStyle: LoclType.meta.copyWith(fontSize: 11, color: LoclColors.pureWhite.withValues(alpha: 0.7)),
+          counterText: '',
           border: InputBorder.none,
         ),
-      ),
-      const SizedBox(height: 10),
-      Row(children: [
-        Flexible(
-          child: Semantics(
-            button: true,
-            label: spot == null ? 'Spot wählen' : 'Spot: ${spot.name}',
-            excludeSemantics: true,
-            child: GestureDetector(
-              onTap: _pickPlace,
-              child: Container(
-                height: 40,
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: BoxDecoration(color: LoclColors.pureWhite.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(999)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  DaleIcon(DaleIcons.place, size: 18, color: LoclColors.pureWhite),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      spot == null ? 'Spot wählen' : [spot.name, if (_event != null) _event!.title].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 14),
-                    ),
-                  ),
-                ]),
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        LoclButton(
-          label: _busy ? 'Wird geteilt …' : 'Teilen',
-          onPressed: _busy ? null : _post,
-        ),
-      ]),
-      const SizedBox(height: 8),
-      Text(_friendsOnly ? 'Nur für Freunde, 24 Stunden lang.' : 'Sichtbar in der Nähe, 24 Stunden lang.', style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 12)),
-    ]);
-  }
+      );
 }
