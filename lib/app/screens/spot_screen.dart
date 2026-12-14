@@ -47,8 +47,7 @@ class _SpotScreenState extends State<SpotScreen> {
         }));
     _scroll.addListener(() {
       // Ab hier liegt der große Titel unter der Leiste: kompakte Leiste mit Namen zeigen.
-      final limit = MediaQuery.sizeOf(context).height * 0.6 - MediaQuery.paddingOf(context).top - 150;
-      final c = _scroll.offset > limit;
+      final c = _scroll.offset > 120;
       if (c != _collapsed) setState(() => _collapsed = c);
     });
   }
@@ -213,6 +212,9 @@ class _SpotScreenState extends State<SpotScreen> {
     final now = store.now;
     final friends = live.friends[s.id] ?? const <LoclPerson>[];
     final people = <LoclPerson>[...friends];
+    for (final p in live.people[s.id] ?? const <LoclPerson>[]) {
+      if (p.id != store.userId && !people.any((x) => x.id == p.id)) people.add(p);
+    }
     for (final m in [..._moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt))) {
       if (now.difference(m.createdAt).inMinutes < 120 && !people.any((p) => p.id == m.author.id)) people.add(m.author);
     }
@@ -221,11 +223,10 @@ class _SpotScreenState extends State<SpotScreen> {
     final hereLine = named.isEmpty
         ? (total == 0 ? null : (total == 1 ? '1 Person hier' : '$total hier'))
         : '${named.take(2).map((p) => p.firstName).join(' und ')} ${named.length == 1 ? 'ist' : 'sind'} hier';
-    final extra = total - (named.isEmpty ? total : named.take(3).length);
     final acts = _spotMeetups(s).where((m) => !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))).toList()
       ..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
     final moments = [..._moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    final top = MediaQuery.paddingOf(context).top;
+    final top = safeTop(context);
     Widget heading(String t, {Widget? trailing, String? note, IconData? icon}) => Padding(
           padding: const EdgeInsets.only(top: 28, bottom: 12),
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
@@ -277,7 +278,8 @@ class _SpotScreenState extends State<SpotScreen> {
         );
     return Scaffold(
       backgroundColor: LoclColors.white,
-      body: ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
+      body: Stack(children: [
+       ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
         SizedBox(
           height: top + 250,
           child: Stack(fit: StackFit.expand, children: [
@@ -295,18 +297,6 @@ class _SpotScreenState extends State<SpotScreen> {
                   ),
                 ),
               ),
-            Positioned(
-              left: 16,
-              right: 16,
-              top: top + 10,
-              child: Row(children: [
-                const BackButtonRound(glass: true),
-                const Spacer(),
-                textButton(DaleIcons.route, 'Route', _route),
-                const SizedBox(width: 8),
-                textButton(askFriendsIcon, askFriendsLabel, () => inviteFriends(context, s)),
-              ]),
-            ),
             Positioned(
               left: 18,
               right: 18,
@@ -338,49 +328,54 @@ class _SpotScreenState extends State<SpotScreen> {
             if (crowd != null) chip(DaleIcons.crowd, crowd, color: const Color(0xFFB4501E)),
           ]),
         ),
+        // Belal 14.12.: Leute hier wie auf der Aktivitätsseite: Bild + Name.
         if (hereLine != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(color: bg.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(18)),
-              child: Row(children: [
-                if (named.isNotEmpty)
-                  SizedBox(
-                    height: 36,
-                    width: 36.0 + 26 * ((named.take(3).length - 1) + (extra > 0 ? 1 : 0)),
-                    child: Stack(children: [
-                      for (final (i, p) in named.take(3).indexed)
-                        Positioned(left: i * 26.0, child: DecoratedBox(decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)), child: personAvatarOf(p, size: 36))),
-                      if (extra > 0)
-                        Positioned(
-                          left: named.take(3).length * 26.0,
-                          child: Container(
-                            width: 36,
-                            height: 36,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(color: const Color(0xFF111111), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
-                            child: Text('+$extra', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
+            padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                const LiveDot(size: 9, gradient: true),
+                const SizedBox(width: 8),
+                Expanded(child: Text(people.isEmpty ? hereLine : 'Gerade hier', style: LoclType.heading.copyWith(fontSize: 18))),
+                if (people.isNotEmpty) Text(total == 1 ? '1 Person' : '$total Leute', style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
+              ]),
+              if (people.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: textScaled(context, 74),
+                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                    for (final p in people.take(20))
+                      Padding(
+                        padding: const EdgeInsets.only(right: 12),
+                        child: InkWell(
+                          onTap: () => LoclRoutes.person(context, p),
+                          child: SizedBox(
+                            width: 52,
+                            child: Column(children: [
+                              personAvatarOf(p, size: 48, ring: store.following.contains(p.id)),
+                              const SizedBox(height: 4),
+                              Text(p.firstName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600, color: LoclColors.ink)),
+                            ]),
                           ),
                         ),
-                    ]),
-                  )
-                else
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LoclColors.gradient),
-                    child: const DaleIcon(DaleIcons.friends, size: 18, color: Colors.white),
-                  ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(hereLine, style: LoclType.textStrong.copyWith(fontSize: 14, color: const Color(0xFF111111))),
+                      ),
+                    if (total > people.length && people.length < 20)
+                      Column(children: [
+                        Container(
+                          width: 48,
+                          height: 48,
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(color: Color(0xFF111111), shape: BoxShape.circle),
+                          child: Text('+${total - people.length}', style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
+                        ),
+                      ]),
                   ]),
                 ),
-                const LiveDot(size: 9, gradient: true),
-              ]),
-            ),
+              ],
+            ]),
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
@@ -558,6 +553,20 @@ class _SpotScreenState extends State<SpotScreen> {
             const Center(child: GoogleAttribution()),
           ]),
         ),
+      ]),
+       StatusBarBlur(show: _collapsed, extra: 56),
+       Positioned(
+         left: 16,
+         right: 16,
+         top: top + 8,
+         child: Row(children: [
+           const BackButtonRound(glass: true),
+           const Spacer(),
+           textButton(DaleIcons.route, 'Route', _route),
+           const SizedBox(width: 8),
+           textButton(askFriendsIcon, askFriendsLabel, () => inviteFriends(context, s)),
+         ]),
+       ),
       ]),
     );
   }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -81,6 +82,90 @@ class _HomeScreenState extends State<HomeScreen> {
       _loadReach();
     });
     _scroll.addListener(_maybeMore);
+    _scroll.addListener(() {
+      // Belal 14.12.: ab den Momenten ein kleiner fester Kopf (Ort + Momente).
+      final stuck = _scroll.hasClients && _scroll.offset > 260;
+      if (stuck != _stuck) setState(() => _stuck = stuck);
+    });
+  }
+
+  bool _stuck = false;
+
+  /// Kleiner fester Kopf beim Scrollen: links der Ort, rechts kleine Momente.
+  Widget _stickyHead(String? district, double top) {
+    final store = context.store;
+    final ms = [...store.moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final spotIds = <String>[];
+    final firsts = <LoclMoment>[];
+    for (final m in ms) {
+      if (spotIds.contains(m.spotId)) continue;
+      spotIds.add(m.spotId);
+      firsts.add(m);
+    }
+    final show = firsts.take(4).toList();
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      child: IgnorePointer(
+        ignoring: !_stuck,
+        child: AnimatedSlide(
+          offset: _stuck ? Offset.zero : const Offset(0, -0.3),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: AnimatedOpacity(
+            opacity: _stuck ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: ClipRect(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                child: Container(
+                  color: LoclColors.cream.withValues(alpha: 0.82),
+                  padding: EdgeInsets.fromLTRB(16, top + 6, 12, 8),
+                  child: Row(children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => _scroll.animateTo(0, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic),
+                        child: Row(children: [
+                          const LiveDot(size: 8, gradient: true),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(district ?? 'deiner Nähe',
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 17, height: 1.1)),
+                          ),
+                        ]),
+                      ),
+                    ),
+                    for (final (i, m) in show.indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: GestureDetector(
+                          onTap: () => LoclRoutes.moments(context, spotIds, start: i),
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            padding: const EdgeInsets.all(2),
+                            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LoclColors.gradient),
+                            child: Container(
+                              padding: const EdgeInsets.all(1.5),
+                              decoration: BoxDecoration(shape: BoxShape.circle, color: LoclColors.cream),
+                              child: ClipOval(
+                                child: m.mediaUrl != null && !m.isVideo
+                                    ? NetImage(m.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => personAvatarOf(m.author, size: 28))
+                                    : personAvatarOf(m.author, size: 28),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -857,6 +942,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     ),
       Positioned(left: 0, right: 0, top: 0, height: top, child: ColoredBox(color: LoclColors.cream)),
+      _stickyHead(district, top),
     ]);
   }
 }

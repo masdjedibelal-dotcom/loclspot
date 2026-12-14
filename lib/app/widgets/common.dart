@@ -848,3 +848,45 @@ Widget joinPop(bool joined, Widget child) => AnimatedSwitcher(
       transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 0.6, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: c)),
       child: KeyedSubtree(key: ValueKey(joined), child: child),
     );
+
+/// Höhe der Statusleiste (Uhrzeit, Notch). Auch dann richtig, wenn eine
+/// Route das Padding entfernt hat (z. B. aus einem Blatt geöffnet).
+double safeTop(BuildContext context) {
+  final mq = MediaQuery.paddingOf(context).top;
+  final view = View.of(context);
+  final raw = view.viewPadding.top / view.devicePixelRatio;
+  return mq > raw ? mq : raw;
+}
+
+/// Unscharfer Streifen hinter der Statusleiste (wie in der Claude-App),
+/// sobald Inhalt darunter scrollt. [show] blendet ihn weich ein.
+class StatusBarBlur extends StatelessWidget {
+  const StatusBarBlur({super.key, required this.show, this.extra = 0});
+  final bool show;
+
+  /// Zusätzliche Höhe unter der Statusleiste (z. B. für schwebende Knöpfe).
+  final double extra;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = safeTop(context) + extra;
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      height: h,
+      child: IgnorePointer(
+        child: AnimatedOpacity(
+          opacity: show ? 1 : 0,
+          duration: const Duration(milliseconds: 200),
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: ColoredBox(color: Colors.white.withValues(alpha: 0.72)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
