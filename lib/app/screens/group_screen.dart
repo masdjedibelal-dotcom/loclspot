@@ -432,7 +432,7 @@ class _GroupScreenState extends State<GroupScreen> {
               ]),
               body: ListView(padding: const EdgeInsets.fromLTRB(14, 4, 14, 24), children: [
                 if (list.isEmpty)
-                  EmptyCard(title: member ? 'Gerade nichts geplant. Starte du was.' : 'Gerade nichts geplant.'),
+                  EmptyCard(title: 'Gerade nichts geplant', action: member ? 'Aktivität starten' : null, onAction: member ? () => startMeetupAnywhere(context, group: _group) : null),
                 for (var i = 0; i < list.length; i += 2)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
@@ -530,13 +530,10 @@ class _GroupScreenState extends State<GroupScreen> {
           if (meetups.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(color: const Color(0xFFFFD6E4), borderRadius: BorderRadius.circular(14)),
-                child: Text(member ? 'Gerade nichts geplant. Starte du was.' : 'Gerade nichts geplant.',
-                    style: LoclType.textStrong.copyWith(fontSize: 14, fontWeight: FontWeight.w600)),
-              ),
+              child: EmptyCard(
+                  title: 'Gerade nichts geplant',
+                  action: member ? 'Aktivität starten' : null,
+                  onAction: member ? () => startMeetupAnywhere(context, group: _group) : null),
             )
           else ...[
             for (final m in meetups.take(4))

@@ -8,11 +8,9 @@ import 'spot_map.dart' show categoryIcon;
 
 /// Stellt den [LoclStore] im Baum bereit und baut bei Änderungen neu.
 class StoreScope extends InheritedNotifier<LoclStore> {
-  StoreScope({super.key, required LoclStore store, required super.child})
-      : super(notifier: store);
+  StoreScope({super.key, required LoclStore store, required super.child}) : super(notifier: store);
 
-  static LoclStore of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;
+  static LoclStore of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;
 }
 
 extension StoreContext on BuildContext {
@@ -29,7 +27,7 @@ class RoundIconButton extends StatelessWidget {
     this.glass = false,
     Color? background,
     Color? foreground,
-  // Einheitlich: neutraler, leicht grauer Kreis (kein Pink) für Zurück, Schließen, Teilen, Speichern.
+    // Einheitlich: neutraler, leicht grauer Kreis (kein Pink) für Zurück, Schließen, Teilen, Speichern.
   })  : background = background ?? LoclColors.ink.withValues(alpha: 0.06),
         foreground = foreground ?? LoclColors.ink;
 
@@ -55,9 +53,7 @@ class RoundIconButton extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
-      child: glass
-          ? ClipOval(child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20), child: button))
-          : button,
+      child: glass ? ClipOval(child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20), child: button)) : button,
     );
   }
 }
@@ -88,10 +84,7 @@ class SpotHero extends StatelessWidget {
       height: height,
       width: double.infinity,
       color: spotTileColor,
-      child: imageUrl != null
-          ? NetImage(imageUrl!, fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => _word())
-          : _word(),
+      child: imageUrl != null ? NetImage(imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _word()) : _word(),
     );
   }
 
@@ -102,11 +95,7 @@ class SpotHero extends StatelessWidget {
           child: Transform.rotate(
             angle: -0.12,
             child: ExcludeSemantics(
-              child: Text(spot.moodWord,
-                  style: LoclType.title.copyWith(
-                      fontSize: wordSize,
-                      letterSpacing: -6,
-                      color: LoclColors.ink.withValues(alpha: 0.2))),
+              child: Text(spot.moodWord, style: LoclType.title.copyWith(fontSize: wordSize, letterSpacing: -6, color: LoclColors.ink.withValues(alpha: 0.2))),
             ),
           ),
         ),
@@ -136,7 +125,8 @@ LoclAvatar personAvatar(LoclPerson p, {double size = 36, bool ring = false}) => 
 
 /// Weißer Kasten mit weichem Schatten.
 class SoftCard extends StatelessWidget {
-  SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), Color? color, this.onTap, this.radius = 22}) : color = color ?? LoclColors.white;
+  SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), Color? color, this.onTap, this.radius = 22})
+      : color = color ?? LoclColors.white;
   final Widget child;
   final EdgeInsets padding;
   final Color color;
@@ -153,9 +143,7 @@ class SoftCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(radius),
             // Im Dunkelmodus trägt ein feiner Rand statt eines unsichtbaren Schattens.
             border: LoclColors.dark && color == LoclColors.white ? Border.all(color: LoclColors.line) : null,
-            boxShadow: color == LoclColors.white && !LoclColors.dark
-                ? const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))]
-                : null,
+            boxShadow: color == LoclColors.white && !LoclColors.dark ? const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))] : null,
           ),
           child: child,
         ),
@@ -191,6 +179,7 @@ InputDecoration loclInput(String label, {String? hint}) => InputDecoration(
 /// Hinweis-Kachel, wenn es noch nichts zu zeigen gibt.
 class EmptyCard extends StatelessWidget {
   const EmptyCard({super.key, required this.title, this.action, this.onAction, this.icon = Icons.info_outline_rounded});
+
   /// Ein Satz, ohne Punkt: "Noch keine …" (selbst anlegen) oder
   /// "Gerade keine … in deiner Nähe" (live). Keine Erklärtexte.
   final String title;
@@ -198,21 +187,28 @@ class EmptyCard extends StatelessWidget {
   final VoidCallback? onAction;
   final IconData icon;
 
-  // K27: Sticker + ein Satz + ein Knopf, mittig. Lädt zum Selbermachen ein.
+  // Belal 14.12.: keine farbigen oder grauen Leer-Kästen mehr. Nur ein
+  // schlichter Satz wie in anderen Apps, dahinter höchstens ein Textlink.
   @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
-        decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(20)),
-        child: Column(children: [
-          EmptySticker(icon),
-          const SizedBox(height: 10),
-          Text(title, textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(fontSize: 15)),
-          if (action != null) ...[
-            const SizedBox(height: 12),
-            LoclButton(label: action!, height: 40, variant: LoclButtonVariant.dark, onPressed: onAction),
-          ],
-        ]),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text.rich(
+          TextSpan(children: [
+            TextSpan(text: title.endsWith('.') ? title : '$title.'),
+            if (action != null && onAction != null) ...[
+              const TextSpan(text: ' '),
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: GestureDetector(
+                  onTap: onAction,
+                  child: Text('${action!} ›', style: LoclType.textStrong.copyWith(fontSize: 15, color: LoclColors.pink)),
+                ),
+              ),
+            ],
+          ]),
+          style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.grey),
+        ),
       );
 }
 
@@ -253,8 +249,7 @@ class EmptyCenter extends StatelessWidget {
   final String text;
   final IconData icon;
   @override
-  Widget build(BuildContext context) =>
-      Padding(
+  Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.all(32),
         child: Center(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -270,8 +265,7 @@ class EmptyCenter extends StatelessWidget {
 class GoogleAttribution extends StatelessWidget {
   const GoogleAttribution({super.key});
   @override
-  Widget build(BuildContext context) =>
-      Text('Google', style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
+  Widget build(BuildContext context) => Text('Google', style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
 }
 
 /// Kleines Abzeichen für Test-Profile (Demo-Bots).
@@ -292,6 +286,7 @@ class LiveDot extends StatefulWidget {
   const LiveDot({super.key, this.size = 9, this.color = LoclColors.mint, this.gradient = false});
   final double size;
   final Color color;
+
   /// dale-Verlauf statt einer Farbe (Belal 13.12.: Weiß sieht man nicht).
   final bool gradient;
   @override
@@ -323,7 +318,8 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
         child: Container(
             width: widget.size,
             height: widget.size,
-            decoration: BoxDecoration(color: widget.gradient ? null : widget.color, gradient: widget.gradient ? LoclColors.gradient : null, shape: BoxShape.circle)),
+            decoration:
+                BoxDecoration(color: widget.gradient ? null : widget.color, gradient: widget.gradient ? LoclColors.gradient : null, shape: BoxShape.circle)),
       );
 }
 
@@ -331,13 +327,15 @@ class LivePill extends StatelessWidget {
   const LivePill({super.key, required this.count, this.compact = false, this.onPhoto = false});
   final int count;
   final bool compact;
+
   /// Auf Fotos: dunkle Pille mit weißer Schrift, damit sie nicht untergeht.
   final bool onPhoto;
 
   @override
   Widget build(BuildContext context) => Container(
         padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: compact ? 3 : 5),
-        decoration: BoxDecoration(color: onPhoto ? Colors.black.withValues(alpha: 0.5) : LoclColors.mint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
+        decoration: BoxDecoration(
+            color: onPhoto ? Colors.black.withValues(alpha: 0.5) : LoclColors.mint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           LiveDot(size: onPhoto ? 8 : 7),
           const SizedBox(width: 6),
@@ -413,10 +411,8 @@ class _SwipeCardsState extends State<SwipeCards> {
       ]);
 }
 
-
 /// Einheitliche Kopfzeile: runder Zurück-Knopf links, Titel mittig, Aktionen rechts.
-PreferredSizeWidget loclAppBar(String title, {List<Widget> actions = const [], Color? background, Widget? titleWidget, bool back = true}) =>
-    AppBar(
+PreferredSizeWidget loclAppBar(String title, {List<Widget> actions = const [], Color? background, Widget? titleWidget, bool back = true}) => AppBar(
       automaticallyImplyLeading: false,
       leadingWidth: back ? 64 : 0,
       leading: back ? const Padding(padding: EdgeInsets.only(left: 12), child: Center(child: BackButtonRound())) : null,
@@ -536,39 +532,56 @@ Future<T?> showGlassMenu<T>(BuildContext anchor, List<GlassMenuItem<T>> items, {
           bottom: below ? null : screen.height - origin.dy + 8,
           child: _MenuScale(
             alignment: align,
-            child: LoclGlass(
-              radius: 16,
-              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                for (final (i, it) in items.indexed) ...[
-                  if (i > 0) Divider(height: 0.5, thickness: 0.5, color: LoclColors.ink.withValues(alpha: 0.12)),
-                  InkWell(
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      Navigator.pop(ctx, it.value);
-                    },
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: it.subtitle == null ? 13 : 11),
-                      child: Row(children: [
-                        Expanded(
-                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                            Text(it.label,
-                                style: LoclType.menu.copyWith(
-                                    fontSize: 16,
-                                    color: it.destructive ? const Color(0xFFE5484D) : LoclColors.ink,
-                                    fontWeight: it.selected || it.subtitle != null ? FontWeight.w600 : FontWeight.w400)),
-                            if (it.subtitle != null) ...[
-                              const SizedBox(height: 2),
-                              Text(it.subtitle!, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.grey)),
-                            ],
-                          ]),
-                        ),
-                        const SizedBox(width: 12),
-                        Icon(it.selected ? Icons.check_rounded : it.icon, size: 21, color: it.destructive ? const Color(0xFFE5484D) : LoclColors.ink),
-                      ]),
-                    ),
-                  ),
+            // Belal 14.12.: kein verwaschener Glas-Verlauf, sondern klar wie bei
+            // iOS: fast deckendes Weiß mit Unschärfe dahinter und weichem Schatten.
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 32, offset: const Offset(0, 12)),
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 2),
                 ],
-              ]),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+                  child: Material(
+                    color: LoclColors.dark ? const Color(0xF02A2A2C) : const Color(0xF5FFFFFF),
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      for (final (i, it) in items.indexed) ...[
+                        if (i > 0) Divider(height: 0.5, thickness: 0.5, color: LoclColors.ink.withValues(alpha: 0.12)),
+                        InkWell(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            Navigator.pop(ctx, it.value);
+                          },
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16, vertical: it.subtitle == null ? 13 : 11),
+                            child: Row(children: [
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                                  Text(it.label,
+                                      style: LoclType.menu.copyWith(
+                                          fontSize: 16,
+                                          color: it.destructive ? const Color(0xFFE0281E) : LoclColors.ink,
+                                          fontWeight: it.selected || it.subtitle != null ? FontWeight.w600 : FontWeight.w400)),
+                                  if (it.subtitle != null) ...[
+                                    const SizedBox(height: 2),
+                                    Text(it.subtitle!, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.grey)),
+                                  ],
+                                ]),
+                              ),
+                              const SizedBox(width: 12),
+                              Icon(it.selected ? Icons.check_rounded : it.icon, size: 21, color: it.destructive ? const Color(0xFFE0281E) : LoclColors.ink),
+                            ]),
+                          ),
+                        ),
+                      ],
+                    ]),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -598,21 +611,18 @@ class _MenuScale extends StatelessWidget {
 /// Belal 14.12.: Liegt ein Blatt, Menü oder eine andere Seite über diesem
 /// Inhalt, läuft im Hintergrund nichts weiter (Laufbänder, Storys, Puls).
 /// Timer fragen das vor jedem Schritt ab.
-bool isCovered(BuildContext context) =>
-    ModalRoute.isCurrentOf(context) == false || !TickerMode.valuesOf(context).enabled;
+bool isCovered(BuildContext context) => ModalRoute.isCurrentOf(context) == false || !TickerMode.valuesOf(context).enabled;
 
 /// Hält Animationen im Hintergrund an, solange etwas darüber offen ist.
 class PauseWhenCovered extends StatelessWidget {
   const PauseWhenCovered({super.key, required this.child});
   final Widget child;
   @override
-  Widget build(BuildContext context) =>
-      TickerMode(enabled: ModalRoute.isCurrentOf(context) ?? true, child: child);
+  Widget build(BuildContext context) => TickerMode(enabled: ModalRoute.isCurrentOf(context) ?? true, child: child);
 }
 
 /// Blatt von unten in Liquid Glass.
-Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder builder, bool scrollControlled = true}) =>
-    showModalBottomSheet<T>(
+Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder builder, bool scrollControlled = true}) => showModalBottomSheet<T>(
       context: context,
       isScrollControlled: scrollControlled,
       backgroundColor: Colors.transparent,
@@ -630,7 +640,8 @@ Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder build
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
             margin: const EdgeInsets.only(top: 10, bottom: 8),
-            width: 38, height: 5,
+            width: 38,
+            height: 5,
             decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(3)),
           ),
           Flexible(child: _PullToClose(child: builder(c))),
@@ -771,7 +782,6 @@ String errorText(Object e) {
   if (m.contains('Tageslimit')) return 'Tageslimit erreicht. Morgen geht es weiter.';
   return 'Das hat nicht geklappt. Versuch es gleich nochmal.';
 }
-
 
 /// Feste Höhe, die mit der Schriftgröße (Dynamic Type) mitwächst.
 double textScaled(BuildContext context, double h) => h * MediaQuery.textScalerOf(context).scale(16) / 16;

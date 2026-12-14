@@ -322,27 +322,15 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   /// "+" im Eingabefeld: Kamera, Mediathek, Spot teilen, Aktivität vorschlagen.
-  Future<void> _plus() async {
+  Future<void> _plus(BuildContext anchor) async {
     FocusScope.of(context).unfocus();
-    final pick = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      showDragHandle: false,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: LoclGlass(
-            radius: 22,
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _plusItem(c, DaleIcons.camera, 'Kamera', 'camera'),
-              _plusItem(c, Icons.photo_library_outlined, 'Mediathek', 'gallery'),
-              _plusItem(c, DaleIcons.place, 'Spots oder Events teilen', 'spot'),
-              _plusItem(c, Icons.event_available_outlined, 'Aktivität vorschlagen', 'invite'),
-            ]),
-          ),
-        ),
-      ),
-    );
+    // Belal 14.12.: alle Menüs im gleichen iOS-Kontextmenü-Stil.
+    final pick = await showGlassMenu<String>(anchor, const [
+      GlassMenuItem('camera', DaleIcons.camera, 'Kamera'),
+      GlassMenuItem('gallery', Icons.photo_library_outlined, 'Mediathek'),
+      GlassMenuItem('spot', DaleIcons.place, 'Spot oder Event teilen'),
+      GlassMenuItem('invite', Icons.event_available_outlined, 'Aktivität vorschlagen'),
+    ], width: 260);
     if (!mounted || pick == null) return;
     switch (pick) {
       case 'camera':
@@ -367,17 +355,6 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  Widget _plusItem(BuildContext c, IconData icon, String label, String value) => InkWell(
-        onTap: () => Navigator.pop(c, value),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-          child: Row(children: [
-            DaleIcon(icon, size: 22, color: LoclColors.ink),
-            const SizedBox(width: 14),
-            Text(label, style: LoclType.menu),
-          ]),
-        ),
-      );
 
   Future<void> _sendPhoto([ImageSource source = ImageSource.gallery]) async {
     final file = await ImagePicker().pickImage(
@@ -818,10 +795,12 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                           if (_editing == null)
-                            IconButton(
-                              tooltip: 'Anhängen',
-                              onPressed: _sending ? null : _plus,
-                              icon: Icon(Icons.add_rounded, color: LoclColors.ink),
+                            Builder(
+                              builder: (b) => IconButton(
+                                tooltip: 'Anhängen',
+                                onPressed: _sending ? null : () => _plus(b),
+                                icon: Icon(Icons.add_rounded, color: LoclColors.ink),
+                              ),
                             )
                           else
                             const SizedBox(width: 16),

@@ -205,21 +205,14 @@ class _MomentViewerState extends State<MomentViewer> {
     _precacheAhead();
   }
 
-  Future<void> _menu(LoclMoment m) async {
+  Future<void> _menu(BuildContext anchor, LoclMoment m) async {
     final store = context.store;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (m.credit != null)
-            ListTile(
-                leading: const Icon(Icons.info_outline_rounded), title: const Text('Bildnachweis'), subtitle: Text(m.credit!), onTap: () => Navigator.pop(c)),
-          ListTile(leading: const Icon(Icons.flag_outlined), title: const Text('Moment melden'), onTap: () => Navigator.pop(c, 'report')),
-          ListTile(leading: const Icon(Icons.block_rounded), title: Text('${m.author.firstName} blockieren'), onTap: () => Navigator.pop(c, 'block')),
-        ]),
-      ),
-    );
+    final choice = await showGlassMenu<String>(anchor, [
+      if (m.credit != null) GlassMenuItem('credit', Icons.info_outline_rounded, 'Bildnachweis', subtitle: m.credit),
+      const GlassMenuItem('report', Icons.flag_outlined, 'Moment melden', destructive: true),
+      GlassMenuItem('block', Icons.block_rounded, '${m.author.firstName} blockieren', destructive: true),
+    ]);
+    if (choice == 'credit') return;
     if (choice == null || !mounted) return;
     if (choice == 'report') return reportContent(context, type: 'moment', id: m.id, what: 'Moment');
     if (!await ensureSignedIn(context)) return;
@@ -394,7 +387,7 @@ class _MomentViewerState extends State<MomentViewer> {
                       ]),
                     ),
                   ),
-                  IconButton(tooltip: 'Mehr', onPressed: () => _menu(m), icon: Icon(Icons.more_horiz_rounded, color: LoclColors.pureWhite)),
+                  Builder(builder: (b) => IconButton(tooltip: 'Mehr', onPressed: () => _menu(b, m), icon: Icon(Icons.more_horiz_rounded, color: LoclColors.pureWhite))),
                   IconButton(
                       tooltip: 'Schließen', onPressed: () => Navigator.of(context).maybePop(), icon: Icon(Icons.close_rounded, color: LoclColors.pureWhite)),
                 ]),
