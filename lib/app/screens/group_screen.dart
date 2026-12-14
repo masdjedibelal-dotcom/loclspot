@@ -431,8 +431,9 @@ class _GroupScreenState extends State<GroupScreen> {
           child: Column(children: [
             Text(list.isEmpty ? 'Tritt bei, um Leute für was zu finden.' : '${list.length} suchen gerade Leute. Tritt bei, um mitzumachen.',
                 textAlign: TextAlign.center, style: LoclType.textStrong),
-            const SizedBox(height: 12),
-            LoclButton(label: 'Beitreten', icon: Icons.group_add_rounded, onPressed: _join),
+            const SizedBox(height: 4),
+            // Belal 14.12.: kein zweiter großer Knopf, nur Link (unten steht schon "Beitreten").
+            AllLink(label: 'Gruppe beitreten', onPressed: _join),
           ]),
         ),
       );

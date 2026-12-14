@@ -166,7 +166,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             ),
             label('Deine Gruppen'),
             if (mine.isEmpty)
-              EmptyCard(icon: DaleIcons.groups, title: 'Finde Leute, die das Gleiche mögen.', action: 'Gruppe vorschlagen', onAction: () => create(context))
+              const EmptyCard(icon: DaleIcons.groups, title: 'Tritt einer Gruppe bei und finde Leute, die das Gleiche mögen.')
             else if (mineShown.isEmpty)
               EmptyLine('Keine deiner Gruppen passt zu „$_filter“'),
             for (final g in mineShown)
@@ -197,16 +197,32 @@ class _GroupsScreenState extends State<GroupsScreen> {
             if (more.isNotEmpty || (fits.isEmpty && mineShown.isEmpty)) ...[
               label('In deiner Nähe'),
               if (more.isEmpty)
-                EmptyCard(
-                    title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Gerade keine Gruppen zu „$_filter“',
-                    action: 'Gruppe vorschlagen',
-                    onAction: () => create(context)),
+                EmptyCard(title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Gerade keine Gruppen zu „$_filter“'),
               for (final g in more)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: _NearGroupRow(group: g, theme: _theme(g), meta: _meta(g), join: join(g)),
                 ),
             ],
+            // Belal 14.12.: "Gruppe vorschlagen" klar als Abbinder ganz unten.
+            Padding(
+              padding: const EdgeInsets.only(top: 28),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
+                decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(22)),
+                child: Column(children: [
+                  DaleIcon(DaleIcons.groups, size: 30, color: LoclColors.ink),
+                  const SizedBox(height: 8),
+                  Text('Fehlt dir eine Gruppe?', textAlign: TextAlign.center, style: LoclType.heading.copyWith(fontSize: 18)),
+                  const SizedBox(height: 4),
+                  Text('Sag uns, was du gern mit anderen machen würdest. Wir legen die Gruppe an.',
+                      textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 14)),
+                  const SizedBox(height: 4),
+                  AllLink(label: 'Gruppe vorschlagen', onPressed: () => create(context)),
+                ]),
+              ),
+            ),
           ]),
         ),
       ]),
@@ -214,15 +230,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     // Community = nur Gruppen (Aktivitäten stehen im Home-Feed).
     final body = Column(children: [
       if (!embedded)
-        TabHeader(title: 'Community', actions: [
-          RoundIconButton(
-            icon: Icons.lightbulb_outline_rounded,
-            label: 'Gruppe vorschlagen',
-            background: LoclColors.ink,
-            foreground: LoclColors.white,
-            onPressed: () => create(context),
-          ),
-        ]),
+        const TabHeader(title: 'Community'),
       Expanded(child: list),
     ]);
     if (embedded) return body;
