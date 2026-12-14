@@ -17,6 +17,7 @@ import '../widgets/invite.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/coach.dart';
 import '../widgets/home_parts.dart';
+import '../widgets/map_frame.dart';
 import '../widgets/spot_map.dart';
 import 'lists_screen.dart' show EventTile, askFriendsForEvent;
 import 'meetups_screen.dart';
@@ -952,8 +953,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   label: 'Karte öffnen',
                   child: GestureDetector(
                     onTap: () => _setFeed(false),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
+                    child: RoundedMapFrame(
+                      radius: 22,
+                      background: LoclColors.cream,
                       child: SizedBox(
                         height: 230,
                         child: Stack(children: [

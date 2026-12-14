@@ -8,6 +8,7 @@ import 'bell_screen.dart' show MyPlans;
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/login_options.dart';
+import '../widgets/map_frame.dart';
 import '../widgets/spot_map.dart';
 import 'settings_screen.dart';
 import 'shell_screen.dart';
@@ -240,6 +241,17 @@ class _WhereIWasState extends State<_WhereIWas> {
         child: EmptyLine('Noch keine Spots besucht', icon: DaleIcons.map),
       );
     }
+    // Karte oben in der Kachel: obere Ecken gegen Weichzeichner absichern
+    // (siehe RoundedMapFrame).
+    return RoundedMapFrame(
+      radius: 26,
+      background: LoclColors.white,
+      bottom: false,
+      child: _card(),
+    );
+  }
+
+  Widget _card() {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
