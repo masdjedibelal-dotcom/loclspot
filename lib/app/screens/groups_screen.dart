@@ -149,6 +149,8 @@ class _GroupsScreenState extends State<GroupsScreen> {
         await _loadRec();
       },
       child: ListView(padding: EdgeInsets.fromLTRB(0, embedded ? 8 : 0, 0, tabBarSpace(context)), children: [
+        // Belal 14.12.: Kopf scrollt mit, fest ist nur der Mini-Kopf im Home.
+        if (!embedded) const TabHeader(title: 'Community'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -228,11 +230,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
       ]),
     );
     // Community = nur Gruppen (Aktivitäten stehen im Home-Feed).
-    final body = Column(children: [
-      if (!embedded)
-        const TabHeader(title: 'Community'),
-      Expanded(child: list),
-    ]);
+    final body = Column(children: [Expanded(child: list)]);
     if (embedded) return body;
     return Scaffold(
       backgroundColor: LoclColors.white,

@@ -93,7 +93,8 @@ class _TopListsScreenState extends State<TopListsScreen> {
       backgroundColor: LoclColors.white,
       body: SafeArea(
         bottom: false,
-        child: Column(children: [
+        child: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
+          // Kurzer Titel in einer Zeile, Umschalter rechts (Belal 13.12.).
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 16, 14),
             child: Row(children: [
@@ -107,10 +108,7 @@ class _TopListsScreenState extends State<TopListsScreen> {
               }),
             ]),
           ),
-          Expanded(
-            child: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-          // Kurzer Titel in einer Zeile, Umschalter rechts (Belal 13.12.).
-                    Padding(
+          Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: GridView.count(
               crossAxisCount: 2,
@@ -124,8 +122,6 @@ class _TopListsScreenState extends State<TopListsScreen> {
                   TopListTile(key: ValueKey('$cat$maxKm'), title: title, category: cat, color: color, icon: icon, maxKm: maxKm),
               ],
             ),
-          ),
-        ]),
           ),
         ]),
       ),
@@ -195,15 +191,13 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
       backgroundColor: LoclColors.white,
       body: SafeArea(
         bottom: false,
-        child: Column(children: [
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
           TabHeader(
             title: 'Empfehlungen aus der Community',
             leading: const BackButtonRound(),
             actions: [AddButtonRound(label: 'Neue Liste', onPressed: () => createNewList(context))],
           ),
-          Expanded(
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
-                    Row(children: [
+          Row(children: [
             for (final t in ['Neu', 'Meine & gemocht'])
               Padding(padding: const EdgeInsets.only(right: 8), child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t))),
           ]),
@@ -224,8 +218,6 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
               ...listGrid(followed),
             ],
           ],
-        ]),
-          ),
         ]),
       ),
     );
