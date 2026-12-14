@@ -1101,3 +1101,54 @@ String groupTheme(LoclGroup g) {
   if (g.category == 'Kultur' || any(['kunst', 'museum', 'kino', 'film', 'musik', 'konzert', 'theater', 'lesen', 'buch', 'foto', 'jazz'])) return 'culture';
   return 'other';
 }
+
+/// "Plan mir den Tag" groß im Home, wenn wenig los ist (Belal 14.12.):
+/// dunkle Karte mit drei Stimmungen, Tipp startet die Tagesplanung.
+class PlanDayCard extends StatelessWidget {
+  const PlanDayCard({super.key});
+
+  static const moods = [
+    ('Draußen', 'Plan mir einen Nachmittag draußen'),
+    ('Kaffee und Kultur', 'Plan mir einen Tag mit Kaffee und Kultur'),
+    ('Abends weg', 'Plan mir einen Abend mit Essen und Bar'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = LoclColors.dark ? LoclColors.card : const Color(0xFF111111);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(24)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Container(width: 22, height: 22, decoration: const BoxDecoration(gradient: LoclColors.gradient, shape: BoxShape.circle),
+              child: const Icon(Icons.auto_awesome_rounded, size: 13, color: Colors.white)),
+          const SizedBox(width: 8),
+          Text('Plan mir den Tag', style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white70)),
+        ]),
+        const SizedBox(height: 10),
+        Text('Kein Plan für heute? dale baut dir einen.', style: LoclType.heading.copyWith(fontSize: 21, height: 1.15, color: Colors.white)),
+        const SizedBox(height: 12),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final (label, prompt) in moods)
+            Semantics(
+              button: true,
+              label: label,
+              excludeSemantics: true,
+              child: Pressable(
+                onTap: () => LoclRoutes.trip(context, prompt: prompt),
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(border: Border.all(color: Colors.white30), borderRadius: BorderRadius.circular(999)),
+                  child: Text(label, style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
+                ),
+              ),
+            ),
+        ]),
+        const SizedBox(height: 14),
+        LoclButton(label: 'Plan mir den Tag', expand: true, onPressed: () => LoclRoutes.trip(context)),
+      ]),
+    );
+  }
+}

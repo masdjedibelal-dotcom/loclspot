@@ -132,6 +132,12 @@ class _GroupsScreenState extends State<GroupsScreen> {
     final discoverShown = discover.where((g) => _matches(g, friendsIn)).toList();
     final fits = discoverShown.where((g) => _common(g) != null || (friendsIn[g.id] ?? 0) > 0).toList();
     final more = discoverShown.where((g) => !fits.contains(g)).toList();
+    final now = store.now;
+    final groupIds = store.publicGroups.map((g) => g.id).toSet();
+    final groupWeek = [
+      for (final m in store.allMeetups)
+        if (m.groupId != null && groupIds.contains(m.groupId) && !m.isFull && m.startsAt != null && m.startsAt!.isAfter(now) && m.startsAt!.isBefore(now.add(const Duration(days: 7)))) m
+    ]..sort((a, b) => a.startsAt!.compareTo(b.startsAt!));
     Widget join(LoclGroup g) => LoclButton(
           label: 'Beitreten',
           height: 32,
@@ -168,10 +174,15 @@ class _GroupsScreenState extends State<GroupsScreen> {
                     ),
               ]),
             ),
-            label('Deine Gruppen'),
-            if (mine.isEmpty)
-              const EmptyCard(icon: DaleIcons.groups, title: 'Tritt einer Gruppe bei und finde Leute, die das Gleiche mögen.')
-            else if (mineShown.isEmpty)
+            // Leere App (Belal 14.12.): ohne eigene Gruppen kein leerer
+            // "Deine Gruppen"-Block oben, sondern gleich, was diese Woche in
+            // den Gruppen läuft, und die Gruppen zum Mitmachen.
+            if (mine.isEmpty && groupWeek.isNotEmpty) ...[
+              label('Diese Woche in den Gruppen'),
+              MeetupRow(meetups: groupWeek, padding: EdgeInsets.zero),
+            ],
+            if (mine.isNotEmpty) label('Deine Gruppen'),
+            if (mine.isNotEmpty && mineShown.isEmpty)
               EmptyLine('Keine deiner Gruppen passt zu „$_filter“'),
             for (final g in mineShown)
               Padding(padding: const EdgeInsets.only(bottom: 12), child: _MyGroupCard(group: g, theme: _theme(g))),
@@ -199,7 +210,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
               ),
             ],
             if (more.isNotEmpty || (fits.isEmpty && mineShown.isEmpty)) ...[
-              label('In deiner Nähe'),
+              label(mine.isEmpty && fits.isEmpty ? 'Gruppen zum Mitmachen' : 'In deiner Nähe'),
               if (more.isEmpty)
                 EmptyCard(title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Keine Gruppen zu „$_filter“'),
               for (final g in more)

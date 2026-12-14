@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/invite.dart' show inviteToDale;
+import 'lists_screen.dart' show EventTile, askFriendsForEvent;
 import 'login_screen.dart' show LoginScreen;
 
 Widget _progress(BuildContext context, double value, String label, VoidCallback? onBack) => Row(children: [
@@ -130,6 +131,8 @@ class _StarterScreenState extends State<StarterScreen> {
       for (final m in store.meetups)
         if (m.host.id != store.userId && (m.startsAt == null || m.startsAt!.isBefore(week))) m,
     ]..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
+    final events = store.events.where((e) => eventInRange(e, 'Diese Woche', store.now)).toList()
+      ..sort((a, b) => live.rankEvent(b).compareTo(live.rankEvent(a)));
     return Scaffold(
       backgroundColor: LoclColors.cream,
       body: SafeArea(
@@ -154,11 +157,23 @@ class _StarterScreenState extends State<StarterScreen> {
                   Text('Diese Woche', style: LoclType.textStrong.copyWith(fontSize: 16)),
                 ]),
                 const SizedBox(height: 10),
-                if (acts.isEmpty)
+                if (acts.isEmpty && events.isEmpty)
                   const EmptyLine('Gerade keine Aktivitäten in deiner Nähe')
-                else
+                else if (acts.isNotEmpty)
                   // Belal 13.12.: Empfehlungen schöner – große Karten mit Bild.
                   MeetupRow(meetups: acts, padding: EdgeInsets.zero),
+                // Leere App (Belal 14.12.): kaum Aktivitäten, dann Events der
+                // Woche, damit der erste Start nicht leer ist.
+                if (acts.length < 3 && events.isNotEmpty) ...[
+                  if (acts.isNotEmpty) const SizedBox(height: 16),
+                  SizedBox(
+                    height: textScaled(context, 236),
+                    child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
+                      for (final e in events.take(8))
+                        Padding(padding: const EdgeInsets.only(right: 10), child: EventTile(event: e, onAsk: () => askFriendsForEvent(e, spot: store.spot(e.spotId)))),
+                    ]),
+                  ),
+                ],
                 const SizedBox(height: 4),
                 const SizedBox(height: 16),
                 if (_groups.isNotEmpty) ...[
