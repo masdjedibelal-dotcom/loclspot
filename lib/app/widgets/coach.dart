@@ -88,8 +88,10 @@ class Tour {
     if (box == null || !box.attached || !box.hasSize) return null;
     var r = box.localToGlobal(Offset.zero) & box.size;
     if (s.slot != null) {
-      final w = r.width / s.slots;
-      r = Rect.fromLTWH(r.left + w * s.slot!, r.top, w, r.height);
+      // Die Tab-Leiste hat innen 6 pt Rand links und rechts (LoclTabBar).
+      const inset = 6.0;
+      final w = (r.width - 2 * inset) / s.slots;
+      r = Rect.fromLTWH(r.left + inset + w * s.slot!, r.top, w, r.height);
     }
     return r;
   }
@@ -195,12 +197,14 @@ class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixi
     final r = Tour._rectOf(s);
     if (r == null) return null;
     final size = MediaQuery.sizeOf(context);
-    final g = r.inflate(s.pill || s.slot != null ? 4 : 6);
+    // Tab (Belal 14.12.): Ausschnitt genau so hoch wie die Leiste, sonst
+    // schaute oben und unten der Inhalt hinter der Leiste hervor.
+    final g = s.slot != null ? Rect.fromLTRB(r.left - 2, r.top, r.right + 2, r.bottom) : r.inflate(s.pill ? 4 : 6);
     const m = 6.0;
     return Rect.fromLTRB(math.max(g.left, m), math.max(g.top, m), math.min(g.right, size.width - m), math.min(g.bottom, size.height - m));
   }
 
-  double _radiusFor(TourStep s, Rect r) => s.pill ? r.shortestSide / 2 : math.min(22, r.shortestSide / 2);
+  double _radiusFor(TourStep s, Rect r) => s.pill || s.slot != null ? r.shortestSide / 2 : math.min(22, r.shortestSide / 2);
 
   double get _t => Curves.easeInOutCubic.transform(_move.value);
 
