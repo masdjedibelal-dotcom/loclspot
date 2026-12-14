@@ -45,6 +45,13 @@ class _MomentViewerState extends State<MomentViewer> {
   // Bescheid.
   static const _heart = '❤️';
   final _reply = TextEditingController();
+  // Belal 14.12.: Beim Schreiben wächst das Feld über die ganze Breite,
+  // "Ich komm vorbei" und Herz blenden aus (wie bei Instagram).
+  late final _replyFocus = FocusNode()..addListener(_onReplyFocus);
+  bool _typing = false;
+  void _onReplyFocus() {
+    if (mounted && _typing != _replyFocus.hasFocus) setState(() => _typing = _replyFocus.hasFocus);
+  }
   final Set<String> _coming = {};
   // Herzen, die nach einem Doppeltipp über das Bild fliegen.
   final List<(int, String, double)> _bursts = [];
@@ -164,6 +171,7 @@ class _MomentViewerState extends State<MomentViewer> {
   @override
   void dispose() {
     _reply.dispose();
+    _replyFocus.dispose();
     _video?.dispose();
     _pages?.dispose();
     super.dispose();
@@ -466,6 +474,7 @@ class _MomentViewerState extends State<MomentViewer> {
                             height: 44,
                             child: TextField(
                               controller: _reply,
+                              focusNode: _replyFocus,
                               style: LoclType.text.copyWith(color: LoclColors.pureWhite, fontSize: 15),
                               cursorColor: LoclColors.pureWhite,
                               textInputAction: TextInputAction.send,
@@ -474,6 +483,18 @@ class _MomentViewerState extends State<MomentViewer> {
                                 hintText: 'Antworten an ${m.author.firstName} …',
                                 hintStyle: LoclType.text.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 15),
                                 contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                                // Beim Schreiben: Senden-Pfeil im Feld.
+                                suffixIcon: _typing
+                                    ? ValueListenableBuilder<TextEditingValue>(
+                                        valueListenable: _reply,
+                                        builder: (_, v, __) => IconButton(
+                                          tooltip: 'Senden',
+                                          onPressed: v.text.trim().isEmpty ? null : () => _sendReply(m, spot.hasName ? spot.name : 'dir'),
+                                          icon: Icon(Icons.arrow_upward_rounded,
+                                              color: v.text.trim().isEmpty ? const Color(0x66FFFFFF) : LoclColors.pureWhite),
+                                        ),
+                                      )
+                                    : null,
                                 filled: true,
                                 fillColor: const Color(0x22FFFFFF),
                                 enabledBorder:
@@ -484,40 +505,54 @@ class _MomentViewerState extends State<MomentViewer> {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 4),
-                        Semantics(
-                          button: true,
-                          selected: liked,
-                          label: liked ? 'Herz entfernen' : 'Herz geben',
-                          child: IconButton(
-                            onPressed: () => _react(m, _heart),
-                            icon: AnimatedScale(
-                              scale: liked ? 1.15 : 1,
-                              duration: const Duration(milliseconds: 260),
-                              curve: Curves.elasticOut,
-                              child: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                                  size: 30, color: liked ? LoclColors.pink : LoclColors.pureWhite),
-                            ),
-                          ),
-                        ),
-                        Semantics(
-                          button: true,
-                          label: coming ? 'Du kommst vorbei' : 'Ich komm vorbei',
-                          child: GestureDetector(
-                            onTap: () => _comeBy(m, spot),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              height: 44,
-                              padding: const EdgeInsets.symmetric(horizontal: 14),
-                              alignment: Alignment.center,
-                              decoration: BoxDecoration(color: coming ? LoclColors.pink : LoclColors.pureWhite, borderRadius: BorderRadius.circular(999)),
-                              child: joinPop(
-                                coming,
-                                Text(coming ? 'Komme ✓' : 'Ich komm vorbei',
-                                    key: ValueKey(coming),
-                                    style: LoclType.textStrong.copyWith(fontSize: 14, color: coming ? LoclColors.pureWhite : const Color(0xFF111111))),
-                              ),
-                            ),
+                        // Reihenfolge (Belal 14.12.): Feld, "Ich komm vorbei", Herz rechts.
+                        // Beim Schreiben klappen beide weg, das Feld nimmt die Breite.
+                        AnimatedSize(
+                          duration: const Duration(milliseconds: 220),
+                          curve: Curves.easeOutCubic,
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 160),
+                            child: _typing
+                                ? const SizedBox(key: ValueKey('typing'), height: 44)
+                                : Row(key: const ValueKey('actions'), mainAxisSize: MainAxisSize.min, children: [
+                                    const SizedBox(width: 8),
+                                    Semantics(
+                                      button: true,
+                                      label: coming ? 'Du kommst vorbei' : 'Ich komm vorbei',
+                                      child: GestureDetector(
+                                        onTap: () => _comeBy(m, spot),
+                                        child: AnimatedContainer(
+                                          duration: const Duration(milliseconds: 200),
+                                          height: 44,
+                                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                                          alignment: Alignment.center,
+                                          decoration: BoxDecoration(color: coming ? LoclColors.pink : LoclColors.pureWhite, borderRadius: BorderRadius.circular(999)),
+                                          child: joinPop(
+                                            coming,
+                                            Text(coming ? 'Komme ✓' : 'Ich komm vorbei',
+                                                key: ValueKey(coming),
+                                                style: LoclType.textStrong.copyWith(fontSize: 14, color: coming ? LoclColors.pureWhite : const Color(0xFF111111))),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Semantics(
+                                      button: true,
+                                      selected: liked,
+                                      label: liked ? 'Herz entfernen' : 'Herz geben',
+                                      child: IconButton(
+                                        onPressed: () => _react(m, _heart),
+                                        icon: AnimatedScale(
+                                          scale: liked ? 1.15 : 1,
+                                          duration: const Duration(milliseconds: 260),
+                                          curve: Curves.elasticOut,
+                                          child: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                              size: 30, color: liked ? LoclColors.pink : LoclColors.pureWhite),
+                                        ),
+                                      ),
+                                    ),
+                                  ]),
                           ),
                         ),
                       ]);
