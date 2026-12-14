@@ -356,7 +356,6 @@ class PlaceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = placeColors(spot.category);
-    final acts = live.openActs(spot.id);
     final faces = placeFaces(live, spot.id);
     final crowd = crowdWord(live.count(spot.id), growing: live.growing(spot.id));
     // Belal 14.12.: gibt es hier ein Event (läuft oder in den nächsten 12 h),
@@ -428,20 +427,7 @@ class PlaceCard extends StatelessWidget {
                     ? DaleIcon(categoryIcon(spot.category), color: fg, size: 30)
                     : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(categoryIcon(spot.category), color: fg, size: 30)),
               ),
-              if (acts > 0)
-                Positioned(
-                  right: -8,
-                  top: -7,
-                  child: Container(
-                    constraints: const BoxConstraints(minWidth: 22),
-                    height: 22,
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                        color: const Color(0xFF111111), borderRadius: BorderRadius.circular(11), border: Border.all(color: Colors.white, width: 2)),
-                    child: Text('$acts', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
-                  ),
-                ),
+              // Belal 14.12.: keine Zahl-Plakette am Bild (verwechselt man mit dem Rang), die Aktivitätszeile reicht.
               if (onStart != null)
                 Positioned(
                   right: -6,
@@ -1003,9 +989,9 @@ Future<void> planHere(BuildContext anchor, {LoclSpot? spot, LoclEvent? event}) a
     return;
   }
   final pick = await showGlassMenu<String>(anchor, const [
-    GlassMenuItem('start', startActivityIcon, '$startActivityLabel · für alle'),
-    GlassMenuItem('ask', askFriendsIcon, '$askFriendsLabel · nur Freunde'),
-  ], width: 260);
+    GlassMenuItem('start', startActivityIcon, startActivityLabel, subtitle: 'Alle in der Nähe sehen sie'),
+    GlassMenuItem('ask', askFriendsIcon, askFriendsLabel, subtitle: 'Geht nur an deine Freunde'),
+  ], width: 270);
   if (pick == null || !anchor.mounted) return;
   if (pick == 'start') {
     await startMeetup(anchor, s, event: event);

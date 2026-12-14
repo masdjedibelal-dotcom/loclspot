@@ -1,5 +1,6 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/locl_store.dart';
 import '../data/models.dart';
@@ -494,17 +495,22 @@ class LoclGlass extends StatelessWidget {
 
 /// Eintrag für [showGlassMenu].
 class GlassMenuItem<T> {
-  const GlassMenuItem(this.value, this.icon, this.label, {this.destructive = false, this.selected = false});
+  const GlassMenuItem(this.value, this.icon, this.label, {this.destructive = false, this.selected = false, this.subtitle});
   final T value;
   final IconData icon;
   final String label;
   final bool destructive;
   final bool selected;
+
+  /// Kleine graue Zeile unter dem Namen (z. B. "Geht nur an deine Freunde").
+  final String? subtitle;
 }
 
-/// Menü in Liquid Glass direkt unter dem Element mit [anchor] (BuildContext
-/// des Knopfs). Ersetzt die Material-Popups, damit alle Menüs gleich aussehen.
-Future<T?> showGlassMenu<T>(BuildContext anchor, List<GlassMenuItem<T>> items, {double width = 240}) {
+/// Menü wie die iOS-Kontextmenüs (Belal 14.12.: hochwertiger): Glas mit
+/// weichem Schatten, Einträge mit feinen Trennlinien, Symbol rechts,
+/// optional eine graue Unterzeile. Öffnet am Knopf [anchor], rechtsbündig
+/// wenn der Knopf rechts sitzt, und nach oben, wenn unten kein Platz ist.
+Future<T?> showGlassMenu<T>(BuildContext anchor, List<GlassMenuItem<T>> items, {double width = 250}) {
   final box = anchor.findRenderObject() as RenderBox?;
   final origin = box == null ? Offset.zero : box.localToGlobal(Offset.zero);
   final size = box?.size ?? Size.zero;
@@ -512,47 +518,81 @@ Future<T?> showGlassMenu<T>(BuildContext anchor, List<GlassMenuItem<T>> items, {
     context: anchor,
     barrierDismissible: true,
     barrierLabel: 'Schließen',
-    barrierColor: Colors.black.withValues(alpha: 0.2),
-    transitionDuration: const Duration(milliseconds: 160),
+    barrierColor: Colors.black.withValues(alpha: 0.18),
+    transitionDuration: const Duration(milliseconds: 220),
     pageBuilder: (ctx, _, __) {
       final screen = MediaQuery.sizeOf(ctx);
-      final left = origin.dx.clamp(12.0, screen.width - width - 12);
-      final top = origin.dy + size.height + 6;
+      final pad = MediaQuery.paddingOf(ctx);
+      final rightSide = origin.dx + size.width / 2 > screen.width / 2;
+      final left = (rightSide ? origin.dx + size.width - width : origin.dx).clamp(12.0, screen.width - width - 12);
+      final estH = items.fold<double>(0, (h, it) => h + (it.subtitle == null ? 48 : 64));
+      final below = origin.dy + size.height + 8 + estH < screen.height - pad.bottom - 90;
+      final align = Alignment(rightSide ? 1 : -1, below ? -1 : 1);
       return Stack(children: [
         Positioned(
-          left: left, top: top, width: width,
-          child: LoclGlass(
-            radius: 18,
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (final it in items)
-                InkWell(
-                  onTap: () => Navigator.pop(ctx, it.value),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    child: Row(children: [
-                      Expanded(
-                        child: Text(it.label,
-                            style: LoclType.menu.copyWith(
-                                color: it.destructive ? const Color(0xFFE5484D) : LoclColors.ink,
-                                fontWeight: it.selected ? FontWeight.w600 : FontWeight.w400)),
-                      ),
-                      const SizedBox(width: 12),
-                      Icon(it.selected ? Icons.check_rounded : it.icon, size: 20,
-                          color: it.destructive ? const Color(0xFFE5484D) : LoclColors.ink),
-                    ]),
+          left: left,
+          width: width,
+          top: below ? origin.dy + size.height + 8 : null,
+          bottom: below ? null : screen.height - origin.dy + 8,
+          child: _MenuScale(
+            alignment: align,
+            child: LoclGlass(
+              radius: 16,
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (final (i, it) in items.indexed) ...[
+                  if (i > 0) Divider(height: 0.5, thickness: 0.5, color: LoclColors.ink.withValues(alpha: 0.12)),
+                  InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      Navigator.pop(ctx, it.value);
+                    },
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: it.subtitle == null ? 13 : 11),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                            Text(it.label,
+                                style: LoclType.menu.copyWith(
+                                    fontSize: 16,
+                                    color: it.destructive ? const Color(0xFFE5484D) : LoclColors.ink,
+                                    fontWeight: it.selected || it.subtitle != null ? FontWeight.w600 : FontWeight.w400)),
+                            if (it.subtitle != null) ...[
+                              const SizedBox(height: 2),
+                              Text(it.subtitle!, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.grey)),
+                            ],
+                          ]),
+                        ),
+                        const SizedBox(width: 12),
+                        Icon(it.selected ? Icons.check_rounded : it.icon, size: 21, color: it.destructive ? const Color(0xFFE5484D) : LoclColors.ink),
+                      ]),
+                    ),
                   ),
-                ),
-            ]),
+                ],
+              ]),
+            ),
           ),
         ),
       ]);
     },
-    transitionBuilder: (_, a, __, child) => FadeTransition(
-      opacity: a,
-      child: ScaleTransition(alignment: Alignment.topLeft, scale: Tween(begin: 0.92, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
-    ),
+    transitionBuilder: (_, a, __, child) => FadeTransition(opacity: CurvedAnimation(parent: a, curve: Curves.easeOut), child: child),
   );
+}
+
+/// Federndes Aufgehen vom Knopf aus, wie bei iOS.
+class _MenuScale extends StatelessWidget {
+  const _MenuScale({required this.alignment, required this.child});
+  final Alignment alignment;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final a = ModalRoute.of(context)?.animation;
+    if (a == null) return child;
+    return ScaleTransition(
+      alignment: alignment,
+      scale: Tween(begin: 0.6, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack, reverseCurve: Curves.easeIn)),
+      child: child,
+    );
+  }
 }
 
 /// Belal 14.12.: Liegt ein Blatt, Menü oder eine andere Seite über diesem

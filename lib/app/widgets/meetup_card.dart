@@ -73,7 +73,12 @@ String meetupWhenWhere(BuildContext context, LoclMeetup m, {bool showSpot = true
 /// weil beides schon auf der Karte bzw. im Detail steht.
 String meetupText(BuildContext context, LoclMeetup m) {
   var t = (m.note ?? '').trim();
-  if (t.isEmpty) return '';
+  // Ohne Text: Art der Aktivität oder "Treffen bei X", nie eine leere Karte.
+  if (t.isEmpty) {
+    if ((m.activity ?? '').trim().isNotEmpty) return m.activity!.trim();
+    final where = meetupWhere(context, m);
+    return where == 'Ort offen' ? 'Wer kommt mit?' : 'Treffen bei $where';
+  }
   // Belal 14.12.: Zeitangaben vorne raus ("nächsten Samstag 10 Uhr …",
   // "Dienstag 7 Uhr …", "heute 22:30 …"), sie stehen schon im Zeit-Schild.
   const day = r'(übermorgen|heute|morgen|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|di|mi|do|fr|sa|so)(?![a-zäöüß])';
