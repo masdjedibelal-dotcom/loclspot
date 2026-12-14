@@ -8,6 +8,7 @@ import '../data/models.dart';
 import '../routes.dart';
 import 'auth_gate.dart';
 import 'cards.dart';
+import 'chat_share.dart';
 import 'common.dart';
 import 'invite_contacts.dart';
 
@@ -33,6 +34,8 @@ bool isSpotShare(String body) => _marker.firstMatch(body)?.group(2) == _shareTag
 
 /// Nachrichtentext ohne Einladungs-Markierung (für Vorschauen).
 String plainMessage(String body) {
+  final item = plainItem(body);
+  if (item != null) return item;
   final (t, id, _) = parseInvite(body);
   if (id == null) return body;
   final label = isSpotShare(body) ? '📍 Spot geteilt' : '📍 Einladung';

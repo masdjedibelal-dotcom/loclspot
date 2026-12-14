@@ -9,6 +9,7 @@ import '../../design/locl_design.dart';
 import '../data/locl_api.dart' show TypingRoom;
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/chat_share.dart';
 import '../widgets/invite.dart';
 import '../widgets/activity_list.dart';
 import '../widgets/cards.dart';
@@ -178,7 +179,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _hideHint();
     final mine = m.sender.id == context.store.userId;
     final api = context.store.api;
-    final isText = m.imageUrl == null && parseInvite(m.body).$2 == null;
+    final isText = m.imageUrl == null && parseInvite(m.body).$2 == null && parseItem(m.body) == null;
     final canEdit = mine && isText && api.chatEditing && context.store.now.difference(m.createdAt).inMinutes < 15;
     if (quick != null && mine) return;
     final pick = quick ?? await showGeneralDialog<String>(
@@ -322,7 +323,7 @@ class _ChatScreenState extends State<ChatScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               _plusItem(c, DaleIcons.camera, 'Kamera', 'camera'),
               _plusItem(c, Icons.photo_library_outlined, 'Mediathek', 'gallery'),
-              _plusItem(c, DaleIcons.place, 'Spot teilen', 'spot'),
+              _plusItem(c, DaleIcons.place, 'Spots oder Events teilen', 'spot'),
               _plusItem(c, Icons.event_available_outlined, 'Aktivität vorschlagen', 'invite'),
             ]),
           ),
@@ -337,9 +338,8 @@ class _ChatScreenState extends State<ChatScreen> {
         return _sendPhoto(ImageSource.gallery);
       case 'spot':
       case 'invite':
-        final r = await pickSpotForChat(context, withTime: pick == 'invite');
-        if (r == null || !mounted) return;
-        final body = '${r.$3}${spotMarker(r.$1.id, at: r.$2, share: pick == 'spot')}'.trim();
+        final body = pick == 'spot' ? await pickSpotOrEvent(context) : await pickActivityForChat(context);
+        if (body == null || body.isEmpty || !mounted) return;
         setState(() => _sending = true);
         try {
           widget.partner != null
@@ -690,6 +690,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                                                   height: 120)),
                                                     ),
                                                   )
+                                                else if (parseItem(m.body) != null)
+                                                  ItemBubble(body: m.body)
                                                 else if (parseInvite(m.body).$2 != null)
                                                   InviteBubble(body: m.body, mine: mine, sender: m.sender)
                                                 else

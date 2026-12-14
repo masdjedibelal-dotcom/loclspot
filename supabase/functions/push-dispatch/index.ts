@@ -10,6 +10,8 @@ type Msg = { title: string; body: string; data: Record<string, string> };
 
 // Einladungen tragen am Ende "⟦spot:<id>|<zeit>⟧": nicht im Push zeigen.
 function plain(body: string): string {
+  if (/⟦item:event\|[^⟧]*⟧/.test(body)) { const t = body.replace(/\n?⟦item:[^⟧]*⟧/, "").trim(); return t ? `Event geteilt: ${t}` : "Hat ein Event geteilt"; }
+  if (/⟦item:meetup\|[^⟧]*⟧/.test(body)) { const t = body.replace(/\n?⟦item:[^⟧]*⟧/, "").trim(); return t ? `Aktivität vorgeschlagen: ${t}` : "Hat eine Aktivität vorgeschlagen"; }
   if (!/⟦spot:[^⟧]*⟧/.test(body)) return body;
   const t = body.replace(/\n?⟦spot:[^⟧]*⟧/, "").trim();
   if (/⟦spot:[^|⟧]+\|tipp⟧/.test(body)) return t ? `📍 Spot-Tipp: ${t}` : "📍 Hat einen Spot geteilt";
