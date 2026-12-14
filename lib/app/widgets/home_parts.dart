@@ -380,7 +380,7 @@ class PlaceCard extends StatelessWidget {
     // Infozeile wie im Entwurf: "14 Aktivitäten · Event um 20:00", sonst Weg.
     // Belal 14.12.: Aktivitäten am Ort gebündelt, in Lila unter dem Namen.
     final spotActs = [
-      for (final m in store.meetups)
+      for (final m in store.feedMeetups)
         if (m.spotId == spot.id && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))) m
     ]..sort((a, b) => (a.startsAt ?? now).compareTo(b.startsAt ?? now));
     final actLine = spotActs.isEmpty
@@ -681,7 +681,7 @@ class PlaceSheet extends StatelessWidget {
         if (e.spotId == spot.id && (e.isLive(now) || (e.isMultiDay && e.runsOn(now)) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12))) e
     ];
     final acts = [
-      for (final m in store.meetups)
+      for (final m in store.feedMeetups)
         if (m.spotId == spot.id && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))) m
     ]..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
     final tag = [
@@ -900,7 +900,7 @@ class _ActRow extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(color: joined ? const Color(0xFF111111) : Colors.white, borderRadius: BorderRadius.circular(13)),
-                    child: joinPop(joined, Text(joined ? 'Dabei ✓' : 'Bin dabei',
+                    child: joinPop(joined, Text(joinLabel(context, m, joined),
                         style: LoclType.textStrong.copyWith(fontSize: 12, color: joined ? Colors.white : const Color(0xFF111111)))),
                   ),
                 ),
@@ -1138,7 +1138,7 @@ class ActivityJoinCard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: joined ? const Color(0xFF111111) : Colors.white, borderRadius: BorderRadius.circular(18)),
-                  child: joinPop(joined, Text(joined ? 'Dabei ✓' : 'Bin dabei',
+                  child: joinPop(joined, Text(joinLabel(context, m, joined),
                       style: LoclType.textStrong.copyWith(fontSize: 13, color: joined ? Colors.white : const Color(0xFF111111)))),
                 ),
               ),

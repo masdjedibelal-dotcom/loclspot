@@ -90,15 +90,40 @@ String meetupText(BuildContext context, LoclMeetup m) {
 /// Mitmachen / Absagen (mit Anmelde- und Profil-Prüfung).
 Future<void> toggleJoinMeetup(BuildContext context, LoclMeetup m, bool joined) => _toggleJoin(context, m, joined);
 
+Future<void> _decideRequest(BuildContext context, LoclMeetup m, LoclPerson p, bool accept) async {
+  HapticFeedback.selectionClick();
+  try {
+    await context.store.decideRequest(m, p, accept);
+  } catch (_) {
+    if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
+  }
+}
+
+/// Text des Mitmach-Knopfs: bei "Ich wähle aus" Anfragen / Angefragt.
+String joinLabel(BuildContext context, LoclMeetup m, bool joined) {
+  if (joined) return 'Dabei ✓';
+  if (!m.picks) return 'Bin dabei';
+  final store = context.store;
+  if (store.declinedMeetup(m)) return 'Abgelehnt';
+  return store.requestedMeetup(m) ? 'Angefragt' : 'Anfragen';
+}
+
 Future<void> _toggleJoin(BuildContext context, LoclMeetup m, bool joined) async {
+  if (context.store.declinedMeetup(m) && !joined) return;
+  final pending = context.store.requestedMeetup(m);
   if (!await ensureSignedIn(context)) return;
   if (!context.mounted) return;
-  if (!joined && !await ensureTrustProfile(context)) return;
+  if (!joined && !pending && !await ensureTrustProfile(context)) return;
   if (!context.mounted) return;
   HapticFeedback.lightImpact();
   try {
     await context.store.toggleMeetup(m);
-    if (context.mounted && !joined) afterJoin(context, m);
+    if (!context.mounted || joined || pending) return;
+    if (m.picks) {
+      showLoclSnack(context, 'Anfrage gesendet. ${m.host.firstName} sagt dir Bescheid.');
+    } else {
+      afterJoin(context, m);
+    }
   } catch (e) {
     if (context.mounted) showLoclSnack(context, errorText(e));
   }
@@ -247,7 +272,7 @@ class _ActCard extends StatelessWidget {
                       height: 34,
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       alignment: Alignment.center,
-                      child: joinPop(joined, Text(joined ? 'Dabei ✓' : 'Bin dabei', style: LoclType.button.copyWith(fontSize: 14, color: ink))),
+                      child: joinPop(joined, Text(joinLabel(context, m, joined), style: LoclType.button.copyWith(fontSize: 14, color: ink))),
                     ),
                   ),
                 ),
@@ -357,7 +382,7 @@ class MeetupTile extends StatelessWidget {
                     child: Container(
                       height: 32,
                       alignment: Alignment.center,
-                      child: joinPop(joined, Text(joined ? 'Dabei ✓' : 'Bin dabei', style: LoclType.button.copyWith(fontSize: 13, color: ink))),
+                      child: joinPop(joined, Text(joinLabel(context, m, joined), style: LoclType.button.copyWith(fontSize: 13, color: ink))),
                     ),
                   ),
                 ),
@@ -416,7 +441,7 @@ Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group
   if (r == null || !context.mounted) return false;
   try {
     await context.store.createMeetup(
-        spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id, spotsNeeded: r.spotsNeeded, image: r.image);
+        spotId: r.spot?.id, at: r.at, note: r.note, activity: r.activity, groupId: r.group?.id, eventId: event?.id, spotsNeeded: r.spotsNeeded, image: r.image, picks: r.picks);
     HapticFeedback.mediumImpact();
     PushService.askAfterJoin(); // damit wir sagen können, wer mitkommt
     return true;
@@ -427,8 +452,11 @@ Future<bool> startMeetup(BuildContext context, LoclSpot? spot, {LoclGroup? group
 }
 
 class _Gesuch {
-  const _Gesuch({this.activity, this.note, this.spot, this.at, this.group, this.spotsNeeded, this.image});
+  const _Gesuch({this.activity, this.note, this.spot, this.at, this.group, this.spotsNeeded, this.image, this.picks = false});
   final int? spotsNeeded;
+
+  /// "Ich wähle aus": Leute fragen an, der Ersteller nimmt an.
+  final bool picks;
   final List<int>? image;
   final String? activity;
   final String? note;
@@ -478,6 +506,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
   // K6: Standard "Heute Abend", damit nach zwei Tipps alles steht.
   String _when = 'Heute Abend';
   int? _need;
+  bool _picks = false;
   Uint8List? _image;
   bool _more = false;
 
@@ -708,6 +737,11 @@ class _GesuchSheetState extends State<_GesuchSheet> {
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final n in _needs) LoclChip(label: n.$1, height: 34, selected: _need == n.$2, onTap: () => setState(() => _need = n.$2)),
             ]),
+            _label('Wer darf mit?'),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              LoclChip(label: 'Alle direkt', height: 34, selected: !_picks, onTap: () => setState(() => _picks = false)),
+              LoclChip(label: 'Ich wähle aus', height: 34, selected: _picks, onTap: () => setState(() => _picks = true)),
+            ]),
             const SizedBox(height: 12),
             if (_image == null)
               _row(Icons.add_photo_alternate_outlined, 'Foto', 'Hinzufügen', _pickImage)
@@ -742,7 +776,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
               ? null
               : () => Navigator.pop(
             context,
-            _Gesuch(activity: _activity, note: _activity == null && _note.text.trim().isEmpty ? 'Treffen bei ${_spot!.name}' : _note.text, spot: _spot, at: _at(), group: _group, spotsNeeded: _need, image: _image),
+            _Gesuch(activity: _activity, note: _activity == null && _note.text.trim().isEmpty ? 'Treffen bei ${_spot!.name}' : _note.text, spot: _spot, at: _at(), group: _group, spotsNeeded: _need, image: _image, picks: _picks),
           ),
         ),
       ),
@@ -846,7 +880,8 @@ class MeetupPage extends StatelessWidget {
                   fact(DaleIcons.clock, meetupWhen(m, now)),
                   fact(DaleIcons.place, spot == null ? where : [spot.name, if (spot.distanceKm != null) walkText(spot.distanceKm).replaceAll(' zu Fuß', '')].join(' · '),
                       onTap: spot == null ? null : () => LoclRoutes.spot(context, spot)),
-                  if (left != null) fact(DaleIcons.friends, left == 0 ? 'voll' : '$left frei'),
+                  if (left != null) fact(DaleIcons.friends, left == 0 ? 'voll' : m.picks ? 'sucht $left' : '$left frei'),
+                  if (m.picks) fact(DaleIcons.friends, 'Ersteller wählt aus'),
                 ]),
                 const SizedBox(height: 16),
                 SizedBox(
@@ -884,6 +919,30 @@ class MeetupPage extends StatelessWidget {
                         if (m.interested.isNotEmpty) '${m.interested.length} interessiert',
                       ].join(' · '),
                       style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                ],
+                // "Ich wähle aus": Anfragen annehmen oder ablehnen (nur Ersteller).
+                if (mine && m.picks) ...[
+                  const SizedBox(height: 16),
+                  Text(m.requested.isEmpty ? 'Noch keine Anfragen' : 'Anfragen', style: LoclType.heading.copyWith(fontSize: 17)),
+                  if (m.requested.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Text('Du entscheidest, wer mitkommt.', style: LoclType.meta),
+                    ),
+                  for (final p in m.requested)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      onTap: () => LoclRoutes.person(context, p),
+                      leading: personAvatarOf(p, size: 40),
+                      title: Text(p.firstName, style: LoclType.textStrong),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        TextButton(
+                            onPressed: () => _decideRequest(context, m, p, false),
+                            child: Text('Ablehnen', style: LoclType.textStrong.copyWith(color: LoclColors.grey, fontSize: 14))),
+                        const SizedBox(width: 4),
+                        LoclButton(label: 'Annehmen', onPressed: m.isFull ? null : () => _decideRequest(context, m, p, true)),
+                      ]),
+                    ),
                 ],
                 const SizedBox(height: 16),
                 // K9: Chat-Knopf mit Schloss, geht nach "Bin dabei" auf.
@@ -1003,11 +1062,9 @@ class MeetupPage extends StatelessWidget {
                     Text(
                         mine
                             ? 'Teilen'
-                            : joined
-                                ? 'Dabei ✓'
-                                : m.isFull
-                                    ? 'Voll'
-                                    : 'Bin dabei',
+                            : !joined && m.isFull
+                                ? 'Voll'
+                                : joinLabel(context, m, joined),
                         style: LoclType.textStrong.copyWith(fontSize: 15, color: Colors.white)),
                   ]),
                 ),

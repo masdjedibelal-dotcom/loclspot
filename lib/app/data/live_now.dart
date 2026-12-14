@@ -124,7 +124,7 @@ class LiveNow {
     // Gesuch. Das wichtigste steht im Badge, der Rest als "+N". Ein Event
     // übernimmt den Fokus (Titel statt Spot-Name).
     final plans = <String, List<(int, DateTime, String, bool, String?)>>{};
-    for (final m in store.meetups) {
+    for (final m in store.feedMeetups) {
       final sid = m.spotId;
       if (sid == null) continue; // Gesuche ohne Ort stehen nur im Feed.
       final t = m.startsAt;
@@ -225,7 +225,7 @@ class LiveNow {
       if (e.isMultiDay && e.runsOn(now)) return '${e.title} · ${e.untilText}';
       if (!e.timeUnknown && e.start.isAfter(now) && e.start.difference(now).inHours < 12) return 'Event um ${hm(e.start)}';
     }
-    final ms = [for (final m in store.meetups) if (m.spotId == s.id) m];
+    final ms = [for (final m in store.feedMeetups) if (m.spotId == s.id) m];
     if (ms.isNotEmpty) {
       final m = ms.first;
       final t = m.startsAt;
@@ -278,7 +278,7 @@ class LiveNow {
   /// Offene Aktivitäten am Spot (nicht voll, nicht vorbei).
   int openActs(String spotId) {
     final now = store.now;
-    return store.meetups
+    return store.feedMeetups
         .where((m) => m.spotId == spotId && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1)))))
         .length;
   }
@@ -351,7 +351,7 @@ class LiveNow {
     bool inWindow(DateTime t) => !t.isBefore(fri) && t.isBefore(end) && t.isAfter(now);
     double area(double? la, double? ln) => startAreaAt(la, ln) != null ? 1 : 0;
     final scored = <(Object, double)>[];
-    for (final m in store.meetups) {
+    for (final m in store.feedMeetups) {
       final t = m.startsAt;
       if (t == null || !inWindow(t) || m.host.id == store.userId) continue;
       final s = m.spotId == null ? null : store.spot(m.spotId!);
@@ -396,7 +396,7 @@ class LiveNow {
     // Freunde stehen als Figur mit Namen neben dem Pin (Entwurf), nicht als Text.
     final now = store.now;
     final soon = [
-      for (final m in store.meetups)
+      for (final m in store.feedMeetups)
         if (m.spotId == s.id && !m.isFull && m.startsAt != null && m.startsAt!.difference(now).inMinutes.abs() <= 180) m
     ]..sort((a, b) => a.startsAt!.compareTo(b.startsAt!));
     if (soon.isNotEmpty) {

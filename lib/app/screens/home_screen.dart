@@ -174,7 +174,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _spotOk(LoclSpot s, LiveNow live) {
     final store = context.store;
     final here = [
-      for (final m in store.meetups)
+      for (final m in store.feedMeetups)
         if (m.spotId == s.id) m
     ];
     return switch (_filter) {
@@ -250,7 +250,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final store = context.store;
     final now = store.now;
     final list = [
-      for (final m in store.meetups)
+      for (final m in store.feedMeetups)
         if (!m.isFull && !store.joinedMeetup(m) && _meetupOk(m) && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))) m
     ]..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
     final out = <LoclMeetup>[];
@@ -297,7 +297,7 @@ class _HomeScreenState extends State<HomeScreen> {
             name: m.author.firstName, nameInSheetOnly: true, person: m.author, ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
       ));
     }
-    for (final m in store.meetups) {
+    for (final m in store.feedMeetups) {
       final t = m.startsAt;
       if (t == null || m.isFull) continue;
       final mins = t.difference(now).inMinutes;
@@ -459,7 +459,7 @@ class _HomeScreenState extends State<HomeScreen> {
       showHeat: !mini,
       bubbles: [
         if (!mini)
-          for (final m in store.meetups)
+          for (final m in store.feedMeetups)
             if (m.spotId == null && m.areaLat != null && m.areaLng != null && _meetupOk(m))
               MapBubble(
                 id: m.id,

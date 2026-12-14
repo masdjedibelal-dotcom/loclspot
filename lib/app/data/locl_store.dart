@@ -552,11 +552,17 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Aktivitäten für Home und Karte: wer nur 1 Person sucht (z. B.
+  /// Tanzpartner), steht nur unter Alle, in der Gruppe und am Ort (Belal 14.12.).
+  List<LoclMeetup> get feedMeetups => [for (final m in meetups) if (m.spotsNeeded != 1 || m.host.id == userId) m];
+
   bool joinedMeetup(LoclMeetup m) => m.host.id == userId || m.joiners.any((p) => p.id == userId);
 
   bool interestedMeetup(LoclMeetup m) => m.interested.any((p) => p.id == userId);
 
-  Future<void> toggleMeetup(LoclMeetup m) => setMeetupStatus(m, m.joiners.any((p) => p.id == userId) ? null : 'going');
+  /// Bei "Ich wähle aus" zieht ein zweiter Tipp die Anfrage zurück.
+  Future<void> toggleMeetup(LoclMeetup m) =>
+      setMeetupStatus(m, m.joiners.any((p) => p.id == userId) || requestedMeetup(m) ? null : 'going');
 
   Future<void> toggleMeetupInterest(LoclMeetup m) => setMeetupStatus(m, interestedMeetup(m) ? null : 'interested');
 
@@ -575,10 +581,10 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> createMeetup({String? spotId, DateTime? at, String? note, String? activity, String? groupId, String? eventId, int? spotsNeeded, List<int>? image}) async {
+  Future<void> createMeetup({String? spotId, DateTime? at, String? note, String? activity, String? groupId, String? eventId, int? spotsNeeded, List<int>? image, bool picks = false}) async {
     final imageUrl = image == null ? null : await api.uploadListMedia(image, 'image/jpeg');
     await api.createMeetup(spotId: spotId, startsAt: at, note: note, activity: activity, groupId: groupId, eventId: eventId, lat: lat, lng: lng,
-        spotsNeeded: spotsNeeded, imageUrl: imageUrl);
+        spotsNeeded: spotsNeeded, imageUrl: imageUrl, joinMode: picks ? 'pick' : 'open');
     await loadMeetups();
   }
 
