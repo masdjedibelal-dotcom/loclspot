@@ -696,7 +696,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: cards.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: EmptyCard(title: 'Gerade ruhig hier. Starte du was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
+                    child: EmptyCard(title: 'Gerade ruhig hier. Starte doch was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
                   )
                 : PageView.builder(
                     controller: _pages,
@@ -867,7 +867,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
                   child: _filter == HomeFilter.forYou
-                      ? EmptyCard(title: 'Gerade ruhig hier. Starte du was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context))
+                      ? EmptyCard(title: 'Gerade ruhig hier. Starte doch was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context))
                       : EmptyCard(title: 'Gerade nichts in diesem Filter', action: 'Alles zeigen', onAction: () => setState(() => _filter = HomeFilter.forYou)),
                 )
               else
@@ -1485,7 +1485,7 @@ class _HereSheet extends StatelessWidget {
             ]),
           ],
           const SizedBox(height: 8),
-          Text('Deine Freunde sehen 2 Stunden, dass du hier bist.', style: LoclType.meta.copyWith(fontSize: 12)),
+          Text('Deine Freunde sehen 2 Stunden lang, dass du hier bist.', style: LoclType.meta.copyWith(fontSize: 12)),
           const SizedBox(height: 16),
           Row(children: [
             Expanded(

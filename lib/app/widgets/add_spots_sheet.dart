@@ -105,7 +105,7 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
             _results = [];
             _searching = false;
           });
-          showLoclSnack(context, 'Suche klappt gerade nicht. Versuch es gleich nochmal.');
+          showLoclSnack(context, 'Suche hat nicht geklappt. Versuch es gleich nochmal.');
         }
       }
     });

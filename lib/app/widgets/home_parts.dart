@@ -562,13 +562,13 @@ String editorialLine(LoclSpot s) {
               ? pick(['Kleiner Geheimtipp$where: ', 'Noch nicht überlaufen$where: ', 'Lohnt den Umweg$where: '])
               : pick(['Solide Wahl$where: ', 'Gute Adresse$where: ']);
   final tail = switch (s.category) {
-    'cafe' => pick(['guter Kaffee, Zeit zum Bleiben.', 'perfekt für eine Pause zu zweit.', 'zum Ankommen und Quatschen.']),
-    'bar' => pick(['ideal für den Feierabend-Drink.', 'gute Drinks, gute Stimmung.', 'hier wird der Abend lang.']),
+    'cafe' => pick(['guter Kaffee, Zeit zum Bleiben.', 'für eine Pause zu zweit.', 'zum Ankommen und Quatschen.']),
+    'bar' => pick(['für den Drink nach der Arbeit.', 'gute Drinks, nette Leute.', 'hier wird der Abend lang.']),
     'nightlife' => pick(['wenn der Abend weitergehen soll.', 'hier wird getanzt.']),
     'food' => pick(['hier isst man gern in Runde.', 'gutes Essen ohne Umwege.', 'für ein Essen mit Freunden.']),
-    'outdoor' => pick(['raus, durchatmen, Leute treffen.', 'zum Spazieren und Sitzenbleiben.', 'bei jedem Wetter ein guter Plan.']),
+    'outdoor' => pick(['zum Durchatmen und Leute treffen.', 'zum Spazieren und Sitzenbleiben.', 'geht fast immer.']),
     'sport' => pick(['hier findest du Mitspieler.', 'zusammen trainiert es sich leichter.']),
-    'culture' => pick(['zum Schauen, Staunen und Reden danach.', 'gut für einen Nachmittag zu zweit.']),
+    'culture' => pick(['zum Anschauen und Reden danach.', 'gut für einen Nachmittag zu zweit.']),
     _ => pick(['einen Abstecher wert.']),
   };
   final open = s.info?.openNow == true ? ' Gerade offen.' : '';

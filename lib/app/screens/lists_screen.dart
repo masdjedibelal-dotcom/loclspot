@@ -182,7 +182,7 @@ class _ListsScreenState extends State<ListsScreen> {
             if (week.isEmpty && store.loading)
               const _RowSkeleton(height: 236, width: 200)
             else if (week.isEmpty)
-              Padding(padding: pad, child: const EmptyLine('Gerade keine Events', icon: DaleIcons.today))
+              Padding(padding: pad, child: const EmptyLine('Keine Events', icon: DaleIcons.today))
             else
               SizedBox(
                 height: textScaled(context, 236),
@@ -437,6 +437,6 @@ Future<void> createNewList(BuildContext context) async {
     // Belal 14.12.: erst bearbeiten, dann veröffentlichen.
     if (context.mounted) LoclRoutes.list(context, l, draft: true);
   } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Die Liste konnte nicht angelegt werden.');
+    if (context.mounted) showLoclSnack(context, 'Anlegen hat nicht geklappt. Versuch es gleich nochmal.');
   }
 }

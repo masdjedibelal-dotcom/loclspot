@@ -170,6 +170,6 @@ Future<void> addToCalendar(BuildContext context, {required String title, require
   try {
     await Add2Calendar.addEvent2Cal(Event(title: title, startDate: start, endDate: end, location: where, description: 'Geplant mit dale'));
   } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Der Kalender lässt sich gerade nicht öffnen.');
+    if (context.mounted) showLoclSnack(context, 'Kalender öffnen hat nicht geklappt. Versuch es gleich nochmal.');
   }
 }

@@ -121,7 +121,7 @@ void _snack(BuildContext context, String text) {
 Future<String?> checkMediaFile(XFile f, List<int> bytes) async {
   final video = _isVideoPath(f.path);
   if (video) {
-    if (bytes.length > kMaxVideoBytes) return 'Video ist zu groß (max. 30 MB).';
+    if (bytes.length > kMaxVideoBytes) return 'Das Video ist zu groß (höchstens 30 MB).';
     try {
       final c = VideoPlayerController.file(File(f.path));
       await c.initialize();
@@ -136,7 +136,7 @@ Future<String?> checkMediaFile(XFile f, List<int> bytes) async {
     if (!(l.endsWith('.jpg') || l.endsWith('.jpeg') || l.endsWith('.png') || l.endsWith('.heic') || l.endsWith('.webp'))) {
       return 'Nur Fotos (JPG, PNG, HEIC) oder Videos (MP4, MOV).';
     }
-    if (bytes.length > kMaxImageBytes) return 'Foto ist zu groß (max. 8 MB).';
+    if (bytes.length > kMaxImageBytes) return 'Das Foto ist zu groß (höchstens 8 MB).';
   }
   return null;
 }

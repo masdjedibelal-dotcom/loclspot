@@ -41,7 +41,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ])),
               ),
               const SizedBox(height: 12),
-              Text('Verpass keine Aktivitäten, Events und Happenings um dich herum. Und lern dabei neue Leute kennen.',
+              Text('Sieh, was um dich los ist, und geh mit Freunden oder neuen Leuten hin.',
                   style: LoclType.text.copyWith(color: LoclColors.grey, height: 1.4)),
               const SizedBox(height: 20),
               LoginOptions(onDone: widget.onDone),

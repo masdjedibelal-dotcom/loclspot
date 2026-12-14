@@ -65,7 +65,7 @@ class Tour {
   static const steps = [
     TourStep('post', 'Zeig, was los ist', 'Ein Foto von da, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.', Icons.photo_camera_rounded),
     TourStep('map', 'Alles auf der Karte', 'Hier siehst du auf einen Blick, wo gerade was los ist und wo deine Freunde sind.', Icons.map_rounded),
-    TourStep('tabs', 'Entdecken', 'Top Spots, Events und "Plan mir den Tag", wenn du nicht weißt, wohin.', Icons.explore_rounded, slot: 1, slots: 5),
+    TourStep('tabs', 'Entdecken', 'Top Spots, Events und „Plan mir den Tag“, wenn du nicht weißt, wohin.', Icons.explore_rounded, slot: 1, slots: 5),
     TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine.', Icons.groups_rounded, slot: 3, slots: 5),
   ];
 

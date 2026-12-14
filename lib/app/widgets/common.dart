@@ -856,7 +856,7 @@ String errorText(Object e) {
   if (m.contains('limit_')) return 'Für heute ist das Limit erreicht. Morgen geht es weiter.';
   if (m.contains('event_full')) return 'Das Event ist schon voll.';
   if (m.contains('meetup_full')) return 'Alle Plätze sind schon vergeben.';
-  if (m.contains('bad_url')) return 'Dieses Bild geht leider nicht. Lade es direkt hoch.';
+  if (m.contains('bad_url')) return 'Dieses Bild können wir nicht laden. Wähl es bitte aus deiner Mediathek.';
   if (m.contains('name_reserved')) return 'Dieser Name ist reserviert. Nimm bitte einen anderen.';
   if (m.contains('Tageslimit')) return 'Tageslimit erreicht. Morgen geht es weiter.';
   return 'Das hat nicht geklappt. Versuch es gleich nochmal.';

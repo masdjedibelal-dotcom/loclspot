@@ -268,7 +268,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
       final bytes = await file.readAsBytes();
       final name = file.name.toLowerCase();
       if (bytes.length > 50 * 1024 * 1024) {
-        if (mounted) showLoclSnack(context, 'Die Aufnahme ist zu groß (max. 50 MB).');
+        if (mounted) showLoclSnack(context, 'Das Video ist zu groß (höchstens 50 MB).');
         return;
       }
       setState(() {
@@ -276,7 +276,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
         _ext = name.contains('.') ? name.split('.').last : (_video ? 'mp4' : 'jpg');
       });
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Die Kamera konnte nicht geöffnet werden.');
+      if (mounted) showLoclSnack(context, 'Kamera öffnen hat nicht geklappt.');
     }
   }
 
@@ -293,12 +293,12 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('Spot wählen', style: LoclType.heading),
             const SizedBox(height: 4),
-            Text('Momente gehen nur direkt vor Ort, höchstens 200 m entfernt.', style: LoclType.meta.copyWith(fontSize: 13)),
+            Text('Momente gehen nur direkt an einem Spot.', style: LoclType.meta.copyWith(fontSize: 13)),
             const SizedBox(height: 12),
             if (_problem != null || here.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text(_problem ?? 'Kein Spot in 200 m. Momente gehen nur an einem Spot.', style: LoclType.text.copyWith(fontSize: 15)),
+                child: Text(_problem ?? 'Kein Spot in deiner Nähe. Momente gehen nur direkt an einem Spot.', style: LoclType.text.copyWith(fontSize: 15)),
               ),
             for (final s in here.take(5))
               ListTile(

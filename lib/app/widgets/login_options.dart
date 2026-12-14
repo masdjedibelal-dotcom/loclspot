@@ -121,7 +121,7 @@ class _EmailCodeSheetState extends State<_EmailCodeSheet> {
     } catch (_) {
       if (mounted)
         setState(() => _error =
-            'Code konnte nicht gesendet werden. Versuch es gleich nochmal.');
+            'Code senden hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

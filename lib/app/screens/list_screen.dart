@@ -93,7 +93,7 @@ class _ListScreenState extends State<ListScreen> {
             ],
           ]),
           const SizedBox(height: 6),
-          Text(_public ? 'Alle sehen die Liste und können sie liken.' : 'Nur du siehst die Liste.',
+          Text(_public ? 'Alle sehen die Liste und können sie mögen.' : 'Nur du siehst die Liste.',
               style: LoclType.meta.copyWith(fontSize: 12)),
           const SizedBox(height: 10),
           LoclButton(
@@ -136,7 +136,7 @@ class _ListScreenState extends State<ListScreen> {
       await context.store.api.updateList(_list.id, coverUrl: r.$1);
       await _load();
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Titelbild konnte nicht gespeichert werden.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Speichern hat nicht geklappt. Versuch es gleich nochmal.')));
     }
   }
 
@@ -169,7 +169,7 @@ class _ListScreenState extends State<ListScreen> {
     try {
       await context.store.api.reorderList(_list.id, [for (final s in _spots) s.id]);
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Reihenfolge konnte nicht gespeichert werden.');
+      if (mounted) showLoclSnack(context, 'Speichern hat nicht geklappt. Versuch es gleich nochmal.');
     }
     await _load();
   }
@@ -393,7 +393,7 @@ class _ListScreenState extends State<ListScreen> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(mine ? 'Deine Liste' : _list.owner.displayName, style: LoclType.textStrong),
-                    Text(_likes == 0 ? 'Noch keine Likes' : (_likes == 1 ? '1 Person mag das' : '$_likes Leute mögen das'), style: LoclType.meta),
+                    Text(_likes == 0 ? 'Noch niemand mag die Liste' : (_likes == 1 ? '1 Person mag das' : '$_likes Leute mögen das'), style: LoclType.meta),
                   ]),
                 ),
                 RoundIconButton(

@@ -77,7 +77,7 @@ class _ContactsSheetState extends State<_ContactsSheet> {
 
   String _text(_Person p) {
     final first = p.name.split(' ').first;
-    return 'Hey $first, komm zu dale! Da sehen wir, wo was los ist und wo wir gerade so sind, und machen spontan was zusammen aus: $_link';
+    return 'Hey $first, komm zu dale! Da sehen wir, was um uns los ist, und machen spontan was aus: $_link';
   }
 
   Future<void> _sms(_Person p) async {

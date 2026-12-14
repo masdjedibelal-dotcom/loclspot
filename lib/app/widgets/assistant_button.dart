@@ -44,7 +44,7 @@ class AssistantButton extends StatelessWidget {
               Text('Tag planen', style: LoclType.heading),
             ]),
             const SizedBox(height: 6),
-            Text('Worauf hast du Lust? Ich stelle dir einen Plan aus Spots in deiner Nähe zusammen. Schick ihn Freunden oder speicher ihn als Liste.',
+            Text('Worauf hast du Lust? dale stellt dir einen Plan aus Spots in deiner Nähe zusammen. Schick ihn Freunden oder speicher ihn als Liste.',
                 style: LoclType.meta.copyWith(fontSize: 14)),
             const SizedBox(height: 14),
             Wrap(spacing: 8, runSpacing: 8, children: [

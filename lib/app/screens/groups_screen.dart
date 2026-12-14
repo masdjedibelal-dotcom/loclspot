@@ -201,7 +201,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             if (more.isNotEmpty || (fits.isEmpty && mineShown.isEmpty)) ...[
               label('In deiner Nähe'),
               if (more.isEmpty)
-                EmptyCard(title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Gerade keine Gruppen zu „$_filter“'),
+                EmptyCard(title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Keine Gruppen zu „$_filter“'),
               for (final g in more)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),

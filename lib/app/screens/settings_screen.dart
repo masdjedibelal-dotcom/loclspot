@@ -41,14 +41,14 @@ Future<void> changeAvatar(BuildContext context) async {
     final name = file.name.toLowerCase();
     if (!context.mounted) return;
     if (bytes.length > 5 * 1024 * 1024) {
-      showLoclSnack(context, 'Das Bild ist zu groß (max. 5 MB).');
+      showLoclSnack(context, 'Das Foto ist zu groß (höchstens 5 MB).');
       return;
     }
     await context.store.uploadAvatar(bytes, name.contains('.') ? name.split('.').last : 'jpg');
     HapticFeedback.mediumImpact();
     if (context.mounted) showLoclSnack(context, 'Profilbild gespeichert.');
   } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Das Profilbild konnte nicht gespeichert werden.');
+    if (context.mounted) showLoclSnack(context, 'Speichern hat nicht geklappt. Versuch es gleich nochmal.');
   }
 }
 
@@ -220,7 +220,7 @@ class SettingsScreen extends StatelessWidget {
                       SwitchListTile(
                         secondary: const Icon(Icons.share_location_outlined),
                         title: Text('Standort mit Freunden teilen', style: LoclType.textStrong),
-                        subtitle: Text('Ungefähre Gegend (ca. 1 km), verschwindet nach 3 Std. Nur für Freunde.', style: LoclType.meta),
+                        subtitle: Text('Nur Freunde sehen deine ungefähre Gegend (ca. 1 km), 3 Stunden lang.', style: LoclType.meta),
                         value: store.sharingLocation,
                         activeTrackColor: LoclColors.ink,
                         onChanged: (v) => store.setSharingLocation(v).catchError((_) {
@@ -461,7 +461,7 @@ class _HereTileState extends State<_HereTile> {
   Widget build(BuildContext context) => SwitchListTile(
         secondary: const Icon(Icons.where_to_vote_outlined),
         title: Text('„Bist du gerade hier?“', style: LoclType.textStrong),
-        subtitle: Text('Mitteilung, wenn du am Ort deiner Aktivität oder bei Freunden ankommst. Standard aus.', style: LoclType.meta),
+        subtitle: Text('Wir fragen kurz nach, wenn du bei deiner Aktivität oder bei Freunden ankommst. Ist aus, bis du es einschaltest.', style: LoclType.meta),
         value: _on ?? false,
         activeTrackColor: LoclColors.ink,
         onChanged: _on == null
@@ -622,11 +622,11 @@ class _PrivacyExplained extends StatelessWidget {
           _Explain(Icons.public_rounded, 'Dein Profil',
               'Name, Nutzername, Profilbild und Kurzbeschreibung sieht jeder bei dale. Deine Listen sind öffentlich, wenn du sie teilst.', short: 'Name und Profilbild sieht jeder.'),
           _Explain(DaleIcons.camera, 'Deine Momente',
-              'Foto oder Video sehen alle Leute in der Nähe, oder nur deine Freunde, wenn du das unter Privatsphäre einstellst. Momente verschwinden nach 24 Stunden von selbst, du kannst sie vorher löschen.', short: 'Momente verschwinden nach 24 Stunden.'),
+              'Deine Momente sehen alle in der Nähe. Unter Privatsphäre stellst du auf „Nur Freunde“ um. Nach 24 Stunden sind sie weg, löschen kannst du sie jederzeit.', short: 'Momente verschwinden nach 24 Stunden.'),
           _Explain(Icons.location_on_outlined, 'Dein Standort',
               'Wir nutzen ihn, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Deine genaue Position sieht niemand. Teilst du deinen Standort mit Freunden, sehen nur sie ungefähr, in welcher Gegend du bist.', short: 'Deine genaue Position sieht niemand.'),
           _Explain(Icons.groups_2_outlined, 'Wer wo ist',
-              'Andere sehen an einem Spot nur, wie viele Leute gerade da sind. Namen und Check-ins sehen nur Freunde, also Leute, mit denen ihr euch gegenseitig folgt.', short: 'Namen am Spot sehen nur Freunde.'),
+              'Andere sehen an einem Spot, wie viele Leute gerade da sind, und bis zu 5 Profilbilder. Namen sehen nur Freunde, also Leute, mit denen ihr euch gegenseitig folgt.', short: 'Namen am Spot sehen nur Freunde.'),
           _Explain(DaleIcons.chat, 'Nachrichten',
               'Direktnachrichten sehen nur du und die andere Person. Wer dir nicht folgt, kann dir nur eine Anfrage schicken. Gruppen-Chats sehen nur Mitglieder.', short: 'Nachrichten sehen nur ihr beide.'),
         ]),
@@ -665,7 +665,7 @@ class _FeedbackScreenState extends State<FeedbackScreen> {
       Navigator.pop(context);
     } catch (e) {
       if (mounted)
-        showLoclSnack(context, '$e'.contains('feedback_limit') ? 'Heute hast du uns schon oft geschrieben. Morgen wieder.' : 'Das hat nicht geklappt. Versuch es gleich nochmal.');
+        showLoclSnack(context, '$e'.contains('feedback_limit') ? 'Für heute sind es genug Nachrichten an uns. Morgen geht’s wieder.' : 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }

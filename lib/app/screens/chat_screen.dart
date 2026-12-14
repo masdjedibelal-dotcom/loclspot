@@ -192,7 +192,7 @@ class _ChatScreenState extends State<ChatScreen> {
           context,
           waiting
               ? 'Du kannst weiterschreiben, sobald ${widget.partner!.firstName} antwortet oder dir folgt.'
-              : 'Nachricht konnte nicht gesendet werden.');
+              : 'Senden hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -359,7 +359,7 @@ class _ChatScreenState extends State<ChatScreen> {
           await _sendBody(body);
           await _load();
         } catch (_) {
-          if (mounted) showLoclSnack(context, 'Nachricht konnte nicht gesendet werden.');
+          if (mounted) showLoclSnack(context, 'Senden hat nicht geklappt. Versuch es gleich nochmal.');
         } finally {
           if (mounted) setState(() => _sending = false);
         }
@@ -375,7 +375,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final bytes = await file.readAsBytes();
       if (bytes.length > 10 * 1024 * 1024) {
-        if (mounted) showLoclSnack(context, 'Das Foto ist zu groß (max. 10 MB).');
+        if (mounted) showLoclSnack(context, 'Das Foto ist zu groß (höchstens 10 MB).');
         return;
       }
       final mime =
@@ -388,7 +388,7 @@ class _ChatScreenState extends State<ChatScreen> {
           mime: mime);
       await _load(force: true);
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Foto konnte nicht gesendet werden.');
+      if (mounted) showLoclSnack(context, 'Senden hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }

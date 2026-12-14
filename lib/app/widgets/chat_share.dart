@@ -193,7 +193,7 @@ class _ActivitySheet extends StatelessWidget {
         Text('Aktivität vorschlagen', style: LoclType.pageTitle),
         const SizedBox(height: 12),
         LoclButton(
-          label: 'Neue an einem Spot vorschlagen',
+          label: 'Neue Aktivität an einem Spot vorschlagen',
           icon: Icons.add_rounded,
           variant: LoclButtonVariant.soft,
           onPressed: () => Navigator.pop(context, 0),

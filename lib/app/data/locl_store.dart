@@ -742,7 +742,7 @@ class LoclStore extends ChangeNotifier {
     // Performance (Belal 14.12.): Spots und eigene Daten gleichzeitig laden.
     await Future.wait([
       refreshNearby().catchError((Object e) {
-        error = 'Spots konnten nicht geladen werden.';
+        error = 'Laden hat nicht geklappt. Zieh nach unten, um es nochmal zu versuchen.';
         debugPrint('LoclStore.load: $e');
       }),
       _loadUser(),

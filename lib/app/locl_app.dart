@@ -211,7 +211,7 @@ class StartLoading extends StatefulWidget {
 }
 
 class _StartLoadingState extends State<StartLoading> {
-  static const _steps = ['Schaue, was um dich los ist …', 'Suche Spots in deiner Nähe …', 'Lade Momente und Aktivitäten …'];
+  static const _steps = ['Wir schauen, was um dich los ist …', 'Wir suchen Spots in deiner Nähe …', 'Wir laden Momente und Aktivitäten …'];
   static const _icons = [DaleIcons.live, DaleIcons.cafe, DaleIcons.outdoor, DaleIcons.bar, DaleIcons.culture, DaleIcons.friends];
   int _k = 0;
   Timer? _t;

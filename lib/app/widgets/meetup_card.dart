@@ -634,7 +634,7 @@ class _GesuchSheetState extends State<_GesuchSheet> {
       builder: (c) => SafeArea(
         child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
           Text('Wo?', style: LoclType.heading),
-          if (spots.isEmpty) Text('Gerade keine Spots in deiner Nähe.', style: LoclType.text),
+          if (spots.isEmpty) Text('Keine Spots in deiner Nähe.', style: LoclType.text),
           for (final s in spots)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -933,7 +933,7 @@ class _MeetupPageState extends State<MeetupPage> {
                   DetailChip(DaleIcons.place, spot == null ? where : spot.name, onTap: spot == null ? null : () => LoclRoutes.spot(context, spot)),
                   if (spot?.distanceKm != null) DetailChip(DaleIcons.walk, reachText(spot!.distanceKm)),
                   if (left != null) DetailChip(DaleIcons.friends, left == 0 ? 'voll' : m.picks ? 'sucht $left' : '$left frei'),
-                  if (m.picks) const DetailChip(DaleIcons.check, 'Ersteller wählt aus'),
+                  if (m.picks) const DetailChip(DaleIcons.check, 'Auf Anfrage'),
                 ]),
                 DetailHeading('Dabei', icon: DaleIcons.friends, note: '${people.length}${m.spotsNeeded != null ? ' von ${m.spotsNeeded! + 1}' : ''}', top: 22),
                 DetailPeople(people: people, following: store.following, meId: store.userId, free: free),

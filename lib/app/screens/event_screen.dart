@@ -82,7 +82,7 @@ class _EventScreenState extends State<EventScreen> {
     final u = Uri.tryParse(_event.ticketUrl ?? '');
     if (u == null) return;
     if (!await launchUrl(u, mode: LaunchMode.externalApplication) && mounted) {
-      showLoclSnack(context, 'Link ließ sich nicht öffnen.');
+      showLoclSnack(context, 'Link öffnen hat nicht geklappt.');
     }
   }
 

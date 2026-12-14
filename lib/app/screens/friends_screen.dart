@@ -66,7 +66,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       if (!mounted) return;
       setState(() => _results = r.where((p) => p.id != context.store.userId).toList());
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Suche gerade nicht möglich.');
+      if (mounted) showLoclSnack(context, 'Suche hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _searching = false);
     }
