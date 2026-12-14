@@ -74,9 +74,15 @@ String meetupWhenWhere(BuildContext context, LoclMeetup m, {bool showSpot = true
 String meetupText(BuildContext context, LoclMeetup m) {
   var t = (m.note ?? '').trim();
   if (t.isEmpty) return '';
-  final when = RegExp(r'^(heute|morgen|mo|di|mi|do|fr|sa|so)\.?\s+(ab\s+)?\d{1,2}([:.]\d{2})?(\s*uhr)?\s*', caseSensitive: false);
+  // Belal 14.12.: Zeitangaben vorne raus ("nächsten Samstag 10 Uhr …",
+  // "Dienstag 7 Uhr …", "heute 22:30 …"), sie stehen schon im Zeit-Schild.
+  const day = r'(übermorgen|heute|morgen|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|mo|di|mi|do|fr|sa|so)(?![a-zäöüß])';
+  final when = RegExp(
+      r'^((am|diesen|nächsten|naechsten|kommenden|jeden)\s+)?' + day +
+          r'\.?(\s+(früh|morgen|vormittag|mittag|nachmittag|abend|nacht))?(\s*,)?(\s+(ab|um|gegen)?\s*\d{1,2}([:.]\d{2})?(\s*uhr)?)?\s*[,:;·-]?\s*',
+      caseSensitive: false);
   final match = when.firstMatch(t);
-  if (match != null) {
+  if (match != null && match.end > 0) {
     var rest = t.substring(match.end);
     final where = meetupWhere(context, m);
     if (where != 'Ort offen' && rest.toLowerCase().startsWith(where.toLowerCase())) rest = rest.substring(where.length);
@@ -317,9 +323,10 @@ class MeetupTile extends StatelessWidget {
     if (img == null && spot != null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([spot]));
     final text = meetupText(context, m);
     const ink = Color(0xFF111111);
+    // Belal 14.12.: unten weiß statt farbig, Farbe nur noch im Bildfeld.
     return Material(
-      color: base,
-      borderRadius: BorderRadius.circular(20),
+      color: LoclColors.pureWhite,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: LoclColors.line)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => showMeetup(context, m),
@@ -348,12 +355,13 @@ class MeetupTile extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              // Bis 3 Zeilen, damit Titel selten abgeschnitten sind.
               SizedBox(
-                height: textScaled(context, 40),
+                height: textScaled(context, 54),
                 child: Text(text.isNotEmpty ? text : (m.activity ?? 'Wer kommt mit?'),
-                    maxLines: 2,
+                    maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: LoclType.heading.copyWith(fontSize: 15, height: 1.3, fontWeight: FontWeight.w800, color: ink)),
+                    style: LoclType.heading.copyWith(fontSize: 14, height: 1.25, fontWeight: FontWeight.w800, color: ink)),
               ),
               const SizedBox(height: 6),
               AvatarStack(people: people, total: people.length, size: 20, max: 3, suffix: 'dabei', textColor: ink),
@@ -373,7 +381,7 @@ class MeetupTile extends StatelessWidget {
                 )
               else
                 Material(
-                  color: joined ? ink.withValues(alpha: 0.08) : LoclColors.chip,
+                  color: joined ? ink.withValues(alpha: 0.08) : LoclColors.cream,
                   shape: const StadiumBorder(),
                   child: InkWell(
                     customBorder: const StadiumBorder(),
