@@ -84,6 +84,7 @@ class SpotMap extends StatefulWidget {
     this.center,
     this.pins = const {},
     this.heat = const {},
+    this.showHeat = true,
     this.padding = const EdgeInsets.only(top: 130, bottom: 300),
     this.rank,
     this.maxPins = 12,
@@ -131,6 +132,9 @@ class SpotMap extends StatefulWidget {
 
   /// Aktivität pro Spot (Check-ins + Momente), zeichnet die Heatmap.
   final Map<String, int> heat;
+
+  /// Leucht-Flecken zeigen (Belal 14.12.: auf der Mini-Karte im Home aus).
+  final bool showHeat;
   final EdgeInsets padding;
   final double Function(LoclSpot)? rank;
   final int maxPins;
@@ -220,6 +224,7 @@ class _SpotMapState extends State<SpotMap> {
   /// verschoben. Jeder aktive Spot bekommt einen kleinen Kranz aus Punkten,
   /// so entsteht eine weiche Fläche statt einzelner Tupfen.
   List<gm.WeightedLatLng> _heatData(List<LoclSpot> located) {
+    if (!widget.showHeat) return const [];
     for (final s in located) {
       final h = (widget.heat[s.id] ?? 0) + (widget.pins[s.id]?.count ?? 0) + (widget.pins[s.id]?.friends.length ?? 0) * 2;
       if (h > 0) _heatAcc[s.id] = (s.lat!, s.lng!, h.clamp(1, 12).toDouble());
@@ -856,11 +861,6 @@ class _SpotMapState extends State<SpotMap> {
     for (final s in ordered) {
       if (out.length >= limit) break;
       if (noPhoto(s)) continue;
-      // Orte aus dem Home stehen immer drauf, auch wenn es eng wird.
-      if (pref.contains(s)) {
-        out.add(s);
-        continue;
-      }
       // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich
       // Kacheln in keiner Zoomstufe (Kachel ~50x60 pt auf ~400 pt Karte).
       // Punkt-Pins sind klein (~36 pt): brauchen weniger Abstand als Text-Pillen.
@@ -874,6 +874,14 @@ class _SpotMapState extends State<SpotMap> {
       }
 
       double fy(LoclSpot x) => big(x) ? 1.0 : 0.6;
+      // Orte aus dem Home stehen drauf, aber nie übereinander (Belal 14.12.):
+      // liegt einer fast auf einem schon gesetzten Pin, fällt er weg.
+      if (pref.contains(s)) {
+        final onTop = out.any((o) =>
+            (o.lat! - s.lat!).abs() < dLat * 0.7 * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * 0.7 * math.max(fx(o), fx(s)));
+        if (!onTop) out.add(s);
+        continue;
+      }
       final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * math.max(fx(o), fx(s))) ||
           // Nie über der eigenen Figur ("Du").
           (me != null && (me.$1 - s.lat!).abs() < dLat * fy(s) && (me.$2 - s.lng!).abs() < dLng * 0.5 * math.max(fx(s), 0.4));

@@ -273,6 +273,102 @@ class MeetupCard extends StatelessWidget {
       );
 }
 
+/// Halbe Kachel für das Home (Belal 14.12.: zwei Aktivitäten nebeneinander
+/// statt einer großen Karte): Bild mit Zeit, Titel, wer dabei ist, Knopf.
+class MeetupTile extends StatelessWidget {
+  const MeetupTile({super.key, required this.meetup});
+  final LoclMeetup meetup;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final m = meetup;
+    final mine = m.host.id == store.userId;
+    final joined = m.joiners.any((p) => p.id == store.userId);
+    final people = [m.host, ...m.joiners];
+    final base = activityColor(m.activity);
+    final deep = Color.lerp(base, const Color(0xFF111111), 0.55)!;
+    final spot = m.spotId == null ? null : store.spot(m.spotId!);
+    final img = m.imageUrl ?? (spot == null ? null : store.coverFor(spot));
+    if (img == null && spot != null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([spot]));
+    final text = meetupText(context, m);
+    const ink = Color(0xFF111111);
+    return Material(
+      color: base,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => showMeetup(context, m),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            height: textScaled(context, 96),
+            child: Stack(fit: StackFit.expand, children: [
+              Container(
+                color: Color.lerp(base, Colors.white, 0.25),
+                alignment: Alignment.center,
+                child: Icon(activityIcon(m.activity ?? ''), size: 42, color: deep),
+              ),
+              if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+              Positioned(
+                right: 8,
+                top: 8,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(9)),
+                  child: Text(m.startsAt == null ? 'offen' : meetupWhen(m, store.now),
+                      style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
+                ),
+              ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                height: textScaled(context, 40),
+                child: Text(text.isNotEmpty ? text : (m.activity ?? 'Wer kommt mit?'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: LoclType.heading.copyWith(fontSize: 15, height: 1.3, fontWeight: FontWeight.w800, color: ink)),
+              ),
+              const SizedBox(height: 6),
+              AvatarStack(people: people, total: people.length, size: 20, max: 3, suffix: 'dabei', textColor: ink),
+              const SizedBox(height: 8),
+              if (mine)
+                Container(
+                  height: 32,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: ink.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(16)),
+                  child: Text('Deine', style: LoclType.button.copyWith(fontSize: 13, color: ink)),
+                )
+              else if (m.isFull && !joined)
+                Container(
+                  height: 32,
+                  alignment: Alignment.center,
+                  child: Text('Voll', style: LoclType.button.copyWith(fontSize: 13, color: ink.withValues(alpha: 0.45))),
+                )
+              else
+                Material(
+                  color: joined ? ink.withValues(alpha: 0.08) : LoclColors.chip,
+                  shape: const StadiumBorder(),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: () => _toggleJoin(context, m, joined),
+                    child: Container(
+                      height: 32,
+                      alignment: Alignment.center,
+                      child: joinPop(joined, Text(joined ? 'Dabei ✓' : 'Bin dabei', style: LoclType.button.copyWith(fontSize: 13, color: ink))),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// Kompakte Aktivitätskarte für Karussells.
 class MeetupMini extends StatelessWidget {
   const MeetupMini({super.key, required this.meetup, this.width = 240, this.lines = 3});

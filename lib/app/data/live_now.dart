@@ -380,7 +380,8 @@ class LiveNow {
             title: focus[s.id],
             live: showsUp(s),
             acts: openActs(s.id),
-            line: pinLine(s) ?? (_tip(s) ? 'Beliebt' : null),
+            // Belal 14.12.: "Beliebt" nur als kleine Pille, nie an einer Foto-Kachel.
+            line: pinLine(s) ?? (_tip(s) && photo[s.id] == null ? 'Beliebt' : null),
             tip: !showsUp(s) && _tip(s),
           ),
       };

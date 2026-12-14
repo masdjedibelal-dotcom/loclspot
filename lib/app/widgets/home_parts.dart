@@ -515,11 +515,19 @@ class PlaceCard extends StatelessWidget {
                       LoclAvatarStack(avatars: [for (final p in faces.take(3)) personAvatarOf(p, size: 22)], size: 22),
                       const SizedBox(width: 6),
                     ],
-                    Flexible(
-                        child: Text(peopleLine,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink))),
+                    // Belal 14.12.: Zahlen mit Symbol statt langem Text, damit nichts abgeschnitten wird.
+                    if (fr > 0 && people != null && people.isNotEmpty)
+                      Flexible(
+                          child: Text(people,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink)))
+                    else if (n > 0)
+                      _Stat(icon: Icons.person_rounded, value: n, label: n == 1 ? '1 Person da' : '$n Leute da'),
+                    if (momentsNow > 0) ...[
+                      const SizedBox(width: 8),
+                      _Stat(icon: Icons.photo_camera_rounded, value: momentsNow, label: momentsNow == 1 ? '1 Moment' : '$momentsNow Momente'),
+                    ],
                   ]),
                 ],
               ]),
@@ -529,6 +537,24 @@ class PlaceCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Kleine Zahl mit Symbol ("👤 2"), liest sich für Screenreader als Text.
+class _Stat extends StatelessWidget {
+  const _Stat({required this.icon, required this.value, required this.label});
+  final IconData icon;
+  final int value;
+  final String label;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: label,
+        excludeSemantics: true,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 15, color: LoclColors.ink),
+          const SizedBox(width: 3),
+          Text('$value', style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w800, color: LoclColors.ink)),
+        ]),
+      );
 }
 
 /// Kurzer redaktioneller Satz zu einem Ort, aus dem, was wir wissen

@@ -446,7 +446,9 @@ class _HomeScreenState extends State<HomeScreen> {
     return SpotMap(
       spots: _pool(live),
       pins: live.pins,
+      // Belal 14.12.: Leucht-Flecken nur auf der großen Karte, die Mini-Karte bleibt ruhig.
       heat: store.heat,
+      showHeat: !mini,
       bubbles: [
         if (!mini)
           for (final m in store.meetups)
@@ -676,7 +678,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _cardIds = [for (final s in places.take(5)) s.id];
     _homeIds = [for (final s in places) s.id];
     _maybeAskHere(live);
-    return RefreshIndicator(
+    // Belal 14.12.: beim Scrollen nichts unter Uhrzeit und Akku – fester
+    // Streifen in Hintergrundfarbe hinter der Statusleiste.
+    return Stack(children: [
+      RefreshIndicator(
       color: LoclColors.pink,
       onRefresh: () => store.refreshNearby(),
       child: ListView(
@@ -805,15 +810,13 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             // ------------------------------------------------- Mach mit
             // Belal 14.12.: keine Überschrift, nur "Alle"; Starten gibt es erst dort.
+            // Belal 14.12.: kleine Zeile "Aktivitäten" links, "Alle" rechts.
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 8, 4),
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: AllLink(
-                  label: 'Alle Aktivitäten',
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
-                ),
-              ),
+              padding: const EdgeInsets.fromLTRB(18, 20, 8, 6),
+              child: Row(children: [
+                Expanded(child: Text('Aktivitäten', style: LoclType.heading.copyWith(fontSize: 18))),
+                AllLink(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen()))),
+              ]),
             ),
             if (acts.isEmpty)
               Padding(
@@ -825,7 +828,18 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               )
             else
-              for (final m in acts) Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 12), child: MeetupCard(meetup: m, width: null)),
+              // Belal 14.12.: zwei Aktivitäten nebeneinander.
+              for (var i = 0; i < acts.length; i += 2)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+                  child: IntrinsicHeight(
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(child: MeetupTile(meetup: acts[i])),
+                      const SizedBox(width: 10),
+                      Expanded(child: i + 1 < acts.length ? MeetupTile(meetup: acts[i + 1]) : const SizedBox()),
+                    ]),
+                  ),
+                ),
             if (acts.length < allActs.length)
               const Padding(padding: EdgeInsets.fromLTRB(14, 0, 14, 12), child: _LoadingRow())
             else
@@ -833,7 +847,9 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ],
       ),
-    );
+    ),
+      Positioned(left: 0, right: 0, top: 0, height: top, child: ColoredBox(color: LoclColors.cream)),
+    ]);
   }
 }
 
@@ -983,21 +999,13 @@ class _PeopleStories extends StatelessWidget {
             width: cw - 14,
             height: ch,
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Stack(clipBehavior: Clip.none, children: [
-                store.me != null
-                    ? personAvatarOf(store.me!, size: 48)
-                    : Container(width: 48, height: 48, decoration: BoxDecoration(color: LoclColors.lilac, shape: BoxShape.circle)),
-                Positioned(
-                  right: -4,
-                  bottom: -4,
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(color: LoclColors.ink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 2)),
-                    child: Icon(Icons.add_rounded, size: 14, color: LoclColors.white),
-                  ),
-                ),
-              ]),
+              // Belal 14.12.: klar als Kamera-Knopf, ohne eigenes Profilbild.
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(color: LoclColors.ink, shape: BoxShape.circle),
+                child: Icon(Icons.photo_camera_rounded, size: 24, color: LoclColors.white),
+              ),
               const SizedBox(height: 8),
               Text('Posten', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
             ]),
