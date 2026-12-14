@@ -1223,7 +1223,7 @@ class _ActHero extends StatelessWidget {
     final who = mine
         ? 'Du'
         : friend
-            ? '${m.host.firstName} · Freund:in'
+            ? '${m.host.firstName} · befreundet'
             : m.host.firstName;
     final when = meetupWhen(m, now); // K25/K26: ein Format, keine Großbuchstaben
     return ClipRRect(
