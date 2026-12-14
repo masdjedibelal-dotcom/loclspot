@@ -71,7 +71,7 @@ export const LISTS: CList[] = [
   { title: "Günstig und richtig gut essen", emoji: "💸", description: "Satt und glücklich, meist unter 15 Euro.", places: [
     P("Bergwolf", "Currywurst und Pommes, bis spät.", "Bergwolf Fraunhoferstraße 17"),
     P("Ruff's Burger", "Burger, die viele für die besten der Stadt halten.", "Ruff's Burger München"),
-    P("Takumi", "Ramen aus Sapporo, schnell und gut.", "Takumi Ramen München"),
+    P("Takumi", "Japanische Ramen, schnell und gut.", "Takumi Ramen München"),
     P("Café Ignaz", "Vegetarisch, günstig, seit Jahrzehnten.", "Café Ignaz Georgenstraße 67"),
     P("Gaststätte Großmarkthalle", "Weißwurst, wie sie sein soll.", "Gaststätte Großmarkthalle Kochelseestraße 13"),
     P("60 seconds to napoli", "Neapolitanische Pizza, schnell und günstig.", "60 seconds to napoli Sendlinger Straße 12"),
@@ -127,7 +127,7 @@ export const LISTS: CList[] = [
     P("Isarauen am Flaucher", "Flach am Wasser entlang, so lang du willst.", "Flaucher Isar München"),
     P("Olympiapark", "Mit Berg, für alle, die Höhenmeter mögen.", "Olympiapark München"),
     P("Nymphenburger Schlosspark", "Kieswege, Kanäle, ruhig am Morgen.", "Nymphenburger Schlosspark"),
-    P("Westpark", "Gut beleuchtet, auch im Winter abends.", "Westpark München"),
+    P("Westpark", "Flache Runde um die Seen, gut für Anfänger.", "Westpark München"),
     P("Luitpoldpark", "Kurze Runde mit kleinem Hügel in Schwabing.", "Luitpoldpark München"),
   ]},
   { title: "Bouldern für Anfänger", emoji: "🧗", description: "Hallen mit leichten Routen und Einsteigerkursen.", places: [
@@ -154,8 +154,8 @@ export const LISTS: CList[] = [
     P("Brauhaus am Kapuzinerplatz", "Eigenes Bier, große Tische.", "Brauhaus am Kapuzinerplatz 5"),
   ]},
   { title: "Spieleabend & Quiz", emoji: "🎲", description: "Pub-Quiz, Kicker und lange Tresen.", places: [
-    P("Kilians Irish Pub", "Pub-Quiz unter der Frauenkirche.", "Kilians Irish Pub Frauenplatz 11"),
-    P("Molly Malone's", "Irish Pub in Haidhausen, mit Quiz-Abenden.", "Molly Malone's Kellerstraße 21"),
+    P("Kilians Irish Pub", "Großer Irish Pub direkt an der Frauenkirche.", "Kilians Irish Pub Frauenplatz 11"),
+    P("Molly Malone's", "Irish Pub in Haidhausen, gemütlich und laut.", "Molly Malone's Kellerstraße 21"),
     P("Kennedy's", "Großer Pub am Sendlinger Tor.", "Kennedy's Bar Restaurant Sendlinger-Tor-Platz"),
     P("Café Kosmos", "Kicker und Tresen.", "Café Kosmos Dachauer Straße 7"),
   ]},
