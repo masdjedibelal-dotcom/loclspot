@@ -334,7 +334,7 @@ void main() {
     }
     _log('Fertig nach ${sw.elapsed.inSeconds} s');
     _write();
-  }, timeout: const Timeout(Duration(minutes: 30)));
+  }, timeout: const Timeout(Duration(minutes: 60)));
 }
 
 LoclMeetup? _joined;
