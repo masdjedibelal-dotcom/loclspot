@@ -9,6 +9,52 @@ import 'models.dart';
 
 enum DaySlot { morning, noon, afternoon, evening, late }
 
+/// Aktuelles Wetter (über die Edge Function "weather", Daten vom DWD).
+class Weather {
+  const Weather({this.temp, this.rain = false, this.sunny = false, this.cold = false});
+  final double? temp;
+  final bool rain;
+  final bool sunny;
+  final bool cold;
+
+  /// Schön draußen: Sonne und mindestens 15 Grad.
+  bool get nice => sunny && (temp ?? 0) >= 15;
+
+  /// Lieber drinnen: Regen/Schnee oder unter 6 Grad.
+  bool get inside => rain || cold;
+
+  factory Weather.fromJson(Map<String, dynamic> j) => Weather(
+        temp: (j['temp'] as num?)?.toDouble(),
+        rain: j['rain'] == true,
+        sunny: j['sunny'] == true,
+        cold: j['cold'] == true,
+      );
+}
+
+/// Draußen-Ort (Park, Biergarten, See …). Sauna, Bad und Spa zählen als drinnen.
+bool isOutside(LoclSpot s) {
+  final t = s.info?.type ?? '';
+  if (const {'spa', 'sauna', 'public_bath', 'wellness_center', 'swimming_pool', 'ice_skating_rink'}.contains(t)) return false;
+  return s.category == 'outdoor' || const {'beer_garden', 'golf_course', 'miniature_golf_course', 'tennis_court', 'athletic_field', 'skateboard_park'}.contains(t);
+}
+
+/// Wetter-Zuschlag (-4 … +1.5): bei Regen/Kälte nach drinnen, bei Sonne raus.
+double weatherWeight(LoclSpot s, Weather? w) {
+  if (w == null) return 0;
+  final out = isOutside(s);
+  final t = s.info?.type ?? '';
+  if (w.inside) {
+    if (out) return w.rain ? -4 : -1.5; // Regen: draußen fällt ganz weg
+    if (const {'spa', 'sauna', 'public_bath', 'movie_theater', 'museum', 'art_museum', 'climbing_gym', 'bowling_alley', 'escape_room'}.contains(t)) return 1;
+    return 0;
+  }
+  if (w.nice) {
+    if (out) return 1.5;
+    if (const {'movie_theater', 'bowling_alley', 'escape_room', 'sauna', 'spa'}.contains(t)) return -0.5;
+  }
+  return 0;
+}
+
 DaySlot daySlot(DateTime now) {
   final h = now.hour;
   if (h >= 5 && h < 11) return DaySlot.morning;
@@ -125,11 +171,13 @@ bool openFor(LoclSpot s, DateTime now, {int minutes = 60}) => (openMinutesLeft(s
 /// Kategorien, die zur Tageszeit passen, bekommen 2 Plätze und stehen vorne,
 /// die anderen einen; danach füllen weitere offene Orte auf. Was bald
 /// schließt (unter 2 Std.), rutscht nach hinten.
-List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now, {int max = 10, Set<String> skip = const {}}) {
+List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now, {int max = 10, Set<String> skip = const {}, Weather? weather}) {
   final slot = daySlot(now);
+  // Tageszeit und Wetter zusammen (Belal 14.12.: nicht nur Zeit, auch Wetter).
+  double fit(LoclSpot s) => slotWeight(s, slot) + weatherWeight(s, weather);
   double score(LoclSpot s) {
     final left = openMinutesLeft(s, now) ?? 0;
-    return destinationScore(s) + slotWeight(s, slot) * 2 - (left < 120 ? 3 : 0);
+    return destinationScore(s) + fit(s) * 2 - (left < 120 ? 3 : 0);
   }
 
   final byKind = <String, List<LoclSpot>>{};
@@ -138,17 +186,18 @@ List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now, {int max = 1
     if (!openFor(s, now)) continue;
     final k = quietKind(s);
     if (!quietKinds.contains(k)) continue;
-    // Was zur Uhrzeit gar nicht passt (Club am Morgen), bleibt draußen.
-    if (slotWeight(s, slot) <= -2) continue;
+    // Was zur Uhrzeit oder zum Wetter gar nicht passt (Club am Morgen,
+    // Park im Regen), bleibt draußen.
+    if (fit(s) <= -2) continue;
     byKind.putIfAbsent(k, () => []).add(s);
   }
   for (final l in byKind.values) {
     l.sort((a, b) => score(b).compareTo(score(a)));
   }
   // Kategorien nach Passung zur Uhrzeit, dann nach ihrem besten Ort.
-  double kindFit(String k) => byKind[k]!.isEmpty ? -99 : slotWeight(byKind[k]!.first, slot) * 10 + score(byKind[k]!.first);
+  double kindFit(String k) => byKind[k]!.isEmpty ? -99 : fit(byKind[k]!.first) * 10 + score(byKind[k]!.first);
   final kinds = byKind.keys.toList()..sort((a, b) => kindFit(b).compareTo(kindFit(a)));
-  final take = {for (final k in kinds) k: slotWeight(byKind[k]!.first, slot) >= 1.5 ? 2 : 1};
+  final take = {for (final k in kinds) k: fit(byKind[k]!.first) >= 1.5 ? 2 : 1};
   // Reihum: erst der Beste jeder Kategorie, dann der Zweite der passenden.
   final out = <LoclSpot>[];
   for (var round = 0; round < 2; round++) {
@@ -170,7 +219,7 @@ List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now, {int max = 1
 /// Wie gut eine dale-Liste gerade passt (Tageszeit, Wochentag, Jahreszeit,
 /// Viertel). Unter 0 passt sie gerade nicht. Erkennung über den Titel, weil
 /// die dale-Listen keine Tags haben.
-double listFit(LoclList l, DateTime now, {String? district}) {
+double listFit(LoclList l, DateTime now, {String? district, Weather? weather}) {
   final t = '${l.title} ${l.description ?? ''}'.toLowerCase();
   bool has(String p) => RegExp(p).hasMatch(t);
   final slot = daySlot(now);
@@ -183,7 +232,11 @@ double listFit(LoclList l, DateTime now, {String? district}) {
   if (has(r'biergärten|seen |seen$|sommer|baden|isar\b')) f += summer ? 2 : -5;
   if (has(r'winter|märkte|glühwein')) f += (m == 12 || (m == 1 && now.day <= 6)) ? 3 : -5;
   if (has(r'januar|neu anfangen')) f += m == 1 ? 3 : -5;
-  if (has(r'regentag|drinnen')) f += winter ? 0.5 : -0.5;
+  if (has(r'regentag|drinnen')) f += weather == null ? (winter ? 0.5 : -0.5) : (weather.inside ? 3.5 : -2);
+  // Wetter: bei Regen/Kälte nichts draußen, bei Sonne raus.
+  final outdoorList = has(r'biergärten|seen |seen$|sommer|baden|isar\b|rooftop|aussicht|laufstrecke');
+  if (weather != null && outdoorList) f += weather.rain ? -4 : weather.cold ? -1.5 : weather.nice ? 1.5 : 0;
+  if (weather != null && weather.inside && has(r'sauna|bouldern|spieleabend|quiz|kaffee|kino|museum')) f += 1;
   if (has(r'laufstrecke')) f += slot == DaySlot.morning || slot == DaySlot.afternoon ? 0.5 : -3;
   // Tageszeit
   if (has(r'brunch|frühstück')) f += slot == DaySlot.morning || (slot == DaySlot.noon && wd >= DateTime.saturday) ? 3 : -3;
@@ -212,10 +265,10 @@ double listFit(LoclList l, DateTime now, {String? district}) {
 /// 2–3 dale-Listen, die gerade passen. Mindestens eine ist immer da
 /// (dann die beste, auch wenn nichts richtig passt). Bei Gleichstand
 /// wechselt die Reihenfolge stündlich, damit Home nicht immer gleich ist.
-List<LoclList> quietLists(List<LoclList> lists, DateTime now, {String? district, int max = 3}) {
+List<LoclList> quietLists(List<LoclList> lists, DateTime now, {String? district, int max = 3, Weather? weather}) {
   if (lists.isEmpty) return const [];
   final scored = [
-    for (var i = 0; i < lists.length; i++) (lists[i], listFit(lists[i], now, district: district) + ((i + now.hour) % lists.length) * 0.01),
+    for (var i = 0; i < lists.length; i++) (lists[i], listFit(lists[i], now, district: district, weather: weather) + ((i + now.hour) % lists.length) * 0.01),
   ]..sort((a, b) => b.$2.compareTo(a.$2));
   final good = [for (final x in scored) if (x.$2 > 0.5) x.$1];
   if (good.isEmpty) return [scored.first.$1];

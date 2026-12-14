@@ -11,6 +11,7 @@ import 'cached_http.dart';
 import 'locl_api.dart';
 import 'interests.dart';
 import 'models.dart';
+import 'quiet_picks.dart' show Weather;
 import 'levels.dart';
 import 'push.dart';
 import 'here.dart';
@@ -1104,6 +1105,26 @@ class LoclStore extends ChangeNotifier {
       _infoAsked.removeAll(missing);
       _infoPauseUntil = DateTime.now().add(const Duration(minutes: 5));
       debugPrint('LoclStore.ensureInfo: $e');
+    }
+  }
+
+  /// Wetter für "Passt gerade" (Belal 14.12.). Höchstens alle 30 Min. neu,
+  /// Fehler stören nicht (dann zählt nur die Uhrzeit).
+  Weather? weather;
+  DateTime? _weatherAt;
+  Future<void> loadWeather() async {
+    if (!signedIn || !hasLocation) return;
+    final t = DateTime.now();
+    if (_weatherAt != null && t.difference(_weatherAt!).inMinutes < 30) return;
+    _weatherAt = t;
+    try {
+      final j = await api.weather(lat, lng);
+      if (j == null) return;
+      weather = Weather.fromJson(j);
+      notifyListeners();
+    } catch (e) {
+      _weatherAt = t.subtract(const Duration(minutes: 25)); // in 5 Min. nochmal
+      debugPrint('LoclStore.loadWeather: $e');
     }
   }
 

@@ -79,6 +79,8 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final store = context.store;
       store.ensureInfo(store.nearby.take(30).toList());
+      // Wetter für Top Spots und "Passt gerade" (Belal 14.12.).
+      unawaited(store.loadWeather());
       final prefs = await SharedPreferences.getInstance();
       final denied = await PushService.status() == 'denied' && !(prefs.getBool('push_banner_hidden') ?? false);
       if (!mounted) return;
@@ -322,9 +324,9 @@ class _HomeScreenState extends State<HomeScreen> {
       final n = 10 - list.length;
       final have = {for (final s in list) s.id};
       final reach = _radius < 1.6 ? 1.6 : _radius;
-      var extra = quietTopSpots(pool.where((s) => d(s) <= reach), now, skip: have, max: n);
+      var extra = quietTopSpots(pool.where((s) => d(s) <= reach), now, skip: have, max: n, weather: context.store.weather);
       // Zu wenig offen in Reichweite: bis 3 km schauen (aber nie Geschlossenes).
-      if (extra.length < 5) extra = quietTopSpots(pool.where((s) => d(s) <= 3), now, skip: have, max: n);
+      if (extra.length < 5) extra = quietTopSpots(pool.where((s) => d(s) <= 3), now, skip: have, max: n, weather: context.store.weather);
       for (final s in extra) {
         best.add(s.id);
       }
@@ -502,7 +504,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (m.host.username == 'dale' && !m.isFull && m.startsAt != null && m.startsAt!.isAfter(now) && m.startsAt!.isBefore(week)) m
     ]..sort((a, b) => a.startsAt!.compareTo(b.startsAt!));
     final others = acts.where((m) => !dale.contains(m)).toList();
-    final lists = quietLists(store.forYouLists.where((l) => l.owner.username == 'dale' && l.spotIds.length >= 3).toList(), now, district: district);
+    final lists = quietLists(store.forYouLists.where((l) => l.owner.username == 'dale' && l.spotIds.length >= 3).toList(), now, district: district, weather: store.weather);
     void openAll() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen()));
     return [
       if (dale.isNotEmpty) ...[
@@ -896,8 +898,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final now = store.now;
     final taken = {...eventSpots, for (final s in places.take(6)) s.id};
     final near = _pool(live).where((s) => (s.distanceKm ?? 99) <= 3);
-    final fillers = quietTopSpots(near, now, skip: taken, max: 6);
-    final ideaSpots = quiet ? quietTopSpots(near, now, skip: {...taken, for (final s in fillers) s.id}, max: 8) : const <LoclSpot>[];
+    final fillers = quietTopSpots(near, now, skip: taken, max: 6, weather: store.weather);
+    final ideaSpots = quiet ? quietTopSpots(near, now, skip: {...taken, for (final s in fillers) s.id}, max: 8, weather: store.weather) : const <LoclSpot>[];
     final todayEvents = [
       for (final e in shownEvents)
         if (eventInRange(e, 'Heute', now))
@@ -908,6 +910,7 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final near = store.located.where((s) => (s.distanceKm ?? 99) <= _radius && !s.hasName).take(30).toList();
       store.ensureInfo(near);
+      if (store.weather == null && !store.loading) unawaited(store.loadWeather());
     });
     final ticker = _ticker(live);
     final district = districtAt(store.lat, store.lng, nearbyCities: [
@@ -932,7 +935,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return Stack(children: [
       RefreshIndicator(
         color: LoclColors.pink,
-        onRefresh: () => store.refreshNearby(),
+        onRefresh: () {
+          unawaited(store.loadWeather());
+          return store.refreshNearby();
+        },
         child: ListView(
           controller: _scroll,
           padding: EdgeInsets.only(top: top, bottom: tabBarSpace(context)),

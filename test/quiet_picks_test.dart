@@ -96,4 +96,21 @@ void main() {
     expect(ideas.map((i) => i.title.split(' · ').first).toSet().length, ideas.length);
     expect(ideas.length, 2);
   });
+
+  test('Regen: kein Biergarten/Park, Drinnen-Listen vorne', () {
+    final noon = DateTime(2026, 7, 4, 13); // Samstag im Sommer
+    final late = DateTime(2026, 7, 4, 23);
+    final garden = spot('g', 'beer_garden', closes: late);
+    final park = spot('p', 'park', closes: late);
+    final museum = spot('m', 'museum', closes: DateTime(2026, 7, 4, 18));
+    final rain = const Weather(temp: 14, rain: true);
+    final sun = const Weather(temp: 26, sunny: true);
+    expect(quietTopSpots([garden, museum], noon, weather: rain).map((s) => s.id), isNot(contains('g')));
+    expect(quietTopSpots([garden, museum], noon, weather: sun).first.id, 'g');
+    expect(park.needsLife, isTrue); // Parks nie als leerer Füller
+    final lists = [list('Regentag ohne Langeweile'), list('Biergärten, die nicht jeder kennt'), list('Seen mit der S-Bahn')];
+    expect(quietLists(lists, noon, weather: rain).first.title, 'Regentag ohne Langeweile');
+    expect(quietLists(lists, noon, weather: rain).map((l) => l.title), isNot(contains('Seen mit der S-Bahn')));
+    expect(quietLists(lists, noon, weather: sun).map((l) => l.title), isNot(contains('Regentag ohne Langeweile')));
+  });
 }
