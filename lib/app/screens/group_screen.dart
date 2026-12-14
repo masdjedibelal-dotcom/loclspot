@@ -7,7 +7,6 @@ import '../widgets/home_parts.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
-import 'gesuche.dart';
 import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/avatar_stack.dart';
@@ -418,60 +417,6 @@ class _GroupScreenState extends State<GroupScreen> {
 
   /// "Leute gesucht" (Belal 14.12.): ersetzt Gruppen-Chat und Schwarzes Brett.
   /// Kein Posten-Knopf hier, das passiert auf der "Alle"-Seite.
-  Widget _gesuche(BuildContext context) {
-    final store = context.store;
-    final member = store.isMember(_group.id);
-    final list = [for (final m in store.gesucheForGroup(_group)) if (!m.isFull || store.joinedMeetup(m)) m];
-    if (!member) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Container(
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(20)),
-          child: Column(children: [
-            Text(list.isEmpty ? 'Tritt bei, um Leute für was zu finden.' : '${list.length} suchen gerade Leute. Tritt bei, um mitzumachen.',
-                textAlign: TextAlign.center, style: LoclType.textStrong),
-            const SizedBox(height: 4),
-            // Belal 14.12.: kein zweiter großer Knopf, nur Link (unten steht schon "Beitreten").
-            AllLink(label: 'Gruppe beitreten', onPressed: _join),
-          ]),
-        ),
-      );
-    }
-    if (list.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Material(
-          color: LoclColors.cream,
-          borderRadius: BorderRadius.circular(20),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(20),
-            // Belal 14.12.: Erstellen nur auf der "Alle"-Seite.
-            onTap: () => GesucheScreen.open(context, _group),
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(children: [
-                Expanded(child: Text('Gerade sucht niemand. Such du Leute für was.', style: LoclType.textStrong.copyWith(fontSize: 14))),
-                const Icon(Icons.chevron_right_rounded),
-              ]),
-            ),
-          ),
-        ),
-      );
-    }
-    return SizedBox(
-      height: 210,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        children: [
-          for (final m in list.take(8))
-            Padding(padding: const EdgeInsets.only(right: 10), child: GesuchCard(m: m, width: 280)),
-        ],
-      ),
-    );
-  }
-
   /// Alle Aktivitäten der Gruppe als eigene Seite, Starten oben rechts
   /// (nur Mitglieder), zwei Karten nebeneinander.
   Future<void> _allMeetups(List<LoclMeetup> _) => Navigator.of(context).push(MaterialPageRoute(
@@ -570,7 +515,6 @@ class _GroupScreenState extends State<GroupScreen> {
           // Belal 14.12.: beim Nachladen Platzhalter statt kurz leerer Seite.
           if (_loading) _loadingBody() else ...[
           // K16: Mitglieder sehen zuerst den Chat, dort passiert die Gruppe.
-          if (member) ...[_heading('Leute gesucht', onAll: () => GesucheScreen.open(context, _group)), _gesuche(context)],
           // Aktivitäten (für Nicht-Mitglieder zuerst), mit dem einen Plus.
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
@@ -599,7 +543,6 @@ class _GroupScreenState extends State<GroupScreen> {
               Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: ActivityJoinCard(m: m)),
           ],
           // Chat: für Nicht-Mitglieder angedeutet, nach den Aktivitäten.
-          if (!member) ...[_heading('Leute gesucht'), _gesuche(context)],
           if (_events.isNotEmpty) ...[
             _heading('Events'),
             SwipeCards(

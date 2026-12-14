@@ -150,7 +150,7 @@ class _TripScreenState extends State<TripScreen> {
             const SizedBox(height: 14),
             Text('Plan mir den Tag', style: LoclType.title.copyWith(fontSize: 34)),
             const SizedBox(height: 6),
-            Text('Wähl aus, worauf du Lust hast. dale plant dir den Tag mit Orten in deiner Nähe.',
+            Text('Wähl aus, worauf du Lust hast. dale plant dir den Tag mit Spots in deiner Nähe.',
                 style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.grey)),
             _section('Wann?'),
             Wrap(spacing: 8, runSpacing: 8, children: [
@@ -240,7 +240,7 @@ class _TripScreenState extends State<TripScreen> {
         _plan = TripPlan(title: plan.title, prompt: plan.prompt, stops: stops);
       }
     });
-    if (next == null) showLoclSnack(context, 'Hier gibt es gerade keinen anderen passenden Ort.');
+    if (next == null) showLoclSnack(context, 'Hier gibt es gerade keinen anderen passenden Spot.');
   }
 
   Widget _result() {
@@ -371,7 +371,7 @@ class _TripScreenState extends State<TripScreen> {
                         top: 8,
                         child: Semantics(
                           button: true,
-                          label: 'Anderen Ort vorschlagen',
+                          label: 'Anderen Spot vorschlagen',
                           child: GestureDetector(
                             onTap: _swapping.contains(i) ? null : () => _swap(i),
                             child: Container(
@@ -466,7 +466,7 @@ class _Loading extends StatefulWidget {
 }
 
 class _LoadingState extends State<_Loading> {
-  static const _steps = ['Suche Orte in deiner Nähe …', 'Prüfe, was offen hat …', 'Plane die Wege …', 'Setze die Uhrzeiten …'];
+  static const _steps = ['Suche Spots in deiner Nähe …', 'Prüfe, was offen hat …', 'Plane die Wege …', 'Setze die Uhrzeiten …'];
   static const _icons = [DaleIcons.cafe, DaleIcons.outdoor, DaleIcons.culture, DaleIcons.food, DaleIcons.bar, DaleIcons.nightlife];
   int _k = 0;
   Timer? _t;

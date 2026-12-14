@@ -329,7 +329,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(_sticker ? Icons.hide_image_outlined : Icons.image_outlined, color: LoclColors.ink),
-                title: Text(_sticker ? 'Ort nicht im Bild zeigen' : 'Ort im Bild zeigen', style: LoclType.textStrong),
+                title: Text(_sticker ? 'Spot nicht im Bild zeigen' : 'Spot im Bild zeigen', style: LoclType.textStrong),
                 onTap: () {
                   setState(() => _sticker = !_sticker);
                   Navigator.pop(c);
@@ -458,7 +458,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
             top: MediaQuery.sizeOf(context).height * 0.6,
             child: Semantics(
               button: true,
-              label: _sticker ? 'Ort im Bild ausblenden' : 'Ort im Bild zeigen',
+              label: _sticker ? 'Spot im Bild ausblenden' : 'Spot im Bild zeigen',
               excludeSemantics: true,
               child: GestureDetector(
                 // Antippen: Ort wählen (bis zu 5 in der Nähe) oder ausblenden.
@@ -477,7 +477,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(_sticker ? DaleIcons.place : Icons.add_location_alt_outlined, size: 18, color: _sticker ? LoclColors.pink : LoclColors.pureWhite),
                       const SizedBox(width: 5),
-                      Text(_sticker ? _spot!.name : 'Ort im Bild',
+                      Text(_sticker ? _spot!.name : 'Spot im Bild',
                           style: LoclType.textStrong.copyWith(fontSize: 15, color: _sticker ? const Color(0xFF111111) : LoclColors.pureWhite)),
                     ]),
                   ),

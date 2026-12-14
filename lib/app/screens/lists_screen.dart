@@ -136,7 +136,7 @@ class _ListsScreenState extends State<ListsScreen> {
               CoachMark(
                 id: 'plan_day',
                 title: 'Plan mir den Tag',
-                text: 'Sag, worauf du Lust hast. dale plant dir einen Tag mit Orten in deiner Nähe.',
+                text: 'Sag, worauf du Lust hast. dale plant dir einen Tag mit Spots in deiner Nähe.',
                 icon: Icons.auto_awesome_rounded,
                 child: Semantics(
                 button: true,

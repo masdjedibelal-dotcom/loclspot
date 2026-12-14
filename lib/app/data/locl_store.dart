@@ -459,13 +459,14 @@ class LoclStore extends ChangeNotifier {
 
   /// Offene "Wer kommt mit?"-Treffen in der Nähe (bis 3 km).
   List<LoclMeetup> _meetups = [];
-  /// Nur Aktivitäten; Gesuche ("Leute gesucht") stehen in [gesuche].
-  List<LoclMeetup> get meetups => [for (final m in _meetups) if (!m.isGesuch && !(demoHidden && _isBot(m.host))) m];
+  /// Alle Aktivitäten. Belal 14.12.: Gesuche sind normale Aktivitäten
+  /// (mit "Ich wähle aus"), kein eigener Bereich mehr.
+  List<LoclMeetup> get meetups => [for (final m in _meetups) if (!(demoHidden && _isBot(m.host))) m];
   set meetups(List<LoclMeetup> v) => _meetups = v;
 
   /// Alle aktiven Gesuche (nicht nur in der Nähe), für "Alle Gesuche".
   List<LoclMeetup> _allMeetups = [];
-  List<LoclMeetup> get allMeetups => [for (final m in _allMeetups) if (!m.isGesuch && !(demoHidden && _isBot(m.host))) m];
+  List<LoclMeetup> get allMeetups => [for (final m in _allMeetups) if (!(demoHidden && _isBot(m.host))) m];
 
   /// "Leute gesucht" (Belal 14.12.): Gesuche in Gruppen, alle geladenen.
   List<LoclMeetup> get gesuche => [for (final m in _allMeetups) if (m.isGesuch && !(demoHidden && _isBot(m.host))) m];
@@ -590,7 +591,10 @@ class LoclStore extends ChangeNotifier {
 
   /// Gesuche einer Gruppe: direkt der Gruppe zugeordnet oder mit gleichem
   /// Interesse (z. B. Tennis-Gesuch in der Tennis-Community).
-  List<LoclMeetup> meetupsForGroup(LoclGroup g) => [for (final m in meetups) if (meetupFitsGroup(m, g)) m];
+  List<LoclMeetup> meetupsForGroup(LoclGroup g) {
+    final seen = <String>{};
+    return [for (final m in [...meetups, ...allMeetups]) if (meetupFitsGroup(m, g) && seen.add(m.id)) m];
+  }
 
   /// Passende Community zu einem Gesuch (eigene zuerst, dann öffentliche).
   LoclGroup? groupForMeetup(LoclMeetup m) {
