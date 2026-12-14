@@ -1112,17 +1112,19 @@ class _MeetupPageState extends State<MeetupPage> {
                 height: 48,
                 child: FilledButton(
                   onPressed: () => spot != null ? inviteFriends(context, spot, what: m.activity ?? 'Aktivität', at: m.startsAt) : shareMeetup(context, m),
+                  // "Freunde fragen" passte im Drittel nicht ("Freunde …", Simulator-Test 14.12.).
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFF0F0F0),
-                    foregroundColor: const Color(0xFF111111),
+                    backgroundColor: LoclColors.cream,
+                    foregroundColor: LoclColors.ink,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                   child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                    const DaleIcon(DaleIcons.invite, size: 18, color: Color(0xFF111111)),
+                    DaleIcon(DaleIcons.invite, size: 18, color: LoclColors.ink),
                     const SizedBox(width: 6),
                     Flexible(
-                        child: Text('Freunde fragen',
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111)))),
+                        child: Text('Einladen',
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.ink))),
                   ]),
                 ),
               ),
