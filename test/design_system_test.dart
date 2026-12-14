@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/design/design_gallery.dart';
 import 'package:mingalive/design/locl_design.dart';
 
+import 'dark_check.dart';
+
 Widget _app(Widget child) =>
     MaterialApp(theme: LoclTheme.light(), home: child);
 
@@ -68,5 +70,24 @@ void main() {
   test('Textfarbe passt zur Fläche', () {
     expect(LoclColors.onColor(LoclColors.pink), LoclColors.white);
     expect(LoclColors.onColor(LoclColors.sun), LoclColors.ink);
+  });
+
+  testWidgets('Dunkel-Prüfung erkennt fast weiße Kachel mit weißem Text (Build 72)', (tester) async {
+    LoclColors.dark = true;
+    addTearDown(() => LoclColors.dark = false);
+    // So sah "Mehr sehen" in Build 72 aus: Fläche #F5F5F5, Text reinweiß.
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.ltr,
+      child: Center(
+        child: Container(
+          width: 200,
+          height: 150,
+          decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(20)),
+          child: const Text('Mehr sehen', style: TextStyle(color: LoclColors.pureWhite)),
+        ),
+      ),
+    ));
+    expect(lightSurfaces(tester), isNotEmpty);
+    expect(invisibleTexts(tester), isNotEmpty);
   });
 }

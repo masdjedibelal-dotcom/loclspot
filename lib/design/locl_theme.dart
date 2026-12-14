@@ -59,7 +59,7 @@ class LoclTheme {
         ),
       ),
       cardTheme: CardThemeData(
-        color: LoclColors.white,
+        color: LoclColors.card,
         elevation: 0,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.all(Radius.circular(LoclRadius.m)),
@@ -80,7 +80,7 @@ class LoclTheme {
         menuPadding: const EdgeInsets.symmetric(vertical: 6),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: LoclColors.white.withValues(alpha: 0.96),
+        backgroundColor: LoclColors.card.withValues(alpha: 0.96),
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
         titleTextStyle: LoclType.pageTitle,
@@ -90,7 +90,7 @@ class LoclTheme {
         showDragHandle: true,
         dragHandleColor: LoclColors.line,
         surfaceTintColor: Colors.transparent,
-        backgroundColor: LoclColors.white,
+        backgroundColor: LoclColors.card,
         shape: RoundedRectangleBorder(
           borderRadius:
               BorderRadius.vertical(top: Radius.circular(LoclRadius.l - 2)),

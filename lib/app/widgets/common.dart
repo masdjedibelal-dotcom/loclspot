@@ -194,7 +194,7 @@ LoclAvatar personAvatar(LoclPerson p, {double size = 36, bool ring = false}) => 
 /// Weißer Kasten mit weichem Schatten.
 class SoftCard extends StatelessWidget {
   SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), Color? color, this.onTap, this.radius = 22})
-      : color = color ?? LoclColors.white;
+      : color = color ?? LoclColors.card; // Belal 14.12.: im Dunkeln erhöhtes Grau statt Schwarz
   final Widget child;
   final EdgeInsets padding;
   final Color color;
@@ -210,8 +210,8 @@ class SoftCard extends StatelessWidget {
             color: color,
             borderRadius: BorderRadius.circular(radius),
             // Im Dunkelmodus trägt ein feiner Rand statt eines unsichtbaren Schattens.
-            border: LoclColors.dark && color == LoclColors.white ? Border.all(color: LoclColors.line) : null,
-            boxShadow: color == LoclColors.white && !LoclColors.dark ? const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))] : null,
+            border: LoclColors.dark && color == LoclColors.card ? Border.all(color: LoclColors.line) : null,
+            boxShadow: color == LoclColors.card && !LoclColors.dark ? const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))] : null,
           ),
           child: child,
         ),
@@ -510,6 +510,47 @@ class AllLink extends StatelessWidget {
       );
 }
 
+/// Letztes Element einer Wischreihe ("Mehr sehen", "Alle ansehen"): keine
+/// Karte, nur rundes Icon mit Text darunter wie "Posten" bei den Momenten
+/// (Belal 14.12.). Bleibt so auch im Dunkelmodus ohne helle Fläche.
+class MoreTile extends StatelessWidget {
+  const MoreTile({super.key, required this.icon, required this.label, this.sub, required this.onTap, this.semantics});
+  final IconData icon;
+  final String label;
+  final String? sub;
+  final VoidCallback onTap;
+  final String? semantics;
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.centerLeft,
+        child: Semantics(
+          button: true,
+          label: semantics ?? label,
+          excludeSemantics: true,
+          child: Pressable(
+            onTap: onTap,
+            child: SizedBox(
+              width: 112,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(color: LoclColors.ink, shape: BoxShape.circle),
+                  child: Center(child: DaleIcon(icon, size: 24, color: LoclColors.white)),
+                ),
+                const SizedBox(height: 8),
+                Text(label,
+                    textAlign: TextAlign.center,
+                    style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
+                if (sub != null)
+                  Text(sub!, textAlign: TextAlign.center, style: LoclType.meta.copyWith(color: LoclColors.grey, fontSize: 12)),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
 /// Einheitlicher "Neu"-Knopf in Kopfzeilen (rundes Plus).
 class AddButtonRound extends StatelessWidget {
   const AddButtonRound({super.key, required this.label, required this.onPressed});
@@ -712,7 +753,7 @@ Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder build
       // Popover und Kreise um Symbole.
       builder: (c) => Container(
         decoration: BoxDecoration(
-          color: LoclColors.white,
+          color: LoclColors.card,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
           boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 24, offset: const Offset(0, -4))],
         ),
@@ -791,7 +832,7 @@ Future<bool> showGlassConfirm(BuildContext context,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 36),
         child: Material(
-          color: LoclColors.white,
+          color: LoclColors.card,
           borderRadius: BorderRadius.circular(26),
           clipBehavior: Clip.antiAlias,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [

@@ -17,17 +17,29 @@ import '../routes.dart';
 /// Farbe je Art (Belal 13.12., "Ort überall gleich"): Draußen Blau, Sport
 /// Mint, Trinken/Essen Gelb, Kultur Flieder, Plätze Rosa. Gleich auf Pin,
 /// Ort-Karte, Kachel und Stimmungs-Chip.
+(Color, Color) _placeBase(String category) => switch (category) {
+      'outdoor' => (const Color(0xFFCFEFFF), const Color(0xFF1F5E96)),
+      'sport' => (const Color(0xFFD9F7EC), const Color(0xFF2F6B4F)),
+      'cafe' || 'bar' || 'nightlife' || 'food' => (const Color(0xFFFFF0C2), const Color(0xFF8A6510)),
+      'culture' => (const Color(0xFFE6DEFF), const Color(0xFF5B3FB0)),
+      _ => (const Color(0xFFFFD6E4), const Color(0xFFA0365A)),
+    };
+
 (Color, Color) placeColors(String category) {
-  final (bg, fg) = switch (category) {
-    'outdoor' => (const Color(0xFFCFEFFF), const Color(0xFF1F5E96)),
-    'sport' => (const Color(0xFFD9F7EC), const Color(0xFF2F6B4F)),
-    'cafe' || 'bar' || 'nightlife' || 'food' => (const Color(0xFFFFF0C2), const Color(0xFF8A6510)),
-    'culture' => (const Color(0xFFE6DEFF), const Color(0xFF5B3FB0)),
-    _ => (const Color(0xFFFFD6E4), const Color(0xFFA0365A)),
-  };
+  final (bg, fg) = _placeBase(category);
   // Dunkelmodus: Fläche gedämpft, Schrift dunkler für genug Kontrast.
   return LoclColors.dark ? (LoclColors.soft(bg), Color.lerp(fg, const Color(0xFF000000), 0.35)!) : (bg, fg);
 }
+
+/// Kategorie-Farbe für Text direkt auf Karte/Blatt (nicht auf der farbigen
+/// Kachel). Im Dunkelmodus deutlich heller, sonst kaum lesbar (Belal 14.12.).
+Color placeTextColor(String category) {
+  final (_, fg) = _placeBase(category);
+  return LoclColors.dark ? Color.lerp(fg, const Color(0xFFFFFFFF), 0.55)! : fg;
+}
+
+/// Orange für "Andrang" als Text, im Dunkelmodus heller.
+Color get crowdTextColor => LoclColors.dark ? const Color(0xFFF59A6B) : const Color(0xFFB4501E);
 
 /// Die eine Filterzeile für Home und Karte.
 enum HomeFilter {
@@ -468,7 +480,7 @@ class PlaceCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: LoclType.meta
-                              .copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: crowd != null ? const Color(0xFFB4501E) : fg)),
+                              .copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: crowd != null ? crowdTextColor : placeTextColor(spot.category))),
                     ),
                   ]),
                 const SizedBox(height: 2),
@@ -642,7 +654,6 @@ class PlaceSheet extends StatelessWidget {
     final store = context.store;
     final live = LiveNow.of(store);
     final now = store.now;
-    final (_, fg) = placeColors(spot.category);
     final present = live.count(spot.id);
     final crowd = crowdWord(present, growing: live.growing(spot.id));
     final faces = placeFaces(live, spot.id);
@@ -675,7 +686,7 @@ class PlaceSheet extends StatelessWidget {
         ),
       // Andrang nur, wenn es wirklich voll wird (Personen stehen schon in der Gesichter-Zeile).
       if (crowd != null) (const Color(0xFFF0783C), 'Andrang', crowd),
-      for (final e in events.take(1)) (const Color(0xFF111111), 'Event', '★ ${e.title} · ${e.isLive(now) ? 'läuft gerade' : e.timeTextOn(now)}'),
+      for (final e in events.take(1)) (LoclColors.ink, 'Event', '★ ${e.title} · ${e.isLive(now) ? 'läuft gerade' : e.timeTextOn(now)}'),
     ];
     return SafeArea(
       top: false,
@@ -688,7 +699,7 @@ class PlaceSheet extends StatelessWidget {
                 Text(tag,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: crowd != null ? const Color(0xFFB4501E) : fg)),
+                    style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: crowd != null ? crowdTextColor : placeTextColor(spot.category))),
                 Text(spot.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 20)),
               ]),
             ),
@@ -704,7 +715,7 @@ class PlaceSheet extends StatelessWidget {
                     height: 6,
                     child: LinearProgressIndicator(
                       value: (present / 14).clamp(0.1, 1.0),
-                      backgroundColor: const Color(0xFFF0F0F0),
+                      backgroundColor: LoclColors.lilac,
                       color: const Color(0xFFF0783C),
                     ),
                   ),
@@ -775,7 +786,7 @@ class PlaceSheet extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                       child:
-                          Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 13, color: const Color(0xFF444444)))),
+                          Text(v, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 13, color: LoclColors.grey))),
                   // Event antippbar: öffnet die Veranstaltung (Belal 13.12.).
                   if (k == 'Event' && events.isNotEmpty)
                     GestureDetector(
@@ -817,12 +828,12 @@ class PlaceSheet extends StatelessWidget {
                           LoclRoutes.event(context, events.first);
                         }
                       : onOpen,
+                  // Belal 14.12.: kein dunkler Kasten im Dunkelmodus, sondern ein
+                  // klarer Knopf in Tinte (im Dunkeln hell, wie alle Hauptknöpfe).
                   style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFF111111),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+                      backgroundColor: LoclColors.ink, foregroundColor: LoclColors.white, shape: const StadiumBorder()),
                   child: Text(events.isNotEmpty && acts.isEmpty && friends.isEmpty && crowd == null ? 'Event ansehen' : 'Details',
-                      style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white)),
+                      style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.white)),
                 ),
               ),
             ),
@@ -866,7 +877,7 @@ class _ActRow extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(meetupText(context, m),
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.activity)),
-                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 11, color: const Color(0xFF444444))),
+                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 11, color: LoclColors.grey)),
                 ]),
               ),
               const SizedBox(width: 8),
