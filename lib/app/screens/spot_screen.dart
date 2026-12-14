@@ -13,6 +13,7 @@ import '../widgets/invite.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/detail_parts.dart';
 import '../widgets/home_parts.dart';
 import '../widgets/meetup_card.dart' show startMeetup;
 
@@ -114,11 +115,6 @@ class _SpotScreenState extends State<SpotScreen> {
     return n.toLowerCase().split(' ').map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
   }
 
-  /// Lange Einzelwörter (z. B. "Glockenbachwerkstatt") kleiner, damit nichts mitten im Wort umbricht.
-  static double _titleSize(String n) {
-    final longest = n.split(RegExp(r'\s+')).fold<int>(0, (m, w) => w.length > m ? w.length : m);
-    return longest > 18 ? 20 : longest > 14 ? 23 : 26;
-  }
 
   List<LoclEvent> _spotEvents(LoclSpot s) {
     final out = <LoclEvent>[];
@@ -226,86 +222,21 @@ class _SpotScreenState extends State<SpotScreen> {
     final acts = _spotMeetups(s).where((m) => !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))).toList()
       ..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
     final moments = [..._moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    final top = safeTop(context);
-    Widget heading(String t, {Widget? trailing, String? note, IconData? icon}) => Padding(
-          padding: const EdgeInsets.only(top: 28, bottom: 12),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-            if (icon != null) ...[
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(10)),
-                child: DaleIcon(icon, size: 17, color: LoclColors.pink),
-              ),
-              const SizedBox(width: 10),
-            ],
-            Expanded(child: Text(t, style: LoclType.heading.copyWith(fontSize: 18))),
-            if (note != null) Text(note, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
-            if (trailing != null) trailing,
-          ]),
-        );
-    Widget textButton(IconData icon, String label, VoidCallback onTap) => Semantics(
-          button: true,
-          label: label,
-          excludeSemantics: true,
-          child: Pressable(
-            onTap: onTap,
-            child: Container(
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(18)),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                DaleIcon(icon, size: 16, color: const Color(0xFF111111)),
-                const SizedBox(width: 6),
-                Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111))),
-              ]),
-            ),
-          ),
-        );
+    Widget heading(String t, {Widget? trailing, String? note, IconData? icon}) => DetailHeading(t, icon: icon, note: note, trailing: trailing);
 
     // Belal 13.12.: mehr Struktur, ruhiger. Großes Ortsfoto oben, Name darauf,
     // darunter Fakten als Symbol-Chips und "wer ist hier" als eigene Karte.
     final cover = store.coverFor(s) ?? moments.where((m) => m.mediaUrl != null && !m.isVideo).firstOrNull?.mediaUrl;
-    final onHead = cover != null ? Colors.white : const Color(0xFF111111);
-    Widget chip(IconData icon, String text, {Color? color}) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-          decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(999)),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            DaleIcon(icon, size: 15, color: color ?? LoclColors.ink),
-            const SizedBox(width: 5),
-            Text(text, style: LoclType.meta.copyWith(fontSize: 12.5, fontWeight: FontWeight.w700, color: color ?? LoclColors.ink)),
-          ]),
-        );
+    Widget chip(IconData icon, String text, {Color? color}) => DetailChip(icon, text, color: color);
     return Scaffold(
       backgroundColor: LoclColors.white,
       body: Stack(children: [
        ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
-        SizedBox(
-          height: top + 250,
-          child: Stack(fit: StackFit.expand, children: [
-            Container(color: bg),
-            if (cover != null) NetImage(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())
-            else Align(alignment: const Alignment(0.8, 0.1), child: DaleIcon(categoryIcon(s.category), size: 120, color: fg.withValues(alpha: 0.18))),
-            if (cover != null)
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Color(0x55000000), Color(0x00000000), Color(0x00000000), Color(0xB3000000)],
-                    stops: [0, 0.3, 0.5, 1],
-                  ),
-                ),
-              ),
-            Positioned(
-              left: 18,
-              right: 18,
-              bottom: 16,
-              child: Text(_niceName(s.name),
-                  maxLines: 3,
-                  style: LoclType.title.copyWith(fontSize: _titleSize(s.name) + 4, color: onHead, height: 1.05, letterSpacing: -0.5)),
-            ),
-          ]),
+        DetailCover(
+          title: _niceName(s.name),
+          image: cover,
+          color: bg,
+          placeholder: Align(alignment: const Alignment(0.8, 0.1), child: DaleIcon(categoryIcon(s.category), size: 120, color: fg.withValues(alpha: 0.18))),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
@@ -341,39 +272,7 @@ class _SpotScreenState extends State<SpotScreen> {
               ]),
               if (people.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                SizedBox(
-                  height: textScaled(context, 74),
-                  child: ListView(scrollDirection: Axis.horizontal, children: [
-                    for (final p in people.take(20))
-                      Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: InkWell(
-                          onTap: () => LoclRoutes.person(context, p),
-                          child: SizedBox(
-                            width: 52,
-                            child: Column(children: [
-                              personAvatarOf(p, size: 48, ring: store.following.contains(p.id)),
-                              const SizedBox(height: 4),
-                              Text(p.firstName,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600, color: LoclColors.ink)),
-                            ]),
-                          ),
-                        ),
-                      ),
-                    if (total > people.length && people.length < 20)
-                      Column(children: [
-                        Container(
-                          width: 48,
-                          height: 48,
-                          alignment: Alignment.center,
-                          decoration: const BoxDecoration(color: Color(0xFF111111), shape: BoxShape.circle),
-                          child: Text('+${total - people.length}', style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
-                        ),
-                      ]),
-                  ]),
-                ),
+                DetailPeople(people: people, following: store.following, meId: store.userId, more: total > people.length && people.length < 20 ? total - people.length : 0),
               ],
             ]),
           ),
@@ -450,26 +349,7 @@ class _SpotScreenState extends State<SpotScreen> {
             heading(acts.isEmpty ? 'Aktivitäten hier' : '${acts.length} ${acts.length == 1 ? 'Aktivität' : 'Aktivitäten'} hier',
                 icon: DaleIcons.activity, trailing: StartPlusButton(spot: s)),
             if (acts.isEmpty)
-              // Ruhig statt pinker Kasten: eine Zeile mit Plus.
-              Pressable(
-                onTap: () => startMeetup(context, s),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(18)),
-                  child: Row(children: [
-                    Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(12)),
-                      child: Icon(Icons.add_rounded, color: LoclColors.pink),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text('Starte hier die erste Aktivität', style: LoclType.textStrong.copyWith(fontSize: 14))),
-                    Icon(Icons.chevron_right_rounded, color: LoclColors.grey),
-                  ]),
-                ),
-              )
+              DetailEmptyAction('Starte hier die erste Aktivität', onTap: () => startMeetup(context, s))
             else ...[
               for (final m in acts.take(5)) Padding(padding: const EdgeInsets.only(bottom: 8), child: ActivityJoinCard(m: m)),
               if (acts.length > 5)
@@ -554,19 +434,10 @@ class _SpotScreenState extends State<SpotScreen> {
           ]),
         ),
       ]),
-       StatusBarBlur(show: _collapsed, extra: 56),
-       Positioned(
-         left: 16,
-         right: 16,
-         top: top + 8,
-         child: Row(children: [
-           const BackButtonRound(glass: true),
-           const Spacer(),
-           textButton(DaleIcons.route, 'Route', _route),
-           const SizedBox(width: 8),
-           textButton(askFriendsIcon, askFriendsLabel, () => inviteFriends(context, s)),
-         ]),
-       ),
+       DetailTopBar(scrolled: _collapsed, actions: [
+         DetailTopButton(DaleIcons.route, 'Route', _route),
+         DetailTopButton(askFriendsIcon, askFriendsLabel, () => inviteFriends(context, s)),
+       ]),
       ]),
     );
   }

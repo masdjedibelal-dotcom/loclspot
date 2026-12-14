@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
@@ -10,6 +9,7 @@ import 'auth_gate.dart';
 import 'avatar_stack.dart';
 import 'cards.dart';
 import 'common.dart';
+import 'detail_parts.dart';
 import 'trust_gate.dart';
 import 'report_sheet.dart';
 import 'invite.dart';
@@ -790,12 +790,26 @@ class _GesuchSheetState extends State<_GesuchSheet> {
 Future<void> showMeetup(BuildContext context, LoclMeetup m) =>
     m.isGesuch ? GesuchScreen.open(context, m) : Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupPage(meetup: m)));
 
-class MeetupPage extends StatelessWidget {
+class MeetupPage extends StatefulWidget {
   const MeetupPage({super.key, required this.meetup});
   final LoclMeetup meetup;
 
   @override
+  State<MeetupPage> createState() => _MeetupPageState();
+}
+
+class _MeetupPageState extends State<MeetupPage> {
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final meetup = widget.meetup;
     final store = context.store;
     // Immer den aktuellen Stand (Zusagen) zeigen.
     final m = [...store.meetups, ...store.allMeetups].where((x) => x.id == meetup.id).firstOrNull ?? meetup;
@@ -804,7 +818,6 @@ class MeetupPage extends StatelessWidget {
     final joined = store.joinedMeetup(m) && !mine;
     final now = store.now;
     final color = activityColor(m.activity);
-    final top = MediaQuery.paddingOf(context).top;
     final friend = !mine && store.following.contains(m.host.id);
     final group = m.groupId == null ? null : [...store.myGroups, ...store.publicGroups].where((g) => g.id == m.groupId).firstOrNull;
     final left = m.spotsLeft;
@@ -812,44 +825,20 @@ class MeetupPage extends StatelessWidget {
     final badge = meetupWhen(m, now);
     final people = [m.host, ...m.joiners];
     final free = left == null ? 0 : left.clamp(0, 4);
-    Widget fact(IconData icon, String v, {VoidCallback? onTap}) => InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            DaleIcon(icon, size: 16, color: LoclColors.ink),
-            const SizedBox(width: 5),
-            Flexible(
-              child: Text(v,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: LoclType.textStrong.copyWith(fontSize: 14, decoration: onTap != null ? TextDecoration.underline : null)),
-            ),
-          ]),
-        );
     return Scaffold(
       backgroundColor: LoclColors.white,
       body: Column(children: [
         Expanded(
-          child: ListView(padding: EdgeInsets.zero, children: [
-            SizedBox(
-              height: 200 + top,
-              child: Stack(fit: StackFit.expand, children: [
-                Container(color: color, child: Icon(activityIcon(m.activity ?? ''), size: 96, color: const Color(0x55111111))),
-                // Gleiches Bild wie auf der Karte draußen: eigenes Foto, sonst
-                // Ortsfoto (Belal 13.12.).
-                if ((m.imageUrl ?? (spot == null ? null : store.coverFor(spot))) case final img?)
-                  NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-                Positioned(left: 14, top: top + 10, child: const BackButtonRound(glass: true)),
-                Positioned(
-                  right: 14,
-                  top: top + 18,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                    decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(10)),
-                    child: Text(badge, style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
-                  ),
-                ),
-              ]),
+          // Belal 14.12.: gleicher Aufbau wie Orts- und Eventseite.
+          child: Stack(children: [
+           ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
+            DetailCover(
+              title: m.note ?? meetupText(context, m),
+              kicker: [if (m.activity != null) m.activity!, 'Aktivität'].join(' · '),
+              image: m.imageUrl ?? (spot == null ? null : store.coverFor(spot)),
+              color: color,
+              height: 220,
+              placeholder: Align(alignment: const Alignment(0.8, -0.1), child: Icon(activityIcon(m.activity ?? ''), size: 96, color: const Color(0x55111111))),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
@@ -872,45 +861,16 @@ class MeetupPage extends StatelessWidget {
                   ]),
                 ),
                 const SizedBox(height: 14),
-                Text(m.note ?? meetupText(context, m),
-                    style: LoclType.title.copyWith(fontSize: 24, height: 1.2, letterSpacing: -0.2, color: const Color(0xFF111111))),
-                const SizedBox(height: 16),
-                // K10: eine Symbolzeile statt Wann/Wo/Plätze-Kästen.
-                Wrap(spacing: 14, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                  fact(DaleIcons.clock, meetupWhen(m, now)),
-                  fact(DaleIcons.place, spot == null ? where : [spot.name, if (spot.distanceKm != null) walkText(spot.distanceKm).replaceAll(' zu Fuß', '')].join(' · '),
-                      onTap: spot == null ? null : () => LoclRoutes.spot(context, spot)),
-                  if (left != null) fact(DaleIcons.friends, left == 0 ? 'voll' : m.picks ? 'sucht $left' : '$left frei'),
-                  if (m.picks) fact(DaleIcons.friends, 'Ersteller wählt aus'),
+                // Fakten als Chips wie auf Orts- und Eventseite.
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  DetailChip(DaleIcons.clock, meetupWhen(m, now)),
+                  DetailChip(DaleIcons.place, spot == null ? where : spot.name, onTap: spot == null ? null : () => LoclRoutes.spot(context, spot)),
+                  if (spot?.distanceKm != null) DetailChip(DaleIcons.walk, reachText(spot!.distanceKm)),
+                  if (left != null) DetailChip(DaleIcons.friends, left == 0 ? 'voll' : m.picks ? 'sucht $left' : '$left frei'),
+                  if (m.picks) const DetailChip(DaleIcons.check, 'Ersteller wählt aus'),
                 ]),
-                const SizedBox(height: 16),
-                SizedBox(
-                  height: textScaled(context, 74),
-                  child: ListView(scrollDirection: Axis.horizontal, children: [
-                    for (final p in people)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: InkWell(
-                          onTap: () => LoclRoutes.person(context, p),
-                          child: Column(children: [
-                            personAvatarOf(p, size: 44, ring: store.following.contains(p.id)),
-                            const SizedBox(height: 4),
-                            Text(p.id == store.userId ? 'Du' : p.firstName,
-                                style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w600, color: LoclColors.ink)),
-                          ]),
-                        ),
-                      ),
-                    for (var i = 0; i < free; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 12),
-                        child: Column(children: [
-                          CustomPaint(painter: _DashedCircle(), child: const SizedBox(width: 44, height: 44)),
-                          const SizedBox(height: 4),
-                          Text('frei', style: LoclType.meta.copyWith(fontSize: 11)),
-                        ]),
-                      ),
-                  ]),
-                ),
+                DetailHeading('Dabei', icon: DaleIcons.friends, note: '${people.length}${m.spotsNeeded != null ? ' von ${m.spotsNeeded! + 1}' : ''}', top: 22),
+                DetailPeople(people: people, following: store.following, meId: store.userId, free: free),
                 if (group != null || m.interested.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(
@@ -922,8 +882,7 @@ class MeetupPage extends StatelessWidget {
                 ],
                 // "Ich wähle aus": Anfragen annehmen oder ablehnen (nur Ersteller).
                 if (mine && m.picks) ...[
-                  const SizedBox(height: 16),
-                  Text(m.requested.isEmpty ? 'Noch keine Anfragen' : 'Anfragen', style: LoclType.heading.copyWith(fontSize: 17)),
+                  DetailHeading(m.requested.isEmpty ? 'Noch keine Anfragen' : 'Anfragen', icon: DaleIcons.bell, top: 22),
                   if (m.requested.isEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -1026,6 +985,14 @@ class MeetupPage extends StatelessWidget {
               ]),
             ),
           ]),
+           DetailTopBar(controller: _scroll, actions: [
+             Container(
+               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+               decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(12)),
+               child: Text(badge, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.white)),
+             ),
+           ]),
+          ]),
         ),
         // Unten fest: Bin dabei (2/3) + Freunde fragen (1/3).
         Container(
@@ -1096,25 +1063,6 @@ class MeetupPage extends StatelessWidget {
       ]),
     );
   }
-}
-
-/// Gestrichelter Kreis für einen freien Platz.
-class _DashedCircle extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2
-      ..color = const Color(0xFFC8C8C8);
-    final r = Rect.fromLTWH(1, 1, size.width - 2, size.height - 2);
-    const n = 16;
-    for (var i = 0; i < n; i++) {
-      canvas.drawArc(r, i * 2 * math.pi / n, math.pi / n, false, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 /// Symbol je Aktivität (Raster beim Starten).
