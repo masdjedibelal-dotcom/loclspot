@@ -1297,8 +1297,23 @@ class LoclStore extends ChangeNotifier {
     }
   }
 
-  Future<TripPlan> planTrip(String prompt) async {
-    lastTrip = await TripPlanner(this).plan(prompt);
+  /// Orte im Umkreis um den Standort für "Plan mir den Tag" (Belal 14.12.).
+  List<LoclSpot> spotsWithin(double km) => [
+        for (final s in _spots.values)
+          if (s.hasName && !s.isBlocked && !s.isJunk && !s.isVenue && (s.distanceKm ?? 99) <= km) s,
+      ];
+
+  /// Lädt für größere Umkreise Orte je Kategorie nach (wie Top Spots).
+  Future<void> loadTripPool(double km) async {
+    if (spotsWithin(km).length >= 40 || km <= 2) return;
+    await Future.wait([
+      for (final c in const ['cafe', 'food', 'outdoor', 'bar', 'culture', 'sport', 'nightlife']) loadTopList(c, km),
+    ]).timeout(const Duration(seconds: 12), onTimeout: () => const []);
+  }
+
+  Future<TripPlan> planTrip(String prompt, {double km = 2}) async {
+    await loadTripPool(km);
+    lastTrip = await TripPlanner(this).plan(prompt, km: km);
     notifyListeners();
     return lastTrip!;
   }

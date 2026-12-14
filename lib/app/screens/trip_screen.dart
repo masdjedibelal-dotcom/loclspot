@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
+import '../data/trip_planner.dart';
 import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/common.dart';
@@ -30,6 +31,11 @@ class _TripScreenState extends State<TripScreen> {
   String _when = 'Jetzt';
   final Set<String> _likes = {};
   String _with = 'Mit Freunden';
+  double _km = 2;
+
+  // Belal 14.12.: Umkreis um den eigenen Standort wählen.
+  static const _radii = [('Um die Ecke · 1 km', 1.0, DaleIcons.walk), ('Zu Fuß · 2 km', 2.0, DaleIcons.walk), ('Mit dem Rad · 5 km', 5.0, DaleIcons.route), ('Ganze Stadt · 15 km', 15.0, DaleIcons.car)];
+  final Set<int> _swapping = {};
 
   static const _whens = [('Jetzt', DaleIcons.live), ('Heute Abend', DaleIcons.nightlife), ('Morgen', DaleIcons.today), ('Wochenende', DaleIcons.event)];
   static const _likeOptions = [
@@ -97,7 +103,7 @@ class _TripScreenState extends State<TripScreen> {
     setState(() => _phase = _Phase.loading);
     final prompt = widget.prompt != null && _plan == null && _likes.isEmpty ? widget.prompt!.trim() : _prompt();
     try {
-      final plan = await context.store.planTrip(prompt);
+      final plan = await context.store.planTrip(prompt, km: _km);
       if (mounted) {
         setState(() {
           _plan = plan;
@@ -160,19 +166,26 @@ class _TripScreenState extends State<TripScreen> {
                   onTap: () => setState(() => _likes.contains(l) ? _likes.remove(l) : _likes.add(l)),
                 ),
             ]),
+            _section('Wo?'),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (l, km, i) in _radii) _Chip(label: l, icon: i, selected: _km == km, onTap: () => setState(() => _km = km)),
+            ]),
             _section('Mit wem?'),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final (l, i) in _withs) _Chip(label: l, icon: i, selected: _with == l, onTap: () => setState(() => _with = l)),
             ]),
             _section('Noch was?'),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(18), border: Border.all(color: LoclColors.line)),
+              // Belal 14.12.: gleich groß wie ein Beschreibungsfeld.
               child: TextField(
                 controller: _text,
-                maxLength: 200,
-                maxLines: 3,
-                minLines: 1,
+                maxLength: 300,
+                maxLines: 6,
+                minLines: 4,
+                keyboardType: TextInputType.multiline,
+                textCapitalization: TextCapitalization.sentences,
                 onChanged: (_) => setState(() {}),
                 style: LoclType.text.copyWith(fontSize: 15),
                 decoration: const InputDecoration(
@@ -204,6 +217,32 @@ class _TripScreenState extends State<TripScreen> {
 
   // ------------------------------------------------------------ Ergebnis
 
+  /// Einen Ort im fertigen Plan austauschen, Rest bleibt.
+  Future<void> _swap(int i) async {
+    final plan = _plan;
+    if (plan == null) return;
+    setState(() => _swapping.add(i));
+    final store = context.store;
+    var next = TripPlanner(store).swap(plan, i, km: _km);
+    if (next == null) {
+      await store.loadTripPool(_km < 5 ? 5 : _km);
+      next = TripPlanner(store).swap(plan, i, km: _km < 5 ? 5 : _km);
+    }
+    if (next != null) {
+      final s = next.spotId == null ? null : store.spot(next.spotId!);
+      if (s != null) await store.ensureCovers([s]).timeout(const Duration(seconds: 4), onTimeout: () {});
+    }
+    if (!mounted) return;
+    setState(() {
+      _swapping.remove(i);
+      if (next != null) {
+        final stops = [...plan.stops]..[i] = next;
+        _plan = TripPlan(title: plan.title, prompt: plan.prompt, stops: stops);
+      }
+    });
+    if (next == null) showLoclSnack(context, 'Hier gibt es gerade keinen anderen passenden Ort.');
+  }
+
   Widget _result() {
     final plan = _plan!;
     final bottom = MediaQuery.paddingOf(context).bottom;
@@ -216,18 +255,24 @@ class _TripScreenState extends State<TripScreen> {
               const BackButtonRound(),
               const Spacer(),
               // Belal 14.12.: oben rechts neu planen.
-              LoclButton(
-                label: 'Neu planen',
-                icon: Icons.refresh_rounded,
-                variant: LoclButtonVariant.soft,
+              TextButton(
                 onPressed: () => setState(() => _phase = _Phase.pick),
+                child: Text('Ändern', style: LoclType.textStrong.copyWith(fontSize: 14)),
+              ),
+              const SizedBox(width: 4),
+              // Gleiche Wünsche, neu gemischt.
+              LoclButton(
+                label: 'Neu mischen',
+                icon: Icons.shuffle_rounded,
+                variant: LoclButtonVariant.soft,
+                onPressed: () => unawaited(_run()),
               ),
             ]),
             const SizedBox(height: 14),
             Text(plan.title, style: LoclType.title.copyWith(fontSize: 34, height: 1.05)),
             const SizedBox(height: 8),
             Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final t in [_when, ..._likes, _with])
+              for (final t in [_when, ..._likes, _with, _radii.firstWhere((r) => r.$2 == _km).$1.split(' · ').last])
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(999), border: Border.all(color: LoclColors.line)),
@@ -321,6 +366,26 @@ class _TripScreenState extends State<TripScreen> {
                     child: Stack(fit: StackFit.expand, children: [
                       Container(color: bg, alignment: Alignment.center, child: DaleIcon(categoryIcon(spot?.category ?? 'other'), size: 34, color: fg)),
                       if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                      Positioned(
+                        right: 8,
+                        top: 8,
+                        child: Semantics(
+                          button: true,
+                          label: 'Anderen Ort vorschlagen',
+                          child: GestureDetector(
+                            onTap: _swapping.contains(i) ? null : () => _swap(i),
+                            child: Container(
+                              width: 36,
+                              height: 36,
+                              alignment: Alignment.center,
+                              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                              child: _swapping.contains(i)
+                                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Color(0xFF111111)))
+                                  : const Icon(Icons.shuffle_rounded, size: 18, color: Color(0xFF111111)),
+                            ),
+                          ),
+                        ),
+                      ),
                       Positioned(
                         left: 10,
                         top: 10,

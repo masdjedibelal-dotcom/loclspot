@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Color;
 import '../../design/locl_colors.dart';
@@ -11,20 +12,44 @@ class TripPlanner {
   TripPlanner(this.store);
   final LoclStore store;
 
-  Future<TripPlan> plan(String prompt) async {
+  final _rnd = Random();
+
+  /// Orte im Umkreis, bei jedem Aufruf neu gemischt (Belal 14.12.): aus den
+  /// besseren zwei Dritteln zufällig gezogen, damit jeder Plan anders wird.
+  List<LoclSpot> _pool(double km, {int n = 45}) {
+    final all = store.spotsWithin(km)..sort((a, b) => spotQuality(b).compareTo(spotQuality(a)));
+    final good = all.take(max(n, (all.length * 2 / 3).round())).toList()..shuffle(_rnd);
+    return good.take(n).toList();
+  }
+
+  Future<TripPlan> plan(String prompt, {double km = 2}) async {
+    final pool = _pool(km);
     try {
-      final ai = await _planWithAi(prompt);
+      final ai = await _planWithAi(prompt, pool);
       if (ai != null && ai.stops.isNotEmpty) return ai;
     } catch (e) {
       debugPrint('TripPlanner: KI-Plan fehlgeschlagen, nutze Regelplan: $e');
     }
-    return ruleBased(prompt);
+    return ruleBased(prompt, pool);
+  }
+
+  /// Einen Stopp durch einen anderen Ort der gleichen Art ersetzen
+  /// (Belal 14.12.: einzelne Spots neu mischen). Null, wenn es keinen gibt.
+  TripStop? swap(TripPlan plan, int i, {double km = 2}) {
+    final old = plan.stops[i];
+    final cur = old.spotId == null ? null : store.spot(old.spotId!);
+    final used = {for (final s in plan.stops) s.spotId};
+    final all = store.spotsWithin(km).where((s) => !used.contains(s.id)).toList()..shuffle(_rnd);
+    final pick = all.where((s) => cur != null && s.category == cur.category).firstOrNull ??
+        all.where((s) => s.mood == old.mood).firstOrNull;
+    if (pick == null) return null;
+    return TripStop(time: old.time, kind: old.kind, title: pick.name, spotId: pick.id, mood: pick.mood, note: pick.meta);
   }
 
   /// Plan ohne KI: Kaffee am Morgen, Natur mittags, Markt oder Sport
   /// am Nachmittag, Drinks am Abend.
-  TripPlan ruleBased(String prompt) {
-    final spots = store.namedNearby;
+  TripPlan ruleBased(String prompt, [List<LoclSpot>? pool]) {
+    final spots = pool ?? store.namedNearby;
     final used = <String>{};
     LoclSpot? pick(List<LoclMood> moods) {
       for (final m in moods) {
@@ -56,8 +81,7 @@ class TripPlanner {
 
   static const _days = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 
-  Future<TripPlan?> _planWithAi(String prompt) async {
-    final spots = store.namedNearby.take(50).toList();
+  Future<TripPlan?> _planWithAi(String prompt, List<LoclSpot> spots) async {
     if (spots.length < 2) return null;
     final now = DateTime.now();
     final json = await store.api.planDay(
