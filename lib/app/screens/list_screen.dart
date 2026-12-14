@@ -93,7 +93,7 @@ class _ListScreenState extends State<ListScreen> {
             ],
           ]),
           const SizedBox(height: 6),
-          Text(_public ? 'Alle sehen die Liste und können ihr folgen.' : 'Nur du siehst die Liste.',
+          Text(_public ? 'Alle sehen die Liste und können sie liken.' : 'Nur du siehst die Liste.',
               style: LoclType.meta.copyWith(fontSize: 12)),
           const SizedBox(height: 10),
           LoclButton(
@@ -176,7 +176,7 @@ class _ListScreenState extends State<ListScreen> {
 
   Future<void> _deleteList() async {
     final ok = await showGlassConfirm(context,
-        title: 'Liste löschen?', text: '„${_list.title}“ verschwindet für alle, auch für die, die ihr folgen.', action: 'Löschen');
+        title: 'Liste löschen?', text: '„${_list.title}“ verschwindet für alle, auch für die, die sie mögen.', action: 'Löschen');
     if (ok != true || !mounted) return;
     try {
       await context.store.api.deleteList(_list.id);
@@ -280,11 +280,15 @@ class _ListScreenState extends State<ListScreen> {
             FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.94, end: 1.0).animate(a), child: child)),
       ));
 
+  int _likeDelta = 0;
+  int get _likes => (_list.followers + _likeDelta).clamp(0, 1 << 30);
+
   Future<void> _follow() async {
     if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
+    final was = context.store.followsList(_list.id);
     await context.store.toggleListFollow(_list);
-    setState(() {});
+    setState(() => _likeDelta += was ? -1 : 1);
   }
 
   /// Bis zu drei Bilder der Liste: groß links, zwei klein rechts. Tipp
@@ -389,7 +393,7 @@ class _ListScreenState extends State<ListScreen> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(mine ? 'Deine Liste' : _list.owner.displayName, style: LoclType.textStrong),
-                    Text('${_list.followers} folgen dieser Liste', style: LoclType.meta),
+                    Text(_likes == 0 ? 'Noch keine Likes' : (_likes == 1 ? '1 Person mag das' : '$_likes Leute mögen das'), style: LoclType.meta),
                   ]),
                 ),
                 RoundIconButton(
@@ -414,8 +418,11 @@ class _ListScreenState extends State<ListScreen> {
                 ),
                 if (!mine) ...[
                   const SizedBox(width: 8),
+                  // Belal 14.12.: Listen liken statt folgen, Likes heben die
+                  // Liste im Ranking. Gemochte Listen landen bei "Gemocht".
                   LoclButton(
-                    label: follows ? 'Gefolgt' : 'Folgen',
+                    label: follows ? 'Gefällt dir' : 'Mag ich',
+                    icon: follows ? Icons.favorite_rounded : Icons.favorite_border_rounded,
                     variant: follows ? LoclButtonVariant.soft : LoclButtonVariant.primary,
                     onPressed: _follow,
                   ),

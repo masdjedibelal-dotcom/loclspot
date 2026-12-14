@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'models.dart';
+import 'levels.dart';
 
 /// Alles, was die App vom Backend braucht. Die echte Umsetzung spricht mit
 /// Supabase und den Edge Functions; Tests nutzen eine Attrappe.
@@ -95,6 +96,8 @@ abstract class LoclApi {
   Future<List<LoclPerson>> followingPeople();
   Future<void> setFollow(String personId, bool follow);
   Future<int> followerCount(String personId);
+  /// Freunde · Momente · Aktivitäten (+ Besuche fürs Level), RPC profile_stats.
+  Future<Map<String, ProfileStats>> profileStats(List<String> ids);
   Future<List<String>> visitedSpotIds(String userId);
   Future<List<SpotVisit>> visitsForSpot(String spotId, Set<String> people);
   Future<void> setVisited(String spotId, bool visited, {String? quote});
@@ -609,9 +612,10 @@ class SupabaseLoclApi implements LoclApi {
   Future<List<LoclList>> publicLists({int limit = 30}) async {
     var q = _db.from('lists').select(_listCols).eq('is_public', true);
     if (userId != null) q = q.neq('owner_id', userId!);
-    final data = await q.order('updated_at', ascending: false).limit(limit + 20);
+    final data = await q.order('updated_at', ascending: false).limit(limit * 3);
     // Leere oder fast leere Listen nicht zeigen (wirken wie Datenmüll).
-    return [for (final r in _rows(data)) LoclList.fromJson(r)].where((l) => l.spotIds.length >= 3).take(limit).toList();
+    final lists = [for (final r in _rows(data)) LoclList.fromJson(r)].where((l) => l.spotIds.length >= 3).toList();
+    return rankLists(lists).take(limit).toList();
   }
 
   @override
@@ -1009,6 +1013,17 @@ class SupabaseLoclApi implements LoclApi {
     } else {
       await _db.from('follows').delete().eq('follower_id', uid).eq('followee_id', personId);
     }
+  }
+
+  @override
+  Future<Map<String, ProfileStats>> profileStats(List<String> ids) async {
+    if (ids.isEmpty || userId == null) return {};
+    final rows = _rows(await _db.rpc('profile_stats', params: {'p_ids': ids.take(100).toList()}));
+    int n(Object? v) => (v as num?)?.toInt() ?? 0;
+    return {
+      for (final r in rows)
+        '${r['user_id']}': ProfileStats(moments: n(r['moments']), activities: n(r['activities']), visits: n(r['visits']), friends: n(r['friends'])),
+    };
   }
 
   @override

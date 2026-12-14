@@ -69,6 +69,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final store = context.store;
     if (!store.signedIn) return _guest(context);
     final me = store.me;
+    final stats = store.statsOf(store.userId ?? '');
     // Eigene und zugesagte Aktivitäten (Belal 13.12.).
     final friends = _friends;
     return Scaffold(
@@ -114,9 +115,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   showPeopleSheet(context, title: 'Freunde', people: friends);
                 }
               }),
-              _stat('${store.visited.length}', store.visited.length == 1 ? 'Spot' : 'Spots',
+              // Belal 14.12.: Freunde · Momente · Aktivitäten. Besuchte Spots
+              // zählen nur ins Level, "Wo ich war" bleibt weiter unten.
+              _stat('${stats.moments}', stats.moments == 1 ? 'Moment' : 'Momente',
                   () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
-              _stat('${store.myLists.length}', store.myLists.length == 1 ? 'Liste' : 'Listen', () => LoclRoutes.lists(context)),
+              _stat('${stats.activities}', stats.activities == 1 ? 'Aktivität' : 'Aktivitäten', () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => Scaffold(
+                        backgroundColor: LoclColors.white,
+                        appBar: loclAppBar('Meine Aktivitäten'),
+                        body: ListView(padding: const EdgeInsets.all(16), children: const [MyPlans()]),
+                      )))),
             ]),
             const SizedBox(height: 14),
             GestureDetector(
@@ -125,6 +133,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Flexible(child: Text(me?.name ?? '', style: LoclType.card.copyWith(fontSize: 20), overflow: TextOverflow.ellipsis)),
+                  if (me != null) LevelBadge(person: me),
                   const SizedBox(width: 6),
                   Icon(Icons.edit_outlined, size: 17, color: LoclColors.grey),
                 ]),

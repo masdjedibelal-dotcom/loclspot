@@ -94,6 +94,7 @@ class _PersonScreenState extends State<PersonScreen> {
     final store = context.store;
     final me = store.userId == _p.id;
     final following = store.isFollowing(_p.id);
+    final stats = store.statsOf(_p.id);
     final mine = store.myInterests;
     final shared = _p.interests.where(mine.contains).toList();
     final rest = _p.interests.where((i) => !mine.contains(i)).toList();
@@ -123,17 +124,17 @@ class _PersonScreenState extends State<PersonScreen> {
             const SizedBox(width: 18),
             Expanded(
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-                _Stat(value: _visited.length, label: 'Spots'),
-                _Stat(value: _lists.length, label: 'Listen'),
-                // Keine öffentlichen Follower-Zahlen: stattdessen Gemeinsamkeiten.
-                _Stat(value: context.store.myInterests.intersection({..._p.interests}).length, label: 'Gemeinsam'),
+                // Belal 14.12.: Freunde · Momente · Aktivitäten.
+                _Stat(value: stats.friends, label: stats.friends == 1 ? 'Freund' : 'Freunde'),
+                _Stat(value: stats.moments, label: stats.moments == 1 ? 'Moment' : 'Momente'),
+                _Stat(value: stats.activities, label: stats.activities == 1 ? 'Aktivität' : 'Aktivitäten'),
               ]),
             ),
           ]),
           const SizedBox(height: 12),
           Row(children: [
             Flexible(child: Text(_p.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 19))),
-            ProfileCheck(person: _p, size: 18),
+            LevelBadge(person: _p),
           ]),
           if (_p.bio != null && _p.bio!.trim().isNotEmpty)
             Padding(

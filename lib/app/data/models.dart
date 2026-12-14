@@ -1047,3 +1047,17 @@ String reachText(double? km) {
   final car = (km * 2 + 5).ceil();
   return car >= 90 ? '${(car / 60).round()} Std. mit dem Auto' : '$car Min. mit dem Auto';
 }
+
+
+/// Ranking für Listen (Belal 14.12.): Likes heben eine Liste, Frische zählt
+/// mit. Erwartet die Listen nach Aktualität sortiert (neueste zuerst).
+List<LoclList> rankLists(List<LoclList> byRecency) {
+  final n = byRecency.length;
+  double score(int i) {
+    final l = byRecency[i];
+    final fresh = n <= 1 ? 1.0 : 1 - i / (n - 1); // 1 = neueste
+    return math.log(1 + l.followers) * 2 + fresh * 1.5;
+  }
+  final idx = List<int>.generate(n, (i) => i)..sort((a, b) => score(b).compareTo(score(a)));
+  return [for (final i in idx) byRecency[i]];
+}

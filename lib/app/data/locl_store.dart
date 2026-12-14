@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'locl_api.dart';
 import 'interests.dart';
 import 'models.dart';
+import 'levels.dart';
 import 'push.dart';
 import 'here.dart';
 import 'trip_planner.dart';
@@ -157,6 +158,54 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
   String? get userId => api.userId;
+
+  // ---------- Profil-Zahlen + Level (Belal 14.12.) ----------
+  final Map<String, ProfileStats> _stats = {};
+  final Set<String> _statsWanted = {};
+  Timer? _statsTimer;
+
+  /// Zahlen einer Person; lädt gebündelt nach. Ohne Server-Zahlen Level 1.
+  ProfileStats statsOf(String id) {
+    final local = id == userId ? _myLocalStats : const ProfileStats();
+    final known = _stats[id];
+    if (known == null && userId != null && !_statsWanted.contains(id)) {
+      _statsWanted.add(id);
+      _statsTimer ??= Timer(const Duration(milliseconds: 60), _loadStats);
+    }
+    return known == null ? local : known.atLeast(local);
+  }
+
+  ProfileStats get _myLocalStats => ProfileStats(
+        moments: _moments.where((m) => m.author.id == userId).length,
+        activities: _meetups.where((m) => joinedMeetup(m) && (m.startsAt?.isBefore(DateTime.now()) ?? true)).length,
+        visits: visited.length,
+      );
+
+  Future<void> _loadStats() async {
+    _statsTimer = null;
+    final ids = _statsWanted.where((id) => !_stats.containsKey(id)).toList();
+    if (ids.isEmpty) return;
+    try {
+      _stats.addAll(await api.profileStats(ids));
+      for (final id in ids) {
+        _stats.putIfAbsent(id, () => const ProfileStats());
+      }
+      notifyListeners();
+    } catch (_) {
+      // RPC noch nicht da: still bei Level 1 bzw. lokalen Zahlen bleiben.
+      for (final id in ids) {
+        _stats[id] = const ProfileStats();
+      }
+    }
+  }
+
+  /// Nach eigenem Moment/Aktivität neu laden.
+  void refreshMyStats() {
+    if (userId == null) return;
+    _stats.remove(userId);
+    _statsWanted.remove(userId);
+    statsOf(userId!);
+  }
 
   // ---------- Lesen ----------
   LoclSpot? spot(String id) {
@@ -956,6 +1005,7 @@ class LoclStore extends ChangeNotifier {
       unawaited(api.setVisited(spot.id, true).catchError((_) {}));
     }
     await _loadMoments();
+    refreshMyStats();
     notifyListeners();
   }
 

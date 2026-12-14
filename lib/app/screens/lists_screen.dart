@@ -271,7 +271,7 @@ class _ListsScreenState extends State<ListsScreen> {
               padding: pad,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  for (final t in ['Neu', 'Meine & gefolgt'])
+                  for (final t in ['Neu', 'Meine & gemocht'])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t)),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:mingalive/app/data/locl_api.dart';
 import 'package:mingalive/app/data/models.dart';
+import 'package:mingalive/app/data/levels.dart';
 
 /// Backend-Attrappe für Widget-Tests.
 class FakeLoclApi implements LoclApi {
@@ -241,6 +242,9 @@ class FakeLoclApi implements LoclApi {
   Future<void> setFollow(String personId, bool follow) async => follow ? follows.add(personId) : follows.remove(personId);
   @override
   Future<int> followerCount(String personId) async => 4;
+  @override
+  Future<Map<String, ProfileStats>> profileStats(List<String> ids) async =>
+      {for (final id in ids) id: const ProfileStats(moments: 3, activities: 2, visits: 4, friends: 5)};
   @override
   Future<List<String>> visitedSpotIds(String userId) async => ['s1'];
   @override

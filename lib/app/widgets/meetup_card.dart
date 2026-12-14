@@ -712,7 +712,7 @@ class MeetupPage extends StatelessWidget {
                       child: Text.rich(
                         TextSpan(children: [
                           TextSpan(text: mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 13)),
-                          if (!mine && m.host.complete) WidgetSpan(alignment: PlaceholderAlignment.middle, child: ProfileCheck(person: m.host, size: 14)),
+                          if (!mine) WidgetSpan(alignment: PlaceholderAlignment.middle, child: LevelBadge(person: m.host, compact: true)),
                           TextSpan(
                               text: ' ${mine ? 'hast' : 'hat'} gestartet${friend ? ' · ihr folgt euch' : ''}', style: LoclType.text.copyWith(fontSize: 13)),
                         ]),

@@ -161,7 +161,7 @@ class TopListTile extends StatelessWidget {
 }
 
 /// "Alle" bei den Listen von Leuten: alle Listen (dale und Creator), plus
-/// eigene und gefolgte.
+/// eigene und gemochte.
 class PeopleListsScreen extends StatefulWidget {
   const PeopleListsScreen({super.key, this.mine = false});
   final bool mine;
@@ -171,7 +171,7 @@ class PeopleListsScreen extends StatefulWidget {
 }
 
 class _PeopleListsScreenState extends State<PeopleListsScreen> {
-  late String _tab = widget.mine ? 'Meine & gefolgt' : 'Neu';
+  late String _tab = widget.mine ? 'Meine & gemocht' : 'Neu';
 
   @override
   Widget build(BuildContext context) {
@@ -186,7 +186,7 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
           const TabHeader(title: 'Empfehlungen aus der Community', leading: BackButtonRound()),
           Row(children: [
-            for (final t in ['Neu', 'Meine & gefolgt'])
+            for (final t in ['Neu', 'Meine & gemocht'])
               Padding(padding: const EdgeInsets.only(right: 8), child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t))),
           ]),
           const SizedBox(height: 14),
@@ -201,7 +201,7 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
               const SizedBox(height: 8),
             ],
             if (followed.isNotEmpty) ...[
-              const LoclSectionLabel('Gefolgt'),
+              const LoclSectionLabel('Gemocht'),
               const SizedBox(height: 8),
               ...listGrid(followed),
             ],
