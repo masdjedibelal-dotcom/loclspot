@@ -881,7 +881,7 @@ class _StoryAutoplayState extends State<_StoryAutoplay> {
   /// Belal 14.12.: beim Wechsel schimmerten Symbole durch. Jetzt wird das
   /// nächste Bild erst geladen, das alte bleibt deckend darunter liegen.
   Future<void> _next() async {
-    if (!mounted || widget.urls.length < 2) return;
+    if (!mounted || widget.urls.length < 2 || isCovered(context)) return;
     final url = widget.urls[(_i + 1) % widget.urls.length];
     try {
       await precacheImage(NetImage.provider(url), context);

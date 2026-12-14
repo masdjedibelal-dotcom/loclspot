@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'common.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import 'cards.dart';
@@ -32,7 +33,7 @@ class _LiveWindowState extends State<LiveWindow> {
     super.initState();
     _timer = Timer.periodic(const Duration(seconds: 4), (_) {
       final n = _list.length;
-      if (n < 2 || !_page.hasClients) return;
+      if (n < 2 || !_page.hasClients || !mounted || isCovered(context)) return;
       _page.animateToPage((_i + 1) % n, duration: const Duration(milliseconds: 450), curve: Curves.easeOut);
     });
   }

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'common.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
@@ -280,13 +281,13 @@ class _SpotMapState extends State<SpotMap> {
     if (SpotMap.useGoogle) _buildDots();
     if (SpotMap.useGoogle && widget.rotate) {
       _rotTimer = Timer.periodic(const Duration(seconds: 7), (_) {
-        if (mounted) setState(() => _rot++);
+        if (mounted && !isCovered(context)) setState(() => _rot++);
       });
     }
     if (SpotMap.useGoogle && widget.animate) {
       // Belebte Spots pulsieren, die Heatmap atmet langsam.
       _pulse = Timer.periodic(const Duration(milliseconds: 160), (_) {
-        if (!mounted) return;
+        if (!mounted || isCovered(context)) return;
         setState(() {
           _phase = (_phase + 0.08) % 1;
           _breath = (_breath + 0.025) % 1;

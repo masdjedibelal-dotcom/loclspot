@@ -84,7 +84,7 @@ class ShellScreenState extends State<ShellScreen> {
         Positioned.fill(
           child: NotificationListener<ScrollUpdateNotification>(
             onNotification: _onScroll,
-            child: IndexedStack(index: _tab, children: _pages),
+            child: PauseWhenCovered(child: IndexedStack(index: _tab, children: _pages)),
           ),
         ),
         if (!keyboard)

@@ -242,7 +242,7 @@ class _LiveTickerState extends State<LiveTicker> {
   void initState() {
     super.initState();
     _t = Timer.periodic(const Duration(seconds: 4), (_) {
-      if (mounted && widget.items.length > 1) setState(() => _i++);
+      if (mounted && widget.items.length > 1 && !isCovered(context)) setState(() => _i++);
     });
   }
 

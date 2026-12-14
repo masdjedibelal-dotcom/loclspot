@@ -185,7 +185,7 @@ class _ChatScreenState extends State<ChatScreen> {
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Schließen',
-      barrierColor: const Color(0x33111111),
+      barrierColor: const Color(0x55111111),
       transitionDuration: const Duration(milliseconds: 180),
       pageBuilder: (ctx, _, __) {
         final size = MediaQuery.sizeOf(ctx);

@@ -493,7 +493,7 @@ Future<T?> showGlassMenu<T>(BuildContext anchor, List<GlassMenuItem<T>> items, {
     context: anchor,
     barrierDismissible: true,
     barrierLabel: 'Schließen',
-    barrierColor: Colors.black.withValues(alpha: 0.08),
+    barrierColor: Colors.black.withValues(alpha: 0.2),
     transitionDuration: const Duration(milliseconds: 160),
     pageBuilder: (ctx, _, __) {
       final screen = MediaQuery.sizeOf(ctx);
@@ -536,6 +536,21 @@ Future<T?> showGlassMenu<T>(BuildContext anchor, List<GlassMenuItem<T>> items, {
   );
 }
 
+/// Belal 14.12.: Liegt ein Blatt, Menü oder eine andere Seite über diesem
+/// Inhalt, läuft im Hintergrund nichts weiter (Laufbänder, Storys, Puls).
+/// Timer fragen das vor jedem Schritt ab.
+bool isCovered(BuildContext context) =>
+    ModalRoute.isCurrentOf(context) == false || !TickerMode.valuesOf(context).enabled;
+
+/// Hält Animationen im Hintergrund an, solange etwas darüber offen ist.
+class PauseWhenCovered extends StatelessWidget {
+  const PauseWhenCovered({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) =>
+      TickerMode(enabled: ModalRoute.isCurrentOf(context) ?? true, child: child);
+}
+
 /// Blatt von unten in Liquid Glass.
 Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder builder, bool scrollControlled = true}) =>
     showModalBottomSheet<T>(
@@ -543,7 +558,8 @@ Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder build
       isScrollControlled: scrollControlled,
       backgroundColor: Colors.transparent,
       showDragHandle: false,
-      barrierColor: Colors.black.withValues(alpha: 0.25),
+      // Hintergrund deutlich abdunkeln, wie bei anderen Apps.
+      barrierColor: Colors.black.withValues(alpha: 0.45),
       builder: (c) => LoclGlass(
         borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -606,7 +622,7 @@ Future<bool> showGlassConfirm(BuildContext context,
     context: context,
     barrierDismissible: true,
     barrierLabel: cancel,
-    barrierColor: Colors.black.withValues(alpha: 0.25),
+    barrierColor: Colors.black.withValues(alpha: 0.45),
     transitionDuration: const Duration(milliseconds: 180),
     transitionBuilder: (c, a, _, child) => FadeTransition(
       opacity: a,
