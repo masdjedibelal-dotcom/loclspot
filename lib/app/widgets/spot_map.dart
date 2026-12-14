@@ -91,6 +91,7 @@ class SpotMap extends StatefulWidget {
     this.prefer = const [],
     this.showAll = false,
     this.onAreaChanged,
+    this.onLoadArea,
     this.onVisible,
     this.searchButton = false,
     this.me,
@@ -147,6 +148,11 @@ class SpotMap extends StatefulWidget {
   /// (Profil "Wo ich war").
   final bool showAll;
   final void Function(double lat, double lng)? onAreaChanged;
+
+  /// "Hier schauen" (Belal 14.12.): lädt die Orte im sichtbaren Ausschnitt
+  /// (Süd, West, Nord, Ost). Bis das fertig ist, bleiben die alten Pins
+  /// stehen; dann kommen alle neuen zusammen mit kurzem Einblenden.
+  final Future<void> Function(double south, double west, double north, double east)? onLoadArea;
   final ValueChanged<List<LoclSpot>>? onVisible;
 
   /// Eigener Avatar statt des blauen Punkts.
@@ -350,6 +356,7 @@ class _SpotMapState extends State<SpotMap> {
   void dispose() {
     _pulse?.cancel();
     _rotTimer?.cancel();
+    _fadeTimer?.cancel();
     super.dispose();
   }
 
@@ -696,23 +703,106 @@ class _SpotMapState extends State<SpotMap> {
   /// Meter pro Bildschirmpunkt beim aktuellen Zoom.
   double _mPerPx(double lat) => 156543.03392 * math.cos(lat * math.pi / 180) / math.pow(2, _zoom);
 
-  void _searchHere() {
+  /// Während "Hier schauen" lädt: diese Pins bleiben stehen (kein Nachploppen).
+  List<LoclSpot>? _held;
+  bool _loadingArea = false;
+
+  /// Neu eingeblendete Pins und wann das Einblenden begann.
+  Set<String> _fadeIds = {};
+  DateTime? _fadeStart;
+  Timer? _fadeTimer;
+  static const _fadeMs = 280;
+
+  double _alpha(String id) {
+    final t0 = _fadeStart;
+    if (t0 == null || !_fadeIds.contains(id)) return 1;
+    return (DateTime.now().difference(t0).inMilliseconds / _fadeMs).clamp(0.0, 1.0);
+  }
+
+  Future<void> _searchHere() async {
     final p = _pending;
-    if (p == null) return;
-    setState(() {
-      _bounds = p;
-      _pending = null;
-    });
+    if (p == null || _loadingArea) return;
     final c = ((p.northeast.latitude + p.southwest.latitude) / 2, (p.northeast.longitude + p.southwest.longitude) / 2);
     _lastCenter = c;
-    widget.onAreaChanged?.call(c.$1, c.$2);
-    widget.onVisible?.call(_visible());
+    final load = widget.onLoadArea;
+    if (load == null) {
+      setState(() {
+        _bounds = p;
+        _pending = null;
+      });
+      widget.onAreaChanged?.call(c.$1, c.$2);
+      widget.onVisible?.call(_visible());
+      return;
+    }
+    // Belal 14.12.: erst alles laden (Orte im Ausschnitt, Namen, Titelbilder),
+    // dann die Pins auf einmal zeigen. Vorher ploppten sie einzeln auf.
+    final before = _visible();
+    setState(() {
+      _held = before;
+      _loadingArea = true;
+    });
+    try {
+      await load(p.southwest.latitude, p.southwest.longitude, p.northeast.latitude, p.northeast.longitude)
+          .timeout(const Duration(seconds: 8));
+    } catch (_) {
+      // Zu langsam oder offline: zeigen, was da ist.
+    }
+    if (!mounted) return;
+    // Ein Bild warten, damit die Seite die neuen Orte schon weitergereicht hat.
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    _bounds = p;
+    _pending = null;
+    final next = _visible();
+    await _prepareIcons(next).timeout(const Duration(seconds: 3), onTimeout: () {});
+    if (!mounted) return;
+    final old = {for (final x in before) x.id};
+    for (final x in next) {
+      // Ohne Foto nicht extra warten: alle kommen gleichzeitig.
+      _noImgSince[x.id] = DateTime(2000);
+    }
+    setState(() {
+      _held = null;
+      _loadingArea = false;
+      _fadeIds = {for (final x in next) if (!old.contains(x.id)) x.id};
+      _fadeStart = DateTime.now();
+    });
+    _fadeTimer?.cancel();
+    _fadeTimer = Timer.periodic(const Duration(milliseconds: 40), (t) {
+      if (!mounted) return t.cancel();
+      final done = DateTime.now().difference(_fadeStart!).inMilliseconds >= _fadeMs;
+      setState(() {
+        if (done) _fadeIds = {};
+      });
+      if (done) t.cancel();
+    });
+    _shownKey = next.map((x) => x.id).join(',');
+    widget.onVisible?.call(next);
+  }
+
+  /// Zeichnet die Pin-Symbole vorab, damit alle gleichzeitig erscheinen.
+  Future<void> _prepareIcons(List<LoclSpot> shown) async {
+    final jobs = <Future<void>>[];
+    for (final s in shown) {
+      final d = widget.pins[s.id] ?? const SpotPinData();
+      for (final f in [false, true]) {
+        final k = '${s.id}|${s.name}|${d.key}|$f';
+        if (_pinIcons.containsKey(k) || !_pinAsked.add(k)) continue;
+        jobs.add(_spotIcon(s, d, focused: f).then((i) => _pinIcons[k] = i));
+      }
+      for (final p in _spotFriends(s)) {
+        final k = _fk(p);
+        if (!_friendAsked.add(k)) continue;
+        jobs.add(_buildFriend(p).then((i) => _friendIcons[k] = i));
+      }
+    }
+    await Future.wait(jobs);
   }
 
   Future<void> _idle() async {
     final ctrl = _ctrl;
     if (ctrl == null) return;
-    if (DateTime.now().isBefore(_frozenUntil)) return;
+    if (DateTime.now().isBefore(_frozenUntil) || _loadingArea) return;
     final b = await ctrl.getVisibleRegion();
     if (!mounted) return;
     final c = ((b.northeast.latitude + b.southwest.latitude) / 2, (b.northeast.longitude + b.southwest.longitude) / 2);
@@ -916,7 +1006,9 @@ class _SpotMapState extends State<SpotMap> {
     final hl = widget._hl;
     if (hl != null && !out.any((o) => o.id == hl)) {
       final h = located.where((x) => x.id == hl).firstOrNull;
-      if (h != null) {
+      // Belal 14.12.: nur, wenn er im Ausschnitt liegt. Sonst rutschte nach
+      // "Hier schauen" ein Ort aus der alten Gegend mit ins Karussell.
+      if (h != null && (b == null || b.contains(gm.LatLng(h.lat!, h.lng!)))) {
         out.removeWhere((o) => (o.lat! - h.lat!).abs() < dLat && (o.lng! - h.lng!).abs() < dLng);
         out.add(h);
       }
@@ -941,10 +1033,10 @@ class _SpotMapState extends State<SpotMap> {
     if (!SpotMap.useGoogle) {
       return _DrawnMap(spots: located.isEmpty ? widget.spots : located, onSpotTap: widget.onSpotTap);
     }
-    final shown = _visible();
+    final shown = _held ?? _visible();
     // Wer die sichtbaren Pins kennt (Karussell unten), erfährt jede Änderung.
     final shownKey = shown.map((x) => x.id).join(',');
-    if (shownKey != _shownKey && _bounds != null) {
+    if (_held == null && shownKey != _shownKey && _bounds != null) {
       _shownKey = shownKey;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) widget.onVisible?.call(shown);
@@ -1067,6 +1159,7 @@ class _SpotMapState extends State<SpotMap> {
                 markerId: gm.MarkerId(s.id),
                 position: gm.LatLng(s.lat!, s.lng!),
                 icon: icon,
+                alpha: _alpha(s.id),
                 anchor: const Offset(0.5, 1),
                 zIndexInt:
                     s.id == widget._hl ? 9 : 2 + ((widget.pins[s.id]?.friends.isNotEmpty ?? false) ? 2 : 0) + ((widget.pins[s.id]?.count ?? 0) > 0 ? 1 : 0),
@@ -1092,6 +1185,7 @@ class _SpotMapState extends State<SpotMap> {
                   position: gm.LatLng(s.lat!,
                       s.lng! + (i == 0 ? -1 : 1) * _mPerPx(s.lat!) * (_isPill(widget.pins[s.id]) ? 80 : 44) / (111320 * math.cos(s.lat! * math.pi / 180))),
                   icon: icon,
+                  alpha: _alpha(s.id),
                   anchor: const Offset(0.5, 1),
                   zIndexInt: 7,
                   onTap: widget.onFriendTap == null ? null : () => widget.onFriendTap!(p),
@@ -1148,7 +1242,10 @@ class _SpotMapState extends State<SpotMap> {
                           boxShadow: const [BoxShadow(color: Color(0x33111111), blurRadius: 14, offset: Offset(0, 6))],
                         ),
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.refresh_rounded, size: 18, color: LoclColors.white),
+                          if (_loadingArea)
+                            SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2, color: LoclColors.white))
+                          else
+                            Icon(Icons.refresh_rounded, size: 18, color: LoclColors.white),
                           const SizedBox(width: 6),
                           Text('Hier schauen', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.white)),
                         ]),

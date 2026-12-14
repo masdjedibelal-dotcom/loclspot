@@ -224,6 +224,31 @@ double topScore(LoclSpot s) {
   return count + stars - (r < 4.2 ? 3 : 0);
 }
 
+/// Wie lohnend ein Ort als Ziel ist, wenn gerade wenig los ist (Belal
+/// 14.12.: dann die besten Spots der Gegend, nicht irgendwelche).
+/// Sterne mal Bewertungsanzahl: Bayes-Sterne (wenige Stimmen zählen wenig)
+/// mal log10(Stimmen). 4,7 bei 3.000 Stimmen ≈ 7, 4,7 bei 30 ≈ 1,
+/// 4,1 bei 3.000 ≈ 2. Dazu: Ziel-Arten (Bar, Café, Biergarten, Bühne,
+/// Museum …) vorne, normale Restaurants etwas hinten; unter 4,0 deutlich ab.
+double destinationScore(LoclSpot s) {
+  final r = s.info?.rating;
+  final v = s.info?.ratingCount ?? 0;
+  if (r == null || v < 10) return 0;
+  const m = 150.0, c = 4.0;
+  final bayes = (v * r + m * c) / (v + m);
+  final stars = ((bayes - 3.9) / 0.9).clamp(0.0, 1.0);
+  final reviews = math.log(v + 1) / math.ln10; // 100 → 2, 1.000 → 3, 10.000 → 4
+  final t = s.info?.type ?? '';
+  final kind = LoclSpot._doTypes.contains(t) || LoclSpot._goTypes.contains(t)
+      ? 2.0
+      : switch (s.category) {
+          'bar' || 'cafe' || 'culture' || 'nightlife' || 'sport' => 1.0,
+          'food' => -1.0,
+          _ => 0.0,
+        };
+  return stars * reviews * 2.5 + kind - (r < 4.0 ? 4 : 0);
+}
+
 /// Google-Typen, die nie in Feed, Karte oder Listen stehen (Belal 13.12.:
 /// "kein 0815"). Über die Suche bleiben sie auffindbar.
 const junkTypes = {

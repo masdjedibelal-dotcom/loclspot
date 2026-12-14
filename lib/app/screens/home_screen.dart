@@ -588,12 +588,20 @@ class _HomeScreenState extends State<HomeScreen> {
       animate: !mini,
       searchButton: !mini,
       onSpotTap: (s) => mini ? _miniPick(s) : _pickSpot(s),
-      rank: live.rank,
+      // Belal 14.12.: ist wenig los, stehen die besten Ziele der Gegend vorne
+      // (Sterne mal Bewertungen, Bar/Café/Bühne vor Restaurant), nicht irgendwelche.
+      rank: (s) => live.rank(s) + destinationScore(s) * 3,
       onAreaChanged: mini
           ? null
           : (la, ln) {
               _newArea = true;
               store.exploreArea(la, ln);
+            },
+      onLoadArea: mini
+          ? null
+          : (south, west, north, east) {
+              _newArea = true;
+              return store.loadBox(south, west, north, east);
             },
       onVisible: mini
           ? null
