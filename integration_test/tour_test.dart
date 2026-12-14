@@ -18,6 +18,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:mingalive/app/data/cached_http.dart';
 import 'package:mingalive/app/data/locl_store.dart';
+import 'package:mingalive/app/data/push.dart';
 import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:mingalive/app/routes.dart';
@@ -145,7 +146,18 @@ Future<bool> _tap(Finder f, String what) async {
 
 Future<void> _tab(String label) async {
   await _home();
-  await _tap(find.bySemanticsLabel(label).last, 'Tab $label');
+  const tabs = {'Home': ShellTab.home, 'Entdecken': ShellTab.discover, 'Community': ShellTab.community, 'Profil': ShellTab.profile};
+  // Erst echt antippen (prüft die Tab-Leiste), sonst direkt umschalten.
+  final f = find.bySemanticsLabel(label);
+  if (f.evaluate().isNotEmpty) {
+    await _t.tap(f.last, warnIfMissed: false);
+    await _wait(800);
+  }
+  final st = _t.state<ShellScreenState>(_shell);
+  if (st.tab != tabs[label]!.index) {
+    _log('TAB-LEISTE [$_mode]: Antippen von "$label" hat nicht umgeschaltet');
+    st.selectTab(tabs[label]!.index);
+  }
   await _wait(800);
 }
 
@@ -188,6 +200,17 @@ void main() {
   testWidgets('Rundgang', (tester) async {
     _t = tester;
     final sw = Stopwatch()..start();
+    PushService.skipPrompt = true;
+    final orig = FlutterError.onError;
+    final seen = <String>{};
+    FlutterError.onError = (d) {
+      final head = d.exceptionAsString().split('\n').first;
+      if (seen.add(head)) {
+        final st = (d.stack?.toString() ?? '').split('\n').where((l) => l.contains('package:mingalive')).take(4).join(' | ');
+        _log('DETAIL [$_mode]: $head ${d.context ?? ''} @ $st');
+      }
+      orig?.call(d);
+    };
     SharedPreferences.setMockInitialValues({'invite_clipboard_checked': true});
     await Supabase.initialize(url: AppConfig.supabaseUrl, anonKey: AppConfig.supabaseAnonKey, httpClient: CachedClient());
     SupabaseGate.enabled = true;
@@ -245,6 +268,14 @@ void main() {
         await _tap(find.text('Los geht\'s'), 'Los geht\'s');
       }
       await _waitLoaded(store, maxS: 25);
+      // Einführungs-Tour (4 Schritte auf dem Home).
+      for (var i = 0; i < 6; i++) {
+        await _wait(1500);
+        if (find.text('Überspringen').evaluate().isEmpty) break;
+        await _shot('04-tour-${i + 1}', settleMs: 600);
+        final next = find.text('Weiter').evaluate().isNotEmpty ? find.text('Weiter') : find.text("Los geht's");
+        await _tap(next, 'Tour weiter');
+      }
     });
 
     if (_shell.evaluate().isEmpty) {
@@ -265,6 +296,12 @@ void main() {
     await _tour(store, full: false);
     LoclTheme.dark.value = false;
     _mode = 'hell';
+    await _wait(1000);
+    // Zum Schluss, weil iOS dabei nach der Kamera fragt.
+    await _step('Kamera', () async {
+      unawaited(LoclRoutes.camera(_ctx));
+      await _shot('91-kamera', settleMs: 2500);
+    });
 
     // Aufräumen: Aktivität wieder verlassen.
     if (_joined != null) {
@@ -485,12 +522,6 @@ Future<void> _tour(LoclStore store, {required bool full}) async {
     await _shot('90-moment', settleMs: 3000);
   });
 
-  if (full) {
-    await _step('Kamera', () async {
-      unawaited(LoclRoutes.camera(_ctx));
-      await _shot('91-kamera', settleMs: 2500);
-    });
-  }
   await _tab('Home');
 }
 

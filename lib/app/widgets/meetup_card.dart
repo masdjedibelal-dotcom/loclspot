@@ -485,6 +485,9 @@ void afterJoin(BuildContext context, LoclMeetup m) {
   if (g == null || store.isMember(g.id)) return;
   messenger.showSnackBar(SnackBar(
     duration: const Duration(seconds: 6),
+    // Mit Knopf bliebe die Leiste sonst stehen, bis man sie wegwischt, und
+    // verdeckt die Tab-Leiste (Simulator-Test 14.12.).
+    persist: false,
     content: Text('Lust auf die Gruppe „${g.name}“?'),
     action: SnackBarAction(label: 'Ansehen', onPressed: () => LoclRoutes.group(context, g)),
   ));

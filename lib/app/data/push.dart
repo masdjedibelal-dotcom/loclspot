@@ -67,8 +67,12 @@ class PushService {
     }
   }
 
+  /// Nur für den Simulator-Rundgang: keine System-Abfrage, die Bilder verdeckt.
+  static bool skipPrompt = false;
+
   /// Nach der ersten Zusage einmal nach Mitteilungen fragen (K17).
   static Future<void> askAfterJoin() async {
+    if (skipPrompt) return;
     if (await status() == 'notDetermined') await requestNow();
   }
 
