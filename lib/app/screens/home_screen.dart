@@ -57,6 +57,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Karussell wird gerade an die sichtbaren Pins angepasst (kein Wisch).
   bool _syncingPages = false;
   final _pages = PageController(viewportFraction: 0.8);
+  // Belal 14.12.: Karussell unter der Mini-Karte rastet ein wie auf der großen Karte.
+  final _miniPages = PageController(viewportFraction: 0.78);
 
   /// Spots, die gerade als Pin auf der Karte stehen (Reihenfolge der Karte).
   List<String>? _shown;
@@ -173,6 +175,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _pages.dispose();
+    _miniPages.dispose();
     _scroll.dispose();
     homeMapOpen.value = false;
     super.dispose();
@@ -536,6 +539,14 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ---------------------------------------------------------------- Karte
 
+  /// Pin auf der Mini-Karte: Karussell fährt zur passenden Karte, sonst große Karte.
+  void _miniPick(LoclSpot s) {
+    final i = _cardIds.take(5).toList().indexOf(s.id);
+    if (i < 0 || !_miniPages.hasClients) return _setFeed(false);
+    setState(() => _miniSel = s.id);
+    _miniPages.animateToPage(i, duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic);
+  }
+
   Widget _map(LiveNow live, {required bool mini, EdgeInsets padding = EdgeInsets.zero}) {
     final store = context.store;
     return SpotMap(
@@ -566,8 +577,8 @@ class _HomeScreenState extends State<HomeScreen> {
       center: (store.lat, store.lng),
       me: store.me,
       myPosition: store.hasLocation ? (store.lat, store.lng) : null,
-      focus: mini ? null : _focus,
-      highlight: mini ? _miniSel : (_focus ?? _shown?.firstOrNull),
+      focus: mini ? _miniSel : _focus,
+      highlight: mini ? (_miniSel ?? _cardIds.firstOrNull) : (_focus ?? _shown?.firstOrNull),
       padding: padding,
       // Mini-Karte: die ersten 5 Orte; groß dieselben plus mehr (Belal 13.12.).
       maxPins: mini ? 5 : 14,
@@ -576,7 +587,7 @@ class _HomeScreenState extends State<HomeScreen> {
       prefer: mini ? _cardIds : _homeIds,
       animate: !mini,
       searchButton: !mini,
-      onSpotTap: (s) => mini ? _setFeed(false) : _pickSpot(s),
+      onSpotTap: (s) => mini ? _miniPick(s) : _pickSpot(s),
       rank: live.rank,
       onAreaChanged: mini
           ? null
@@ -862,17 +873,58 @@ class _HomeScreenState extends State<HomeScreen> {
               else
                 SizedBox(
                   height: textScaled(context, 156),
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-                    children: [
-                      for (final s in places.take(5))
-                        Padding(
-                          padding: const EdgeInsets.only(right: 10),
+                  child: Builder(builder: (_) {
+                    final shown = places.take(5).toList();
+                    final more = places.length > 5;
+                    return PageView.builder(
+                      controller: _miniPages,
+                      padEnds: false,
+                      itemCount: shown.length + (more ? 1 : 0),
+                      onPageChanged: (i) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _miniSel = i < shown.length ? shown[i].id : null);
+                      },
+                      itemBuilder: (_, i) {
+                        final pad = EdgeInsets.only(left: i == 0 ? 14 : 5, right: 5, top: 12);
+                        if (i >= shown.length) {
+                          // Belal 14.12.: hinten "Mehr sehen" → große Karte.
+                          return Padding(
+                            padding: pad,
+                            child: Semantics(
+                              button: true,
+                              label: 'Mehr auf der Karte sehen',
+                              excludeSemantics: true,
+                              child: Pressable(
+                                onTap: () {
+                                  _focus = _miniSel;
+                                  _setFeed(false);
+                                },
+                                child: Container(
+                                  decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(20)),
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                    DaleIcon(DaleIcons.map, size: 30, color: LoclColors.pureWhite),
+                                    const SizedBox(height: 8),
+                                    Text('Mehr sehen',
+                                        textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 14)),
+                                    Text('+${places.length - 5} auf der Karte',
+                                        textAlign: TextAlign.center,
+                                        style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 12)),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                        final s = shown[i];
+                        return Padding(
+                          padding: pad,
                           child: PlaceCard(
                             spot: s,
                             live: live,
+                            width: double.infinity,
                             nameLines: 2,
+                            selected: s.id == (_miniSel ?? shown.first.id),
                             reason: best.contains(s.id) ? 'Beliebt' : null,
                             onStart: best.contains(s.id) ? () => startMeetup(context, s) : null,
                             onTap: () {
@@ -880,39 +932,10 @@ class _HomeScreenState extends State<HomeScreen> {
                               showPlaceSheet(context, s, onOpen: () => LoclRoutes.spot(context, s));
                             },
                           ),
-                        ),
-                      // Belal 14.12.: hinten "Mehr sehen" → große Karte.
-                      if (places.length > 5)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 10),
-                          child: Semantics(
-                            button: true,
-                            label: 'Mehr auf der Karte sehen',
-                            excludeSemantics: true,
-                            child: Pressable(
-                              onTap: () {
-                                _focus = _miniSel;
-                                _setFeed(false);
-                              },
-                              child: Container(
-                                width: 130,
-                                decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(20)),
-                                padding: const EdgeInsets.all(14),
-                                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                                  DaleIcon(DaleIcons.map, size: 30, color: LoclColors.pureWhite),
-                                  const SizedBox(height: 8),
-                                  Text('Mehr sehen',
-                                      textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 14)),
-                                  Text('+${places.length - 5} auf der Karte',
-                                      textAlign: TextAlign.center,
-                                      style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 12)),
-                                ]),
-                              ),
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
+                        );
+                      },
+                    );
+                  }),
                 ),
               // ------------------------------------------------- Mach mit
               // Belal 14.12.: keine Überschrift, nur "Alle"; Starten gibt es erst dort.
