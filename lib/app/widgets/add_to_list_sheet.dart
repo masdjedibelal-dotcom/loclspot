@@ -76,7 +76,8 @@ class _AddToListSheetState extends State<_AddToListSheet> {
   void _create() {
     final title = _name.text.trim();
     if (title.isEmpty || _busy) return;
-    _add(() => context.store.createList(title));
+    // Schnell aus dem Spot heraus: ohne Entwurf, gleich öffentlich wie bisher.
+    _add(() => context.store.createList(title, isPublic: true));
   }
 
   @override

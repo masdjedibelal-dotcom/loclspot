@@ -27,7 +27,7 @@ class LoclRoutes {
       Navigator.of(c, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => page, fullscreenDialog: fullscreen));
 
   static Future<void> spot(BuildContext c, LoclSpot s) => _push(c, SpotScreen(spot: s));
-  static Future<void> list(BuildContext c, LoclList l) => _push(c, ListScreen(list: l));
+  static Future<void> list(BuildContext c, LoclList l, {bool draft = false}) => _push(c, ListScreen(list: l, draft: draft));
   static Future<void> event(BuildContext c, LoclEvent e) => _push(c, EventScreen(event: e));
   static Future<void> group(BuildContext c, LoclGroup g) => _push(c, GroupScreen(group: g));
   static Future<void> person(BuildContext c, LoclPerson p) => _push(c, PersonScreen(person: p));

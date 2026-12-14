@@ -454,7 +454,8 @@ Future<void> createNewList(BuildContext context) async {
   if (r == null || !context.mounted) return;
   try {
     final l = await context.store.createList(r.$1);
-    if (context.mounted) LoclRoutes.list(context, l);
+    // Belal 14.12.: erst bearbeiten, dann veröffentlichen.
+    if (context.mounted) LoclRoutes.list(context, l, draft: true);
   } catch (_) {
     if (context.mounted) showLoclSnack(context, 'Die Liste konnte nicht angelegt werden.');
   }

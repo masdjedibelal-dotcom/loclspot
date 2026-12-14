@@ -65,9 +65,9 @@ abstract class LoclApi {
   Future<List<LoclList>> followedLists();
   Future<List<LoclList>> publicLists({int limit = 30});
   Future<LoclList?> list(String id);
-  Future<LoclList> createList(String title, {String? description});
+  Future<LoclList> createList(String title, {String? description, bool isPublic = false});
   Future<void> addToList(String listId, String spotId);
-  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false});
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false, bool? isPublic});
   Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media});
   Future<String> uploadListMedia(List<int> bytes, String mime);
   Future<void> removeFromList(String listId, String spotId);
@@ -621,18 +621,21 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<LoclList> createList(String title, {String? description}) async {
+  Future<LoclList> createList(String title, {String? description, bool isPublic = false}) async {
+    // Belal 14.12.: neue Listen sind erst privat (Entwurf), bis man sie veröffentlicht.
     final data = await _db.from('lists').insert({
       'owner_id': _uid,
       'title': title.trim(),
       'description': description,
+      'is_public': isPublic,
     }).select(_listCols).single();
     return LoclList.fromJson(Map<String, dynamic>.from(data));
   }
 
   @override
-  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false}) async {
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false, bool? isPublic}) async {
     await _db.from('lists').update({
+      if (isPublic != null) 'is_public': isPublic,
       if (title != null) 'title': title.trim(),
       if (description != null) 'description': description.trim().isEmpty ? null : description.trim(),
       if (coverUrl != null || clearCover) 'cover_url': clearCover ? null : coverUrl,

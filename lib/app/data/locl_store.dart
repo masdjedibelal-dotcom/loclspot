@@ -1012,8 +1012,8 @@ class LoclStore extends ChangeNotifier {
     return e;
   }
 
-  Future<LoclList> createList(String title) async {
-    final l = await api.createList(title);
+  Future<LoclList> createList(String title, {bool isPublic = false}) async {
+    final l = await api.createList(title, isPublic: isPublic);
     myLists = [l, ...myLists];
     notifyListeners();
     return l;

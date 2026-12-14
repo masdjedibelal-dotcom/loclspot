@@ -13,8 +13,11 @@ import '../data/start_areas.dart';
 
 /// Eine Liste mit ihren Spots in Reihenfolge.
 class ListScreen extends StatefulWidget {
-  const ListScreen({super.key, required this.list});
+  const ListScreen({super.key, required this.list, this.draft = false});
   final LoclList list;
+
+  /// Gerade neu angelegt: erst bearbeiten, unten "Veröffentlichen" (Belal 14.12.).
+  final bool draft;
 
   /// Langsamer Zoom im Magazin (in Tests aus).
   static bool animate = true;
@@ -28,6 +31,79 @@ class _ListScreenState extends State<ListScreen> {
   List<LoclSpot> _spots = [];
   bool _loading = true;
   bool _sorting = false;
+  late bool _draft = widget.draft;
+  late bool _public = true;
+
+  /// Öffentlich (alle sehen sie) oder privat (nur du) speichern.
+  Future<void> _publish() async {
+    try {
+      await context.store.api.updateList(_list.id, isPublic: _public);
+      if (!mounted) return;
+      setState(() {
+        _draft = false;
+        _list = LoclList(
+          id: _list.id,
+          title: _list.title,
+          owner: _list.owner,
+          description: _list.description,
+          spotIds: _list.spotIds,
+          isPublic: _public,
+          followers: _list.followers,
+          coverUrl: _list.coverUrl,
+          entries: _list.entries,
+        );
+      });
+      unawaited(context.store.refreshMyLists());
+      showLoclSnack(context, _public ? 'Liste ist veröffentlicht.' : 'Liste ist privat gespeichert.');
+    } catch (_) {
+      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
+    }
+  }
+
+  Widget _publishBar() => Container(
+        padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.paddingOf(context).bottom + 12),
+        decoration: BoxDecoration(
+          color: LoclColors.white,
+          border: Border(top: BorderSide(color: LoclColors.line)),
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            for (final (pub, label, icon) in [(true, 'Öffentlich', Icons.public_rounded), (false, 'Privat', Icons.lock_outline_rounded)]) ...[
+              Expanded(
+                child: Pressable(
+                  onTap: () => setState(() => _public = pub),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    height: 40,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: _public == pub ? const Color(0xFF111111) : LoclColors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: _public == pub ? const Color(0xFF111111) : LoclColors.line),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(icon, size: 18, color: _public == pub ? Colors.white : LoclColors.ink),
+                      const SizedBox(width: 6),
+                      Text(label, style: LoclType.textStrong.copyWith(fontSize: 14, color: _public == pub ? Colors.white : LoclColors.ink)),
+                    ]),
+                  ),
+                ),
+              ),
+              if (pub) const SizedBox(width: 8),
+            ],
+          ]),
+          const SizedBox(height: 6),
+          Text(_public ? 'Alle sehen die Liste und können ihr folgen.' : 'Nur du siehst die Liste.',
+              style: LoclType.meta.copyWith(fontSize: 12)),
+          const SizedBox(height: 10),
+          LoclButton(
+            label: _public ? 'Veröffentlichen' : 'Privat speichern',
+            icon: _public ? Icons.send_rounded : Icons.check_rounded,
+            expand: true,
+            onPressed: _spots.isEmpty ? null : _publish,
+          ),
+        ]),
+      );
 
   @override
   void initState() {
@@ -116,6 +192,7 @@ class _ListScreenState extends State<ListScreen> {
   Future<void> _editList() async {
     final title = TextEditingController(text: _list.title);
     final desc = TextEditingController(text: _list.description ?? '');
+    var pub = _list.isPublic;
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -138,6 +215,19 @@ class _ListScreenState extends State<ListScreen> {
               textCapitalization: TextCapitalization.sentences,
               decoration: loclInput('Beschreibung', hint: 'Worum geht es in der Liste?'),
             ),
+            // Belal 14.12.: öffentlich oder privat (nicht im Entwurf, dort unten wählen).
+            if (!_draft)
+              StatefulBuilder(
+                builder: (_, set) => SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  value: pub,
+                  activeTrackColor: LoclColors.pink,
+                  onChanged: (v) => set(() => pub = v),
+                  secondary: Icon(pub ? Icons.public_rounded : Icons.lock_outline_rounded),
+                  title: Text(pub ? 'Öffentlich' : 'Privat', style: LoclType.menu),
+                  subtitle: Text(pub ? 'Alle sehen die Liste' : 'Nur du siehst die Liste', style: LoclType.meta),
+                ),
+              ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.add_photo_alternate_outlined),
@@ -164,7 +254,7 @@ class _ListScreenState extends State<ListScreen> {
     );
     if (ok == true && title.text.trim().isNotEmpty && mounted) {
       try {
-        await context.store.api.updateList(_list.id, title: title.text.trim(), description: desc.text);
+        await context.store.api.updateList(_list.id, title: title.text.trim(), description: desc.text, isPublic: _draft ? null : pub);
         await _load();
         if (mounted) unawaited(context.store.refreshMyLists());
       } catch (_) {
@@ -264,6 +354,7 @@ class _ListScreenState extends State<ListScreen> {
     final cover = _list.coverUrl ?? (_spots.isNotEmpty ? store.coverFor(_spots.first) : null);
     return Scaffold(
       backgroundColor: LoclColors.white,
+      bottomNavigationBar: _draft && mine ? _publishBar() : null,
       body: Stack(children: [
         ListView(padding: EdgeInsets.zero, children: [
           // Kopf (Belal 13.12.): erst Titel, dann Beschreibung, dann die
@@ -277,7 +368,7 @@ class _ListScreenState extends State<ListScreen> {
             ),
             padding: EdgeInsets.fromLTRB(20, top + 68, 20, 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Liste · ${plural(_list.spotIds.length, 'Spot', 'Spots')}',
+              Text('${_draft ? 'Entwurf' : 'Liste'} · ${plural(_list.spotIds.length, 'Spot', 'Spots')}${!_draft && mine && !_list.isPublic ? ' · Privat' : ''}',
                   style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: const Color(0xFF555555))),
               const SizedBox(height: 6),
               Text(_list.title, style: LoclType.title.copyWith(fontSize: _list.title.length > 28 ? 28 : 34, color: const Color(0xFF111111), height: 1.08)),

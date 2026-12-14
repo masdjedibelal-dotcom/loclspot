@@ -186,8 +186,8 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<LoclList?> list(String id) async => lists.where((l) => l.id == id).firstOrNull;
   @override
-  Future<LoclList> createList(String title, {String? description}) async {
-    final l = LoclList(id: 'l${lists.length + 1}', title: title, owner: me);
+  Future<LoclList> createList(String title, {String? description, bool isPublic = false}) async {
+    final l = LoclList(id: 'l${lists.length + 1}', title: title, owner: me, isPublic: isPublic);
     lists.add(l);
     return l;
   }
@@ -323,7 +323,7 @@ class FakeLoclApi implements LoclApi {
   Future<void> markRead(String partnerId) async {}
 
   @override
-  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false}) async {}
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false, bool? isPublic}) async {}
   @override
   Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media}) async {}
   @override
