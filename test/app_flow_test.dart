@@ -2,8 +2,10 @@ import 'package:mingalive/design/locl_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/app/data/locl_store.dart';
+import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dark_check.dart';
 import 'fake_api.dart';
 
 void main() {
@@ -74,13 +76,33 @@ void main() {
     await tester.pumpWidget(LoclApp(store: makeStore(uid: 'u1'), skipIntro: true));
     await settle(tester);
     expect(tester.takeException(), isNull, reason: 'Start');
-    expect(_whiteSurfaces(tester), isEmpty, reason: 'Weiße Flächen im Dunkelmodus (Start)');
+    expect(await _whiteSurfaces(tester), isEmpty, reason: 'Weiße Flächen im Dunkelmodus (Start)');
     for (final tab in ['Entdecken', 'Community', 'Profil', 'Home']) {
       await tester.tap(find.bySemanticsLabel(tab).last);
       await settle(tester);
       expect(tester.takeException(), isNull, reason: tab);
-      expect(_whiteSurfaces(tester), isEmpty, reason: 'Weiße Flächen im Dunkelmodus ($tab)');
+      expect(await _whiteSurfaces(tester), isEmpty, reason: 'Weiße Flächen im Dunkelmodus ($tab)');
     }
+  });
+
+  testWidgets('Dunkelmodus: "Mehr sehen" am Ende der Orts-Reihe ohne helle Fläche', (tester) async {
+    await phone(tester);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    LoclTheme.dark.value = true;
+    addTearDown(() => LoclTheme.dark.value = false);
+    final s = makeStore(uid: 'u1');
+    // Mehr als 5 Orte, damit die letzte Kachel "Mehr sehen" erscheint.
+    for (var i = 4; i <= 10; i++) {
+      api.spots.add(LoclSpot(id: 's$i', placeId: 'p$i', category: 'cafe', lat: 48.1370 + i / 2000, lng: 11.5750 + i / 2000));
+      api.names['p$i'] = 'Café Nummer $i';
+    }
+    await tester.pumpWidget(LoclApp(store: s, skipIntro: true));
+    await settle(tester);
+    await swipeCarouselsToEnd(tester);
+    await settle(tester);
+    expect(find.text('Mehr sehen'), findsOneWidget);
+    expect(await _whiteSurfaces(tester), isEmpty);
   });
 
   testWidgets('Alle Tabs öffnen ohne Layout-Fehler', (tester) async {
@@ -159,24 +181,11 @@ void main() {
   });
 }
 
-/// Große weiße Flächen (Karten, Blätter) auf dem Bildschirm. Im Dunkelmodus
-/// darf es keine geben (Belal 14.12.). Kleine Pillen auf Fotos zählen nicht.
-List<String> _whiteSurfaces(WidgetTester tester) {
-  const white = Color(0xFFFFFFFF);
-  final out = <String>[];
-  void check(Element e, Color? c) {
-    if (c != white) return;
-    final box = e.renderObject;
-    if (box is! RenderBox || !box.hasSize || !box.attached) return;
-    if (box.size.width < 120 || box.size.height < 60) return;
-    out.add('${e.widget.runtimeType} ${box.size} ${e.debugGetCreatorChain(6)}');
-  }
-  for (final e in find.byType(Material).evaluate()) {
-    check(e, (e.widget as Material).color);
-  }
-  for (final e in find.byType(DecoratedBox).evaluate()) {
-    final d = (e.widget as DecoratedBox).decoration;
-    if (d is BoxDecoration) check(e, d.color);
-  }
+/// Helle Flächen und unsichtbarer Text im Dunkelmodus (Belal 14.12.).
+/// Wischt vorher die Karussells ans Ende, damit "Mehr sehen" mitgeprüft wird.
+Future<List<String>> _whiteSurfaces(WidgetTester tester) async {
+  final out = [...lightSurfaces(tester), ...invisibleTexts(tester)];
+  await swipeCarouselsToEnd(tester);
+  out.addAll([...lightSurfaces(tester), ...invisibleTexts(tester)]);
   return out;
 }

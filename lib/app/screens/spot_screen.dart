@@ -198,6 +198,10 @@ class _SpotScreenState extends State<SpotScreen> {
       if (s.distanceText.isNotEmpty) s.distanceText,
       if ((s.distanceKm ?? 99) < 3) walkText(s.distanceKm),
     ];
+    // Belal 14.12. (Build 72): solange die Seite lädt, schon die Momente zeigen,
+    // die die App von diesem Ort kennt (Home/Karte), statt Kacheln, die wieder verschwinden.
+    final moments = [...(_loading ? (store.momentsBySpot[s.id] ?? const <LoclMoment>[]) : _moments)]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     // Wer ist hier: Freunde zuerst, dann wer in den letzten 2 Std. hier gepostet hat.
     final now = store.now;
     final friends = live.friends[s.id] ?? const <LoclPerson>[];
@@ -205,13 +209,13 @@ class _SpotScreenState extends State<SpotScreen> {
     for (final p in live.people[s.id] ?? const <LoclPerson>[]) {
       if (p.id != store.userId && !people.any((x) => x.id == p.id)) people.add(p);
     }
-    for (final m in [..._moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt))) {
+    for (final m in moments) {
       if (now.difference(m.createdAt).inMinutes < 120 && !people.any((p) => p.id == m.author.id)) people.add(m.author);
     }
     final total = present > people.length ? present : people.length;
     // Leute, die hier waren: Freunde mit Besuch, dann wer heute hier gepostet hat.
     final been = <LoclPerson>[];
-    for (final p in [for (final v in _visits) v.person, for (final m in [..._moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt))) m.author]) {
+    for (final p in [for (final v in _visits) v.person, for (final m in moments) m.author]) {
       if (p.id != store.userId && !people.any((x) => x.id == p.id) && !been.any((x) => x.id == p.id)) been.add(p);
     }
     final named = friends.isNotEmpty ? friends : people;
@@ -220,7 +224,6 @@ class _SpotScreenState extends State<SpotScreen> {
         : '${named.take(2).map((p) => p.firstName).join(' und ')} ${named.length == 1 ? 'ist' : 'sind'} hier';
     final acts = _spotMeetups(s).where((m) => !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))).toList()
       ..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
-    final moments = [..._moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     Widget heading(String t, {Widget? trailing, String? note, IconData? icon}) => DetailHeading(t, icon: icon, note: note, trailing: trailing);
 
     // Belal 13.12.: mehr Struktur, ruhiger. Großes Ortsfoto oben, Name darauf,
@@ -259,14 +262,15 @@ class _SpotScreenState extends State<SpotScreen> {
           ]),
         ),
         // Belal 14.12.: Leute hier wie auf der Aktivitätsseite: Bild + Name.
-        if (hereLine != null)
-          Padding(
+        DetailGrow(
+          show: hereLine != null,
+          child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
                 const LiveDot(size: 9, gradient: true),
                 const SizedBox(width: 8),
-                Expanded(child: Text(people.isEmpty ? hereLine : 'Gerade hier', style: LoclType.heading.copyWith(fontSize: 18))),
+                Expanded(child: Text(people.isEmpty ? hereLine ?? '' : 'Gerade hier', style: LoclType.heading.copyWith(fontSize: 18))),
                 if (people.isNotEmpty) Text(total == 1 ? '1 Person' : '$total Leute', style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w600)),
               ]),
               if (people.isNotEmpty) ...[
@@ -275,6 +279,7 @@ class _SpotScreenState extends State<SpotScreen> {
               ],
             ]),
           ),
+        ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -300,26 +305,28 @@ class _SpotScreenState extends State<SpotScreen> {
             ],
             // Live von hier: große Moment-Kacheln.
             heading('Live von hier', icon: DaleIcons.live, note: moments.isEmpty ? null : '${moments.length == 1 ? '1 Moment' : '${moments.length} Momente'} · letzte 24 Std.'),
-            if (!_loading && moments.isEmpty)
-              DetailEmptyAction('Heute noch keine Momente von hier.', link: 'Moment posten', onTap: () => LoclRoutes.postMoment(context, spot: s))
-            else
-              SizedBox(
-                height: 210,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  clipBehavior: Clip.none,
-                  children: [
-                    if (_loading && moments.isEmpty)
-                      for (var i = 0; i < 3; i++)
-                        const Padding(padding: EdgeInsets.only(right: 8), child: SkeletonBox(width: 130, height: 210, radius: 18)),
-                    for (final (i, m) in moments.indexed)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: _MomentTile(moment: m, now: now, fallback: bg, onTap: () => LoclRoutes.moments(context, [s.id], start: i)),
+            // Belal 14.12. (Build 72): keine großen Platzhalter-Kacheln mehr, die
+            // dann zu "Heute noch keine Momente" zusammenfallen. Beim Laden nur
+            // eine ruhige Zeile in Höhe des Leer-Satzes, danach weich überblenden.
+            LoadReveal(
+              loading: _loading && moments.isEmpty,
+              child: moments.isEmpty
+                  ? DetailEmptyAction('Heute noch keine Momente von hier.', link: 'Moment posten', onTap: () => LoclRoutes.postMoment(context, spot: s))
+                  : SizedBox(
+                      height: 210,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        clipBehavior: Clip.none,
+                        children: [
+                          for (final (i, m) in moments.indexed)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: _MomentTile(moment: m, now: now, fallback: bg, onTap: () => LoclRoutes.moments(context, [s.id], start: i)),
+                            ),
+                        ],
                       ),
-                  ],
-                ),
-              ),
+                    ),
+            ),
             // Aktivitäten hier, mit dem einen Plus.
             heading(acts.isEmpty ? 'Aktivitäten hier' : '${acts.length} ${acts.length == 1 ? 'Aktivität' : 'Aktivitäten'} hier',
                 icon: DaleIcons.activity, trailing: StartPlusButton(spot: s)),
@@ -332,7 +339,9 @@ class _SpotScreenState extends State<SpotScreen> {
                   onAll: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupsScreen(spot: s)))),
             ],
             // Wer gleich kommt (Namen nur bei Freunden).
-            if (_plans.isNotEmpty || _coming > 0) ...[
+            DetailGrow(
+              show: _plans.isNotEmpty || _coming > 0,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               heading('Kommen gleich', icon: DaleIcons.clock),
               if (_coming > _plans.length)
                 Padding(
@@ -352,17 +361,24 @@ class _SpotScreenState extends State<SpotScreen> {
                     Expanded(child: Text('${p.$1.firstName} kommt um ${_hm(p.$2)}', style: LoclType.textStrong.copyWith(fontWeight: FontWeight.w600, fontSize: 14))),
                   ]),
                 ),
-            ],
-            if (_spotEvents(s).isNotEmpty) ...[
+              ]),
+            ),
+            DetailGrow(
+              show: _spotEvents(s).isNotEmpty,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               heading('Events hier', icon: Icons.star_rounded),
               for (final e in _spotEvents(s))
                 Padding(padding: const EdgeInsets.only(bottom: 8), child: EventCard(event: e, spot: s, going: store.isGoing(e.id), live: e.isLive(store.now))),
-            ],
+              ]),
+            ),
             // Belal 14.12.: statt Gruppen die Leute, die hier waren.
-            if (been.isNotEmpty) ...[
-              heading('Leute waren hier', icon: DaleIcons.friends),
-              DetailPeople(people: been, following: store.following, meId: store.userId),
-            ],
+            DetailGrow(
+              show: been.isNotEmpty,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                heading('Leute waren hier', icon: DaleIcons.friends),
+                DetailPeople(people: been, following: store.following, meId: store.userId),
+              ]),
+            ),
             if (info?.address != null || info?.shortAddress != null) ...[
               const SizedBox(height: 18),
               InkWell(

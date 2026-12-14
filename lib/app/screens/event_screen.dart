@@ -50,15 +50,18 @@ class _EventScreenState extends State<EventScreen> {
 
   Future<void> _load() async {
     final store = context.store;
-    final spots = await store.fetchSpots([_event.spotId]);
-    final people = await store.api.attendees(_event.id).catchError((_) => <LoclPerson>[]);
-    final fresh = await store.api.event(_event.id).catchError((_) => null);
+    // Alles parallel statt nacheinander: kürzer im Ladezustand.
+    final r = await Future.wait<Object?>([
+      store.fetchSpots([_event.spotId]),
+      store.api.attendees(_event.id).catchError((_) => <LoclPerson>[]),
+      store.api.event(_event.id).catchError((_) => null),
+    ]);
     if (!mounted) return;
     setState(() {
       _loading = false;
-      _spot = spots.firstOrNull;
-      _people = people;
-      if (fresh != null) _event = fresh;
+      _spot = (r[0] as List<LoclSpot>).firstOrNull;
+      _people = r[1] as List<LoclPerson>;
+      if (r[2] case final LoclEvent fresh) _event = fresh;
     });
   }
 
@@ -91,7 +94,8 @@ class _EventScreenState extends State<EventScreen> {
     final store = context.store;
     final going = store.isGoing(_event.id);
     final interested = store.isInterested(_event.id);
-    final spot = _spot;
+    // Ort sofort aus dem Speicher, damit Farbe und Ort-Chip nicht nachspringen.
+    final spot = _spot ?? store.spot(_event.spotId);
     final color = spot?.mood.color ?? LoclColors.violet;
     return Scaffold(
       backgroundColor: LoclColors.white,
@@ -156,21 +160,28 @@ class _EventScreenState extends State<EventScreen> {
                 icon: DaleIcons.friends,
                 note: _event.interested > 0 ? '${_event.interested} interessiert' : null,
               ),
-              if (_people.isNotEmpty) DetailPeople(
-                  people: _people,
-                  following: store.following,
-                  meId: store.userId,
-                  more: _event.going > _people.length ? _event.going - _people.length : 0,
-                ),
+              // Build 72: Platzhalter-Kreise nur, wenn schon klar ist, dass jemand hingeht.
+              LoadReveal(
+                loading: _loading && _people.isEmpty && _event.going > 0,
+                placeholder: DetailPeopleSkeleton(count: _event.going.clamp(1, 5)),
+                child: _people.isEmpty
+                    ? const SizedBox(width: double.infinity)
+                    : DetailPeople(
+                        people: _people,
+                        following: store.following,
+                        meId: store.userId,
+                        more: _event.going > _people.length ? _event.going - _people.length : 0,
+                      ),
+              ),
               // Aktivitäten zu diesem Event (von Leuten, getrennt vom offiziellen Event).
               Builder(builder: (context) {
                 final gesuche = store.meetups.where((m) => m.eventId == _event.id).toList();
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   DetailHeading(gesuche.isEmpty ? 'Aktivitäten' : '${gesuche.length} ${gesuche.length == 1 ? 'Aktivität' : 'Aktivitäten'}',
                       icon: DaleIcons.activity, trailing: StartPlusButton(spot: spot, event: _event)),
-                  if (gesuche.isEmpty && _loading)
-                    const SkeletonList(count: 2, padding: EdgeInsets.zero)
-                  else if (gesuche.isEmpty)
+                  // Aktivitäten kommen aus dem Speicher, nicht aus dem Laden:
+                  // sofort zeigen (Build 72: Platzhalter fielen hier zu "noch niemand" zusammen).
+                  if (gesuche.isEmpty)
                     DetailEmptyAction('Noch niemand sucht Begleitung.', link: 'Aktivität starten', onTap: () => startMeetup(context, store.spot(_event.spotId), event: _event))
                   else
                     MeetupRow(meetups: gesuche, padding: EdgeInsets.zero),

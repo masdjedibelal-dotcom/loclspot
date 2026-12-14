@@ -211,13 +211,19 @@ class _WhereIWas extends StatefulWidget {
 class _WhereIWasState extends State<_WhereIWas> {
   List<LoclSpot> _spots = [];
   Set<String> _for = {};
+  bool _loaded = false;
 
   Future<void> _load() async {
     final ids = widget.store.visited;
     if (ids.length == _for.length && ids.containsAll(_for)) return;
     _for = Set.of(ids);
     final spots = await widget.store.fetchSpots(ids.toList());
-    if (mounted) setState(() => _spots = spots.where((s) => s.lat != null && s.lng != null).toList());
+    if (mounted) {
+      setState(() {
+        _loaded = true;
+        _spots = spots.where((s) => s.lat != null && s.lng != null).toList();
+      });
+    }
     // Fotos für die Pins (sonst zeigt die Karte nur Punkte).
     await widget.store.ensureInfo(spots);
     await widget.store.ensureCovers(spots.take(12).toList());
@@ -244,7 +250,10 @@ class _WhereIWasState extends State<_WhereIWas> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(
           height: 210,
-          child: _spots.isEmpty
+          // Build 72: beim Laden ruhige Fläche statt kurz "Noch keine Spots besucht".
+          child: !_loaded && _spots.isEmpty
+              ? const SkeletonBox(height: 210, radius: 0)
+              : _spots.isEmpty
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(20),

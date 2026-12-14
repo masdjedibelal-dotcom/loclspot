@@ -99,7 +99,7 @@ class HereService {
     final yes = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
-      backgroundColor: LoclColors.white,
+      backgroundColor: LoclColors.card,
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),

@@ -29,6 +29,8 @@ import 'package:mingalive/app/screens/shell_screen.dart';
 import 'package:mingalive/app/widgets/meetup_card.dart';
 import 'package:mingalive/config/app_config.dart';
 import 'package:mingalive/design/locl_theme.dart';
+
+import '../test/dark_check.dart';
 import 'package:mingalive/services/supabase_gate.dart';
 
 const _email = String.fromEnvironment('TEST_EMAIL');
@@ -82,27 +84,15 @@ Future<void> _shot(String name, {int settleMs = 1500}) async {
   }
 }
 
-/// Große weiße Flächen im Dunkelmodus (gleiche Regel wie test/app_flow_test.dart).
+/// Helle Flächen und unsichtbarer Text im Dunkelmodus (gleiche Regel wie
+/// test/app_flow_test.dart, siehe test/dark_check.dart).
 void _checkWhite(String where) {
   if (_mode != 'dunkel') return;
-  const white = Color(0xFFFFFFFF);
-  final out = <String>{};
-  void check(Element e, Color? c) {
-    if (c != white) return;
-    final box = e.renderObject;
-    if (box is! RenderBox || !box.hasSize || !box.attached) return;
-    if (box.size.width < 120 || box.size.height < 60) return;
-    out.add('${e.widget.runtimeType} ${box.size.width.round()}x${box.size.height.round()} ← ${e.debugGetCreatorChain(4)}');
-  }
-  for (final e in find.byType(Material).evaluate()) {
-    check(e, (e.widget as Material).color);
-  }
-  for (final e in find.byType(DecoratedBox).evaluate()) {
-    final d = (e.widget as DecoratedBox).decoration;
-    if (d is BoxDecoration) check(e, d.color);
-  }
-  for (final w in out.take(5)) {
+  for (final w in lightSurfaces(_t).toSet().take(5)) {
     _log('WEISS [dunkel] $where: $w');
+  }
+  for (final w in invisibleTexts(_t).toSet().take(5)) {
+    _log('UNSICHTBAR [dunkel] $where: $w');
   }
 }
 
@@ -331,6 +321,9 @@ Future<void> _tour(LoclStore store, {required bool full}) async {
     await _shot('10-home', settleMs: 2500);
     await _scroll(600);
     await _shot('11-home-2');
+    // Reihen ans Ende wischen: letzte Kacheln ("Mehr sehen", "Alle") mitprüfen.
+    await swipeCarouselsToEnd(_t, settle: () => _wait(800));
+    await _shot('11b-home-reihen-ende');
     if (full) {
       await _scroll(700);
       await _shot('12-home-3');

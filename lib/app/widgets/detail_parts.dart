@@ -159,6 +159,96 @@ class DetailEmptyAction extends StatelessWidget {
       );
 }
 
+/// Belal 14.12. (Build 72): nachladende Abschnitte ohne Springen.
+/// Solange [loading], steht [placeholder] da (Standard: eine ruhige Zeile, so
+/// hoch wie der Leer-Satz). Danach blendet [child] weich über und die Höhe
+/// gleitet, statt zu springen. Regel: Platzhalter nur so groß wie das, was
+/// wahrscheinlich kommt (große Kacheln nur, wenn schon klar ist, dass es
+/// Inhalt gibt), sonst die schmale Zeile.
+class LoadReveal extends StatelessWidget {
+  const LoadReveal({super.key, required this.loading, required this.child, this.placeholder});
+  final bool loading;
+  final Widget child;
+  final Widget? placeholder;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          switchInCurve: Curves.easeOut,
+          switchOutCurve: Curves.easeIn,
+          layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
+          child: KeyedSubtree(
+            key: ValueKey(loading),
+            child: loading ? (placeholder ?? const DetailLineSkeleton()) : child,
+          ),
+        ),
+      );
+}
+
+/// Abschnitt, der erst nach dem Laden auftaucht (z. B. "Kommen gleich"):
+/// gleitet mit Einblenden auf, statt den Rest der Seite ruckartig zu schieben.
+class DetailGrow extends StatelessWidget {
+  const DetailGrow({super.key, required this.show, required this.child});
+  final bool show;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSize(
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 220),
+          layoutBuilder: (current, previous) => Stack(alignment: Alignment.topLeft, children: [...previous, if (current != null) current]),
+          child: show ? KeyedSubtree(key: const ValueKey(true), child: child) : const SizedBox(key: ValueKey(false), width: double.infinity),
+        ),
+      );
+}
+
+/// Eine Platzhalter-Zeile in der Höhe von [DetailEmptyAction].
+class DetailLineSkeleton extends StatelessWidget {
+  const DetailLineSkeleton({super.key, this.width = 230});
+  final double width;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 2, bottom: 4),
+        child: SizedBox(
+          height: textScaled(context, 21),
+          child: Align(alignment: Alignment.centerLeft, child: SkeletonBox(width: width, height: 14, radius: 7)),
+        ),
+      );
+}
+
+/// Platzhalter für [DetailPeople]: gleiche Höhe, Kreise + Namenszeile.
+class DetailPeopleSkeleton extends StatelessWidget {
+  const DetailPeopleSkeleton({super.key, this.count = 4});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: textScaled(context, 74),
+        child: Row(children: [
+          for (var i = 0; i < count; i++)
+            const Padding(
+              padding: EdgeInsets.only(right: 12),
+              child: SizedBox(
+                width: 52,
+                child: Column(children: [
+                  SkeletonBox(width: 48, height: 48, radius: 24),
+                  SizedBox(height: 8),
+                  SkeletonBox(width: 34, height: 9, radius: 5),
+                ]),
+              ),
+            ),
+        ]),
+      );
+}
+
 /// Kopfbild mit Titel unten links (Ort, Event, Aktivität): Foto mit Verlauf
 /// oder Farbfläche. [kicker] kleine Zeile über dem Titel.
 class DetailCover extends StatelessWidget {

@@ -12,6 +12,7 @@ import '../widgets/auth_gate.dart';
 import '../widgets/avatar_stack.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/detail_parts.dart';
 import '../widgets/list_media.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/report_sheet.dart';
@@ -63,16 +64,23 @@ class _GroupScreenState extends State<GroupScreen> {
   Future<void> _load() async {
     final store = context.store;
     try {
-      final g = await store.api.group(_group.id);
-      final ev = await store.api.eventsForGroup(_group.id);
-      final members = await store.api.groupMembers(_group.id).catchError((_) => <LoclPerson>[]);
-      final hosts = await store.api.groupHosts(_group.id).catchError((_) => <String>{});
-      await store.fetchSpots(ev.map((e) => e.spotId).toList());
-      await store.ensureInfo([for (final e in ev) if (store.spot(e.spotId) != null) store.spot(e.spotId)!]);
-      // "Ihre Orte": wo Mitglieder oft sind, plus Spots ihrer Aktivitäten.
-      final gs = await store.api.groupSpots(_group.id).catchError((_) => <(String, int)>[]);
-      final ids = [for (final r in gs) r.$1, for (final m in store.meetupsForGroup(_group)) if (m.spotId != null) m.spotId!];
+      // Build 72: unabhängige Abfragen parallel statt nacheinander (kürzer im Ladezustand).
+      final r = await Future.wait<Object?>([
+        store.api.group(_group.id),
+        store.api.eventsForGroup(_group.id),
+        store.api.groupMembers(_group.id).catchError((_) => <LoclPerson>[]),
+        store.api.groupHosts(_group.id).catchError((_) => <String>{}),
+        // "Ihre Orte": wo Mitglieder oft sind, plus Spots ihrer Aktivitäten.
+        store.api.groupSpots(_group.id).catchError((_) => <(String, int)>[]),
+      ]);
+      final g = r[0] as LoclGroup?;
+      final ev = r[1] as List<LoclEvent>;
+      final members = r[2] as List<LoclPerson>;
+      final hosts = r[3] as Set<String>;
+      final gs = r[4] as List<(String, int)>;
+      final ids = [for (final e in ev) e.spotId, for (final r in gs) r.$1, for (final m in store.meetupsForGroup(_group)) if (m.spotId != null) m.spotId!];
       await store.fetchSpots(ids.toSet().toList());
+      await store.ensureInfo([for (final e in ev) if (store.spot(e.spotId) != null) store.spot(e.spotId)!]);
       final places = <(LoclSpot, int)>[];
       for (final r in gs) {
         if (store.spot(r.$1) case final sp?) places.add((sp, r.$2));
@@ -388,9 +396,14 @@ class _GroupScreenState extends State<GroupScreen> {
                   alignment: Alignment.centerLeft,
                   child: DefaultTextStyle.merge(
                     style: const TextStyle(color: Colors.white),
-                    child: _members.isEmpty
-                        ? Text(groupSizeText(_group.memberCount), style: LoclType.meta.copyWith(color: Colors.white))
+                    // Build 72: Mitglieder-Bilder blenden weich ein, statt umzuspringen.
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      layoutBuilder: (cur, prev) => Stack(alignment: Alignment.centerLeft, children: [...prev, if (cur != null) cur]),
+                      child: _members.isEmpty
+                        ? Text(groupSizeText(_group.memberCount), key: const ValueKey('n'), style: LoclType.meta.copyWith(color: Colors.white))
                         : GestureDetector(
+                            key: const ValueKey('m'),
                             onTap: () => showPeopleSheet(context, title: 'Mitglieder', people: _members),
                             child: Row(mainAxisSize: MainAxisSize.min, children: [
                               AvatarStack(people: _members, total: _group.memberCount > _members.length ? _group.memberCount : _members.length, size: 30, max: 5),
@@ -399,6 +412,7 @@ class _GroupScreenState extends State<GroupScreen> {
                                   style: LoclType.meta.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
                             ]),
                           ),
+                    ),
                   ),
                 ),
               ),
@@ -480,24 +494,32 @@ class _GroupScreenState extends State<GroupScreen> {
         ),
       );
 
-  /// Platzhalter für Chat, Aktivitäten und Spots, solange die Gruppe lädt.
+  /// Platzhalter für Events und Lieblingsorte, solange die Gruppe lädt.
+  /// Aktivitäten kommen aus dem Speicher und stehen sofort da (Build 72).
   Widget _loadingBody() => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+        padding: const EdgeInsets.fromLTRB(16, 26, 16, 0),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const SkeletonBox(width: 140, height: 20, radius: 8),
+          const SkeletonBox(width: 180, height: 20, radius: 8),
           const SizedBox(height: 12),
-          const SkeletonBox(height: 120, radius: 22),
-          const SizedBox(height: 26),
-          const SkeletonBox(width: 120, height: 20, radius: 8),
-          const SizedBox(height: 12),
-          const Row(children: [
-            Expanded(child: SkeletonBox(height: 150, radius: 20)),
-            SizedBox(width: 10),
-            Expanded(child: SkeletonBox(height: 150, radius: 20)),
-          ]),
-          const SizedBox(height: 26),
-          const SkeletonBox(width: 100, height: 20, radius: 8),
-          const SkeletonList(count: 3, square: true, padding: EdgeInsets.only(top: 12)),
+          SizedBox(
+            height: 150,
+            child: Row(children: [
+              for (var i = 0; i < 3; i++)
+                const Padding(
+                  padding: EdgeInsets.only(right: 10),
+                  child: SizedBox(
+                    width: 130,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      SkeletonBox(width: 130, height: 96, radius: 16),
+                      SizedBox(height: 8),
+                      SkeletonBox(width: 90, height: 12, radius: 6),
+                      SizedBox(height: 6),
+                      SkeletonBox(width: 60, height: 10, radius: 5),
+                    ]),
+                  ),
+                ),
+            ]),
+          ),
         ]),
       );
 
@@ -513,7 +535,7 @@ class _GroupScreenState extends State<GroupScreen> {
         ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
           _cover(context),
           // Belal 14.12.: beim Nachladen Platzhalter statt kurz leerer Seite.
-          if (_loading) _loadingBody() else ...[
+          ...[
           // K16: Mitglieder sehen zuerst den Chat, dort passiert die Gruppe.
           // Aktivitäten (für Nicht-Mitglieder zuerst), mit dem einen Plus.
           Padding(
@@ -538,6 +560,10 @@ class _GroupScreenState extends State<GroupScreen> {
           else
             MeetupRow(meetups: meetups, onAll: () => _allMeetups(meetups)),
           // Chat: für Nicht-Mitglieder angedeutet, nach den Aktivitäten.
+          LoadReveal(
+            loading: _loading,
+            placeholder: _loadingBody(),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (_events.isNotEmpty) ...[
             _heading('Events'),
             SwipeCards(
@@ -579,6 +605,8 @@ class _GroupScreenState extends State<GroupScreen> {
               ),
             ),
           ],
+            ]),
+          ),
           ],
           SizedBox(height: member ? 40 : 120),
         ]),

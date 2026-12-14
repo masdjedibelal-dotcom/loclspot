@@ -43,7 +43,7 @@ class InviteCheck {
     final yes = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
-      backgroundColor: LoclColors.white,
+      backgroundColor: LoclColors.card,
       builder: (c) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 0, 24, 20),

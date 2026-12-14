@@ -245,7 +245,6 @@ class _MomentViewerState extends State<MomentViewer> {
     }
     if (!spot.hasName) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureInfo([spot]));
     final top = MediaQuery.paddingOf(context).top;
-    final w = MediaQuery.sizeOf(context).width;
     final n = _items.length;
 
     final fade = (1 - _drag / 400).clamp(0.0, 1.0);
@@ -288,21 +287,21 @@ class _MomentViewerState extends State<MomentViewer> {
                               i,
                               Stack(fit: StackFit.expand, children: [
                                 Container(color: it.mediaUrl != null ? const Color(0xFF1B1B1F) : (sp?.mood.color ?? const Color(0xFF1B1B1F))),
-                                // Bild bewegt sich langsamer als die Seite (Parallaxe) und zoomt sanft.
-                                Transform.translate(
-                                  offset: Offset(o * w * 0.35, 0),
-                                  child: SlowZoom(
-                                    active: i == _k,
-                                    child: photo
-                                        ? Image.network(it.mediaUrl!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => const SizedBox())
-                                        : (it.isVideo && i == _k && _video?.value.isInitialized == true)
-                                            ? FittedBox(
-                                                fit: BoxFit.cover,
-                                                child:
-                                                    SizedBox(width: _video!.value.size.width, height: _video!.value.size.height, child: VideoPlayer(_video!)))
-                                            : const SizedBox(),
-                                  ),
+                                // Bild zoomt sanft. Keine Parallaxe mehr (Belal 14.12., Build 72):
+                                // das Verschieben im Bild ließ beim Reinwischen einen dunklen Rand
+                                // sehen, weil der Zoom das Bild nicht weit genug vergrößert.
+                                SlowZoom(
+                                  active: i == _k,
+                                  child: photo
+                                      ? Image.network(it.mediaUrl!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => const SizedBox())
+                                      : (it.isVideo && i == _k && _video?.value.isInitialized == true)
+                                          ? FittedBox(
+                                              fit: BoxFit.cover,
+                                              child: SizedBox(width: _video!.value.size.width, height: _video!.value.size.height, child: VideoPlayer(_video!)))
+                                          : const SizedBox(),
                                 ),
+                                // Die Seite, die geht, dunkelt leicht ab: wirkt wie ein Stapel.
+                                IgnorePointer(child: ColoredBox(color: Colors.black.withValues(alpha: (o.abs() * 0.45).clamp(0.0, 0.45)))),
                               ]),
                             ),
                             const DecoratedBox(
@@ -373,21 +372,29 @@ class _MomentViewerState extends State<MomentViewer> {
                 right: 6,
                 top: top + 16,
                 child: Row(children: [
-                  GestureDetector(onTap: () => LoclRoutes.person(context, m.author), child: personAvatarOf(m.author, size: 38)),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: GestureDetector(
-                      onTap: () => LoclRoutes.person(context, m.author),
-                      child: Row(children: [
-                        Flexible(
-                            child: Text(m.author.firstName,
-                                maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 15))),
-                        const SizedBox(width: 6),
-                        Text(m.agoText(store.now), style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.8), fontSize: 13)),
-                      ]),
-                    ),
+                    child: _pageFade(Row(children: [
+                      GestureDetector(onTap: () => LoclRoutes.person(context, m.author), child: personAvatarOf(m.author, size: 38)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => LoclRoutes.person(context, m.author),
+                          child: Row(children: [
+                            Flexible(
+                                child: Text(m.author.firstName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 15))),
+                            const SizedBox(width: 6),
+                            Text(m.agoText(store.now), style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.8), fontSize: 13)),
+                          ]),
+                        ),
+                      ),
+                    ])),
                   ),
-                  Builder(builder: (b) => IconButton(tooltip: 'Mehr', onPressed: () => _menu(b, m), icon: Icon(Icons.more_horiz_rounded, color: LoclColors.pureWhite))),
+                  Builder(
+                      builder: (b) =>
+                          IconButton(tooltip: 'Mehr', onPressed: () => _menu(b, m), icon: Icon(Icons.more_horiz_rounded, color: LoclColors.pureWhite))),
                   IconButton(
                       tooltip: 'Schließen', onPressed: () => Navigator.of(context).maybePop(), icon: Icon(Icons.close_rounded, color: LoclColors.pureWhite)),
                 ]),
@@ -399,62 +406,54 @@ class _MomentViewerState extends State<MomentViewer> {
                 bottom: MediaQuery.paddingOf(context).bottom + 12,
                 child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   // Wie im Magazin: Nummer, Spot groß.
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 280),
-                    transitionBuilder: (c, a) => FadeTransition(
-                      opacity: a,
-                      child: SlideTransition(position: Tween(begin: const Offset(0.15, 0), end: Offset.zero).animate(a), child: c),
-                    ),
-                    child: Column(
-                      key: ValueKey(m.id),
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text('${(_k + 1).toString().padLeft(2, '0')} / ${n.toString().padLeft(2, '0')}',
-                            style: LoclType.title.copyWith(fontSize: 15, color: LoclColors.hotPink, letterSpacing: 1.2)),
-                        const SizedBox(height: 6),
-                        GestureDetector(
-                          onTap: () => LoclRoutes.spot(context, spot),
-                          child: Text(spot.hasName ? spot.name : 'Spot',
-                              maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.hero.copyWith(fontSize: 36, color: Colors.white, height: 1.0)),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                    ),
-                  ),
-                  if (m.caption != null && m.caption!.trim().isNotEmpty)
-                    Text(m.caption!,
-                        style: LoclType.textStrong.copyWith(
-                          color: LoclColors.pureWhite,
-                          fontSize: 18,
-                          height: 1.3,
-                          shadows: const [Shadow(color: Color(0x99000000), blurRadius: 8)],
-                        )),
-                  // Bildnachweis (CC-Lizenz) nur als kleines "i", Text auf Antippen.
-                  if (m.credit != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: MediaCredit(m.credit!, light: true),
-                    ),
-                  const SizedBox(height: 10),
-                  // Ort mit Weg, Tipp öffnet den Spot.
-                  GestureDetector(
-                    onTap: () => LoclRoutes.spot(context, spot),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      DaleIcon(DaleIcons.place, size: 16, color: LoclColors.pureWhite),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          ['Zum Spot', if (spot.distanceKm != null) reachText(spot.distanceKm)].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: LoclType.textStrong
-                              .copyWith(color: LoclColors.pureWhite, fontSize: 14, shadows: const [Shadow(color: Color(0x99000000), blurRadius: 6)]),
-                        ),
+                  _pageFade(Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('${(_k + 1).toString().padLeft(2, '0')} / ${n.toString().padLeft(2, '0')}',
+                          style: LoclType.title.copyWith(fontSize: 15, color: LoclColors.hotPink, letterSpacing: 1.2)),
+                      const SizedBox(height: 6),
+                      GestureDetector(
+                        onTap: () => LoclRoutes.spot(context, spot),
+                        child: Text(spot.hasName ? spot.name : 'Spot',
+                            maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.hero.copyWith(fontSize: 36, color: Colors.white, height: 1.0)),
                       ),
-                      Icon(Icons.chevron_right_rounded, size: 18, color: LoclColors.pureWhite),
-                    ]),
-                  ),
+                      const SizedBox(height: 10),
+                      if (m.caption != null && m.caption!.trim().isNotEmpty)
+                        Text(m.caption!,
+                            style: LoclType.textStrong.copyWith(
+                              color: LoclColors.pureWhite,
+                              fontSize: 18,
+                              height: 1.3,
+                              shadows: const [Shadow(color: Color(0x99000000), blurRadius: 8)],
+                            )),
+                      // Bildnachweis (CC-Lizenz) nur als kleines "i", Text auf Antippen.
+                      if (m.credit != null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: MediaCredit(m.credit!, light: true),
+                        ),
+                      const SizedBox(height: 10),
+                      // Ort mit Weg, Tipp öffnet den Spot.
+                      GestureDetector(
+                        onTap: () => LoclRoutes.spot(context, spot),
+                        child: Row(mainAxisSize: MainAxisSize.min, children: [
+                          DaleIcon(DaleIcons.place, size: 16, color: LoclColors.pureWhite),
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              ['Zum Spot', if (spot.distanceKm != null) reachText(spot.distanceKm)].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: LoclType.textStrong
+                                  .copyWith(color: LoclColors.pureWhite, fontSize: 14, shadows: const [Shadow(color: Color(0x99000000), blurRadius: 6)]),
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_rounded, size: 18, color: LoclColors.pureWhite),
+                        ]),
+                      ),
+                    ],
+                  )),
                   if (m.author.id != store.userId) ...[
                     const SizedBox(height: 12),
                     Builder(builder: (_) {
@@ -532,6 +531,27 @@ class _MomentViewerState extends State<MomentViewer> {
       ),
     );
   }
+
+  /// Texte über dem Bild gibt es nur einmal (Belal 14.12., Build 72: beim
+  /// Wischen lagen Titel und Spot zweier Seiten übereinander). Sie folgen dem
+  /// Wischen: blenden aus, sobald die Seite sich bewegt, wechseln den Inhalt
+  /// in der Mitte (dann unsichtbar) und kommen von der anderen Seite wieder.
+  Widget _pageFade(Widget child) => AnimatedBuilder(
+        animation: _pages!,
+        child: child,
+        builder: (_, c) {
+          final p = _pages!.hasClients && _pages!.position.haveDimensions ? (_pages!.page ?? _k.toDouble()) : _k.toDouble();
+          final d = p - _k;
+          final t = (1 - d.abs() / 0.35).clamp(0.0, 1.0);
+          return IgnorePointer(
+            ignoring: t < 0.6,
+            child: Opacity(
+              opacity: Curves.easeOut.transform(t),
+              child: Transform.translate(offset: Offset(-d * 48, 0), child: c),
+            ),
+          );
+        },
+      );
 
   /// Nur die gerade sichtbare Seite trägt das Hero-Tag (sonst doppelt).
   Widget _hero(int i, Widget child) => i == _k ? Hero(tag: momentHeroTag(_items[i].$1), child: child) : child;
