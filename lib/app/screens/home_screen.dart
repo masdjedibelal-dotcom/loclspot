@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/push.dart';
+import '../data/quiet_picks.dart';
 import '../data/start_areas.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
@@ -17,6 +18,7 @@ import '../widgets/invite.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/coach.dart';
 import '../widgets/home_parts.dart';
+import '../widgets/quiet_parts.dart';
 import '../widgets/spot_map.dart';
 import 'lists_screen.dart' show EventTile, askFriendsForEvent;
 import 'meetups_screen.dart';
@@ -296,9 +298,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Orte für "Was geht gerade?" mit Stufenleiter, damit es nie leer ist:
   /// 1. Orte mit Grund im Umkreis, 2. Umkreis auf 5 km, 3. beste Orte
   /// (eigene Bewertung, offen, keine Ketten) mit kleinem Plus (K4).
-  (List<LoclSpot>, String?, Set<String>) _places(LiveNow live) {
+  (List<LoclSpot>, String?, Set<String>) _places(LiveNow live, {Set<String> skip = const {}}) {
     double d(LoclSpot s) => s.distanceKm ?? 99;
-    final pool = _pool(live);
+    final pool = _pool(live).where((s) => !skip.contains(s.id)).toList();
     int byRank(LoclSpot a, LoclSpot b) => live.rank(b).compareTo(live.rank(a));
     var list = pool.where((s) => live.showsUp(s) && (d(s) <= _radius || (live.friends[s.id]?.isNotEmpty ?? false))).toList()..sort(byRank);
     String? note;
@@ -310,27 +312,22 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
     final best = <String>{};
-    // Belal 13.12.: immer 8-12 Orte. Fehlen welche, füllen die besten
-    // (eigene Bewertung, offen, keine Ketten) in Reichweite auf.
+    // Belal 13.12.: immer 8-12 Orte. Fehlen welche, füllen die Top Spots auf.
+    // Belal 14.12. abends: Mix aus jeder Kategorie (je die 1–2 besten), nur
+    // was jetzt offen ist und noch mindestens 1 Std. offen bleibt, gewichtet
+    // nach Tageszeit (um 22 Uhr kein Museum). Siehe quiet_picks.dart.
     if (list.length < 10 && (_filter == HomeFilter.forYou || _filter == HomeFilter.alone)) {
-      final hour = context.store.now.hour;
-      // Belal 13.12.: Dinge, die man machen kann, passend zur Uhrzeit.
-      double fit(LoclSpot s) => s.doFit(hour);
-
-      final extra = pool
-          .where((s) => !list.contains(s) && !s.isVenue && !s.needsLife && d(s) <= (_radius < 1.6 ? 1.6 : _radius) && s.info?.openNow != false)
-          .toList()
-        ..sort((a, b) => (spotQuality(b) + fit(b) + context.store.daleScore(b) * 0.3).compareTo(spotQuality(a) + fit(a) + context.store.daleScore(a) * 0.3));
-      // Zu wenig offen in Reichweite: bis 3 km und auch gerade geschlossene.
-      if (extra.length < 10 - list.length) {
-        final more = pool.where((s) => !list.contains(s) && !extra.contains(s) && !s.isVenue && !s.needsLife && d(s) <= 3).toList()
-          ..sort((a, b) => (spotQuality(b) + fit(b) - d(b) * 0.5).compareTo(spotQuality(a) + fit(a) - d(a) * 0.5));
-        extra.addAll(more);
-      }
-      for (final s in extra.take(10 - list.length)) {
+      final now = context.store.now;
+      final n = 10 - list.length;
+      final have = {for (final s in list) s.id};
+      final reach = _radius < 1.6 ? 1.6 : _radius;
+      var extra = quietTopSpots(pool.where((s) => d(s) <= reach), now, skip: have, max: n);
+      // Zu wenig offen in Reichweite: bis 3 km schauen (aber nie Geschlossenes).
+      if (extra.length < 5) extra = quietTopSpots(pool.where((s) => d(s) <= 3), now, skip: have, max: n);
+      for (final s in extra) {
         best.add(s.id);
       }
-      list = [...list, ...extra.take(10 - list.length)];
+      list = [...list, ...extra];
       if (list.length == best.length && list.isNotEmpty) note = 'Gerade ruhig, aber diese Spots haben offen.';
     }
     return (list.take(12).toList(), note, best);
@@ -462,11 +459,9 @@ class _HomeScreenState extends State<HomeScreen> {
         ]),
       );
 
-  /// Oben bei wenig Leben: "Plan mir den Tag" groß, dann Events.
-  List<Widget> _quietTop() {
+  /// Oben bei wenig Leben: "Plan mir den Tag" als schmale Zeile, dann Events.
+  List<Widget> _quietTop(List<LoclEvent> shown, String title) {
     final store = context.store;
-    final (events, title) = _quietEvents();
-    final shown = events.take(10).toList();
     final evSpots = [for (final e in shown) if (store.spot(e.spotId) case final sp?) sp];
     if (evSpots.any((sp) => store.coverFor(sp) == null || !sp.hasName)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -475,7 +470,8 @@ class _HomeScreenState extends State<HomeScreen> {
       });
     }
     return [
-      const Padding(padding: EdgeInsets.fromLTRB(14, 16, 14, 0), child: PlanDayCard()),
+      // Belal 14.12. abends: kleiner statt der großen schwarzen Karte.
+      const Padding(padding: EdgeInsets.fromLTRB(14, 14, 14, 0), child: PlanDayStrip()),
       if (shown.isNotEmpty) ...[
         _sectionTitle(title, onAll: () => LoclRoutes.events(context)),
         SizedBox(
@@ -493,9 +489,9 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
   }
 
-  /// Unten bei wenig Leben: dale-Treffen, Aktivitäten (oder "Starte die
-  /// erste"), eine Liste von dale.
-  List<Widget> _quietBottom(List<LoclMeetup> acts) {
+  /// Unten bei wenig Leben: dale-Treffen, Aktivitäten (oder fertige Ideen),
+  /// 2–3 dale-Listen, die gerade passen.
+  List<Widget> _quietBottom(List<LoclMeetup> acts, {required List<ActivityIdea> ideas, String? district}) {
     final store = context.store;
     final now = store.now;
     final week = now.add(const Duration(days: 7));
@@ -504,9 +500,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (m.host.username == 'dale' && !m.isFull && m.startsAt != null && m.startsAt!.isAfter(now) && m.startsAt!.isBefore(week)) m
     ]..sort((a, b) => a.startsAt!.compareTo(b.startsAt!));
     final others = acts.where((m) => !dale.contains(m)).toList();
-    final lists = store.forYouLists.where((l) => l.owner.username == 'dale' && l.spotIds.length >= 3).toList();
-    // Jede Stunde eine andere dale-Liste, damit Home nicht immer gleich aussieht.
-    final list = lists.isEmpty ? null : lists[now.hour % lists.length];
+    final lists = quietLists(store.forYouLists.where((l) => l.owner.username == 'dale' && l.spotIds.length >= 3).toList(), now, district: district);
     void openAll() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen()));
     return [
       if (dale.isNotEmpty) ...[
@@ -516,14 +510,16 @@ class _HomeScreenState extends State<HomeScreen> {
       _sectionTitle('Aktivitäten', onAll: openAll),
       if (others.isNotEmpty)
         MeetupRow(meetups: others, padding: const EdgeInsets.symmetric(horizontal: 14), onAll: openAll)
+      else if (ideas.isNotEmpty)
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: ActivityIdeas(ideas: ideas))
       else
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14),
           child: EmptyCard(title: 'Noch keine Aktivität in deiner Nähe', action: 'Starte die erste', onAction: () => startMeetupAnywhere(context)),
         ),
-      if (list != null) ...[
-        _sectionTitle('Von dale für heute', onAll: () => ShellScreen.goTo(context, ShellTab.discover)),
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: ListCard(list: list, height: 170)),
+      if (lists.isNotEmpty) ...[
+        _sectionTitle('Passt gerade', onAll: () => ShellScreen.goTo(context, ShellTab.discover)),
+        QuietListsRow(lists: lists),
       ],
     ];
   }
@@ -653,8 +649,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _map(LiveNow live, {required bool mini, EdgeInsets padding = EdgeInsets.zero}) {
     final store = context.store;
+    final now = store.now;
     return SpotMap(
-      spots: _pool(live),
+      // Belal 14.12. abends: ruhige Orte nur, wenn sie noch mindestens 1 Std.
+      // offen haben (um 22 Uhr kein Museum). Orte mit Leben bleiben immer.
+      spots: _pool(live).where((s) => live.showsUp(s) || openFor(s, now)).toList(),
       pins: live.pins,
       // Belal 14.12.: Leucht-Flecken nur auf der großen Karte, die Mini-Karte bleibt ruhig.
       heat: store.heat,
@@ -879,9 +878,30 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildFeed(LiveNow live) {
     final store = context.store;
     final top = MediaQuery.paddingOf(context).top;
-    final (places, note, best) = _places(live);
     final allActs = _acts(live);
     final acts = allActs.take(_actCount).toList();
+    // Leere App (wenig Momente, Aktivitäten, Leute): Home zeigt, was man
+    // heute trotzdem machen kann.
+    final quiet = _isQuiet(live, allActs);
+    final (qEvents, qTitle) = quiet ? _quietEvents() : (const <LoclEvent>[], '');
+    final shownEvents = qEvents.take(10).toList();
+    // Belal 14.12. abends: jedes Ding nur einmal. Was in "Heute los" steht,
+    // kommt nicht noch mal ins Orts-Karussell.
+    final eventSpots = {for (final e in shownEvents) e.spotId};
+    final (places, note, best) = _places(live, skip: eventSpots);
+    // Leere Momente-Reihe und leere Aktivitäten: weitere offene Top Spots,
+    // die nicht schon im Karussell stehen.
+    final now = store.now;
+    final taken = {...eventSpots, for (final s in places.take(6)) s.id};
+    final near = _pool(live).where((s) => (s.distanceKm ?? 99) <= 3);
+    final fillers = quietTopSpots(near, now, skip: taken, max: 6);
+    final ideaSpots = quiet ? quietTopSpots(near, now, skip: {...taken, for (final s in fillers) s.id}, max: 8) : const <LoclSpot>[];
+    final todayEvents = [
+      for (final e in shownEvents)
+        if (eventInRange(e, 'Heute', now))
+          if (store.spot(e.spotId) case final sp? when sp.hasName) (e, sp)
+    ];
+    final ideas = quiet ? activityIdeas(ideaSpots, todayEvents, activityOf: activityForSpot) : const <ActivityIdea>[];
     // Namen und Titelbilder schon laden.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final near = store.located.where((s) => (s.distanceKm ?? 99) <= _radius && !s.hasName).take(30).toList();
@@ -893,9 +913,6 @@ class _HomeScreenState extends State<HomeScreen> {
         if ((s.distanceKm ?? 99) < 2 && s.info != null) s.info!.area
     ]);
     final friendsLine = _friendsLine(live);
-    // Leere App (wenig Momente, Aktivitäten, Leute): Home zeigt, was man
-    // heute trotzdem machen kann.
-    final quiet = _isQuiet(live, allActs);
     _cardIds = [for (final s in places.take(5)) s.id];
     _homeIds = [for (final s in places) s.id];
     _maybeAskHere(live);
@@ -933,8 +950,8 @@ class _HomeScreenState extends State<HomeScreen> {
               // (Freunde und Orte).
               if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: LiveTicker(items: ticker)),
               const SizedBox(height: 12),
-              _PeopleStories(live: live),
-              if (quiet) ..._quietTop(),
+              _PeopleStories(live: live, fillers: fillers),
+              if (quiet) ..._quietTop(shownEvents, qTitle),
               // Belal 14.12.: keine Überschriften ("Momente", "Wo ist was los?"),
               // Ort steht oben im Kopf.
               const SizedBox(height: 8),
@@ -1040,7 +1057,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                   }),
                 ),
-              if (quiet) ..._quietBottom(allActs) else ...[
+              if (quiet) ..._quietBottom(allActs, ideas: ideas, district: district) else ...[
               // ------------------------------------------------- Mach mit
               // Belal 14.12.: keine Überschrift, nur "Alle"; Starten gibt es erst dort.
               // Belal 14.12.: kleine Zeile "Aktivitäten" links, "Alle" rechts.
@@ -1280,8 +1297,11 @@ class _MyMomentTile extends StatelessWidget {
 }
 
 class _PeopleStories extends StatelessWidget {
-  const _PeopleStories({required this.live});
+  const _PeopleStories({required this.live, this.fillers = const []});
   final LiveNow live;
+
+  /// Offene Top Spots für die leere Reihe ("Sei der Erste hier").
+  final List<LoclSpot> fillers;
 
   @override
   Widget build(BuildContext context) {
@@ -1433,6 +1453,23 @@ class _PeopleStories extends StatelessWidget {
               ),
             ),
           ),
+        ),
+      );
+    }
+
+    if (order.isEmpty && fillers.isNotEmpty) {
+      // Belal 14.12. abends: leere Reihe kleiner und ruhiger. Vorne Posten
+      // (oder eigene Momente), daneben offene Top Spots "Sei der Erste hier".
+      return Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: QuietMomentsRow(
+          lead: TourTarget(
+            id: 'post',
+            child: mine.isNotEmpty
+                ? _MyMomentTile(mine: mine, width: QuietMomentsRow.w, height: QuietMomentsRow.h)
+                : QuietPostTile(onTap: () => LoclRoutes.camera(context), painter: _DashedRect(color: const Color(0xFFBBBBBB), radius: 16)),
+          ),
+          spots: fillers,
         ),
       );
     }

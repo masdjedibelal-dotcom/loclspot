@@ -7,6 +7,7 @@ import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:mingalive/app/widgets/home_parts.dart';
 import 'package:mingalive/app/widgets/meetup_card.dart';
+import 'package:mingalive/app/widgets/quiet_parts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_api.dart';
 
@@ -84,9 +85,9 @@ void main() {
     await settle(tester);
     expect(find.text('Momente'), findsNothing);
     expect(find.text('Wo ist was los?'), findsNothing);
-    // Wenig los (Testdaten): Kopf "Heute in", Plan mir den Tag groß oben.
+    // Wenig los (Testdaten): Kopf "Heute in", Plan mir den Tag als schmale Zeile.
     expect(find.textContaining('los hier in').evaluate().isNotEmpty || find.text('Heute in').evaluate().isNotEmpty, isTrue);
-    if (find.text('Heute in').evaluate().isNotEmpty) expect(find.byType(PlanDayCard), findsOneWidget);
+    if (find.text('Heute in').evaluate().isNotEmpty) expect(find.byType(PlanDayStrip), findsOneWidget);
     // Filter gibt es im Feed nicht mehr, nur auf der großen Karte.
     expect(find.text('Für dich'), findsNothing);
     await tester.scrollUntilVisible(find.text('Aktivitäten'), 300, scrollable: find.byType(Scrollable).first);
