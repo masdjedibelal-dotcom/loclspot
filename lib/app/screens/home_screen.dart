@@ -507,15 +507,23 @@ class _HomeScreenState extends State<HomeScreen> {
               store.ensureInfo(v.where((s) => !s.hasName).toList());
               store.ensureCovers(v);
               // Karussell = genau die sichtbaren Pins.
-              final ids = v.map((s) => s.id).toList();
               final reset = _newArea;
               _newArea = false;
+              // Belal 14.12.: beim Zurückwischen sprang das Karussell immer ans
+              // Ende, weil der gewählte Ort in der Pin-Liste nach hinten rutschte.
+              // Jetzt bleibt die Reihenfolge stabil, neue Orte kommen hinten dran.
+              final fresh = v.map((s) => s.id).toList();
+              final prev = reset ? const <String>[] : (_shown ?? const <String>[]);
+              // Nichts fällt raus (sonst verrutscht die Seite), erst "Hier schauen" setzt neu.
+              final ids = [...prev, ...fresh.where((x) => !prev.contains(x))].take(24).toList();
               if (_shown?.join(',') == ids.join(',') && !reset) return;
+              final lostFocus = _focus != null && !ids.contains(_focus);
               setState(() {
                 _shown = ids;
                 // Neue Gegend ("Hier schauen"): Karussell zurück auf den ersten Ort.
-                if (reset || (_focus != null && !ids.contains(_focus))) _focus = null;
+                if (reset || lostFocus) _focus = null;
               });
+              if (!reset && !lostFocus) return;
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!mounted || !_pages.hasClients) return;
                 final i = _focus == null ? 0 : ids.indexOf(_focus!);
@@ -591,7 +599,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
           ),
           SizedBox(
-            height: textScaled(context, 112),
+            height: textScaled(context, 134),
             child: cards.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -759,7 +767,7 @@ class _HomeScreenState extends State<HomeScreen> {
               )
             else
               SizedBox(
-                height: textScaled(context, 146),
+                height: textScaled(context, 156),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),

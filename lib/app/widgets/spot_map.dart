@@ -388,26 +388,27 @@ class _SpotMapState extends State<SpotMap> {
   static const _w = 200.0, _tileW = 52.0, _tileH = 66.0, _stem = 7.0, _pillH = 34.0;
   static const _h = 10 + _tileH + 12 + _stem;
 
-  /// Bild-Pin, wenn ein aktueller Moment ein Foto hat.
-  static bool _isPhoto(SpotPinData d) => d.image != null;
+  /// Belal 14.12.: groß (Bild-Kachel) nur, wenn es dort aktuelle Momente gibt.
+  static bool _isPhoto(SpotPinData d) => d.moment && d.image != null;
 
   /// Eigener Puls-Takt pro Pin: voller = schneller (bis 2,2x), versetzt je Ort.
   double _pinPhase(String id, int pulse) => (_phase * (1 + pulse / 12) + (id.hashCode % 100) / 100) % 1;
 
   /// Wie hoch die Mitte des Pins über der Spitze liegt (für den Puls).
-  static double _centerUp(SpotPinData d) => !d.notable
-      ? _stem + 16
-      : (_isPhoto(d) || d.line == null)
-          ? _stem + 12 + _tileH / 2
-          : _stem + _pillH / 2;
+  static double _centerUp(SpotPinData d) => _isPhoto(d)
+      ? _stem + 12 + _tileH / 2
+      : _isPill(d)
+          ? _stem + _pillH / 2
+          : _stem + 16;
 
-  /// Text-Pille statt Kachel (breiter, braucht seitlich mehr Platz).
-  static bool _isPill(SpotPinData? d) => d != null && d.notable && d.image == null && d.line != null;
+  /// Text-Pille statt Kachel (breiter, braucht seitlich mehr Platz): Ort ohne
+  /// Momente, aber mit Zeile (Aktivität, Event, Andrang).
+  static bool _isPill(SpotPinData? d) => d != null && !_isPhoto(d) && _pinText(null, d) != null;
 
   /// Text am Pin (wie im Entwurf, Belal 13.12. abends): Aktivität bald,
   /// Event, Andrang, sonst Zahl der Aktivitäten, ab 3 Leuten "N Leute da".
   /// Sonst keine Zeile (kein "1 da"); Freunde stehen als Figur daneben.
-  static String? _pinText(LoclSpot s, SpotPinData d) {
+  static String? _pinText(LoclSpot? s, SpotPinData d) {
     if (d.line != null) return d.line!;
     if (d.acts > 0) return d.acts == 1 ? '1 Aktivität' : '${d.acts} Aktivitäten';
     final total = math.max(d.count, d.people.length);
@@ -415,12 +416,14 @@ class _SpotMapState extends State<SpotMap> {
     return null;
   }
 
-  /// Farbe der Text-Zeile: Event schwarz, Andrang orange, sonst weiß.
+  /// Farbe der Text-Zeile: Event schwarz, Andrang orange, Aktivitäten lila
+  /// (Belal 14.12.), sonst weiß.
   static (Color, Color) _pinColors(String? text) {
     if (text == null) return (Colors.white, const Color(0xFF111111));
     if (text.startsWith('★')) return (const Color(0xFF111111), Colors.white);
     if (text == 'Wird voll' || text == 'Richtig voll') return (const Color(0xFFF0783C), Colors.white);
-    return (Colors.white, const Color(0xFF111111));
+    if (text == 'Beliebt' || text.endsWith('Leute da')) return (Colors.white, const Color(0xFF111111));
+    return (LoclColors.activity, Colors.white);
   }
 
   /// Zeichnet einen Spot-Pin wie im Entwurf (Umbau 13.12.):
@@ -439,8 +442,9 @@ class _SpotMapState extends State<SpotMap> {
     const shadow = Color(0x38000000);
     // Stiel
     canvas.drawRect(Rect.fromLTWH(_w / 2 - 1, _h - _stem, 2, _stem), Paint()..color = const Color(0xFF111111));
-    if (!d.notable && !focused) {
+    if (!_isPhoto(d) && text == null) {
       // Ruhiger Ort (Belal 13.12.: weniger Text): nur ein runder Farbpunkt mit Symbol.
+      // Belal 14.12.: ausgewählt bleibt er klein, nur mit pinkem Rand.
       final c = Offset(_w / 2, _h - _stem - 16);
       canvas.drawCircle(
           c.translate(0, 3),
@@ -448,7 +452,7 @@ class _SpotMapState extends State<SpotMap> {
           Paint()
             ..color = shadow
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-      canvas.drawCircle(c, 16, Paint()..color = Colors.white);
+      canvas.drawCircle(c, 16, Paint()..color = focused ? LoclColors.pink : Colors.white);
       canvas.drawCircle(c, 13.5, Paint()..color = bg);
       if (img != null) {
         // Ruhiger Ort mit Titelbild: rundes Foto statt Symbol.
@@ -460,7 +464,7 @@ class _SpotMapState extends State<SpotMap> {
         final icon = categoryIcon(s.category);
         paintDaleIcon(canvas, icon, c, 15, fg);
       }
-    } else if (img != null || d.line == null) {
+    } else if (_isPhoto(d)) {
       // Kachel (Entwurf): Foto vom Moment, sonst Farbe + Symbol, mit Story-Rand.
       final tile = RRect.fromRectAndRadius(Rect.fromLTWH((_w - _tileW) / 2, 10, _tileW, _tileH), const Radius.circular(16));
       canvas.drawRRect(
@@ -517,6 +521,7 @@ class _SpotMapState extends State<SpotMap> {
           Paint()
             ..color = shadow
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+      if (focused) canvas.drawRRect(pill.inflate(2.5), Paint()..color = LoclColors.pink);
       canvas.drawRRect(pill, Paint()..color = lbg);
       final c = Offset(pill.left + 5 + 12, pill.center.dy);
       canvas.drawCircle(c, 12, Paint()..color = bg);
@@ -857,7 +862,7 @@ class _SpotMapState extends State<SpotMap> {
       // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich
       // Kacheln in keiner Zoomstufe (Kachel ~50x60 pt auf ~400 pt Karte).
       // Punkt-Pins sind klein (~36 pt): brauchen weniger Abstand als Text-Pillen.
-      bool big(LoclSpot x) => live(x) || x.id == widget._hl;
+      bool big(LoclSpot x) => widget.pins[x.id] != null && (_isPhoto(widget.pins[x.id]!) || _isPill(widget.pins[x.id]));
       // Breite: Text-Pille ~170 pt, Kachel mit Zeile ~100 pt, Punkt ~40 pt;
       // Freunde-Figuren daneben machen den Pin breiter.
       double fx(LoclSpot x) {

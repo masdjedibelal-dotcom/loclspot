@@ -377,10 +377,28 @@ class PlaceCard extends StatelessWidget {
     final why = reason ?? live.reason(spot);
     final aboutPeople = people != null && faces.isNotEmpty && RegExp(r'(ist|sind|Person|Leute).*(da|hier)').hasMatch(why);
     // Infozeile wie im Entwurf: "14 Aktivitäten · Event um 20:00", sonst Weg.
+    // Belal 14.12.: Aktivitäten am Ort gebündelt, in Lila unter dem Namen.
+    final spotActs = [
+      for (final m in store.meetups)
+        if (m.spotId == spot.id && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))) m
+    ]..sort((a, b) => (a.startsAt ?? now).compareTo(b.startsAt ?? now));
+    final actLine = spotActs.isEmpty
+        ? null
+        : [
+            '${spotActs.first.activity ?? 'Aktivität'} · ${meetupWhen(spotActs.first, now)}',
+            if (spotActs.length > 1) '+${spotActs.length - 1}',
+          ].join(' · ');
+    // Belal 14.12.: alle, die da sind (nicht nur mit Moment), plus Momente.
+    final n = math.max(live.count(spot.id), faces.length);
+    final fr = live.friends[spot.id]?.length ?? 0;
+    final momentsNow = live.momentsToday(spot.id);
+    final peopleLine = [
+      if (n > 0) fr > 0 && people != null && people.isNotEmpty ? people : (n == 1 ? '1 Person da' : '$n Leute da'),
+      if (momentsNow > 0) momentsNow == 1 ? '1 Moment' : '$momentsNow Momente',
+    ].join(' · ');
     final info = [
       if (event != null) spot.name,
-      if (acts > 0) acts == 1 ? '1 Aktivität' : '$acts Aktivitäten',
-      if (event == null && !aboutPeople && !(acts > 0 && why.startsWith('Aktivität')) && why != walkText(spot.distanceKm)) why,
+      if (event == null && !aboutPeople && !why.startsWith('Aktivität') && !why.contains('gerade da') && !why.contains('Moment') && why != walkText(spot.distanceKm)) why,
       if (spot.distanceKm != null) walkText(spot.distanceKm),
     ].take(2).join(' · ');
     return SizedBox(
@@ -474,15 +492,31 @@ class PlaceCard extends StatelessWidget {
                   Text(blurb!, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 13, height: 1.35, color: LoclColors.ink)),
                   const SizedBox(height: 4),
                 ],
+                if (actLine != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Row(children: [
+                      DaleIcon(DaleIcons.activity, size: 13, color: LoclColors.activity),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(actLine,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: LoclColors.activity)),
+                      ),
+                    ]),
+                  ),
                 if (info.isNotEmpty)
                   Text(info, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF555555))),
-                if (faces.isNotEmpty && people != null) ...[
+                if (peopleLine.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Row(children: [
-                    LoclAvatarStack(avatars: [for (final p in faces.take(3)) personAvatarOf(p, size: 22)], size: 22),
-                    const SizedBox(width: 6),
+                    if (faces.isNotEmpty) ...[
+                      LoclAvatarStack(avatars: [for (final p in faces.take(3)) personAvatarOf(p, size: 22)], size: 22),
+                      const SizedBox(width: 6),
+                    ],
                     Flexible(
-                        child: Text(people,
+                        child: Text(peopleLine,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink))),
@@ -734,27 +768,8 @@ class PlaceSheet extends StatelessWidget {
               ),
           ],
           const SizedBox(height: 8),
-          if (acts.isEmpty) ...[
-            // Belal 13.12.: statt "Noch keine Aktivität" gleich Ideen, die
-            // zum Ort passen. Ein Tipp startet die Aktivität mit dem Text.
-            Text('Was hier gut passt', style: LoclType.textStrong.copyWith(fontSize: 14)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final idea in placeIdeas(spot.category))
-                Pressable(
-                  onTap: () => startMeetup(context, spot, note: idea),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(color: placeColors(spot.category).$1, borderRadius: BorderRadius.circular(999)),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(Icons.add_rounded, size: 16, color: fg),
-                      const SizedBox(width: 4),
-                      Text(idea, style: LoclType.textStrong.copyWith(fontSize: 13, color: fg)),
-                    ]),
-                  ),
-                ),
-            ]),
-          ] else ...[
+          // Belal 14.12.: keine Ideen-Chips mehr, nur Aktivitäten, wenn welche da sind.
+          if (acts.isNotEmpty) ...[
             for (final m in acts.take(3)) _ActRow(m: m),
             if (acts.length > 1)
               Align(
@@ -818,7 +833,7 @@ class _ActRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
-        color: const Color(0xFFF7F7F7),
+        color: LoclColors.activitySoft,
         borderRadius: BorderRadius.circular(12),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -828,7 +843,8 @@ class _ActRow extends StatelessWidget {
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(meetupText(context, m), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13)),
+                  Text(meetupText(context, m),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 13, color: LoclColors.activity)),
                   Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 11, color: const Color(0xFF444444))),
                 ]),
               ),

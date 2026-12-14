@@ -9,6 +9,8 @@ class LoclColors {
 
   static const pink = Color(0xFFC8466E); // Beere: Aktionen, Buttons, Live
   static const hotPink = Color(0xFFE07A9A); // helleres Beere: Story-Ringe, Akzente
+  static const activity = Color(0xFF7B5CD6); // Lila: Aktivitäten auf Karte und Karten (Belal 14.12.)
+  static const activitySoft = Color(0xFFEFEAFB);
   static const sun = Color(0xFFF2C255); // Kaffee, Frühstück
   static const violet = Color(0xFF7564D8); // KI, Abend, Bars
   static const mint = Color(0xFF3FB993); // Natur, Märkte, bestätigt
