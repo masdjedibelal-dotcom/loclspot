@@ -20,17 +20,19 @@ class GroupsScreen extends StatefulWidget {
   /// Im Community-Tab: ohne eigene Kopfzeile.
   final bool embedded;
 
+  /// Belal 14.12.: Gruppen legt zum Start nur dale an (kein Wildwuchs).
+  /// Nutzer schlagen eine Gruppe vor, dale entscheidet.
   static Future<void> create(BuildContext context) async {
     if (!await ensureSignedIn(context)) return;
     if (!context.mounted) return;
     final r = await showTextPrompt(context,
-        title: 'Neue Gruppe', label: 'Name', hint: 'z. B. Laufen am Fluss', secondLabel: 'Worum geht es?', action: 'Gruppe gründen');
+        title: 'Gruppe vorschlagen', label: 'Name', hint: 'z. B. Laufen am Fluss', secondLabel: 'Worum soll es gehen?', action: 'Vorschlagen');
     if (r == null || !context.mounted) return;
     try {
-      final g = await context.store.createGroup(r.$1, about: r.$2.isEmpty ? null : r.$2);
-      if (context.mounted) LoclRoutes.group(context, g);
+      await context.store.api.sendFeedback('idea', 'Gruppe vorschlagen: ${r.$1}${r.$2.isEmpty ? '' : ' – ${r.$2}'}');
+      if (context.mounted) showLoclSnack(context, 'Danke! Wir schauen uns deinen Vorschlag an.');
     } catch (_) {
-      if (context.mounted) showLoclSnack(context, 'Die Gruppe konnte nicht angelegt werden.');
+      if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
 
@@ -164,7 +166,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             ),
             label('Deine Gruppen'),
             if (mine.isEmpty)
-              EmptyCard(icon: DaleIcons.groups, title: 'Finde Leute, die das Gleiche mögen.', action: 'Gruppe gründen', onAction: () => create(context))
+              EmptyCard(icon: DaleIcons.groups, title: 'Finde Leute, die das Gleiche mögen.', action: 'Gruppe vorschlagen', onAction: () => create(context))
             else if (mineShown.isEmpty)
               EmptyLine('Keine deiner Gruppen passt zu „$_filter“'),
             for (final g in mineShown)
@@ -197,7 +199,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
               if (more.isEmpty)
                 EmptyCard(
                     title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Gerade keine Gruppen zu „$_filter“',
-                    action: 'Gruppe gründen',
+                    action: 'Gruppe vorschlagen',
                     onAction: () => create(context)),
               for (final g in more)
                 Padding(
@@ -214,8 +216,8 @@ class _GroupsScreenState extends State<GroupsScreen> {
       if (!embedded)
         TabHeader(title: 'Community', actions: [
           RoundIconButton(
-            icon: Icons.group_add_outlined,
-            label: 'Gruppe gründen',
+            icon: Icons.lightbulb_outline_rounded,
+            label: 'Gruppe vorschlagen',
             background: LoclColors.ink,
             foreground: LoclColors.white,
             onPressed: () => create(context),
