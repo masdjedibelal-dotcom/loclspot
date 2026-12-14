@@ -1220,7 +1220,7 @@ class _InboxScreenState extends State<InboxScreen> {
           child: people.isEmpty
               ? Padding(
                   padding: const EdgeInsets.only(right: 16, top: 8),
-                  child: Text('Folge Leuten, dann siehst du hier, wer gerade unterwegs ist.', style: LoclType.meta.copyWith(fontSize: 14)),
+                  child: Text('Folge Leuten, dann siehst du hier, was sie vorhaben.', style: LoclType.meta.copyWith(fontSize: 14)),
                 )
               : ListView.separated(
                   scrollDirection: Axis.horizontal,

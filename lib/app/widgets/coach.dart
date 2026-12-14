@@ -77,8 +77,8 @@ class Tour {
   static bool showInTests = false;
 
   static const steps = [
+    TourStep('map', 'Sieh, was um dich los ist', 'Auf der Karte siehst du, wo gerade was los ist und wo deine Freunde sind.', pill: true),
     TourStep('post', 'Zeig, was los ist', 'Ein Foto von da, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.'),
-    TourStep('map', 'Alles auf der Karte', 'Hier siehst du auf einen Blick, wo gerade was los ist und wo deine Freunde sind.', pill: true),
     TourStep('tabs', 'Entdecken', 'Top Spots, Events und „Plan mir den Tag“, wenn du nicht weißt, wohin.', slot: 1, slots: 5),
     TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine.', slot: 3, slots: 5),
   ];
@@ -164,8 +164,8 @@ class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixi
   double _fromR = 20, _toR = 20;
   bool _closing = false;
   late final List<Widget?> _previews = [
-    _postPreview(widget.store),
     _mapPreview(widget.store),
+    _postPreview(widget.store),
     _discoverPreview(widget.store),
     _communityPreview(widget.store),
   ];
