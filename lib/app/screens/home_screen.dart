@@ -185,33 +185,6 @@ class _HomeScreenState extends State<HomeScreen> {
     };
   }
 
-  Widget _filterRow(LiveNow live, {bool glass = false}) => SizedBox(
-        height: 36,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          children: [
-            // Belal 13.12. abends: nur Für dich, Freunde, Heute. "Gruppen" und
-            // "Allein hin" ergeben bei "jetzt und in der Nähe" keinen Sinn.
-            for (final f in const [HomeFilter.forYou, HomeFilter.withFriends, HomeFilter.today])
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FilterPill(
-                  label: f.label,
-                  icon: f.icon,
-                  iconOnly: glass,
-                  glass: glass,
-                  selected: _filter == f,
-                  onTap: () => setState(() {
-                    _filter = f;
-                    _actCount = 8;
-                  }),
-                ),
-              ),
-          ],
-        ),
-      );
-
   /// EINE Regel für Feed und Karte: welche Spots überhaupt in Frage kommen
   /// (Filter, Name bekannt, keine Ketten/Fast Food, keine Kinos ohne Grund).
   /// Der Feed nimmt davon die in Reichweite, die Karte die im Ausschnitt.
@@ -580,9 +553,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ViewSwitch(feed: false, onChanged: _setFeed),
             ]),
           ),
-          const SizedBox(height: 10),
-          _filterRow(live, glass: true),
-          if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: LiveTicker(items: ticker, glass: true)),
+          // Belal 14.12.: Filter Für dich / Freunde / Heute entfernt.
+          if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 10, 14, 0), child: LiveTicker(items: ticker, glass: true)),
         ]),
       ),
       // Unten: Karussell der sichtbaren Orte, synchron mit den Pins.
