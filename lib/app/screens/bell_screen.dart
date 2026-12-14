@@ -29,7 +29,7 @@ class MyPlans extends StatelessWidget {
   Widget build(BuildContext context) {
     final plans = PlansList.plansOf(context);
     if (plans.isEmpty) {
-      return EmptyCard(icon: Icons.event_available_outlined, title: 'Noch keine Aktivitäten', action: 'Was starten', onAction: () => startMeetupAnywhere(context));
+      return EmptyCard(icon: Icons.event_available_outlined, title: 'Noch keine Aktivitäten', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context));
     }
     return Column(children: [
       for (final x in plans.take(max)) Padding(padding: const EdgeInsets.only(bottom: 10), child: _PlanRow(item: x)),
@@ -87,7 +87,7 @@ class PlansList extends StatelessWidget {
     final plans = plansOf(context);
     if (plans.isEmpty) {
       return ListView(padding: const EdgeInsets.all(16), children: [
-        EmptyCard(icon: Icons.event_available_outlined, title: 'Noch keine Pläne', action: 'Was starten', onAction: () => startMeetupAnywhere(context)),
+        EmptyCard(icon: Icons.event_available_outlined, title: 'Noch keine Pläne', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
       ]);
     }
     final children = <Widget>[];
@@ -132,7 +132,7 @@ class _PlanRow extends StatelessWidget {
       final e = x as LoclEvent;
       final s = store.spot(e.spotId);
       title = e.title;
-      sub = [hm(e.start), if (s != null && s.hasName) s.name].join(' · ');
+      sub = [e.isMultiDay ? e.timeTextOn(store.now) : hm(e.start), if (s != null && s.hasName) s.name].join(' · ');
       start = e.start;
       end = e.end ?? e.start.add(const Duration(hours: 2));
       where = s?.hasName == true ? s!.name : null;

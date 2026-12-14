@@ -343,11 +343,15 @@ class PlaceCard extends StatelessWidget {
       this.selected = false,
       this.blurb,
       this.onStart,
+      this.trailing,
       this.nameLines = 1});
   final LoclSpot spot;
 
-  /// K4: kleines Plus unten rechts auf dem Bild ("hier was starten"), ohne Text.
+  /// K4: kleines Plus unten rechts auf dem Bild ("Aktivität starten"), ohne Text.
   final VoidCallback? onStart;
+
+  /// Unten rechts in der Karte, z. B. Freunde fragen + Aktivität starten (Entdecken, Belal 14.12.).
+  final Widget? trailing;
 
   /// Redaktioneller Satz unter dem Namen (Top Spots, Belal 13.12.).
   final String? blurb;
@@ -446,7 +450,7 @@ class PlaceCard extends StatelessWidget {
                   bottom: -6,
                   child: Semantics(
                     button: true,
-                    label: 'Hier was starten',
+                    label: startActivityLabel,
                     child: GestureDetector(
                       onTap: onStart,
                       child: Container(
@@ -528,6 +532,10 @@ class PlaceCard extends StatelessWidget {
                       _Stat(icon: Icons.photo_camera_rounded, value: momentsNow, label: momentsNow == 1 ? '1 Moment' : '$momentsNow Momente'),
                     ],
                   ]),
+                ],
+                if (trailing != null) ...[
+                  const SizedBox(height: 6),
+                  Align(alignment: Alignment.centerRight, child: trailing),
                 ],
               ]),
             ),

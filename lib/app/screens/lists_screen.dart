@@ -11,13 +11,14 @@ import 'shell_screen.dart';
 import 'package:share_plus/share_plus.dart';
 import '../data/live_now.dart';
 import '../widgets/home_parts.dart';
+import '../widgets/plan_icons.dart';
 import '../widgets/spot_map.dart';
 import 'all_lists_screen.dart';
 
 /// Entdecken (Umbau 13.12.): ohne Zeitdruck, ganze Stadt, planen. Home ist
 /// "jetzt und nah". Aufbau: Suche, Stimmungen (in Pin-Farben), Plan mir den
 /// Tag, Diese Woche (Events), Top-Listen, Beste Orte je Stimmung, Listen von
-/// Leuten. Jede Karte: "Freunde fragen" und das pinke Plus.
+/// Leuten. Jede Karte: "Freunde fragen" und "Aktivität starten" unten rechts.
 class ListsScreen extends StatefulWidget {
   const ListsScreen({super.key, this.pushed = false});
 
@@ -88,7 +89,7 @@ class _ListsScreenState extends State<ListsScreen> {
 
   void _askFriends(LoclEvent e) {
     final s = context.store.spot(e.spotId);
-    SharePlus.instance.share(ShareParams(text: 'Kommst du mit? ${e.title}, ${e.dayShort} ${hm(e.start)}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
+    SharePlus.instance.share(ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
   }
 
   @override
@@ -237,20 +238,17 @@ class _ListsScreenState extends State<ListsScreen> {
               for (final (i, s) in best.take(5).indexed)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  child: Row(children: [
-                    Expanded(
-                        child: PlaceCard(
-                            spot: s,
-                            live: live,
-                            index: i + 1,
-                            nameLines: 2,
-                            width: double.infinity,
-                            blurb: editorialLine(s),
-                            reason: reachTextFor(s.distanceKm, reachMode(topReach(_mood), _km)),
-                            onTap: () => LoclRoutes.spot(context, s))),
-                    const SizedBox(width: 8),
-                    StartPlusButton(spot: s, size: 36, soft: true),
-                  ]),
+                  // Belal 14.12.: Karte durchgängig, Freunde fragen + Aktivität starten unten rechts in der Karte.
+                  child: PlaceCard(
+                        spot: s,
+                        live: live,
+                        index: i + 1,
+                        nameLines: 2,
+                        width: double.infinity,
+                        blurb: editorialLine(s),
+                        reason: reachTextFor(s.distanceKm, reachMode(topReach(_mood), _km)),
+                      trailing: PlanIcons(spot: s, size: 32),
+                      onTap: () => LoclRoutes.spot(context, s)),
                 ),
               // Deutlicher Knopf statt kleinem Link (Belal 13.12.).
               Padding(
@@ -362,7 +360,7 @@ class _MoodChip extends StatelessWidget {
 }
 
 /// Event in "Diese Woche": Bild bzw. Farbkachel, Zeit, Titel, Ort,
-/// "Freunde fragen" und das Plus (Aktivität zum Event starten).
+/// "Freunde fragen" und "Aktivität starten" (zum Event) unten rechts.
 /// Event-Karte (Top Events und Events-Seite).
 class EventTile extends StatelessWidget {
   const EventTile({super.key, required this.event, required this.onAsk, this.width = 220, this.imageHeight = 110});
@@ -378,7 +376,7 @@ class EventTile extends StatelessWidget {
     final now = store.now;
     final img = event.imageUrl ?? (s == null ? null : store.coverFor(s));
     final (bg, fg) = placeColors(s?.category ?? 'culture');
-    final when = event.isLive(now) ? 'JETZT' : '${event.dayShort.toUpperCase()} ${hm(event.start)}';
+    final when = event.badgeOn(now);
     return SizedBox(
       width: width,
       child: SoftCard(
@@ -412,8 +410,8 @@ class EventTile extends StatelessWidget {
               Text([if (s != null && s.hasName) s.name, if (s != null) s.distanceText].where((e) => e.isNotEmpty).join(' · '),
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
               const SizedBox(height: 8),
-              // Belal 14.12.: ein Plus, das fragt: Aktivität starten oder Freunde fragen.
-              Align(alignment: Alignment.centerRight, child: StartPlusButton(spot: s, event: event, size: 34)),
+              // Belal 14.12.: kein Plus mit Menü mehr, beide Wege direkt als Symbole in der Karte.
+              Align(alignment: Alignment.centerRight, child: PlanIcons(spot: s, event: event, size: 32)),
             ]),
           ),
         ]),
