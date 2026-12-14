@@ -64,6 +64,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_stickToEnd);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (widget.partner != null) {
         _hiddenBefore = (await context.store.api.chatPrefs())[widget.partner!.id]?.hiddenBefore;
@@ -500,8 +501,19 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// Belal 14.12.: Tippt man ins Feld, steht der Verlauf ganz unten bei der
+  /// letzten Nachricht, auch während die Tastatur aufgeht (wie WhatsApp).
+  double _lastInset = 0;
+  void _stickToEnd() {
+    if (_focus.hasFocus) _toEnd();
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Tastatur geht auf (Einrückung wächst): bei jedem Schritt mit nach unten.
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    if (inset > _lastInset) _stickToEnd();
+    _lastInset = inset;
     final store = context.store;
     final me = store.me?.id;
     final mt = widget.meetup == null
