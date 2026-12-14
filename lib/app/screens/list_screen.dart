@@ -754,7 +754,7 @@ class _MagPage extends StatelessWidget {
           // Foto bewegt sich langsamer als die Seite (Parallaxe) und zoomt sanft.
           Transform.translate(
             offset: Offset(0, o * h * 0.35),
-            child: _SlowZoom(
+            child: SlowZoom(
               active: active,
               child: Container(
                 color: spotTileColor,
@@ -841,15 +841,16 @@ class _MagPage extends StatelessWidget {
 }
 
 /// Langsamer Zoom (Ken Burns), solange die Seite aktiv ist.
-class _SlowZoom extends StatefulWidget {
-  const _SlowZoom({required this.child, required this.active});
+/// Langsamer Zoom für Magazin-Seiten (Listen, Momente).
+class SlowZoom extends StatefulWidget {
+  const SlowZoom({super.key, required this.child, required this.active});
   final Widget child;
   final bool active;
   @override
-  State<_SlowZoom> createState() => _SlowZoomState();
+  State<SlowZoom> createState() => SlowZoomState();
 }
 
-class _SlowZoomState extends State<_SlowZoom> with SingleTickerProviderStateMixin {
+class SlowZoomState extends State<SlowZoom> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 9));
 
   @override
@@ -859,7 +860,7 @@ class _SlowZoomState extends State<_SlowZoom> with SingleTickerProviderStateMixi
   }
 
   @override
-  void didUpdateWidget(covariant _SlowZoom old) {
+  void didUpdateWidget(covariant SlowZoom old) {
     super.didUpdateWidget(old);
     if (widget.active && !old.active && ListScreen.animate) _c.forward(from: 0);
   }

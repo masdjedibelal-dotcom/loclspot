@@ -9,9 +9,11 @@ import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/list_media.dart' show MediaCredit;
 import '../widgets/report_sheet.dart';
+import 'list_screen.dart' show SlowZoom;
 
-/// Vollbild-Ansicht der Momente, Spot für Spot. Antippen rechts = weiter,
-/// links = zurück.
+/// Vollbild-Ansicht der Momente (Belal 14.12.): wie das Magazin der Listen
+/// senkrecht zum Durchwischen, jedes Bild mit Parallaxe und langsamem Zoom,
+/// Nummer und Spot groß, rechts Fortschrittspunkte. Tippen = weiter.
 class MomentViewer extends StatefulWidget {
   const MomentViewer({super.key, required this.spotIds, this.start = 0});
   final List<String> spotIds;
@@ -23,7 +25,11 @@ class MomentViewer extends StatefulWidget {
 
 class _MomentViewerState extends State<MomentViewer> {
   late int _spot = widget.start.clamp(0, widget.spotIds.length - 1);
-  int _i = 0;
+
+  /// Alle Momente aller Spots in einer Reihe (Spot-Id, Moment).
+  List<(String, LoclMoment)> _items = [];
+  int _k = 0;
+  PageController? _pages;
   VideoPlayerController? _video;
   final Map<String, (Map<String, int>, String?)> _reactions = {};
   final Set<String> _asked = {};
@@ -73,13 +79,23 @@ class _MomentViewerState extends State<MomentViewer> {
     }
   }
 
-  List<LoclMoment> get _moments => context.store.momentsBySpot[widget.spotIds[_spot]] ?? const [];
+  LoclMoment? get _cur => _items.isEmpty ? null : _items[_k.clamp(0, _items.length - 1)].$2;
 
   bool _prefetched = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_pages == null) {
+      final store = context.store;
+      for (final (si, id) in widget.spotIds.indexed) {
+        if (si == _spot) _k = _items.length;
+        for (final m in store.momentsBySpot[id] ?? const <LoclMoment>[]) {
+          _items.add((id, m));
+        }
+      }
+      _pages = PageController(initialPage: _k);
+    }
     _prepareVideo();
     if (!_prefetched) {
       _prefetched = true;
@@ -99,12 +115,7 @@ class _MomentViewerState extends State<MomentViewer> {
   /// Die nächsten Fotos schon laden, damit beim Weitertippen nichts aufblitzt.
   void _precacheAhead() {
     if (!mounted) return;
-    final store = context.store;
-    final upcoming = <LoclMoment>[];
-    for (var s = _spot; s < widget.spotIds.length && upcoming.length < 4; s++) {
-      final list = store.momentsBySpot[widget.spotIds[s]] ?? const <LoclMoment>[];
-      upcoming.addAll(list.skip(s == _spot ? _i : 0));
-    }
+    final upcoming = [for (final it in _items.skip(_k).take(4)) it.$2];
     for (final m in upcoming.take(4)) {
       if (m.mediaUrl != null && !m.isVideo) precacheImage(NetworkImage(m.mediaUrl!), context).catchError((_) {});
     }
@@ -148,12 +159,12 @@ class _MomentViewerState extends State<MomentViewer> {
   void dispose() {
     _reply.dispose();
     _video?.dispose();
+    _pages?.dispose();
     super.dispose();
   }
 
   void _prepareVideo() {
-    final list = _moments;
-    final m = list.isEmpty ? null : list[_i.clamp(0, list.length - 1)];
+    final m = _cur;
     if (m != null) context.store.markSeen(m.id);
     final url = m?.isVideo == true ? m!.mediaUrl : null;
     if (_video?.dataSource == url) return;
@@ -171,31 +182,21 @@ class _MomentViewerState extends State<MomentViewer> {
   }
 
   void _next() {
-    if (_i + 1 < _moments.length) {
-      setState(() => _i++);
-    } else if (_spot + 1 < widget.spotIds.length) {
-      setState(() {
-        _spot++;
-        _i = 0;
-      });
-    } else {
+    if (_k + 1 >= _items.length) {
       Navigator.of(context).maybePop();
       return;
     }
-    _prepareVideo();
-    _precacheAhead();
+    _pages?.nextPage(duration: const Duration(milliseconds: 520), curve: Curves.easeOutCubic);
   }
 
-  void _prev() {
-    if (_i > 0) {
-      setState(() => _i--);
-    } else if (_spot > 0) {
-      setState(() {
-        _spot--;
-        _i = 0;
-      });
-    }
+  void _onPage(int k) {
+    setState(() {
+      _k = k;
+      _spot = widget.spotIds.indexOf(_items[k].$1);
+      _reply.clear();
+    });
     _prepareVideo();
+    _precacheAhead();
   }
 
   Future<void> _menu(LoclMoment m) async {
@@ -230,69 +231,85 @@ class _MomentViewerState extends State<MomentViewer> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final spot = store.spot(widget.spotIds[_spot]);
-    final list = _moments;
-    if (spot == null || list.isEmpty) {
+    if (_items.isEmpty) {
       return Scaffold(
         backgroundColor: const Color(0xFF111111),
         body: Center(
             child: TextButton(onPressed: () => Navigator.pop(context), child: Text('Keine Momente mehr', style: TextStyle(color: LoclColors.pureWhite)))),
       );
     }
+    final (spotId, m) = _items[_k.clamp(0, _items.length - 1)];
+    final spot = store.spot(spotId);
+    if (spot == null) {
+      return Scaffold(backgroundColor: const Color(0xFF111111), body: Center(child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Zurück'))));
+    }
     if (!spot.hasName) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureInfo([spot]));
-    final m = list[_i.clamp(0, list.length - 1)];
-    final hasPhoto = m.mediaUrl != null && !m.isVideo;
-    final fg = m.mediaUrl != null ? LoclColors.pureWhite : spot.mood.onColor;
     final top = MediaQuery.paddingOf(context).top;
+    final h = MediaQuery.sizeOf(context).height;
+    final n = _items.length;
 
     return Scaffold(
       backgroundColor: const Color(0xFF111111),
       body: Stack(fit: StackFit.expand, children: [
-        // Ruhige dunkle Fläche statt Farbe, solange das Foto lädt.
-        Container(color: m.mediaUrl != null ? const Color(0xFF1B1B1F) : spot.mood.color),
-        if (hasPhoto)
-          Image.network(
-            m.mediaUrl!,
-            key: ValueKey(m.id),
-            fit: BoxFit.cover,
-            gaplessPlayback: true,
-            frameBuilder: (_, child, frame, sync) =>
-                sync ? child : AnimatedOpacity(opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 160), child: child),
-            errorBuilder: (_, __, ___) => const SizedBox(),
-          ),
-        if (m.isVideo && _video?.value.isInitialized == true)
-          FittedBox(fit: BoxFit.cover, child: SizedBox(width: _video!.value.size.width, height: _video!.value.size.height, child: VideoPlayer(_video!))),
-        if (m.mediaUrl == null)
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Text(store.signedIn ? 'Moment wird geladen …' : 'Melde dich an, um mitzumachen.',
-                  textAlign: TextAlign.center, style: LoclType.heading.copyWith(color: fg)),
-            ),
-          ),
-        const DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [Color(0x80111111), Color(0x00111111), Color(0x00111111), Color(0xCC111111)],
-              stops: [0, 0.22, 0.55, 1],
-            ),
+        NotificationListener<OverscrollNotification>(
+          // Am Anfang nach unten ziehen = zu.
+          onNotification: (o) {
+            if (o.overscroll < -12 && _k == 0) Navigator.of(context).maybePop();
+            return false;
+          },
+          child: PageView.builder(
+            controller: _pages,
+            scrollDirection: Axis.vertical,
+            itemCount: n,
+            onPageChanged: _onPage,
+            itemBuilder: (_, i) {
+              final it = _items[i].$2;
+              final sp = store.spot(_items[i].$1);
+              final photo = it.mediaUrl != null && !it.isVideo;
+              return AnimatedBuilder(
+                animation: _pages!,
+                builder: (_, __) {
+                  final page = _pages!.hasClients && _pages!.position.haveDimensions ? (_pages!.page ?? _k.toDouble()) : _k.toDouble();
+                  final o = (page - i).clamp(-1.0, 1.0);
+                  return GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _next,
+                    onDoubleTap: () => _reactions[it.id]?.$2 == _heart ? _burst(_heart) : _react(it, _heart),
+                    child: ClipRect(
+                      child: Stack(fit: StackFit.expand, children: [
+                        Container(color: it.mediaUrl != null ? const Color(0xFF1B1B1F) : (sp?.mood.color ?? const Color(0xFF1B1B1F))),
+                        // Bild bewegt sich langsamer als die Seite (Parallaxe) und zoomt sanft.
+                        Transform.translate(
+                          offset: Offset(0, o * h * 0.35),
+                          child: SlowZoom(
+                            active: i == _k,
+                            child: photo
+                                ? Image.network(it.mediaUrl!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => const SizedBox())
+                                : (it.isVideo && i == _k && _video?.value.isInitialized == true)
+                                    ? FittedBox(
+                                        fit: BoxFit.cover,
+                                        child: SizedBox(width: _video!.value.size.width, height: _video!.value.size.height, child: VideoPlayer(_video!)))
+                                    : const SizedBox(),
+                          ),
+                        ),
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Color(0x99000000), Color(0x00000000), Color(0x22000000), Color(0xE6000000)],
+                              stops: [0, 0.22, 0.5, 1],
+                            ),
+                          ),
+                        ),
+                      ]),
+                    ),
+                  );
+                },
+              );
+            },
           ),
         ),
-        Row(children: [
-          Expanded(
-              flex: 35,
-              child: GestureDetector(
-                  behavior: HitTestBehavior.opaque, onTap: _prev, child: Semantics(button: true, label: 'Vorheriger Moment', child: const SizedBox.expand()))),
-          Expanded(
-              flex: 65,
-              child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: _next,
-                  onDoubleTap: () => _reactions[m.id]?.$2 == _heart ? _burst(_heart) : _react(m, _heart),
-                  child: Semantics(button: true, label: 'Nächster Moment', child: const SizedBox.expand()))),
-        ]),
         for (final b in _bursts)
           Positioned.fill(
             key: ValueKey('burst_${b.$1}'),
@@ -315,56 +332,53 @@ class _MomentViewerState extends State<MomentViewer> {
               ),
             ),
           ),
+        // Oben: wer und wann, Menü, Schließen.
         Positioned(
           left: 14,
-          right: 14,
+          right: 6,
           top: top + 8,
-          child: Column(children: [
-            Row(children: [
-              for (var k = 0; k < list.length; k++) ...[
-                if (k > 0) const SizedBox(width: 4),
-                Expanded(
-                  child: Container(
-                    height: 4,
+          child: Row(children: [
+            GestureDetector(onTap: () => LoclRoutes.person(context, m.author), child: personAvatarOf(m.author, size: 38)),
+            const SizedBox(width: 10),
+            Expanded(
+              child: GestureDetector(
+                onTap: () => LoclRoutes.person(context, m.author),
+                child: Row(children: [
+                  Flexible(
+                      child: Text(m.author.firstName,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 15))),
+                  const SizedBox(width: 6),
+                  Text(m.agoText(store.now), style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.8), fontSize: 13)),
+                ]),
+              ),
+            ),
+            IconButton(tooltip: 'Mehr', onPressed: () => _menu(m), icon: Icon(Icons.more_horiz_rounded, color: LoclColors.pureWhite)),
+            IconButton(tooltip: 'Schließen', onPressed: () => Navigator.of(context).maybePop(), icon: Icon(Icons.close_rounded, color: LoclColors.pureWhite)),
+          ]),
+        ),
+        // Rechts: Fortschritt als Punkte (aktueller als langer Strich).
+        Positioned(
+          right: 8,
+          top: 0,
+          bottom: 0,
+          child: IgnorePointer(
+            child: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                for (var k = (_k - 6).clamp(0, n); k < n && k < (_k - 6).clamp(0, n) + 14; k++)
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 260),
+                    curve: Curves.easeOut,
+                    margin: const EdgeInsets.symmetric(vertical: 3),
+                    width: 4,
+                    height: k == _k ? 22 : 6,
                     decoration: BoxDecoration(
-                      color: k <= _i ? LoclColors.pureWhite : LoclColors.pureWhite.withValues(alpha: 0.4),
+                      color: Colors.white.withValues(alpha: k == _k ? 1 : 0.45),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                ),
-              ],
-            ]),
-            const SizedBox(height: 10),
-            Row(children: [
-              // Wie bei Instagram/TikTok: Person oben links, Ort darunter.
-              GestureDetector(onTap: () => LoclRoutes.person(context, m.author), child: personAvatarOf(m.author, size: 38)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  GestureDetector(
-                    onTap: () => LoclRoutes.person(context, m.author),
-                    child: Row(children: [
-                      Flexible(
-                          child: Text(m.author.firstName,
-                              maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 15))),
-                      const SizedBox(width: 6),
-                      Text(m.agoText(store.now), style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.8), fontSize: 13)),
-                    ]),
-                  ),
-                ]),
-              ),
-              IconButton(
-                tooltip: 'Mehr',
-                onPressed: () => _menu(m),
-                icon: Icon(Icons.more_horiz_rounded, color: LoclColors.pureWhite),
-              ),
-              IconButton(
-                tooltip: 'Schließen',
-                onPressed: () => Navigator.of(context).maybePop(),
-                icon: Icon(Icons.close_rounded, color: LoclColors.pureWhite),
-              ),
-            ]),
-          ]),
+              ]),
+            ),
+          ),
         ),
         // Text direkt aufs Bild, darunter der Ort zum Hingehen.
         Positioned(
@@ -372,6 +386,30 @@ class _MomentViewerState extends State<MomentViewer> {
           right: 16,
           bottom: MediaQuery.paddingOf(context).bottom + 12,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            // Wie im Magazin: Nummer, Spot groß.
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              transitionBuilder: (c, a) => FadeTransition(
+                opacity: a,
+                child: SlideTransition(position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(a), child: c),
+              ),
+              child: Column(
+                key: ValueKey(m.id),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('${(_k + 1).toString().padLeft(2, '0')} / ${n.toString().padLeft(2, '0')}',
+                      style: LoclType.title.copyWith(fontSize: 15, color: LoclColors.hotPink, letterSpacing: 1.2)),
+                  const SizedBox(height: 6),
+                  GestureDetector(
+                    onTap: () => LoclRoutes.spot(context, spot),
+                    child: Text(spot.hasName ? spot.name : 'Spot',
+                        maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.hero.copyWith(fontSize: 36, color: Colors.white, height: 1.0)),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ),
+            ),
             if (m.caption != null && m.caption!.trim().isNotEmpty)
               Text(m.caption!,
                   style: LoclType.textStrong.copyWith(
@@ -395,7 +433,7 @@ class _MomentViewerState extends State<MomentViewer> {
                 const SizedBox(width: 5),
                 Flexible(
                   child: Text(
-                    [if (spot.hasName) spot.name else 'Zum Spot', if (spot.distanceKm != null) reachText(spot.distanceKm)].join(' · '),
+                    ['Zum Spot', if (spot.distanceKm != null) reachText(spot.distanceKm)].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 14, shadows: const [Shadow(color: Color(0x99000000), blurRadius: 6)]),
