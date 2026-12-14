@@ -2,12 +2,12 @@ import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../data/interests.dart';
-import '../widgets/text_prompt.dart';
 import '../widgets/spot_map.dart';
 import '../widgets/home_parts.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
+import 'gesuche.dart';
 import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/avatar_stack.dart';
@@ -33,7 +33,6 @@ class GroupScreen extends StatefulWidget {
 class _GroupScreenState extends State<GroupScreen> {
   late LoclGroup _group = widget.group;
   List<LoclEvent> _events = [];
-  List<ChatMessage> _chat = [];
   List<(LoclSpot, int)> _places = [];
   List<LoclPerson> _members = [];
   Set<String> _hosts = {};
@@ -67,7 +66,6 @@ class _GroupScreenState extends State<GroupScreen> {
     try {
       final g = await store.api.group(_group.id);
       final ev = await store.api.eventsForGroup(_group.id);
-      final chat = store.isMember(_group.id) ? await store.api.groupMessages(_group.id, window: const Duration(days: 7)).catchError((_) => <ChatMessage>[]) : <ChatMessage>[];
       final members = await store.api.groupMembers(_group.id).catchError((_) => <LoclPerson>[]);
       final hosts = await store.api.groupHosts(_group.id).catchError((_) => <String>{});
       await store.fetchSpots(ev.map((e) => e.spotId).toList());
@@ -94,7 +92,6 @@ class _GroupScreenState extends State<GroupScreen> {
       setState(() {
         if (g != null) _group = g;
         _events = ev;
-        _chat = chat;
         _places = places.where((p) => p.$1.hasName).toList();
         _members = members;
         _hosts = hosts;
@@ -425,103 +422,12 @@ class _GroupScreenState extends State<GroupScreen> {
     );
   }
 
-  /// Schwarzes Brett statt Gruppen-Chat (Belal 14.12.): "Wer hätte Lust …?"
-  /// oder "Suche …". Andere tippen "Ich auch" oder antworten privat.
-  /// Ein Aufruf bleibt 7 Tage. Aktivitäten bleiben, wie sie sind.
-  static const _meToo = '🙋';
-
-  List<ChatMessage> get _posts => [for (final m in _chat.reversed) if (m.replyTo == null && m.body.trim().isNotEmpty) m];
-
-  Future<void> _post() async {
-    if (!await ensureSignedIn(context)) return;
-    if (!mounted) return;
-    final r = await showTextPrompt(context,
-        title: 'Ans Brett', label: 'Was suchst du?', hint: 'Wer hätte Lust auf … / Suche Leute für …', action: 'Posten', maxLength: 200);
-    if (r == null || r.$1.trim().isEmpty || !mounted) return;
-    try {
-      await context.store.api.sendGroupMessage(_group.id, r.$1.trim());
-      await _load();
-    } catch (_) {
-      if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
-    }
-  }
-
-  Future<void> _toggleMeToo(ChatMessage m) async {
-    if (!await ensureSignedIn(context)) return;
-    if (!mounted) return;
-    final on = m.myReaction == _meToo;
-    final n = (m.reactions[_meToo] ?? 0) + (on ? -1 : 1);
-    setState(() {
-      _chat = [
-        for (final x in _chat)
-          x.id == m.id
-              ? ChatMessage(id: x.id, sender: x.sender, body: x.body, createdAt: x.createdAt, readAt: x.readAt, imageUrl: x.imageUrl,
-                  reactions: {...x.reactions, _meToo: n < 0 ? 0 : n}, myReaction: on ? null : _meToo, editedAt: x.editedAt, replyTo: x.replyTo)
-              : x,
-      ];
-    });
-    try {
-      await context.store.api.reactMessage(m.id, 'group', on ? null : _meToo);
-    } catch (_) {}
-  }
-
-  Future<void> _replyTo(ChatMessage m) async {
-    if (!await ensureSignedIn(context)) return;
-    if (mounted) LoclRoutes.dm(context, m.sender);
-  }
-
-  Widget _postCard(ChatMessage m) {
-    final store = context.store;
-    final mine = m.sender.id == store.userId;
-    final n = m.reactions[_meToo] ?? 0;
-    final on = m.myReaction == _meToo;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(20)),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          GestureDetector(onTap: mine ? null : () => LoclRoutes.person(context, m.sender), child: personAvatarOf(m.sender, size: 28)),
-          const SizedBox(width: 8),
-          Text(mine ? 'Du' : m.sender.firstName, style: LoclType.textStrong.copyWith(fontSize: 13)),
-          Text(' · ${_ago(m.createdAt)}', style: LoclType.meta.copyWith(fontSize: 12)),
-        ]),
-        const SizedBox(height: 8),
-        Text(plainMessageForGroup(m.body), style: LoclType.heading.copyWith(fontSize: 18, height: 1.25)),
-        const SizedBox(height: 10),
-        Row(children: [
-          Expanded(
-            child: Text(n == 0 ? (mine ? 'Noch keiner' : '') : (n == 1 ? '1 hätte auch Lust' : '$n hätten auch Lust'),
-                style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.ink)),
-          ),
-          if (!mine) ...[
-            TextButton(
-              onPressed: () => _replyTo(m),
-              child: Text('Antworten', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.grey)),
-            ),
-            const SizedBox(width: 4),
-            LoclButton(
-              label: on ? 'Ich auch ✓' : 'Ich auch',
-              variant: on ? LoclButtonVariant.soft : LoclButtonVariant.primary,
-              onPressed: () => _toggleMeToo(m),
-            ),
-          ],
-        ]),
-      ]),
-    );
-  }
-
-  String _ago(DateTime t) {
-    final d = context.store.now.difference(t);
-    if (d.inMinutes < 60) return 'vor ${d.inMinutes < 1 ? 1 : d.inMinutes} Min.';
-    if (d.inHours < 24) return 'vor ${d.inHours} Std.';
-    return d.inDays == 1 ? 'gestern' : 'vor ${d.inDays} Tagen';
-  }
-
-  Widget _board(BuildContext context) {
+  /// "Leute gesucht" (Belal 14.12.): ersetzt Gruppen-Chat und Schwarzes Brett.
+  /// Kein Posten-Knopf hier, das passiert auf der "Alle"-Seite.
+  Widget _gesuche(BuildContext context) {
     final store = context.store;
     final member = store.isMember(_group.id);
-    final posts = _posts;
+    final list = [for (final m in store.gesucheForGroup(_group)) if (!m.isFull || store.joinedMeetup(m)) m];
     if (!member) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -529,36 +435,44 @@ class _GroupScreenState extends State<GroupScreen> {
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(20)),
           child: Column(children: [
-            Text('Tritt bei, um zu sehen, wer gerade Leute sucht.', textAlign: TextAlign.center, style: LoclType.textStrong),
+            Text(list.isEmpty ? 'Tritt bei, um Leute für was zu finden.' : '${list.length} suchen gerade Leute. Tritt bei, um mitzumachen.',
+                textAlign: TextAlign.center, style: LoclType.textStrong),
             const SizedBox(height: 12),
             LoclButton(label: 'Beitreten', icon: Icons.group_add_rounded, onPressed: _join),
           ]),
         ),
       );
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        if (posts.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(20)),
-            child: Text('Noch nichts am Brett.', style: LoclType.textStrong.copyWith(fontSize: 14)),
-          ),
-        for (final m in posts.take(4)) _postCard(m),
-        if (posts.length > 4)
-          TextButton(
-            onPressed: () => showGlassSheet(
-              context,
-              builder: (c) => ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 24), shrinkWrap: true, children: [
-                Text('Wer hat Lust?', style: LoclType.pageTitle),
-                const SizedBox(height: 10),
-                for (final m in posts) _postCard(m),
+    if (list.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Material(
+          color: LoclColors.cream,
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: () => editGesuch(context, _group),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(children: [
+                Expanded(child: Text('Gerade sucht niemand. Such du Leute für was.', style: LoclType.textStrong.copyWith(fontSize: 14))),
+                const Icon(Icons.add_rounded),
               ]),
             ),
-            child: Text('Alle ${posts.length} ansehen', style: LoclType.textStrong.copyWith(color: LoclColors.ink)),
           ),
-      ]),
+        ),
+      );
+    }
+    return SizedBox(
+      height: 210,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          for (final m in list.take(8))
+            Padding(padding: const EdgeInsets.only(right: 10), child: GesuchCard(m: m, width: 280)),
+        ],
+      ),
     );
   }
 
@@ -639,7 +553,7 @@ class _GroupScreenState extends State<GroupScreen> {
           // Belal 14.12.: beim Nachladen Platzhalter statt kurz leerer Seite.
           if (_loading) _loadingBody() else ...[
           // K16: Mitglieder sehen zuerst den Chat, dort passiert die Gruppe.
-          if (member) ...[_heading('Wer hat Lust?', onPost: _post), _board(context)],
+          if (member) ...[_heading('Leute gesucht', onAll: () => GesucheScreen.open(context, _group)), _gesuche(context)],
           // Aktivitäten (für Nicht-Mitglieder zuerst), mit dem einen Plus.
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
@@ -697,7 +611,7 @@ class _GroupScreenState extends State<GroupScreen> {
               ),
           ],
           // Chat: für Nicht-Mitglieder angedeutet, nach den Aktivitäten.
-          if (!member) ...[_heading('Wer hat Lust?'), _board(context)],
+          if (!member) ...[_heading('Leute gesucht'), _gesuche(context)],
           if (_events.isNotEmpty) ...[
             _heading('Events'),
             SwipeCards(
@@ -708,7 +622,7 @@ class _GroupScreenState extends State<GroupScreen> {
             ),
           ],
           if (_places.isNotEmpty) ...[
-            _heading('Spots der Gruppe', onAll: _places.length > 10 ? _allPlaces : null),
+            _heading('Lieblingsorte der Gruppe', onAll: _places.length > 10 ? _allPlaces : null),
             SizedBox(
               height: 150,
               child: ListView(

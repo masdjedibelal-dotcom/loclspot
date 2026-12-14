@@ -1128,7 +1128,8 @@ class _InboxScreenState extends State<InboxScreen> {
     final now = store.now;
     final seen = <String>{};
     final mine = [
-      for (final m in [...store.meetups, ...store.allMeetups])
+      // Gesuch-Chats (Leute gesucht) in derselben Reihe; schließen mit dem Gesuch.
+      for (final m in [...store.meetups, ...store.allMeetups, ...store.gesuche])
         if (store.joinedMeetup(m) && seen.add(m.id) && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 6))))) m
     ]..sort((a, b) => (a.startsAt ?? now).compareTo(b.startsAt ?? now));
     if (mine.isEmpty) return const SizedBox.shrink();
@@ -1159,7 +1160,7 @@ class _InboxScreenState extends State<InboxScreen> {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                         Text(m.activity ?? 'Aktivität', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14, color: const Color(0xFF111111))),
-                        Text('${meetupWhen(m, now)} · ${m.joiners.length + 1} dabei', maxLines: 1, overflow: TextOverflow.ellipsis,
+                        Text(m.isGesuch ? 'Gesuch · ${m.joiners.length + 1} dabei' : '${meetupWhen(m, now)} · ${m.joiners.length + 1} dabei', maxLines: 1, overflow: TextOverflow.ellipsis,
                             style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
                       ]),
                     ),

@@ -16,6 +16,7 @@ import 'invite.dart';
 import 'meetup_share.dart';
 import '../../config/app_config.dart';
 import '../screens/meetup_chat_screen.dart';
+import '../screens/gesuche.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'dart:typed_data';
@@ -637,7 +638,8 @@ class _GesuchSheetState extends State<_GesuchSheet> {
 /// Das "Inserat" einer Aktivität als eigene Seite (Entwurf 13.12.):
 /// Bild, wer gestartet hat, Text, Symbolzeile (Zeit, Spot, Plätze), wer dabei
 /// ist (mit freien Plätzen), Gruppenchat mit Schloss, unten "Bin dabei".
-Future<void> showMeetup(BuildContext context, LoclMeetup m) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupPage(meetup: m)));
+Future<void> showMeetup(BuildContext context, LoclMeetup m) =>
+    m.isGesuch ? GesuchScreen.open(context, m) : Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupPage(meetup: m)));
 
 class MeetupPage extends StatelessWidget {
   const MeetupPage({super.key, required this.meetup});

@@ -126,7 +126,7 @@ class PushService {
         if (s != null && ctx.mounted) LoclRoutes.spot(ctx, s);
       case 'meetup' || 'meetup_chat' || 'meetup_after':
         await store.loadMeetups();
-        final m = [...store.meetups, ...store.allMeetups].where((m) => m.id == data['id']).firstOrNull;
+        final m = [...store.meetups, ...store.allMeetups, ...store.gesuche].where((m) => m.id == data['id']).firstOrNull;
         if (m == null || !ctx.mounted) return;
         if (data['type'] == 'meetup_chat') {
           unawaited(MeetupChatScreen.open(ctx, m));
