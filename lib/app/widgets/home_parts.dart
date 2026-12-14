@@ -601,7 +601,25 @@ String? placePeopleText(LiveNow live, String spotId) {
 /// Halbes Blatt beim Tipp auf einen Pin oder eine Karte der Karte (Entwurf):
 /// Andrang, wer da ist, die besten Aktivitäten mit "Bin dabei", dann
 /// "Ganze Seite" oder selbst etwas starten.
-Future<void> showPlaceSheet(BuildContext context, LoclSpot spot, {required VoidCallback onOpen}) => showGlassSheet<void>(
+Future<void> showPlaceSheet(BuildContext context, LoclSpot spot, {required VoidCallback onOpen}) async {
+  // Belal 14.12.: Blatt nur, wenn es etwas zu zeigen gibt (Leute, Momente,
+  // Aktivitäten, Event). Sonst direkt zur Ortsseite.
+  final store = context.store;
+  final live = LiveNow(store);
+  final now = store.now;
+  final has = placeFaces(live, spot.id).isNotEmpty ||
+      (live.friends[spot.id]?.isNotEmpty ?? false) ||
+      store.moments.any((m) => m.spotId == spot.id && now.difference(m.createdAt).inHours < 24) ||
+      store.meetups.any((m) => m.spotId == spot.id && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))) ||
+      store.events.any((e) => e.spotId == spot.id && (e.isLive(now) || (e.isMultiDay && e.runsOn(now)) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12)));
+  if (!has) {
+    onOpen();
+    return;
+  }
+  return _placeSheet(context, spot, onOpen: onOpen);
+}
+
+Future<void> _placeSheet(BuildContext context, LoclSpot spot, {required VoidCallback onOpen}) => showGlassSheet<void>(
       context,
       builder: (c) => PlaceSheet(
           spot: spot,

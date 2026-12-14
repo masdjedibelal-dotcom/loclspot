@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
-import '../widgets/home_parts.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/username_field.dart';
@@ -47,6 +46,7 @@ Future<void> changeAvatar(BuildContext context) async {
     }
     await context.store.uploadAvatar(bytes, name.contains('.') ? name.split('.').last : 'jpg');
     HapticFeedback.mediumImpact();
+    if (context.mounted) showLoclSnack(context, 'Profilbild gespeichert.');
   } catch (_) {
     if (context.mounted) showLoclSnack(context, 'Das Profilbild konnte nicht gespeichert werden.');
   }
@@ -64,85 +64,83 @@ Future<void> editProfile(BuildContext context) async {
   final user = TextEditingController(text: me.username ?? '');
   final bio = TextEditingController(text: me.bio ?? '');
   final interests = {...store.interests};
-  var figure = me.figure;
   var userOk = me.username != null;
-  final save = await showGlassSheet<bool>(
-    context,
+  // Belal 14.12.: Blatt reichte bis unter die Statusleiste, Speichern war
+  // nach dem Hochladen nicht zu sehen. Jetzt: fester Kopf mit Schließen und
+  // Speichern, Inhalt scrollt darunter. Keine Figur mehr (Karte zeigt Foto).
+  final save = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    backgroundColor: Colors.transparent,
+    barrierColor: Colors.black.withValues(alpha: 0.45),
     builder: (c) => StatefulBuilder(
-      builder: (c, set) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(c).bottom),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Profil bearbeiten', style: LoclType.pageTitle),
-          const SizedBox(height: 14),
-          Center(
-            child: GestureDetector(
-              onTap: () async {
-                await changeAvatar(c);
-                set(() {});
-              },
-              child: Column(children: [
-                ListenableBuilder(listenable: store, builder: (_, __) => personAvatarOf(store.me ?? me, size: 76)),
-                const SizedBox(height: 6),
-                Text('Foto ändern', style: LoclType.textStrong.copyWith(fontSize: 14)),
+      builder: (c, set) {
+        final canSave = userOk && name.text.trim().isNotEmpty;
+        return Container(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.92),
+          decoration: BoxDecoration(color: LoclColors.white, borderRadius: const BorderRadius.vertical(top: Radius.circular(28))),
+          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(c).bottom),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 10, 12, 6),
+              child: Row(children: [
+                IconButton(icon: const Icon(Icons.close_rounded), tooltip: 'Schließen', onPressed: () => Navigator.pop(c, false)),
+                Expanded(child: Text('Profil bearbeiten', textAlign: TextAlign.center, style: LoclType.heading.copyWith(fontSize: 17))),
+                TextButton(
+                  onPressed: canSave ? () => Navigator.pop(c, true) : null,
+                  child: Text('Speichern', style: LoclType.textStrong.copyWith(color: canSave ? LoclColors.pink : LoclColors.grey)),
+                ),
               ]),
             ),
-          ),
-          const SizedBox(height: 14),
-          Text('Deine Figur auf der Karte', style: LoclType.meta),
-          const SizedBox(height: 6),
-          SizedBox(
-            height: 56,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              for (var i = 0; i < figureColors.length; i++)
-                Semantics(
-                  button: true,
-                  selected: figure == i,
-                  label: 'Figur ${i + 1}',
-                  excludeSemantics: true,
+            Divider(height: 1, color: LoclColors.line),
+            Flexible(
+              child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 16, 20, 28), children: [
+                Center(
                   child: GestureDetector(
-                    onTap: () => set(() => figure = i),
-                    child: Container(
-                      margin: const EdgeInsets.only(right: 8),
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: figure == i ? LoclColors.ink : Colors.transparent, width: 2),
-                      ),
-                      child: PersonFigure(person: store.me ?? me, figure: i, size: 40),
-                    ),
+                    onTap: () async {
+                      await changeAvatar(c);
+                      set(() {});
+                    },
+                    child: Column(children: [
+                      ListenableBuilder(listenable: store, builder: (_, __) => personAvatarOf(store.me ?? me, size: 76)),
+                      const SizedBox(height: 6),
+                      Text('Foto ändern', style: LoclType.textStrong.copyWith(fontSize: 14)),
+                    ]),
                   ),
                 ),
-            ]),
-          ),
-          const SizedBox(height: 14),
-          TextField(controller: name, maxLength: 50, textCapitalization: TextCapitalization.words, decoration: loclInput('Name')),
-          const SizedBox(height: 4),
-          UsernameField(controller: user, check: store.api.usernameCheck, name: name.text, current: me.username, onStatus: (ok) => set(() => userOk = ok)),
-          const SizedBox(height: 8),
-          TextField(
-            controller: bio,
-            maxLength: 150,
-            minLines: 2,
-            maxLines: 5,
-            keyboardType: TextInputType.multiline,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: loclInput('Über dich', hint: 'z. B. Kaffee-Fan, neu in der Stadt'),
-          ),
-          const SizedBox(height: 6),
-          Text('Interessen', style: LoclType.meta),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final (n, _) in loclInterests)
-              LoclChip(
-                  label: n,
-                  height: 32,
-                  selected: interests.contains(n),
-                  onTap: () => set(() => interests.contains(n) ? interests.remove(n) : interests.add(n))),
+                const SizedBox(height: 16),
+                TextField(controller: name, maxLength: 50, textCapitalization: TextCapitalization.words, decoration: loclInput('Name'), onChanged: (_) => set(() {})),
+                const SizedBox(height: 4),
+                UsernameField(controller: user, check: store.api.usernameCheck, name: name.text, current: me.username, onStatus: (ok) => set(() => userOk = ok)),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: bio,
+                  maxLength: 150,
+                  minLines: 2,
+                  maxLines: 5,
+                  keyboardType: TextInputType.multiline,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: loclInput('Über dich', hint: 'z. B. Kaffee-Fan, neu in der Stadt'),
+                ),
+                const SizedBox(height: 6),
+                Text('Interessen', style: LoclType.meta),
+                const SizedBox(height: 6),
+                Wrap(spacing: 6, runSpacing: 6, children: [
+                  for (final (n, _) in loclInterests)
+                    LoclChip(
+                        label: n,
+                        height: 32,
+                        selected: interests.contains(n),
+                        onTap: () => set(() => interests.contains(n) ? interests.remove(n) : interests.add(n))),
+                ]),
+                const SizedBox(height: 18),
+                LoclButton(label: 'Speichern', expand: true, onPressed: canSave ? () => Navigator.pop(c, true) : null),
+              ]),
+            ),
           ]),
-          const SizedBox(height: 18),
-          LoclButton(label: 'Speichern', expand: true, onPressed: userOk && name.text.trim().isNotEmpty ? () => Navigator.pop(c, true) : null),
-        ]),
-      ),
+        );
+      },
     ),
   );
   if (save == true && context.mounted) {
@@ -152,7 +150,6 @@ Future<void> editProfile(BuildContext context) async {
         displayName: name.text.trim(),
         username: u == me.username || u.isEmpty ? null : u,
         bio: bio.text.trim(),
-        figure: figure == me.figure ? null : figure,
       );
       store.setInterests(interests);
     } catch (e) {

@@ -560,8 +560,14 @@ Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder build
       showDragHandle: false,
       // Hintergrund deutlich abdunkeln, wie bei anderen Apps.
       barrierColor: Colors.black.withValues(alpha: 0.45),
-      builder: (c) => LoclGlass(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      // Belal 14.12.: Blätter und Karten deckend, Glas nur für Leisten,
+      // Popover und Kreise um Symbole.
+      builder: (c) => Container(
+        decoration: BoxDecoration(
+          color: LoclColors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 24, offset: const Offset(0, -4))],
+        ),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
             margin: const EdgeInsets.only(top: 10, bottom: 8),
@@ -631,8 +637,10 @@ Future<bool> showGlassConfirm(BuildContext context,
     pageBuilder: (c, _, __) => Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 36),
-        child: LoclGlass(
-          radius: 26,
+        child: Material(
+          color: LoclColors.white,
+          borderRadius: BorderRadius.circular(26),
+          clipBehavior: Clip.antiAlias,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),

@@ -173,10 +173,7 @@ class _EventScreenState extends State<EventScreen> {
                 const SizedBox(height: 14),
                 Text(_event.description!, style: LoclType.text),
               ],
-              if (_event.attribution != null) ...[
-                const SizedBox(height: 10),
-                Text(_event.attribution!, style: LoclType.meta.copyWith(fontSize: 11)),
-              ],
+              // Belal 14.12.: Quellenangaben gesammelt unter Rechtliches › Quellen.
               const SizedBox(height: 18),
               // Gesuche zu diesem Event (von Leuten, getrennt vom offiziellen Event).
               Row(children: [
