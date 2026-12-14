@@ -152,7 +152,7 @@ class _SpotOrEventSheetState extends State<_SpotOrEventSheet> {
       onTap: () => Navigator.pop(context, itemMarker('event', e.id).trim()),
       leading: _thumb(img, Container(color: LoclColors.butter, child: Icon(DaleIcons.today, color: LoclColors.ink))),
       title: Text(e.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong),
-      subtitle: Text(['Event', whenText(e.start, store.now), if (spot != null && spot.hasName) spot.name].join(' · '),
+      subtitle: Text(['Event', e.isMultiDay ? e.timeTextOn(store.now) : whenText(e.start, store.now), if (spot != null && spot.hasName) spot.name].join(' · '),
           maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
     );
   }
@@ -255,7 +255,7 @@ class ItemBubble extends StatelessWidget {
         final ev = e;
         final spot = store.spot(ev.spotId);
         title = ev.title;
-        sub = [whenText(ev.start, store.now), if (spot != null && spot.hasName) spot.name].join(' · ');
+        sub = [ev.isMultiDay ? ev.timeTextOn(store.now) : whenText(ev.start, store.now), if (spot != null && spot.hasName) spot.name].join(' · ');
         img = ev.imageUrl ?? (spot == null ? null : store.coverFor(spot));
         open = () => LoclRoutes.event(context, ev);
       }

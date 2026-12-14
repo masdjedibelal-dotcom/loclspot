@@ -29,7 +29,7 @@ class _EventsScreenState extends State<EventsScreen> {
 
   void _ask(LoclEvent e) {
     final s = context.store.spot(e.spotId);
-    SharePlus.instance.share(ShareParams(text: 'Kommst du mit? ${e.title}, ${e.dayShort} ${hm(e.start)}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
+    SharePlus.instance.share(ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
   }
 
   @override
