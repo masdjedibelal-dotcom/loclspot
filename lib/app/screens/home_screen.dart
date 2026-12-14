@@ -449,9 +449,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final live = LiveNow.of(store);
     int byRank(LoclEvent a, LoclEvent b) => live.rankEvent(b).compareTo(live.rankEvent(a));
     final today = store.events.where((e) => eventInRange(e, 'Heute', now)).toList()..sort(byRank);
-    if (today.length >= 2) return (today, 'Heute los');
+    if (today.length >= 2) return (today, 'Events heute');
     final week = store.events.where((e) => eventInRange(e, 'Diese Woche', now)).toList()..sort(byRank);
-    return (week, 'Diese Woche los');
+    return (week, 'Events diese Woche');
   }
 
   Widget _sectionTitle(String t, {VoidCallback? onAll, String all = 'Alle'}) => Padding(

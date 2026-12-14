@@ -41,7 +41,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ])),
               ),
               const SizedBox(height: 12),
-              Text('Sieh, was um dich los ist, und geh mit Freunden oder neuen Leuten hin.',
+              Text('Sieh, was um dich los ist. Mach mit oder starte was, mit Freunden oder neuen Leuten.',
                   style: LoclType.text.copyWith(color: LoclColors.grey, height: 1.4)),
               const SizedBox(height: 20),
               LoginOptions(onDone: widget.onDone),

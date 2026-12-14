@@ -609,7 +609,7 @@ Future<void> shareDaleLink(BuildContext context) async {
       ? '${AppConfig.legalBaseUrl}/@$u${code != null ? '?i=$code' : ''}'
       : 'https://apps.apple.com/app/id6845815702';
   await SharePlus.instance.share(ShareParams(
-    text: 'Komm zu dale! Da sehen wir, was um uns los ist, und machen spontan was aus: $link',
+    text: 'Ich bin jetzt bei dale. Da sehen wir, was um uns los ist, und machen spontan was aus. Kommst du dazu? $link',
     subject: 'Komm zu dale',
   ));
 }

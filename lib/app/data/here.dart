@@ -119,8 +119,8 @@ class HereService {
                 title: Text('Mehr erfahren', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.grey)),
                 children: [
                   Text(
-                    'Dafür braucht dale den Standort „Immer“. Dein iPhone prüft nur diese paar Orte. '
-                    'Das prüft nur dein iPhone, dein Weg wird nirgends gespeichert. Höchstens 3 Hinweise am Tag.',
+                    'Dafür braucht dale den Standort „Immer“. Dein iPhone prüft nur diese paar Orte, '
+                    'dein Weg wird nirgends gespeichert. Höchstens 3 Hinweise am Tag.',
                     style: LoclType.meta.copyWith(fontSize: 13),
                   ),
                 ],

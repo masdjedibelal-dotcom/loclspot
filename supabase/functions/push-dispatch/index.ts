@@ -195,7 +195,7 @@ async function cron() {
       if (!p || p.is_demo) continue;
       await sendTo(u, "weekend", {
         title: "Am Wochenende was vor?",
-        body: "5 Aktivitäten, die zu dir passen. Schau, wer mitkommt.",
+        body: "Schau, was in deiner Nähe ansteht und wer mitkommt.",
         data: { type: "weekend" },
       });
     }
@@ -271,7 +271,7 @@ async function handle(type: string, r: any) {
         const h = await person(m.host_id);
         return sendTo(r.user_id, "gesuch_accepted", {
           title: "Du bist dabei",
-          body: `${nameOf(h)} hat dich angenommen${what ? ` (${what})` : ""}. Schreibt euch zusammen.`,
+          body: `${nameOf(h)} hat dich angenommen${what ? ` (${what})` : ""}. Im Chat klärt ihr den Rest.`,
           data: { type: "meetup_chat", id: m.id },
         }, m.id);
       }

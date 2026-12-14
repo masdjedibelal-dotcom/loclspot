@@ -583,11 +583,11 @@ String editorialLine(LoclSpot s) {
               : pick(['Solide Wahl$where: ', 'Gute Adresse$where: ']);
   final tail = switch (s.category) {
     'cafe' => pick(['guter Kaffee, Zeit zum Bleiben.', 'für eine Pause zu zweit.', 'zum Ankommen und Quatschen.']),
-    'bar' => pick(['für den Drink nach der Arbeit.', 'gute Drinks, nette Leute.', 'hier wird der Abend lang.']),
+    'bar' => pick(['für den Drink nach der Arbeit.', 'zum Anstoßen mit Freunden.', 'hier wird der Abend lang.']),
     'nightlife' => pick(['wenn der Abend weitergehen soll.', 'hier wird getanzt.']),
     'food' => pick(['hier isst man gern in Runde.', 'gutes Essen ohne Umwege.', 'für ein Essen mit Freunden.']),
     'outdoor' => pick(['zum Durchatmen und Leute treffen.', 'zum Spazieren und Sitzenbleiben.', 'geht fast immer.']),
-    'sport' => pick(['hier findest du Mitspieler.', 'zusammen trainiert es sich leichter.']),
+    'sport' => pick(['zum Auspowern mit anderen.', 'zusammen trainiert es sich leichter.']),
     'culture' => pick(['zum Anschauen und Reden danach.', 'gut für einen Nachmittag zu zweit.']),
     _ => pick(['einen Abstecher wert.']),
   };
