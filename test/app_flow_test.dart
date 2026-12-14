@@ -45,7 +45,7 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
     expect(find.text('Worauf hast du Lust?'), findsOneWidget);
-    await tester.tap(find.text('Drinks'));
+    await tester.tap(find.text('Laufen'));
     await tester.pump();
     expect(find.text('4 ausgewählt'), findsOneWidget);
 
@@ -60,7 +60,7 @@ void main() {
     expect(find.text('Überspringen'), findsNothing);
     expect(find.text('Hier startest du was.'), findsNothing);
     expect(find.text('Café Frischhut'), findsWidgets);
-    expect(store.interests.contains('Drinks'), isTrue);
+    expect(store.interests.contains('Laufen'), isTrue);
   });
 
   testWidgets('Dunkelmodus und große Schrift: alle Tabs ohne Überlauf', (tester) async {

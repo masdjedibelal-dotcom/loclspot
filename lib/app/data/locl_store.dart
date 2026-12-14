@@ -122,7 +122,7 @@ class LoclStore extends ChangeNotifier {
   List<LoclGroup> _publicGroups = [];
   List<LoclGroup> get publicGroups => demoHidden ? [for (final g in _publicGroups) if (!_demoIds.contains(g.ownerId)) g] : _publicGroups;
   set publicGroups(List<LoclGroup> v) => _publicGroups = v;
-  Set<String> interests = {'Kaffee', 'Natur', 'Neue Leute'};
+  Set<String> interests = {'Kaffee', 'Picknick & Park', 'Wein & Drinks'};
   TripPlan? lastTrip;
 
   StreamSubscription<void>? _authSub;
@@ -1162,7 +1162,7 @@ class LoclStore extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       final i = prefs.getStringList('locl_interests');
-      if (i != null) interests = i.toSet();
+      if (i != null) interests = normalizeInterests(i);
       sharingLocation = prefs.getBool('share.loc') ?? false;
     } catch (_) {}
   }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import '../../design/locl_colors.dart';
+import 'interests.dart' show normalizeInterests;
 
 /// Farben für Avatare ohne Bild, fest pro Person.
 List<Color> get _avatarColors => [
@@ -64,7 +65,7 @@ class LoclPerson {
         bio: j['bio'] as String?,
         isCreator: j['is_creator'] == true,
         isDemo: j['is_demo'] == true,
-        interests: [for (final i in (j['interests'] as List? ?? const [])) '$i'],
+        interests: normalizeInterests([for (final i in (j['interests'] as List? ?? const [])) '$i']).toList(),
         figure: (j['figure'] as num?)?.toInt() ?? 0,
       );
 }
