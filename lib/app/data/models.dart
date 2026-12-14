@@ -562,8 +562,44 @@ class LoclEvent {
     return hours.isEmpty || openOn(d) != null;
   }
 
+  /// Letzter Tag mehrtägiger Events (Ende um 0:00 Uhr zählt zum Vortag).
+  DateTime get lastDay {
+    final e = end ?? start;
+    final d = _day(e);
+    return e == d && d.isAfter(_day(start)) ? d.subtract(const Duration(days: 1)) : d;
+  }
+
+  /// Hat jeden Tag offen (keine Öffnungszeiten bekannt zählt als täglich).
+  bool get everyDay => hours.isEmpty || {for (final h in hours) ...h.days}.length == 7;
+
   /// Ende als Text, z. B. "bis 23.12.".
-  String? get untilText => isMultiDay ? 'bis ${end!.day}.${end!.month}.' : null;
+  String? get untilText => isMultiDay ? 'bis ${lastDay.day}.${lastDay.month}.' : null;
+
+  /// "täglich bis 23.12." / "bis 23.12." / "ab 20.12." (noch nicht gestartet).
+  String _spanOn(DateTime now) {
+    if (_day(now).isBefore(_day(start))) return 'ab ${start.day}.${start.month}.';
+    return everyDay ? 'täglich $untilText' : untilText!;
+  }
+
+  static String _cap(String s) => s.isEmpty ? s : '${s[0].toUpperCase()}${s.substring(1)}';
+
+  /// Kurzes Etikett für Event-Kacheln. Mehrtägige (Märkte, Feste) zeigen nie Wochentag + Uhrzeit,
+  /// weil das nach einem einzelnen Termin aussieht: "Jetzt offen", "Heute ab 11 Uhr",
+  /// "Täglich bis 23.12.", "Ab 20.12.". Einzeltermine: "JETZT", "MO 20:00", "MO 17.1.".
+  String badgeOn(DateTime now) {
+    if (isMultiDay) {
+      if (isLive(now)) return 'Jetzt offen';
+      final o = runsOn(now) ? openOn(now) : null;
+      if (o != null && now.isBefore(o.$1)) return 'Heute ab ${_hm(o.$1.hour * 60 + o.$1.minute)} Uhr';
+      return _cap(_spanOn(now));
+    }
+    if (isLive(now)) return 'JETZT';
+    if (timeUnknown) return '$dayShort ${start.day}.${start.month}.';
+    return '$dayShort ${start.hour.toString().padLeft(2, '0')}:${start.minute.toString().padLeft(2, '0')}';
+  }
+
+  /// Zeit für Teilen-Texte und Listenzeilen: "täglich bis 23.12." / "MO 20 Uhr".
+  String whenOn(DateTime now) => isMultiDay ? timeTextOn(now) : '$dayShort ${timeUnknown ? '${start.day}.${start.month}.' : timeText}';
 
   /// Zeit für Karten: "11–21 Uhr · bis 23.12." / "20 Uhr" / "bis 23.12." / "Uhrzeit folgt".
   String timeTextOn(DateTime now) {
@@ -571,7 +607,7 @@ class LoclEvent {
       final day = runsOn(now) ? now : start;
       final o = openOn(day);
       final h = hours.firstWhere((x) => x.days.contains(day.weekday), orElse: () => (days: const <int>{}, from: 0, to: 0));
-      return [if (o != null) '${_hm(h.from)}–${_hm(h.to)} Uhr', untilText!].join(' · ');
+      return [if (o != null) '${_hm(h.from)}–${_hm(h.to)} Uhr', _spanOn(now)].join(' · ');
     }
     if (timeUnknown) return 'Uhrzeit folgt';
     return timeText;
@@ -580,8 +616,9 @@ class LoclEvent {
   /// Zeile für die Eventseite: "13.12. – 23.12. · heute 11–21 Uhr" / "Montag, 17.1. · Uhrzeit folgt".
   String headlineOn(DateTime now) {
     if (isMultiDay) {
+      // Der Abgleich setzt den Start jeden Tag auf heute: darum "Täglich bis 23.12." statt "14.12. – 23.12.".
       final o = runsOn(now) ? openOn(now) : null;
-      return [dateText, if (o != null) 'heute ${_hm(o.$1.hour * 60 + o.$1.minute)}–${_hm(o.$2.hour * 60 + o.$2.minute)} Uhr'].join(' · ');
+      return [_cap(_spanOn(now)), if (o != null) 'heute ${_hm(o.$1.hour * 60 + o.$1.minute)}–${_hm(o.$2.hour * 60 + o.$2.minute)} Uhr'].join(' · ');
     }
     return '$dateText · ${timeUnknown ? 'Uhrzeit folgt' : timeText}';
   }
@@ -601,10 +638,10 @@ class LoclEvent {
   String get dateText {
     // Jahr nur, wenn das Event nicht in diesem Jahr liegt ("16.10. – 24.10.2027").
     final y = DateTime.now().year;
-    final last = end ?? start;
+    final last = isMultiDay ? lastDay : start;
     final yr = last.year != y ? '${last.year}' : '';
     return isMultiDay
-        ? '${start.day}.${start.month}.${start.year != last.year ? '${start.year}' : ''} – ${end!.day}.${end!.month}.$yr'
+        ? '${start.day}.${start.month}.${start.year != last.year ? '${start.year}' : ''} – ${last.day}.${last.month}.$yr'
         : '$dayLong, ${start.day}.${start.month}.$yr';
   }
 

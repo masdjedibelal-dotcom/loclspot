@@ -6,7 +6,7 @@ import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/detail_parts.dart';
-import '../widgets/home_parts.dart' show StartPlusButton;
+import '../widgets/home_parts.dart' show StartPlusButton, askFriendsIcon, askFriendsLabel;
 import '../widgets/meetup_card.dart';
 import '../widgets/invite.dart';
 import 'package:flutter/services.dart';
@@ -205,14 +205,14 @@ class _EventScreenState extends State<EventScreen> {
               const SizedBox(width: 8),
               Semantics(
                 button: true,
-                label: 'Freunde fragen',
+                label: askFriendsLabel,
                 child: Material(
                   color: LoclColors.lilac,
                   shape: const CircleBorder(),
                   child: InkWell(
                     customBorder: const CircleBorder(),
-                    onTap: () => inviteFriends(context, spot, what: _event.title, at: _event.start),
-                    child: SizedBox(width: 52, height: 52, child: DaleIcon(DaleIcons.invite, size: 20, color: LoclColors.ink)),
+                    onTap: () => inviteFriends(context, spot, what: _event.title, at: _event.isMultiDay ? null : _event.start),
+                    child: SizedBox(width: 52, height: 52, child: DaleIcon(askFriendsIcon, size: 20, color: LoclColors.ink)),
                   ),
                 ),
               ),
