@@ -76,13 +76,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       backgroundColor: LoclColors.white,
       body: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
-          onRefresh: () async {
-            await _loadFriends();
-            await store.refreshMyLists();
-          },
-          child: ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, tabBarSpace(context)), children: [
-            Row(children: [
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: Row(children: [
               Expanded(child: Text(me?.handle.isNotEmpty == true ? me!.handle : 'Dein Profil', style: LoclType.textStrong.copyWith(fontSize: 16))),
               RoundIconButton(icon: Icons.ios_share_rounded, label: 'Profil teilen', onPressed: () => shareProfile(context)),
               const SizedBox(width: 8),
@@ -90,7 +87,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(width: 8),
               RoundIconButton(icon: Icons.settings_outlined, label: 'Einstellungen', onPressed: () => LoclRoutes.settings(context)),
             ]),
-            const SizedBox(height: 16),
+          ),
+          Expanded(
+            child: RefreshIndicator(
+          onRefresh: () async {
+            await _loadFriends();
+            await store.refreshMyLists();
+          },
+          child: ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, tabBarSpace(context)), children: [
             Row(children: [
               if (me != null)
                 GestureDetector(
@@ -171,6 +175,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ]),
         ),
+          ),
+        ]),
       ),
     );
   }

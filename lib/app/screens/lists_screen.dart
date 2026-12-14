@@ -127,11 +127,8 @@ class _ListsScreenState extends State<ListsScreen> {
       backgroundColor: LoclColors.white,
       body: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
-          color: LoclColors.pink,
-          onRefresh: store.signedInChanged,
-          child: ListView(padding: EdgeInsets.fromLTRB(0, 0, 0, tabBarSpace(context)), children: [
-            TabHeader(title: widget.pushed ? 'Listen' : 'Entdecken', leading: widget.pushed ? const BackButtonRound() : null, actions: [
+        child: Column(children: [
+          TabHeader(title: widget.pushed ? 'Listen' : 'Entdecken', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               // KI-Modus als kleiner Knopf statt Banner (Belal 13.12.).
               CoachMark(
                 id: 'plan_day',
@@ -158,7 +155,12 @@ class _ListsScreenState extends State<ListsScreen> {
               ),
               ),
             ]),
-            // Suche
+          Expanded(
+            child: RefreshIndicator(
+          color: LoclColors.pink,
+          onRefresh: store.signedInChanged,
+          child: ListView(padding: EdgeInsets.fromLTRB(0, 0, 0, tabBarSpace(context)), children: [
+                        // Suche
             Padding(
               padding: pad,
               child: Semantics(
@@ -304,6 +306,8 @@ class _ListsScreenState extends State<ListsScreen> {
             ),
           ]),
         ),
+          ),
+        ]),
       ),
     );
   }

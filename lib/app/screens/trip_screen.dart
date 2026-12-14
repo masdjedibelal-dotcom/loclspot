@@ -144,9 +144,9 @@ class _TripScreenState extends State<TripScreen> {
     return SafeArea(
       bottom: false,
       child: Column(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 4), child: const Row(children: [BackButtonRound()])),
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 20), children: [
-            const Row(children: [BackButtonRound()]),
             const SizedBox(height: 14),
             Text('Plan mir den Tag', style: LoclType.title.copyWith(fontSize: 34)),
             const SizedBox(height: 6),
@@ -249,9 +249,7 @@ class _TripScreenState extends State<TripScreen> {
     return SafeArea(
       bottom: false,
       child: Column(children: [
-        Expanded(
-          child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 20), children: [
-            Row(children: [
+        Padding(padding: const EdgeInsets.fromLTRB(20, 8, 20, 4), child: Row(children: [
               const BackButtonRound(),
               const Spacer(),
               // Belal 14.12.: oben rechts neu planen.
@@ -267,7 +265,9 @@ class _TripScreenState extends State<TripScreen> {
                 variant: LoclButtonVariant.soft,
                 onPressed: () => unawaited(_run()),
               ),
-            ]),
+            ])),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 20), children: [
             const SizedBox(height: 14),
             Text(plan.title, style: LoclType.title.copyWith(fontSize: 34, height: 1.05)),
             const SizedBox(height: 8),

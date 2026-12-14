@@ -85,14 +85,16 @@ class _EventsScreenState extends State<EventsScreen> {
       backgroundColor: LoclColors.white,
       body: SafeArea(
         bottom: false,
-        child: RefreshIndicator(
+        child: Column(children: [
+          TabHeader(title: 'Events', leading: widget.pushed ? const BackButtonRound() : null, actions: [
+              RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
+            ]),
+          Expanded(
+            child: RefreshIndicator(
           color: LoclColors.pink,
           onRefresh: store.refreshNearby,
           child: ListView(padding: EdgeInsets.only(bottom: tabBarSpace(context) + 16), children: [
-            TabHeader(title: 'Events', leading: widget.pushed ? const BackButtonRound() : null, actions: [
-              RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
-            ]),
-            // Zeitraum
+                        // Zeitraum
             SizedBox(
               height: 40,
               child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 16), children: [
@@ -130,6 +132,8 @@ class _EventsScreenState extends State<EventsScreen> {
             ),
           ]),
         ),
+          ),
+        ]),
       ),
     );
   }
