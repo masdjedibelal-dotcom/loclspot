@@ -196,10 +196,10 @@ class _ActCard extends StatelessWidget {
     final people = [m.host, ...m.joiners];
     final text = meetupText(context, m);
     final fs = wide ? 20.0 : 17.0;
-    const ink = Color(0xFF111111);
+    final ink = LoclColors.ink;
     // Belal 14.12.: Karten weiß, Farbe nur noch im Bild-/Symbolfeld.
     return Material(
-      color: LoclColors.pureWhite,
+      color: LoclColors.card,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: LoclColors.line)),
       child: InkWell(
         borderRadius: BorderRadius.circular(22),
@@ -333,10 +333,10 @@ class MeetupTile extends StatelessWidget {
     final img = m.imageUrl ?? (spot == null ? null : store.coverFor(spot));
     if (img == null && spot != null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([spot]));
     final text = meetupText(context, m);
-    const ink = Color(0xFF111111);
+    final ink = LoclColors.ink;
     // Belal 14.12.: unten weiß statt farbig, Farbe nur noch im Bildfeld.
     return Material(
-      color: LoclColors.pureWhite,
+      color: LoclColors.card,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: LoclColors.line)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -356,7 +356,7 @@ class MeetupTile extends StatelessWidget {
                 top: 8,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(color: ink, borderRadius: BorderRadius.circular(9)),
+                  decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(9)),
                   child: Text(m.startsAt == null ? 'offen' : meetupWhen(m, store.now),
                       style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
                 ),
@@ -444,10 +444,10 @@ class MeetupRow extends StatelessWidget {
               : Pressable(
                   onTap: onAll!,
                   child: Container(
-                    decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(20), border: Border.all(color: LoclColors.line)),
+                    decoration: BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(20), border: Border.all(color: LoclColors.line)),
                     alignment: Alignment.center,
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text('Alle ${meetups.length}', style: LoclType.heading.copyWith(fontSize: 18, color: const Color(0xFF111111))),
+                      Text('Alle ${meetups.length}', style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.ink)),
                       const SizedBox(height: 4),
                       Text('ansehen ›', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.pink)),
                     ]),

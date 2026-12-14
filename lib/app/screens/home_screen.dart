@@ -1408,7 +1408,7 @@ class _PlaceCardSkeleton extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: 270,
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(18)),
+        decoration: BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(18)),
         child: const Row(children: [
           SkeletonBox(width: 76, height: 76, radius: 16),
           SizedBox(width: 12),
@@ -1445,7 +1445,7 @@ class _HereSheet extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
         padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
-        decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(28)),
+        decoration: BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(28)),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: LoclColors.line, borderRadius: BorderRadius.circular(2)))),
           const SizedBox(height: 14),

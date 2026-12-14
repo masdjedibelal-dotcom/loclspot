@@ -1,3 +1,4 @@
+import 'package:mingalive/design/locl_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/app/data/locl_store.dart';
@@ -68,13 +69,17 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.35;
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearAllTestValues);
+    LoclTheme.dark.value = true;
+    addTearDown(() => LoclTheme.dark.value = false);
     await tester.pumpWidget(LoclApp(store: makeStore(uid: 'u1'), skipIntro: true));
     await settle(tester);
     expect(tester.takeException(), isNull, reason: 'Start');
+    expect(_whiteSurfaces(tester), isEmpty, reason: 'Weiße Flächen im Dunkelmodus (Start)');
     for (final tab in ['Entdecken', 'Community', 'Profil', 'Home']) {
       await tester.tap(find.bySemanticsLabel(tab).last);
       await settle(tester);
       expect(tester.takeException(), isNull, reason: tab);
+      expect(_whiteSurfaces(tester), isEmpty, reason: 'Weiße Flächen im Dunkelmodus ($tab)');
     }
   });
 
@@ -152,4 +157,26 @@ void main() {
     await settle(tester);
     expect(api.follows.contains('u2'), isTrue);
   });
+}
+
+/// Große weiße Flächen (Karten, Blätter) auf dem Bildschirm. Im Dunkelmodus
+/// darf es keine geben (Belal 14.12.). Kleine Pillen auf Fotos zählen nicht.
+List<String> _whiteSurfaces(WidgetTester tester) {
+  const white = Color(0xFFFFFFFF);
+  final out = <String>[];
+  void check(Element e, Color? c) {
+    if (c != white) return;
+    final box = e.renderObject;
+    if (box is! RenderBox || !box.hasSize || !box.attached) return;
+    if (box.size.width < 120 || box.size.height < 60) return;
+    out.add('${e.widget.runtimeType} ${box.size} ${e.debugGetCreatorChain(6)}');
+  }
+  for (final e in find.byType(Material).evaluate()) {
+    check(e, (e.widget as Material).color);
+  }
+  for (final e in find.byType(DecoratedBox).evaluate()) {
+    final d = (e.widget as DecoratedBox).decoration;
+    if (d is BoxDecoration) check(e, d.color);
+  }
+  return out;
 }

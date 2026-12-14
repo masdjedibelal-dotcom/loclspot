@@ -731,7 +731,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                                       horizontal: 7,
                                                       vertical: 2),
                                               decoration: BoxDecoration(
-                                                color: LoclColors.pureWhite,
+                                                color: LoclColors.card,
                                                 borderRadius:
                                                     BorderRadius.circular(999),
                                                 border: Border.all(
@@ -1165,7 +1165,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                         Text(m.activity ?? 'Aktivität', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14, color: const Color(0xFF111111))),
                         Text(m.isGesuch ? 'Gesuch · ${m.joiners.length + 1} dabei' : '${meetupWhen(m, now)} · ${m.joiners.length + 1} dabei', maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                            style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
                       ]),
                     ),
                     const DaleIcon(DaleIcons.chat, size: 18, color: Color(0xFF111111)),

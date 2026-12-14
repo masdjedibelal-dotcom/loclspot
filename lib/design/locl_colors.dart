@@ -33,6 +33,9 @@ class LoclColors {
   static Color get white => dark ? const Color(0xFF0B0B0B) : const Color(0xFFFFFFFF); // Hintergrund
   static Color get lilac => dark ? const Color(0xFF232326) : const Color(0xFFF0F0F0); // weiche Buttons, Tracks
   static Color get line => dark ? const Color(0xFF262626) : const Color(0xFFEAEAEA); // Rahmen
+  /// Karten, Menüs, Blätter: weiß, im Dunkelmodus dunkelgrau (Belal 14.12.: im
+  /// Dunkelmodus nirgends weiße Flächen).
+  static Color get card => dark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
   /// Immer weiß, z. B. Text auf Pink.
   static const pureWhite = Color(0xFFFFFFFF);
 

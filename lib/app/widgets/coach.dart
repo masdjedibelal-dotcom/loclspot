@@ -240,7 +240,7 @@ class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixi
         key: key,
         padding: const EdgeInsets.fromLTRB(16, 16, 12, 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: LoclColors.card,
           borderRadius: BorderRadius.circular(24),
           boxShadow: const [BoxShadow(color: Color(0x33000000), blurRadius: 24, offset: Offset(0, 8))],
         ),
@@ -254,10 +254,10 @@ class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixi
               child: Icon(step.icon, size: 20, color: Colors.white),
             ),
             const SizedBox(width: 12),
-            Expanded(child: Text(step.title, style: LoclType.heading.copyWith(fontSize: 18, color: const Color(0xFF111111)))),
+            Expanded(child: Text(step.title, style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.ink))),
           ]),
           const SizedBox(height: 8),
-          Text(step.text, style: LoclType.text.copyWith(fontSize: 14.5, height: 1.4, color: const Color(0xFF444444))),
+          Text(step.text, style: LoclType.text.copyWith(fontSize: 14.5, height: 1.4, color: LoclColors.grey)),
           const SizedBox(height: 12),
           Row(children: [
             // Fortschritt als Punkte.
