@@ -446,8 +446,11 @@ class _ListScreenState extends State<ListScreen> {
                 ]),
               ],
               const SizedBox(height: 18),
-              if (_loading) const SkeletonList(square: true, count: 5),
-              if (!_loading && _spots.isEmpty)
+              // Build 72: Platzhalter in Form der echten Ort-Karten (höchstens 2, mehr passt nicht);
+              // leere Listen zeigen sofort den Leer-Hinweis statt Platzhalter.
+              if (_loading && _spots.isEmpty && _list.spotIds.isNotEmpty)
+                for (var i = 0; i < _list.spotIds.length.clamp(1, 2); i++) const _SpotCardSkeleton(),
+              if ((!_loading || _list.spotIds.isEmpty) && _spots.isEmpty)
                 mine
                     ? EmptyCard(
                         icon: Icons.add_location_alt_outlined,
@@ -876,5 +879,27 @@ class SlowZoomState extends State<SlowZoom> with SingleTickerProviderStateMixin 
         animation: _c,
         builder: (_, child) => Transform.scale(scale: 1.04 + 0.1 * Curves.easeOut.transform(_c.value), child: child),
         child: widget.child,
+      );
+}
+
+/// Platzhalter in Form einer Ort-Karte (Bild 4:3 + zwei Zeilen), damit beim
+/// Laden nichts springt (Build 72).
+class _SpotCardSkeleton extends StatelessWidget {
+  const _SpotCardSkeleton();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 14),
+          decoration: BoxDecoration(borderRadius: BorderRadius.circular(26), border: Border.all(color: LoclColors.line)),
+          child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            AspectRatio(aspectRatio: 4 / 3, child: SkeletonBox(radius: 22)),
+            SizedBox(height: 14),
+            SkeletonBox(width: 170, height: 16, radius: 8),
+            SizedBox(height: 8),
+            SkeletonBox(width: 110, height: 11, radius: 6),
+          ]),
+        ),
       );
 }

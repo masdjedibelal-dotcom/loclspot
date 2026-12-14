@@ -577,10 +577,12 @@ class _ChatScreenState extends State<ChatScreen> {
         ],
         if (!_loading && _isRequest) _requestBanner(),
         Expanded(
-          child: ChatBackdrop(child: _loading
-              ? const Center(
-                  child: CircularProgressIndicator(color: LoclColors.pink))
-              : _messages.isEmpty
+          // Build 72: Blasen-Platzhalter statt Lade-Kreisel, weich überblenden.
+          child: ChatBackdrop(child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 220),
+            child: _loading
+              ? const _ChatSkeleton(key: ValueKey('l'))
+              : KeyedSubtree(key: const ValueKey('c'), child: _messages.isEmpty
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(32),
@@ -792,6 +794,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         );
                       },
                     )),
+          )),
         ),
         SafeArea(
           top: false,
@@ -1258,9 +1261,9 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 
   Widget _body({double bottom = 0}) {
+    // Build 72: Zeilen-Platzhalter wie die echten Chats statt Lade-Kreisel.
     return _loading
-          ? const Center(
-              child: CircularProgressIndicator(color: LoclColors.pink))
+          ? SingleChildScrollView(padding: EdgeInsets.only(bottom: bottom), child: const SkeletonList(count: 8))
           : RefreshIndicator(
               onRefresh: _load,
               child: _items.isEmpty
@@ -1374,4 +1377,25 @@ class _InboxScreenState extends State<InboxScreen> {
 
 extension on String {
   String ifEmpty(String other) => isEmpty ? other : this;
+}
+
+/// Platzhalter im Chat: ein paar Blasen links und rechts, unten ausgerichtet
+/// wie ein echter Verlauf (Build 72, statt Lade-Kreisel).
+class _ChatSkeleton extends StatelessWidget {
+  const _ChatSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    const rows = [(false, 180.0), (false, 120.0), (true, 150.0), (false, 210.0), (true, 100.0), (true, 170.0)];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+        for (final (mine, w) in rows)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft, child: SkeletonBox(width: w, height: 38, radius: 18)),
+          ),
+      ]),
+    );
+  }
 }

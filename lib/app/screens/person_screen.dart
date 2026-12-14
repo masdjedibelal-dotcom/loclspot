@@ -5,6 +5,7 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/detail_parts.dart';
 import '../widgets/report_sheet.dart';
 
 /// Profil einer anderen Person: folgen, Listen, besuchte Spots.
@@ -204,32 +205,31 @@ class _PersonScreenState extends State<PersonScreen> {
           ]),
           const SizedBox(height: 12),
           // Belal 14.12.: beim Nachladen Platzhalter statt "Noch keine …".
-          if (_loading)
-            GridView.count(
+          // Build 72: nur eine Reihe (ungefähr so hoch wie der Leer-Hinweis),
+          // danach weich überblenden statt springen.
+          LoadReveal(
+            loading: _loading,
+            placeholder: GridView.count(
               crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
               mainAxisSpacing: 4, crossAxisSpacing: 4,
-              children: [for (var i = 0; i < 6; i++) const SkeletonBox(radius: 6)],
-            )
-          else ...[
-          if (_tab == 'Listen')
-            if (_lists.isEmpty)
-              const EmptyCenter('Noch keine öffentlichen Listen')
-            else
-              GridView.count(
-                crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.9,
-                children: [for (final l in _lists.reversed) ListCard(list: l, height: 180)],
-              ),
-          if (_tab == 'War hier')
-            if (_visited.isEmpty)
-              const EmptyCenter('Noch keine Spots besucht')
-            else
-              GridView.count(
-                crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-                mainAxisSpacing: 4, crossAxisSpacing: 4,
-                children: [for (final s in _visited.take(_visitedShown)) _SpotTile(spot: s)],
-              ),
-          ],
+              children: [for (var i = 0; i < 3; i++) const SkeletonBox(radius: 6)],
+            ),
+            child: _tab == 'Listen'
+                ? (_lists.isEmpty
+                    ? const EmptyCenter('Noch keine öffentlichen Listen')
+                    : GridView.count(
+                        crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.9,
+                        children: [for (final l in _lists.reversed) ListCard(list: l, height: 180)],
+                      ))
+                : (_visited.isEmpty
+                    ? const EmptyCenter('Noch keine Spots besucht')
+                    : GridView.count(
+                        crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+                        mainAxisSpacing: 4, crossAxisSpacing: 4,
+                        children: [for (final s in _visited.take(_visitedShown)) _SpotTile(spot: s)],
+                      )),
+          ),
           // Go-live-Liste Punkt 6: Melden/Blockieren sichtbar, nicht nur im Menü.
           if (!me) ...[
             const SizedBox(height: 28),
