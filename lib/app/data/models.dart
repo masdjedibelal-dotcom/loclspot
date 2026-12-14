@@ -92,9 +92,24 @@ class PlaceInfo {
     this.lat,
     this.lng,
     this.closed = false,
+    this.closesAt,
+    this.opensAt,
+    this.hoursKnown = false,
+    this.fetchedAt,
   });
 
   final String name;
+
+  /// Nächste Schließ- und Öffnungszeit laut Google (Belal 14.12.: um 22 Uhr
+  /// kein Museum). Absolut, bleiben also auch bei längerer Sitzung richtig.
+  final DateTime? closesAt;
+  final DateTime? opensAt;
+
+  /// Google hat Öffnungszeiten geliefert (sonst gilt eine Faustregel).
+  final bool hoursKnown;
+
+  /// Wann die Antwort kam (für openNow ohne Zeiten).
+  final DateTime? fetchedAt;
 
   /// Laut Google dauerhaft geschlossen: nie anzeigen (Belal 13.12.).
   final bool closed;
@@ -149,6 +164,10 @@ class PlaceInfo {
         lat: _d(j['lat']),
         lng: _d(j['lng']),
         closed: j['closed'] == true,
+        closesAt: DateTime.tryParse('${j['closesAt'] ?? ''}'),
+        opensAt: DateTime.tryParse('${j['opensAt'] ?? ''}'),
+        hoursKnown: j['openNow'] != null && j.containsKey('closesAt'),
+        fetchedAt: DateTime.now(),
       );
 }
 

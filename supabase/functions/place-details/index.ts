@@ -7,9 +7,12 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
 
 // rating/userRatingCount nur intern fürs Ranking (nie angezeigt, nicht gespeichert).
-const CARD = "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location,rating,userRatingCount,businessStatus";
+// Öffnungszeiten (Belal 14.12.: bei wenig Leben nur zeigen, was noch 1 Std.
+// offen hat): gleiche Enterprise-Stufe wie rating, kostet also nichts extra.
+const CARD = "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location,rating,userRatingCount,businessStatus," +
+  "currentOpeningHours.openNow,currentOpeningHours.nextCloseTime,currentOpeningHours.nextOpenTime";
 const FULL = CARD +
-  ",formattedAddress,currentOpeningHours.openNow,regularOpeningHours.weekdayDescriptions," +
+  ",formattedAddress,regularOpeningHours.weekdayDescriptions," +
   "googleMapsUri,websiteUri,editorialSummary,photos,internationalPhoneNumber,nationalPhoneNumber,reservable";
 
 const cors = {
@@ -71,11 +74,13 @@ Deno.serve(async (req) => {
       ratingCount: p.userRatingCount ?? null,
       // Dauerhaft geschlossene Orte nie anzeigen (Belal 13.12.).
       closed: p.businessStatus === "CLOSED_PERMANENTLY",
+      openNow: p.currentOpeningHours?.openNow ?? null,
+      closesAt: p.currentOpeningHours?.nextCloseTime ?? null,
+      opensAt: p.currentOpeningHours?.nextOpenTime ?? null,
     };
     if (out.closed) closedIds.push(id);
     if (full) {
       out.address = p.formattedAddress ?? null;
-      out.openNow = p.currentOpeningHours?.openNow ?? null;
       out.hours = p.regularOpeningHours?.weekdayDescriptions ?? [];
       out.mapsUri = p.googleMapsUri ?? null;
       out.website = p.websiteUri ?? null;

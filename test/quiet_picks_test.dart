@@ -1,0 +1,99 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mingalive/app/data/models.dart';
+import 'package:mingalive/app/data/quiet_picks.dart';
+
+LoclSpot spot(String id, String type, {double rating = 4.6, int count = 2000, DateTime? closes, DateTime? opens, bool? openNow}) => LoclSpot(
+      id: id,
+      placeId: 'p_$id',
+      category: categoryForType(type) ?? 'other',
+      lat: 48.1,
+      lng: 11.5,
+      distanceKm: 0.8,
+      info: PlaceInfo(
+        name: 'Ort $id',
+        type: type,
+        rating: rating,
+        ratingCount: count,
+        closesAt: closes,
+        opensAt: opens,
+        openNow: openNow ?? (closes != null ? true : null),
+        hoursKnown: closes != null || openNow != null,
+        fetchedAt: DateTime(2026, 12, 14, 21, 50),
+      ),
+    );
+
+LoclList list(String title) => LoclList(id: title, title: title, owner: const LoclPerson(id: 'd', name: 'dale', username: 'dale'), spotIds: const ['a', 'b', 'c']);
+
+void main() {
+  final tenPm = DateTime(2026, 12, 14, 22, 0); // Montag
+
+  test('Um 22 Uhr kein Museum, aber Bars, die noch offen haben', () {
+    final museum = spot('m', 'museum', closes: DateTime(2026, 12, 15, 18), opens: DateTime(2026, 12, 15, 10));
+    final bar = spot('b', 'cocktail_bar', closes: DateTime(2026, 12, 15, 2));
+    final wine = spot('w', 'wine_bar', closes: DateTime(2026, 12, 15, 0, 30));
+    final soon = spot('s', 'bar', closes: DateTime(2026, 12, 14, 22, 40)); // unter 1 Std.
+    final picks = quietTopSpots([museum, bar, wine, soon], tenPm);
+    expect(picks.map((s) => s.id), containsAll(['b', 'w']));
+    expect(picks.map((s) => s.id), isNot(contains('m')));
+    expect(picks.map((s) => s.id), isNot(contains('s')));
+  });
+
+  test('Ohne Google-Zeiten gilt die Faustregel', () {
+    final museum = spot('m', 'museum');
+    final cafe = spot('c', 'cafe');
+    expect(openFor(museum, tenPm), isFalse);
+    expect(openFor(museum, DateTime(2026, 12, 14, 14)), isTrue);
+    expect(openFor(cafe, DateTime(2026, 12, 14, 9)), isTrue);
+    expect(openFor(cafe, DateTime(2026, 12, 14, 17, 30)), isFalse); // schließt in 30 Min.
+  });
+
+  test('Mix: aus jeder passenden Kategorie, die besten zuerst', () {
+    final noon = DateTime(2026, 12, 14, 12);
+    final late = DateTime(2026, 12, 15, 1);
+    final spots = [
+      spot('f1', 'italian_restaurant', closes: late),
+      spot('f2', 'ramen_restaurant', closes: late),
+      spot('f3', 'restaurant', closes: late),
+      spot('c1', 'cafe', closes: DateTime(2026, 12, 14, 18)),
+      spot('k1', 'art_gallery', closes: DateTime(2026, 12, 14, 18)),
+      spot('o1', 'beer_garden', closes: DateTime(2026, 12, 14, 22)),
+    ];
+    final picks = quietTopSpots(spots, noon, max: 5).map((s) => s.id).toList();
+    expect(picks.where((id) => id.startsWith('f')).length, lessThanOrEqualTo(2));
+    expect(picks, containsAll(['c1', 'k1', 'o1']));
+    expect(picks.first, startsWith('f')); // mittags Essen vorne
+  });
+
+  test('Geschlossen laut Google (nächste Öffnung vor der Schließung)', () {
+    final s = spot('x', 'bar', opens: DateTime(2026, 12, 15, 17), closes: DateTime(2026, 12, 16, 1), openNow: false);
+    expect(openMinutesLeft(s, tenPm), isNull);
+  });
+
+  test('Listen passen zur Uhrzeit, mindestens eine ist da', () {
+    final all = [
+      list('Brunch, für den sich Anstehen lohnt'),
+      list('Weinbars zum Hängenbleiben'),
+      list('Bars, über die München gerade redet'),
+      list('Seen mit der S-Bahn'),
+      list('Richtig guter Kaffee'),
+      list('Winter in München'),
+    ];
+    final evening = quietLists(all, tenPm).map((l) => l.title).toList();
+    expect(evening.length, inInclusiveRange(1, 3));
+    expect(evening, isNot(contains('Brunch, für den sich Anstehen lohnt')));
+    expect(evening, isNot(contains('Seen mit der S-Bahn')));
+    expect(evening.any((t) => t.contains('Bar') || t.contains('Weinbar')), isTrue);
+    final sundayMorning = quietLists(all, DateTime(2026, 12, 13, 10)).map((l) => l.title).toList();
+    expect(sundayMorning.first, anyOf(contains('Brunch'), contains('Winter'), contains('Kaffee')));
+    expect(quietLists([list('Seen mit der S-Bahn')], tenPm), hasLength(1));
+  });
+
+  test('Ideen: jede Art nur einmal, höchstens ein Event', () {
+    final a = spot('a', 'cocktail_bar', closes: DateTime(2026, 12, 15, 2));
+    final b = spot('b', 'bar', closes: DateTime(2026, 12, 15, 2));
+    final c = spot('c', 'wine_bar', closes: DateTime(2026, 12, 15, 1));
+    final ideas = activityIdeas([a, b, c], const []);
+    expect(ideas.map((i) => i.title.split(' · ').first).toSet().length, ideas.length);
+    expect(ideas.length, 2);
+  });
+}

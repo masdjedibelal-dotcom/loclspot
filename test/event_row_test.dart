@@ -18,7 +18,7 @@ void main() {
       tester.platformDispatcher.textScaleFactorTestValue = scale;
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      final store = LoclStore(api: FakeLoclApi(), locator: () async => (48.1374, 11.5755), clock: () => DateTime(2026, 12, 10, 12));
+      final store = LoclStore(api: FakeLoclApi(uid: 'u1'), locator: () async => (48.1374, 11.5755), clock: () => DateTime(2026, 12, 10, 12));
       await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 100));
