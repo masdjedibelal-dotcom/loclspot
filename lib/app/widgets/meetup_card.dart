@@ -918,7 +918,7 @@ class _MeetupPageState extends State<MeetupPage> {
           child: Stack(children: [
            ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
             DetailCover(
-              title: m.note ?? meetupText(context, m),
+              title: meetupText(context, m),
               kicker: [if (m.activity != null) m.activity!, 'Aktivität'].join(' · '),
               image: m.imageUrl ?? (spot == null ? null : store.coverFor(spot)),
               color: color,
