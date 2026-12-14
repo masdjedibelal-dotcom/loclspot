@@ -379,6 +379,43 @@ class LoclStore extends ChangeNotifier {
     }
   }
 
+  /// "Hier schauen" auf der großen Karte (Belal 14.12.): lädt genau den
+  /// sichtbaren Ausschnitt. Google-Suche so groß wie der Ausschnitt (nicht
+  /// fest 1,5 km), Namen und Bewertungen zuerst für Ziel-Orte, danach die
+  /// Titelbilder der besten. Erst wenn alles da ist, kommt die Antwort, damit
+  /// die Karte alle Pins auf einmal zeigen kann.
+  Future<void> loadBox(double south, double west, double north, double east) async {
+    final la = (south + north) / 2, ln = (west + east) / 2;
+    bool inBox(LoclSpot s) => s.lat != null && s.lat! >= south && s.lat! <= north && s.lng! >= west && s.lng! <= east;
+    try {
+      // Halbe Diagonale = Kreis, der den Ausschnitt gerade abdeckt.
+      final r = (distanceKm(south, west, north, east) * 500).round().clamp(400, 5000);
+      final spots = await api.spotsNearby(la, ln, radius: r);
+      for (final s in spots) {
+        s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
+        _remember(s);
+      }
+      final box = _spots.values.where(inBox).where((s) => !s.isBlocked).toList();
+      // Ohne Bewertung weiß man noch nicht, was gut ist: zuerst Ziel-Arten
+      // (Bar, Café, Kultur, Club, Draußen) laden, Restaurants danach.
+      int kind(LoclSpot s) => switch (s.category) {
+            'bar' || 'cafe' || 'culture' || 'nightlife' || 'outdoor' || 'sport' => 0,
+            'food' => 1,
+            _ => 2,
+          };
+      double d(LoclSpot s) => distanceKm(la, ln, s.lat!, s.lng!);
+      box.sort((a, b) => kind(a) != kind(b) ? kind(a).compareTo(kind(b)) : d(a).compareTo(d(b)));
+      await ensureInfo(box.take(40).toList());
+      // Titelbilder der besten (die Karte zeigt ruhige Orte nur mit Foto).
+      final best = box.where((s) => s.hasName && !s.isJunk && !s.needsLife).toList()
+        ..sort((a, b) => destinationScore(b).compareTo(destinationScore(a)));
+      await ensureCovers(best.take(12).toList()).timeout(const Duration(seconds: 4), onTimeout: () {});
+    } catch (e) {
+      debugPrint('LoclStore.loadBox: $e');
+    }
+    notifyListeners();
+  }
+
   /// Alle bekannten Spots bis [km] um mich aus der Datenbank (für die
   /// Auto-Reichweite im Feed). Einmal pro Reichweite und Sitzung.
   final Set<int> _areaLoaded = {};
