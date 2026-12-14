@@ -48,10 +48,19 @@ class _PersonScreenState extends State<PersonScreen> {
         _lists = (results[1] as List<LoclList>).where((l) => l.isPublic).toList();
         _visited = spots;
       });
+      _loadCovers(0);
     } catch (_) {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// Titelbilder für "War hier" (Belal 14.12.: Kacheln blieben grau, weil hier
+  /// nie Fotos angefragt wurden). Immer nur der gerade sichtbare 12er-Block,
+  /// ein Aufruf pro Block; der Store fragt jeden Ort pro Sitzung nur einmal.
+  void _loadCovers(int from) {
+    if (from >= _visited.length) return;
+    context.store.ensureCovers(_visited.skip(from).take(12).toList());
   }
 
   Future<void> _follow() async {
@@ -118,6 +127,7 @@ class _PersonScreenState extends State<PersonScreen> {
         onNotification: (n) {
           // Infinite Scroll: am Ende weitere Orte zeigen.
           if (_tab == 'War hier' && n.metrics.extentAfter < 400 && _visitedShown < _visited.length) {
+            _loadCovers(_visitedShown);
             setState(() => _visitedShown += 12);
           }
           return false;
