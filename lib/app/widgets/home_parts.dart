@@ -358,8 +358,17 @@ class PlaceCard extends StatelessWidget {
     final acts = live.openActs(spot.id);
     final faces = placeFaces(live, spot.id);
     final crowd = crowdWord(live.count(spot.id), growing: live.growing(spot.id));
+    // Belal 14.12.: gibt es hier ein Event (läuft oder in den nächsten 12 h),
+    // steht der Event-Name groß, der Ort klein darunter.
+    final now = context.store.now;
+    final event = context.store.events
+        .where((e) => e.spotId == spot.id && (e.isLive(now) || (e.isMultiDay && e.runsOn(now)) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12)))
+        .firstOrNull;
     // Entwurf: Status · Art in der Farbe der Art ("WIRD VOLL ↑ · PARK").
-    final tag = [if (crowd != null) '$crowd ↑', spot.categoryLabel].join(' · ');
+    final tag = [
+      if (crowd != null) '$crowd ↑',
+      if (event != null) 'Event · ${event.isLive(now) ? 'läuft' : event.shortTimeOn(now)}' else spot.categoryLabel,
+    ].join(' · ');
     final people = placePeopleText(live, spot.id);
     final store = context.store;
     final photo = live.pins[spot.id]?.image ?? store.coverFor(spot);
@@ -369,8 +378,9 @@ class PlaceCard extends StatelessWidget {
     final aboutPeople = people != null && faces.isNotEmpty && RegExp(r'(ist|sind|Person|Leute).*(da|hier)').hasMatch(why);
     // Infozeile wie im Entwurf: "14 Aktivitäten · Event um 20:00", sonst Weg.
     final info = [
+      if (event != null) spot.name,
       if (acts > 0) acts == 1 ? '1 Aktivität' : '$acts Aktivitäten',
-      if (!aboutPeople && !(acts > 0 && why.startsWith('Aktivität')) && why != walkText(spot.distanceKm)) why,
+      if (event == null && !aboutPeople && !(acts > 0 && why.startsWith('Aktivität')) && why != walkText(spot.distanceKm)) why,
       if (spot.distanceKm != null) walkText(spot.distanceKm),
     ].take(2).join(' · ');
     return SizedBox(
@@ -457,7 +467,7 @@ class PlaceCard extends StatelessWidget {
                     ),
                   ]),
                 const SizedBox(height: 2),
-                Text(spot.name, maxLines: nameLines, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 17, height: 1.15)),
+                Text(event?.title ?? spot.name, maxLines: nameLines, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 17, height: 1.15)),
                 const SizedBox(height: 3),
                 if (blurb != null) ...[
                   const SizedBox(height: 2),

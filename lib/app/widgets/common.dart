@@ -552,10 +552,49 @@ Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder build
             width: 38, height: 5,
             decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(3)),
           ),
-          Flexible(child: SingleChildScrollView(child: builder(c))),
+          Flexible(child: _PullToClose(child: builder(c))),
         ]),
       ),
     );
+
+/// Belal 14.12.: Blätter ließen sich nicht mit einem Wisch schließen, weil der
+/// Inhalt den Wisch als Scrollen geschluckt hat. Jetzt: oben angekommen und
+/// weiter nach unten gezogen (oder schnell gewischt) = Blatt zu.
+class _PullToClose extends StatefulWidget {
+  const _PullToClose({required this.child});
+  final Widget child;
+  @override
+  State<_PullToClose> createState() => _PullToCloseState();
+}
+
+class _PullToCloseState extends State<_PullToClose> {
+  double _pull = 0;
+  bool _closing = false;
+
+  void _close() {
+    if (_closing) return;
+    _closing = true;
+    Navigator.of(context).maybePop();
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n is OverscrollNotification && n.overscroll < 0 && n.dragDetails != null) {
+            _pull -= n.overscroll;
+            if (_pull > 60) _close();
+          } else if (n is ScrollEndNotification) {
+            final v = n.dragDetails?.primaryVelocity ?? 0;
+            if (n.metrics.pixels <= 0 && v > 700) _close();
+            _pull = 0;
+          } else if (n is ScrollUpdateNotification && n.metrics.pixels > 0) {
+            _pull = 0;
+          }
+          return false;
+        },
+        child: SingleChildScrollView(physics: const ClampingScrollPhysics(), child: widget.child),
+      );
+}
 
 /// "1 Mitglied" / "5 Mitglieder".
 String membersText(int n) => n == 1 ? '1 Mitglied' : '$n Mitglieder';

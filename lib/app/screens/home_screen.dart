@@ -44,7 +44,11 @@ class _HomeScreenState extends State<HomeScreen> {
   String? _focus;
 
   /// Orte der Mini-Karte im Feed; die große Karte zeigt sie zuerst.
-  List<String> _miniIds = const [];
+  // Belal 14.12.: die Orts-Karten unter der Mini-Karte (max 5) und der zuletzt
+  // angetippte Ort, der auf der Mini-Karte markiert wird.
+  List<String> _cardIds = const [];
+  List<String> _homeIds = const [];
+  String? _miniSel;
 
   /// Karussell wird gerade an die sichtbaren Pins angepasst (kein Wisch).
   bool _syncingPages = false;
@@ -480,11 +484,13 @@ class _HomeScreenState extends State<HomeScreen> {
       me: store.me,
       myPosition: store.hasLocation ? (store.lat, store.lng) : null,
       focus: mini ? null : _focus,
-      highlight: mini ? null : (_focus ?? _shown?.firstOrNull),
+      highlight: mini ? _miniSel : (_focus ?? _shown?.firstOrNull),
       padding: padding,
       // Mini-Karte: die ersten 5 Orte; groß dieselben plus mehr (Belal 13.12.).
       maxPins: mini ? 5 : 14,
-      prefer: mini ? const [] : _miniIds,
+      // Belal 14.12.: Mini-Karte = die 5 Karten im Home, große Karte = alle Orte
+      // aus dem Home zuerst, dann mehr.
+      prefer: mini ? _cardIds : _homeIds,
       animate: !mini,
       searchButton: !mini,
       onSpotTap: (s) => mini ? _setFeed(false) : _pickSpot(s),
@@ -496,7 +502,7 @@ class _HomeScreenState extends State<HomeScreen> {
               store.exploreArea(la, ln);
             },
       onVisible: mini
-          ? (v) => _miniIds = [for (final s in v) s.id]
+          ? null
           : (v) {
               store.ensureInfo(v.where((s) => !s.hasName).toList());
               store.ensureCovers(v);
@@ -674,6 +680,8 @@ class _HomeScreenState extends State<HomeScreen> {
         if ((s.distanceKm ?? 99) < 2 && s.info != null) s.info!.area
     ]);
     final friendsLine = _friendsLine(live);
+    _cardIds = [for (final s in places.take(5)) s.id];
+    _homeIds = [for (final s in places) s.id];
     _maybeAskHere(live);
     return RefreshIndicator(
       color: LoclColors.pink,
@@ -756,7 +764,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
                   children: [
-                    for (final s in places)
+                    for (final s in places.take(5))
                       Padding(
                         padding: const EdgeInsets.only(right: 10),
                         child: PlaceCard(
@@ -765,7 +773,38 @@ class _HomeScreenState extends State<HomeScreen> {
                           nameLines: 2,
                           reason: best.contains(s.id) ? 'Beliebt' : null,
                           onStart: best.contains(s.id) ? () => startMeetup(context, s) : null,
-                          onTap: () => showPlaceSheet(context, s, onOpen: () => LoclRoutes.spot(context, s)),
+                          onTap: () {
+                            setState(() => _miniSel = s.id);
+                            showPlaceSheet(context, s, onOpen: () => LoclRoutes.spot(context, s));
+                          },
+                        ),
+                      ),
+                    // Belal 14.12.: hinten "Mehr sehen" → große Karte.
+                    if (places.length > 5)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: Semantics(
+                          button: true,
+                          label: 'Mehr auf der Karte sehen',
+                          excludeSemantics: true,
+                          child: Pressable(
+                            onTap: () {
+                              _focus = _miniSel;
+                              _setFeed(false);
+                            },
+                            child: Container(
+                              width: 130,
+                              decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(20)),
+                              padding: const EdgeInsets.all(14),
+                              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                DaleIcon(DaleIcons.map, size: 30, color: LoclColors.pureWhite),
+                                const SizedBox(height: 8),
+                                Text('Mehr sehen', textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 14)),
+                                Text('+${places.length - 5} auf der Karte',
+                                    textAlign: TextAlign.center, style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 12)),
+                              ]),
+                            ),
+                          ),
                         ),
                       ),
                   ],

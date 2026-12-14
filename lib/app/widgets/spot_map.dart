@@ -723,15 +723,27 @@ class _SpotMapState extends State<SpotMap> {
   /// Zoom passt sich an, was los ist (Belal 13.12.): so weit raus, dass
   /// etwa 10 Orte (zuerst die mit Leben) zu sehen sind, zwischen ~400 m und 3 km.
   void _autoFit(gm.GoogleMapController c) {
-    if (widget.showAll) {
-      final all = widget.spots.where((x) => x.lat != null && x.lng != null).toList();
+    // Belal 14.12.: Karte zeigt zuerst dieselben Orte wie die Karten im Home
+    // (prefer). Dann passt der Ausschnitt genau auf sie (und auf dich).
+    final prefSpots = [
+      for (final id in widget.prefer.take(8)) ...widget.spots.where((x) => x.id == id && x.lat != null && x.lng != null)
+    ];
+    if (widget.showAll || (prefSpots.length >= 2 && widget.focus == null)) {
+      final all = widget.showAll ? widget.spots.where((x) => x.lat != null && x.lng != null).toList() : prefSpots;
       if (all.isEmpty) return;
+      final me = widget.showAll ? null : widget.myPosition;
       var s = all.first.lat!, n = s, w = all.first.lng!, e = w;
       for (final x in all) {
         s = math.min(s, x.lat!);
         n = math.max(n, x.lat!);
         w = math.min(w, x.lng!);
         e = math.max(e, x.lng!);
+      }
+      if (me != null) {
+        s = math.min(s, me.$1);
+        n = math.max(n, me.$1);
+        w = math.min(w, me.$2);
+        e = math.max(e, me.$2);
       }
       // Mindestens ~600 m, damit ein einzelner Ort nicht maximal gezoomt ist.
       const m = 0.003;
@@ -825,6 +837,11 @@ class _SpotMapState extends State<SpotMap> {
     final missing = <LoclSpot>[];
     bool noPhoto(LoclSpot x) {
       if (live(x) || x.id == widget._hl || widget.pins[x.id]?.image != null) return false;
+      // Orte aus dem Home immer zeigen (als Symbol-Punkt, bis das Foto da ist).
+      if (pref.contains(x)) {
+        if (missing.length < 12) missing.add(x);
+        return false;
+      }
       if (missing.length < 12) missing.add(x);
       return true;
     }
@@ -832,6 +849,11 @@ class _SpotMapState extends State<SpotMap> {
     for (final s in ordered) {
       if (out.length >= limit) break;
       if (noPhoto(s)) continue;
+      // Orte aus dem Home stehen immer drauf, auch wenn es eng wird.
+      if (pref.contains(s)) {
+        out.add(s);
+        continue;
+      }
       // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich
       // Kacheln in keiner Zoomstufe (Kachel ~50x60 pt auf ~400 pt Karte).
       // Punkt-Pins sind klein (~36 pt): brauchen weniger Abstand als Text-Pillen.
