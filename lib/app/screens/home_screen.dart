@@ -957,22 +957,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 )
               else
-                // Belal 14.12.: zwei Aktivitäten nebeneinander.
-                for (var i = 0; i < acts.length; i += 2)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                    child: IntrinsicHeight(
-                      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Expanded(child: MeetupTile(meetup: acts[i])),
-                        const SizedBox(width: 10),
-                        Expanded(child: i + 1 < acts.length ? MeetupTile(meetup: acts[i + 1]) : const SizedBox()),
-                      ]),
-                    ),
-                  ),
-              if (acts.length < allActs.length)
-                const Padding(padding: EdgeInsets.fromLTRB(14, 0, 14, 12), child: _LoadingRow())
-              else
-                const Padding(padding: EdgeInsets.fromLTRB(18, 8, 18, 0), child: GoogleAttribution()),
+                // Belal 14.12.: überall dieselbe Wischreihe, höchstens 5, dann "Alle".
+                MeetupRow(
+                    meetups: allActs,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    onAll: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen()))),
+              const Padding(padding: EdgeInsets.fromLTRB(18, 14, 18, 0), child: GoogleAttribution()),
             ],
           ],
         ),

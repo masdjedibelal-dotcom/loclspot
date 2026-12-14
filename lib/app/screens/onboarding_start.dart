@@ -156,8 +156,7 @@ class _StarterScreenState extends State<StarterScreen> {
                   const EmptyLine('Gerade keine Aktivitäten in deiner Nähe')
                 else
                   // Belal 13.12.: Empfehlungen schöner – große Karten mit Bild.
-                  for (final m in acts.take(3))
-                    Padding(padding: const EdgeInsets.only(bottom: 12), child: MeetupCard(meetup: m, width: null)),
+                  MeetupRow(meetups: acts, padding: EdgeInsets.zero),
                 const SizedBox(height: 4),
                 const SizedBox(height: 16),
                 if (_groups.isNotEmpty) ...[

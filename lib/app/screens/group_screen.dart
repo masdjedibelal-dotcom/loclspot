@@ -535,10 +535,8 @@ class _GroupScreenState extends State<GroupScreen> {
                   action: member ? 'Aktivität starten' : null,
                   onAction: member ? () => startMeetupAnywhere(context, group: _group) : null),
             )
-          else ...[
-            for (final m in meetups.take(4))
-              Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: ActivityJoinCard(m: m)),
-          ],
+          else
+            MeetupRow(meetups: meetups, onAll: () => _allMeetups(meetups)),
           // Chat: für Nicht-Mitglieder angedeutet, nach den Aktivitäten.
           if (_events.isNotEmpty) ...[
             _heading('Events'),

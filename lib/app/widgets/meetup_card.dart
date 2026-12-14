@@ -412,6 +412,53 @@ class MeetupTile extends StatelessWidget {
   }
 }
 
+/// Belal 14.12.: Aktivitäten überall gleich. Auf Übersichten (Home, Spot,
+/// Event, Gruppe) höchstens 5 Karten als Wischreihe, danach "Alle".
+/// Auf "Alle"-Seiten dieselbe [MeetupTile] zweispaltig.
+class MeetupRow extends StatelessWidget {
+  const MeetupRow({super.key, required this.meetups, this.padding = const EdgeInsets.symmetric(horizontal: 16), this.onAll});
+  final List<LoclMeetup> meetups;
+  final EdgeInsets padding;
+
+  /// Ab 6 Aktivitäten eine letzte Kachel "Alle ansehen".
+  final VoidCallback? onAll;
+
+  static const width = 176.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = meetups.take(5).toList();
+    final more = onAll != null && meetups.length > 5;
+    return SizedBox(
+      height: textScaled(context, 150) + 98,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        padding: padding,
+        itemCount: shown.length + (more ? 1 : 0),
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (_, i) => SizedBox(
+          width: width,
+          child: i < shown.length
+              ? MeetupTile(meetup: shown[i])
+              : Pressable(
+                  onTap: onAll!,
+                  child: Container(
+                    decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(20), border: Border.all(color: LoclColors.line)),
+                    alignment: Alignment.center,
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text('Alle ${meetups.length}', style: LoclType.heading.copyWith(fontSize: 18, color: const Color(0xFF111111))),
+                      const SizedBox(height: 4),
+                      Text('ansehen ›', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.pink)),
+                    ]),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Kompakte Aktivitätskarte für Karussells.
 class MeetupMini extends StatelessWidget {
   const MeetupMini({super.key, required this.meetup, this.width = 240, this.lines = 3});

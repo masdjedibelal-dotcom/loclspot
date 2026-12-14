@@ -15,7 +15,7 @@ import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/detail_parts.dart';
 import '../widgets/home_parts.dart';
-import '../widgets/meetup_card.dart' show startMeetup;
+import '../widgets/meetup_card.dart' show startMeetup, MeetupRow;
 
 /// Spot-Seite: Google-Details live, Momente der letzten 24 Stunden,
 /// Events hier und wer von deinen Leuten schon da war.
@@ -326,13 +326,10 @@ class _SpotScreenState extends State<SpotScreen> {
             if (acts.isEmpty)
               DetailEmptyAction('Noch keine Aktivitäten hier.', link: 'Aktivität starten', onTap: () => startMeetup(context, s))
             else ...[
-              for (final m in acts.take(5)) Padding(padding: const EdgeInsets.only(bottom: 8), child: ActivityJoinCard(m: m)),
-              if (acts.length > 5)
-                TextButton(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupsScreen(spot: s))),
-                  style: TextButton.styleFrom(foregroundColor: LoclColors.ink, padding: EdgeInsets.zero),
-                  child: Text('Alle ${acts.length} Aktivitäten', style: LoclType.textStrong.copyWith(fontSize: 14, decoration: TextDecoration.underline)),
-                ),
+              MeetupRow(
+                  meetups: acts,
+                  padding: EdgeInsets.zero,
+                  onAll: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupsScreen(spot: s)))),
             ],
             // Wer gleich kommt (Namen nur bei Freunden).
             if (_plans.isNotEmpty || _coming > 0) ...[

@@ -6,7 +6,7 @@ import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/detail_parts.dart';
-import '../widgets/home_parts.dart' show StartPlusButton, ActivityJoinCard;
+import '../widgets/home_parts.dart' show StartPlusButton;
 import '../widgets/meetup_card.dart';
 import '../widgets/invite.dart';
 import 'package:flutter/services.dart';
@@ -173,7 +173,7 @@ class _EventScreenState extends State<EventScreen> {
                   else if (gesuche.isEmpty)
                     DetailEmptyAction('Noch niemand sucht Begleitung.', link: 'Aktivität starten', onTap: () => startMeetup(context, store.spot(_event.spotId), event: _event))
                   else
-                    for (final m in gesuche) Padding(padding: const EdgeInsets.only(bottom: 8), child: ActivityJoinCard(m: m)),
+                    MeetupRow(meetups: gesuche, padding: EdgeInsets.zero),
                 ]);
               }),
             ]),
