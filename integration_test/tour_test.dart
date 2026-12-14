@@ -73,7 +73,7 @@ Future<void> _shot(String name, {int settleMs = 1500}) async {
   await _wait(settleMs);
   _collect(name);
   _checkWhite(name);
-  final file = '${_mode == 'dunkel' ? 'd' : 'h'}-$name';
+  final file = '${const {'dunkel': 'd', 'leer': 'l', 'leer-dunkel': 'ld'}[_mode] ?? 'h'}-$name';
   final dir = Directory('${Directory.systemTemp.path}/shots')..createSync(recursive: true);
   final req = File('${dir.path}/$file.req')..writeAsStringSync(file);
   for (var i = 0; i < 300 && req.existsSync(); i++) {
@@ -90,7 +90,7 @@ Future<void> _shot(String name, {int settleMs = 1500}) async {
 /// Helle Flächen und unsichtbarer Text im Dunkelmodus (gleiche Regel wie
 /// test/app_flow_test.dart, siehe test/dark_check.dart).
 void _checkWhite(String where) {
-  if (_mode != 'dunkel') return;
+  if (!_mode.contains('dunkel')) return;
   for (final w in lightSurfaces(_t).toSet().take(5)) {
     _log('WEISS [dunkel] $where: $w');
   }
@@ -301,6 +301,21 @@ void main() {
     await _wait(1000);
     // Senior-Prüfung: lange Listen, große Schrift, langsames Netz, offline, Neustart.
     await _checks(store);
+    // "App leer" (Test-Schalter): wie eine echte neue Person ohne Bots.
+    await store.setDemoHidden(true);
+    _mode = 'leer';
+    await _wait(1500);
+    _log('Leer: ${store.nearby.length} Spots, ${store.allMeetups.length} Aktivitäten, ${store.events.length} Events, '
+        '${store.publicGroups.length} Gruppen, ${store.forYouLists.length} Listen, ${store.moments.length} Momente');
+    await _tour(store, full: false);
+    _mode = 'leer-dunkel';
+    LoclTheme.dark.value = true;
+    await _wait(1500);
+    await _tour(store, full: false);
+    LoclTheme.dark.value = false;
+    await store.setDemoHidden(false);
+    _mode = 'hell';
+    await _wait(1000);
     // Zum Schluss, weil iOS dabei nach der Kamera fragt.
     await _step('Kamera', () async {
       unawaited(LoclRoutes.camera(_ctx));
