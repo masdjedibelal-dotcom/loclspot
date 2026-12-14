@@ -178,14 +178,16 @@ class _ListsScreenState extends State<ListsScreen> {
             title('Top Events',
                 trailing: AllLink(onPressed: () => LoclRoutes.events(context))),
             if (week.isEmpty && store.loading)
-              const _RowSkeleton(height: 236, width: 200)
+              const _RowSkeleton(height: 213, width: 220)
             else if (week.isEmpty)
               Padding(padding: pad, child: const EmptyLine('Keine Events', icon: DaleIcons.today))
             else
               SizedBox(
-                height: textScaled(context, 236),
+                height: eventRowHeight(context),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
+                  // Schatten der Karten nicht an einer harten Linie abschneiden.
+                  clipBehavior: Clip.none,
                   padding: pad,
                   children: [
                     for (final e in week.take(10)) Padding(padding: const EdgeInsets.only(right: 10), child: EventTile(event: e, onAsk: () => _askFriends(e))),
@@ -356,6 +358,10 @@ class _MoodChip extends StatelessWidget {
   }
 }
 
+/// Höhe einer Reihe mit [EventTile]s (Inhalt plus Luft für den Schatten).
+/// Fest: Rand, Bild, Abstände, Knöpfe (174). Mit der Schrift wächst nur der Text (39).
+double eventRowHeight(BuildContext context) => 174 + textScaled(context, 39) + 16;
+
 /// Event in "Diese Woche": Bild bzw. Farbkachel, Zeit, Titel, Ort,
 /// "Freunde fragen" und "Aktivität starten" (zum Event) unten rechts.
 /// Event-Karte (Top Events und Events-Seite).
@@ -374,7 +380,12 @@ class EventTile extends StatelessWidget {
     final img = event.imageUrl ?? (s == null ? null : store.coverFor(s));
     final (bg, fg) = placeColors(s?.category ?? 'culture');
     final when = event.badgeOn(now);
-    return SizedBox(
+    // Belal 14.12.: In Karussells nicht auf die Reihenhöhe strecken (sonst
+    // leerer Platz unter den Knöpfen), Karte endet nach ihrem Inhalt.
+    return Align(
+      alignment: Alignment.topCenter,
+      widthFactor: 1,
+      child: SizedBox(
       width: width,
       child: SoftCard(
         padding: const EdgeInsets.all(8),
@@ -412,6 +423,7 @@ class EventTile extends StatelessWidget {
             ]),
           ),
         ]),
+      ),
       ),
     );
   }

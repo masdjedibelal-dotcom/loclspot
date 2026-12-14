@@ -64,12 +64,20 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_stickToEnd);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (widget.partner != null) {
         _hiddenBefore = (await context.store.api.chatPrefs())[widget.partner!.id]?.hiddenBefore;
         if (!mounted) return;
       }
       _load();
+      // Höchstens 8 s Platzhalter, dann ehrlich sagen, dass das Netz fehlt.
+      Future.delayed(const Duration(seconds: 8), () {
+        if (mounted && _loading) setState(() {
+          _loading = false;
+          _failed = true;
+        });
+      });
       _joinTyping();
       SharedPreferences.getInstance().then((p) {
         if (mounted && p.getBool('chat.hint') != true) setState(() => _showHint = true);
@@ -129,7 +137,14 @@ class _ChatScreenState extends State<ChatScreen> {
     super.dispose();
   }
 
+  /// Senior-Check 14.12.: Ohne Netz stapelten sich die 5-s-Abrufe (49
+  /// Anfragen in 12 s) und das Skelett blieb ewig stehen.
+  bool _busy = false;
+  bool _failed = false;
+
   Future<void> _load({bool force = false}) async {
+    if (_busy) return;
+    _busy = true;
     final api = context.store.api;
     try {
       final h = _hiddenBefore;
@@ -141,19 +156,29 @@ class _ChatScreenState extends State<ChatScreen> {
                 : await api.groupMessages(widget.group!.id))
           if (h == null || m.createdAt.isAfter(h)) m
       ];
-      if (widget.partner != null)
-        unawaited(api.markRead(widget.partner!.id).catchError((_) {}));
-      if (widget.meetup != null) unawaited(api.markMeetupRead(widget.meetup!.id).catchError((_) {}));
       if (!mounted) return;
       final grew = list.length != _messages.length;
+      // Gelesen nur melden, wenn es etwas Neues gibt (nicht alle 5 s).
+      if (_loading || grew) {
+        if (widget.partner != null) unawaited(api.markRead(widget.partner!.id).catchError((_) {}));
+        if (widget.meetup != null) unawaited(api.markMeetupRead(widget.meetup!.id).catchError((_) {}));
+      }
       setState(() {
         _messages = list;
         _loading = false;
+        _failed = false;
       });
       if (force) return;
       if (grew) _toEnd();
     } catch (_) {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _failed = _messages.isEmpty;
+        });
+      }
+    } finally {
+      _busy = false;
     }
   }
 
@@ -500,8 +525,19 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  /// Belal 14.12.: Tippt man ins Feld, steht der Verlauf ganz unten bei der
+  /// letzten Nachricht, auch während die Tastatur aufgeht (wie WhatsApp).
+  double _lastInset = 0;
+  void _stickToEnd() {
+    if (_focus.hasFocus) _toEnd();
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Tastatur geht auf (Einrückung wächst): bei jedem Schritt mit nach unten.
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    if (inset > _lastInset) _stickToEnd();
+    _lastInset = inset;
     final store = context.store;
     final me = store.me?.id;
     final mt = widget.meetup == null
@@ -586,7 +622,11 @@ class _ChatScreenState extends State<ChatScreen> {
                   ? Center(
                       child: Padding(
                         padding: const EdgeInsets.all(32),
-                        child: EmptyLine(widget.partner == null ? 'Noch keine Nachrichten, sag kurz Hallo.' : 'Noch keine Nachrichten', icon: DaleIcons.chat, center: true),
+                        child: EmptyLine(
+                            _failed
+                                ? 'Keine Verbindung. Wir versuchen es gleich nochmal.'
+                                : widget.partner == null ? 'Noch keine Nachrichten, sag kurz Hallo.' : 'Noch keine Nachrichten',
+                            icon: DaleIcons.chat, center: true),
                       ),
                     )
                   : ListView.builder(
@@ -796,7 +836,15 @@ class _ChatScreenState extends State<ChatScreen> {
                     )),
           )),
         ),
-        SafeArea(
+        // Eingabebereich deckend und klar vom Verlauf getrennt (Belal 14.12.,
+        // wie WhatsApp/iMessage): eigene Fläche mit feiner Linie oben, kein
+        // Muster dahinter.
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: LoclColors.white,
+            border: Border(top: BorderSide(color: LoclColors.line, width: 0.5)),
+          ),
+          child: SafeArea(
           top: false,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (_replying != null || _editing != null) _composerBar(),
@@ -814,9 +862,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: Container(
                         constraints: const BoxConstraints(minHeight: 46),
                         decoration: BoxDecoration(
-                          color: LoclColors.ink.withValues(alpha: 0.05),
+                          color: LoclColors.cream,
                           borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: LoclColors.ink.withValues(alpha: 0.08)),
+                          border: Border.all(color: LoclColors.line),
                         ),
                         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                           if (_editing == null)
@@ -886,6 +934,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ]),
         ),
+        ),
       ]),
     );
   }
@@ -942,7 +991,7 @@ class _ChatScreenState extends State<ChatScreen> {
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(
-        color: LoclColors.ink.withValues(alpha: 0.04),
+        color: LoclColors.cream,
         borderRadius: BorderRadius.circular(14),
         border: const Border(left: BorderSide(color: LoclColors.pink, width: 3)),
       ),

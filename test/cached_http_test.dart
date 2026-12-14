@@ -29,5 +29,9 @@ void main() {
     // Lesende RPCs leeren nicht.
     await c.post(Uri.parse('https://x.supabase.co/rest/v1/rpc/my_badge'), body: '{}');
     expect((await c.get(u)).body, '[6]');
+    // Gelesen-Stand und Nachrichten schreiben leert nicht (offener Chat, alle 5 s).
+    await c.post(Uri.parse('https://x.supabase.co/rest/v1/meetup_reads'), body: '{}');
+    await c.patch(Uri.parse('https://x.supabase.co/rest/v1/direct_messages?id=eq.1'), body: '{}');
+    expect((await c.get(u)).body, '[6]');
   });
 }

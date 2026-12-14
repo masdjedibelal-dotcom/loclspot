@@ -41,11 +41,24 @@ class _StoreGateState extends State<StoreGate> {
   bool _dirty = false;
   bool _active = true;
 
+  /// Ruckeln beim Seitenwechsel (Belal 14.12., Build 74): Solange die Seite
+  /// hinein- oder hinausfährt oder gerade wieder freigelegt wird, kein
+  /// Neuaufbau. Neue Daten werden gemerkt und erst danach gezeichnet, also
+  /// nicht mitten in der Animation (z. B. Home, wenn ein Chat geschlossen wird).
+  late final _motion = RouteMotionWatcher(_settle);
+
   void _changed() {
-    if (_active) {
+    if (_active && _motion.settled) {
       _gate.fire();
     } else {
       _dirty = true;
+    }
+  }
+
+  void _settle() {
+    if (_dirty && _active && _motion.settled && mounted) {
+      _dirty = false;
+      _gate.fire();
     }
   }
 
@@ -57,10 +70,12 @@ class _StoreGateState extends State<StoreGate> {
       _store?.removeListener(_changed);
       _store = s..addListener(_changed);
     }
+    _motion.attach(ModalRoute.of(context));
   }
 
   @override
   void dispose() {
+    _motion.detach();
     _store?.removeListener(_changed);
     _gate.dispose();
     super.dispose();
@@ -69,14 +84,11 @@ class _StoreGateState extends State<StoreGate> {
   @override
   Widget build(BuildContext context) {
     final active = (widget.active ?? true) && (ModalRoute.isCurrentOf(context) ?? true);
-    if (active && !_active && _dirty) {
-      _dirty = false;
-      // Nach diesem Bild einmal nachzeichnen, was verpasst wurde.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _gate.fire();
-      });
-    }
+    final wake = active && !_active && _dirty;
     _active = active;
+    // Nach diesem Bild einmal nachzeichnen, was verpasst wurde. Fährt die
+    // Seite noch (Zurück-Wischen), holt [_settle] das am Ende nach.
+    if (wake) WidgetsBinding.instance.addPostFrameCallback((_) => _settle());
     return TickerMode(enabled: active, child: StoreScope(store: _store!, notifier: _gate, child: widget.child));
   }
 }
@@ -121,7 +133,10 @@ class RoundIconButton extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
-      child: glass ? ClipOval(child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20), child: button)) : button,
+      // Unschärfe nur, wenn die Seite ruhig liegt (nicht im Seitenwechsel).
+      child: glass
+          ? ClipOval(child: RouteSettledBuilder(builder: (_, settled) => BackdropFilter(enabled: settled, filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20), child: button)))
+          : button,
     );
   }
 }
@@ -1056,9 +1071,12 @@ class StatusBarBlur extends StatelessWidget {
           opacity: show ? 1 : 0,
           duration: const Duration(milliseconds: 200),
           child: ClipRect(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-              child: ColoredBox(color: Colors.white.withValues(alpha: 0.72)),
+            child: RouteSettledBuilder(
+              builder: (_, settled) => BackdropFilter(
+                enabled: settled,
+                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                child: ColoredBox(color: Colors.white.withValues(alpha: settled ? 0.72 : 0.9)),
+              ),
             ),
           ),
         ),

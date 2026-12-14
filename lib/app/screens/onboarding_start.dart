@@ -7,7 +7,7 @@ import '../data/models.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/invite.dart' show inviteToDale;
-import 'lists_screen.dart' show EventTile, askFriendsForEvent;
+import 'lists_screen.dart' show EventTile, askFriendsForEvent, eventRowHeight;
 import 'login_screen.dart' show LoginScreen;
 
 Widget _progress(BuildContext context, double value, String label, VoidCallback? onBack) => Row(children: [
@@ -167,7 +167,7 @@ class _StarterScreenState extends State<StarterScreen> {
                 if (acts.length < 3 && events.isNotEmpty) ...[
                   if (acts.isNotEmpty) const SizedBox(height: 16),
                   SizedBox(
-                    height: textScaled(context, 236),
+                    height: eventRowHeight(context),
                     child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
                       for (final e in events.take(8))
                         Padding(padding: const EdgeInsets.only(right: 10), child: EventTile(event: e, onAsk: () => askFriendsForEvent(e, spot: store.spot(e.spotId)))),

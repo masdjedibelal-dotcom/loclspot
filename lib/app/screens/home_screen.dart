@@ -18,9 +18,10 @@ import '../widgets/invite.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/coach.dart';
 import '../widgets/home_parts.dart';
+import '../widgets/map_frame.dart';
 import '../widgets/quiet_parts.dart';
 import '../widgets/spot_map.dart';
-import 'lists_screen.dart' show EventTile, askFriendsForEvent;
+import 'lists_screen.dart' show EventTile, askFriendsForEvent, eventRowHeight;
 import 'meetups_screen.dart';
 import 'shell_screen.dart';
 
@@ -475,9 +476,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (shown.isNotEmpty) ...[
         _sectionTitle(title, onAll: () => LoclRoutes.events(context)),
         SizedBox(
-          height: textScaled(context, 236),
+          height: eventRowHeight(context),
           child: ListView(
             scrollDirection: Axis.horizontal,
+            clipBehavior: Clip.none,
             padding: const EdgeInsets.symmetric(horizontal: 14),
             children: [
               for (final e in shown) Padding(padding: const EdgeInsets.only(right: 10), child: EventTile(event: e, onAsk: () => askFriendsForEvent(e, spot: store.spot(e.spotId)))),
@@ -969,8 +971,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   label: 'Karte öffnen',
                   child: GestureDetector(
                     onTap: () => _setFeed(false),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(22),
+                    child: RoundedMapFrame(
+                      radius: 22,
+                      background: LoclColors.cream,
                       child: SizedBox(
                         height: 230,
                         child: Stack(children: [
