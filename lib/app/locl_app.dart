@@ -80,6 +80,41 @@ class _GateState extends State<_Gate> {
   static const _introKey = 'locl_intro_done_v2';
   _Step _step = _Step.loading;
 
+  // Start-Ladebildschirm (Belal 14.12.): nur, wenn die ersten Daten nach dem
+  // Start länger als einen Moment brauchen, und nur einmal pro App-Start.
+  bool _splash = false;
+  bool _splashDone = false;
+  Timer? _splashTimer;
+  Timer? _splashMax;
+
+  void _checkSplash(LoclStore store) {
+    if (_splashDone || widget.skipIntro || _step != _Step.app) return;
+    if (!store.loading) {
+      _splashDone = true;
+      _splashTimer?.cancel();
+      _splashMax?.cancel();
+      if (_splash) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? setState(() => _splash = false) : null);
+      return;
+    }
+    _splashTimer ??= Timer(const Duration(milliseconds: 350), () {
+      if (!mounted || _splashDone || !context.store.loading) return;
+      setState(() => _splash = true);
+      _splashMax = Timer(const Duration(seconds: 10), () {
+        if (mounted) setState(() {
+          _splash = false;
+          _splashDone = true;
+        });
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _splashTimer?.cancel();
+    _splashMax?.cancel();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -119,7 +154,9 @@ class _GateState extends State<_Gate> {
     final store = context.store;
     return ListenableBuilder(
       listenable: store,
-      builder: (context, _) => AnimatedSwitcher(
+      builder: (context, _) {
+        _checkSplash(store);
+        return AnimatedSwitcher(
       duration: const Duration(milliseconds: 280),
       child: _step != _Step.loading && store.signedIn && (store.age == AgeStatus.needed || store.age == AgeStatus.minor)
           ? const AgeScreen(key: ValueKey('age'))
@@ -148,9 +185,85 @@ class _GateState extends State<_Gate> {
             onBack: () => setState(() => _step = _Step.interests),
             onDone: _finishIntro,
           ),
-        _Step.app => const ShellScreen(key: ValueKey('app')),
+        _Step.app => Stack(key: const ValueKey('app'), children: [
+            const ShellScreen(),
+            IgnorePointer(
+              ignoring: !_splash,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                child: _splash ? const StartLoading(key: ValueKey('splash')) : const SizedBox.shrink(),
+              ),
+            ),
+          ]),
       },
-      ),
+        );
+      },
     );
   }
+}
+
+/// Ladebildschirm beim ersten Laden nach dem Start: Logo, wechselnde
+/// Sticker-Symbole und kurze Schritte, wie bei "Plan mir den Tag".
+class StartLoading extends StatefulWidget {
+  const StartLoading({super.key});
+  @override
+  State<StartLoading> createState() => _StartLoadingState();
+}
+
+class _StartLoadingState extends State<StartLoading> {
+  static const _steps = ['Schaue, was um dich los ist …', 'Suche Orte in deiner Nähe …', 'Lade Momente und Aktivitäten …'];
+  static const _icons = [DaleIcons.live, DaleIcons.cafe, DaleIcons.outdoor, DaleIcons.bar, DaleIcons.culture, DaleIcons.friends];
+  int _k = 0;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(milliseconds: 1200), (_) {
+      if (mounted) setState(() => _k++);
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: LoclColors.violet,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 450),
+                transitionBuilder: (c, a) => ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.elasticOut), child: c),
+                child: Transform.rotate(
+                  key: ValueKey(_k),
+                  angle: _k.isEven ? -0.12 : 0.12,
+                  child: Container(
+                    width: 110,
+                    height: 110,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(32)),
+                    child: DaleIcon(_icons[_k % _icons.length], size: 56, color: LoclColors.pink),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+              const DaleWordmark(size: 40, color: Colors.white),
+              const SizedBox(height: 10),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                child: Text(_steps[_k % _steps.length],
+                    key: ValueKey(_k % _steps.length),
+                    textAlign: TextAlign.center,
+                    style: LoclType.text.copyWith(fontSize: 15, color: Colors.white.withValues(alpha: 0.85))),
+              ),
+            ]),
+          ),
+        ),
+      );
 }

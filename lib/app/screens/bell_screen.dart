@@ -34,13 +34,12 @@ class MyPlans extends StatelessWidget {
     return Column(children: [
       for (final x in plans.take(max)) Padding(padding: const EdgeInsets.only(bottom: 10), child: _PlanRow(item: x)),
       if (plans.length > max)
-        TextButton(
+        AllLink(
           onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(
                 backgroundColor: LoclColors.white,
                 appBar: loclAppBar('Meine Aktivitäten'),
                 body: const PlansList(),
               ))),
-          child: Text('Alle', style: LoclType.textStrong.copyWith(fontSize: 14)),
         ),
     ]);
   }

@@ -809,12 +809,9 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.fromLTRB(18, 18, 8, 4),
               child: Align(
                 alignment: Alignment.centerRight,
-                child: TextButton(
+                child: AllLink(
+                  label: 'Alle Aktivitäten',
                   onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text('Alle Aktivitäten', style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14)),
-                    Icon(Icons.chevron_right_rounded, size: 18, color: LoclColors.ink),
-                  ]),
                 ),
               ),
             ),

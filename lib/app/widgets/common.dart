@@ -426,6 +426,23 @@ PreferredSizeWidget loclAppBar(String title, {List<Widget> actions = const [], C
       actions: [for (final a in actions) Padding(padding: const EdgeInsets.only(left: 6), child: a), const SizedBox(width: 12)],
     );
 
+/// Einheitlicher "Alle ›"-Link rechts neben Bereichs-Titeln (Belal 14.12.).
+/// Erstellen gibt es nur auf der "Alle"-Seite, oben rechts als rundes Plus.
+class AllLink extends StatelessWidget {
+  const AllLink({super.key, required this.onPressed, this.label = 'Alle'});
+  final VoidCallback onPressed;
+  final String label;
+  @override
+  Widget build(BuildContext context) => TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(label, style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14)),
+          Icon(Icons.chevron_right_rounded, size: 18, color: LoclColors.ink),
+        ]),
+      );
+}
+
 /// Einheitlicher "Neu"-Knopf in Kopfzeilen (rundes Plus).
 class AddButtonRound extends StatelessWidget {
   const AddButtonRound({super.key, required this.label, required this.onPressed});

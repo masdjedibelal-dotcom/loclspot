@@ -180,14 +180,8 @@ class _GesucheScreenState extends State<GesucheScreen> {
     };
     return Scaffold(
       backgroundColor: LoclColors.white,
-      appBar: loclAppBar('Leute gesucht'),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: LoclColors.pink,
-        foregroundColor: Colors.white,
-        onPressed: () => editGesuch(context, widget.group),
-        icon: const Icon(Icons.add_rounded),
-        label: Text('Leute suchen', style: LoclType.button.copyWith(color: Colors.white)),
-      ),
+      // Einheitlich wie "Alle Aktivitäten": rundes Plus oben rechts.
+      appBar: loclAppBar('Leute gesucht', actions: [AddButtonRound(label: 'Leute suchen', onPressed: () => editGesuch(context, widget.group))]),
       body: RefreshIndicator(
         onRefresh: store.loadMeetups,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 100), children: [

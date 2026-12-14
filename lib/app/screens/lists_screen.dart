@@ -35,7 +35,6 @@ class _ListsScreenState extends State<ListsScreen> {
   double _km = 0.8;
   double get _maxKm => _km;
 
-  Future<void> _newList() => createNewList(context);
 
   String _coversKey = '';
 
@@ -158,11 +157,7 @@ class _ListsScreenState extends State<ListsScreen> {
             // (dale), Favoriten aus der Community.
             // ------------------------------------------------ Top Events
             title('Top Events',
-                trailing: TextButton(
-                  onPressed: () => LoclRoutes.events(context),
-                  style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
-                  child: Text('Alle', style: LoclType.textStrong.copyWith(fontSize: 14)),
-                )),
+                trailing: AllLink(onPressed: () => LoclRoutes.events(context))),
             if (week.isEmpty && store.loading)
               const _RowSkeleton(height: 236, width: 200)
             else if (week.isEmpty)
@@ -259,14 +254,8 @@ class _ListsScreenState extends State<ListsScreen> {
             // Belal 14.12.: "Empfehlungen von dale" und "Listen von Leuten" sind
             // ein Bereich; dale-Listen stehen darin vorne.
             title('Empfehlungen aus der Community',
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  RoundIconButton(icon: Icons.add_rounded, label: 'Neue Liste', onPressed: _newList),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PeopleListsScreen(mine: _tab != 'Neu'))),
-                    style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
-                    child: Text('Alle', style: LoclType.textStrong.copyWith(fontSize: 14)),
-                  ),
-                ])),
+                // Belal 14.12.: Erstellen erst auf der "Alle"-Seite.
+                trailing: AllLink(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PeopleListsScreen(mine: _tab != 'Neu'))))),
             Padding(
               padding: pad,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -281,7 +270,11 @@ class _ListsScreenState extends State<ListsScreen> {
                 if (_tab == 'Neu')
                   ...listGrid([...editorial.take(2), ...community.where((l) => !editorial.contains(l))].take(4).toList(), empty: 'Noch keine Empfehlungen')
                 else if (store.myLists.isEmpty && followed.isEmpty)
-                  EmptyCard(icon: Icons.bookmark_border_rounded, title: 'Noch keine Listen', action: 'Liste anlegen', onAction: _newList)
+                  EmptyCard(
+                      icon: Icons.bookmark_border_rounded,
+                      title: 'Noch keine Listen',
+                      action: 'Alle Listen',
+                      onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PeopleListsScreen(mine: true))))
                 else
                   ...listGrid([...store.myLists, ...followed].take(4).toList()),
               ]),

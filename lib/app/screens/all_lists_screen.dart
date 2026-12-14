@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import 'lists_screen.dart' show createNewList;
 
 /// System-Listen von dale (eigene Bewertung, ohne Ketten): Chip-Name, Titel,
 /// Kategorie, Farbe, Symbol. Dieselben Kategorien wie die Pin-Farben.
@@ -184,7 +185,11 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
       body: SafeArea(
         bottom: false,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
-          const TabHeader(title: 'Empfehlungen aus der Community', leading: BackButtonRound()),
+          TabHeader(
+            title: 'Empfehlungen aus der Community',
+            leading: const BackButtonRound(),
+            actions: [AddButtonRound(label: 'Neue Liste', onPressed: () => createNewList(context))],
+          ),
           Row(children: [
             for (final t in ['Neu', 'Meine & gemocht'])
               Padding(padding: const EdgeInsets.only(right: 8), child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t))),

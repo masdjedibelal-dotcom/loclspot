@@ -317,17 +317,11 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   // ------------------------------------------------------------ Ansicht
-  Widget _heading(String title, {VoidCallback? onAll, VoidCallback? onPost}) => Padding(
+  Widget _heading(String title, {VoidCallback? onAll}) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 22, 8, 10),
         child: Row(children: [
           Expanded(child: Text(title, style: LoclType.heading.copyWith(fontSize: 19))),
-          if (onAll != null)
-            TextButton(onPressed: onAll, child: Text('Alle', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14))),
-          if (onPost != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: LoclButton(label: 'Posten', icon: Icons.add_rounded, onPressed: onPost),
-            ),
+          if (onAll != null) AllLink(onPressed: onAll),
         ]),
       );
 
@@ -451,12 +445,13 @@ class _GroupScreenState extends State<GroupScreen> {
           borderRadius: BorderRadius.circular(20),
           child: InkWell(
             borderRadius: BorderRadius.circular(20),
-            onTap: () => editGesuch(context, _group),
+            // Belal 14.12.: Erstellen nur auf der "Alle"-Seite.
+            onTap: () => GesucheScreen.open(context, _group),
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Row(children: [
                 Expanded(child: Text('Gerade sucht niemand. Such du Leute für was.', style: LoclType.textStrong.copyWith(fontSize: 14))),
-                const Icon(Icons.add_rounded),
+                const Icon(Icons.chevron_right_rounded),
               ]),
             ),
           ),
