@@ -25,6 +25,7 @@ import 'package:mingalive/app/routes.dart';
 import 'package:mingalive/app/screens/chat_screen.dart';
 import 'package:mingalive/app/screens/home_screen.dart';
 import 'package:mingalive/app/screens/meetups_screen.dart';
+import 'probe.dart';
 import 'package:mingalive/app/screens/shell_screen.dart';
 import 'package:mingalive/app/widgets/meetup_card.dart';
 import 'package:mingalive/config/app_config.dart';
@@ -47,6 +48,8 @@ void _log(String s) {
 }
 
 late WidgetTester _t;
+final _net = ProbeClient();
+final _frames = Frames();
 String _mode = 'hell';
 
 Future<void> _wait([int ms = 300]) async {
@@ -99,12 +102,16 @@ void _checkWhite(String where) {
 /// Ein Abschnitt des Rundgangs. Fehler werden notiert, dann geht es weiter.
 Future<void> _step(String name, Future<void> Function() body) async {
   _log('— $name ($_mode)');
+  final mark = _net.log.length;
+  _frames.reset();
+  final sw = Stopwatch()..start();
   try {
     await body();
   } catch (e, st) {
     _log('ABBRUCH [$_mode] $name: ${'$e'.split('\n').first} @ ${'$st'.split('\n').take(3).join(' | ')}');
   }
   _collect(name);
+  _log('${measureLine('$name [$_mode]', _net.log.sublist(mark), _frames.stats())}, Dauer ${sw.elapsedMilliseconds} ms');
   await _home();
 }
 
@@ -205,7 +212,8 @@ void main() {
       orig?.call(d);
     };
     SharedPreferences.setMockInitialValues({'invite_clipboard_checked': true});
-    await Supabase.initialize(url: AppConfig.supabaseUrl, anonKey: AppConfig.supabaseAnonKey, httpClient: CachedClient());
+    await Supabase.initialize(url: AppConfig.supabaseUrl, anonKey: AppConfig.supabaseAnonKey, httpClient: CachedClient(_net));
+    _frames.start();
     SupabaseGate.enabled = true;
     final auth = Supabase.instance.client.auth;
     await auth.signOut();
@@ -291,6 +299,8 @@ void main() {
     LoclTheme.dark.value = false;
     _mode = 'hell';
     await _wait(1000);
+    // Senior-Prüfung: lange Listen, große Schrift, langsames Netz, offline, Neustart.
+    await _checks(store);
     // Zum Schluss, weil iOS dabei nach der Kamera fragt.
     await _step('Kamera', () async {
       unawaited(LoclRoutes.camera(_ctx));
@@ -528,4 +538,237 @@ void _write() {
     f.parent.createSync(recursive: true);
     f.writeAsStringSync(_report.join('\n'));
   } catch (_) {}
+}
+
+// ---------------------------------------------------------------------------
+// Senior-Prüfung (Belal 14.12.): Ladezustände, lange Listen, große Schrift,
+// langsames Netz, offline und ein frischer Start. Bilder heißen p-…
+// ---------------------------------------------------------------------------
+
+final _loader = find.byWidgetPredicate((w) {
+  final n = w.runtimeType.toString();
+  return w is CircularProgressIndicator || n == 'CupertinoActivityIndicator' || n.contains('Skeleton') || n == '_LoadingRow' || n == 'StartLoading';
+});
+
+/// Wartet, bis keine Ladeanzeige mehr zu sehen ist, und notiert die Zeit.
+Future<int> _loaded(String what, {int maxMs = 15000}) async {
+  final sw = Stopwatch()..start();
+  await _wait(150);
+  while (sw.elapsedMilliseconds < maxMs) {
+    if (_loader.evaluate().isEmpty) {
+      _log('LADEN [$_mode] $what: ${sw.elapsedMilliseconds} ms');
+      return sw.elapsedMilliseconds;
+    }
+    await _wait(100);
+  }
+  final types = _loader.evaluate().map((e) => e.widget.runtimeType.toString()).toSet().join(', ');
+  _log('HÄNGT [$_mode] $what: nach ${maxMs ~/ 1000} s noch Ladeanzeige ($types)');
+  return maxMs;
+}
+
+ScrollPosition? _mainScroll() {
+  ScrollableState? best;
+  var area = 0.0;
+  for (final e in find.byType(Scrollable).evaluate()) {
+    final b = e.renderObject;
+    final st = (e as StatefulElement).state as ScrollableState;
+    if (b is RenderBox && b.hasSize && b.attached && st.axisDirection == AxisDirection.down) {
+      final a = b.size.width * b.size.height;
+      if (a > area) {
+        area = a;
+        best = st;
+      }
+    }
+  }
+  return best?.position;
+}
+
+/// Scrollt bis ganz unten. Prüft: kommt man ans Ende, lädt unten etwas nach,
+/// ruckelt es dabei.
+Future<void> _scrollToEnd(String name, {int maxSwipes = 40}) async {
+  var swipes = 0;
+  var last = -1.0;
+  _frames.reset();
+  while (swipes < maxSwipes) {
+    final pos = _mainScroll();
+    if (pos == null) break;
+    if ((pos.pixels - last).abs() < 2 && swipes > 0) break;
+    last = pos.pixels;
+    await _scroll(1400);
+    swipes++;
+  }
+  final pos = _mainScroll();
+  final f = _frames.stats();
+  _log('LANG [$_mode] $name: ${swipes >= maxSwipes ? 'KEIN ENDE nach' : 'Ende nach'} $swipes Wischern, '
+      'Höhe ${pos == null ? '?' : (pos.maxScrollExtent + pos.viewportDimension).round()} px, '
+      'Bilder ${f.$1}, >32ms ${f.$2}, >100ms ${f.$3}, schlimmstes ${f.$4} ms');
+  await _shot('p-$name-ende', settleMs: 800);
+}
+
+Future<void> _checks(LoclStore store) async {
+  // 1) Lange Seiten bis zum Ende.
+  await _step('Ende: Alle Aktivitäten', () async {
+    unawaited(Navigator.of(_ctx).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())));
+    await _loaded('Alle Aktivitäten');
+    await _scrollToEnd('alle-aktivitaeten');
+  });
+  await _step('Ende: Events', () async {
+    unawaited(LoclRoutes.events(_ctx));
+    await _loaded('Events');
+    await _scrollToEnd('events');
+  });
+  await _step('Ende: Alle Listen', () async {
+    unawaited(LoclRoutes.lists(_ctx));
+    await _loaded('Alle Listen');
+    await _scrollToEnd('listen');
+  });
+  await _step('Ende: Home', () async {
+    await _tab('Home');
+    await _scrollToEnd('home');
+  });
+  await _step('Ende: Entdecken', () async {
+    await _tab('Entdecken');
+    await _scrollToEnd('entdecken');
+  });
+  await _step('Ende: Community', () async {
+    await _tab('Community');
+    await _scrollToEnd('community');
+  });
+  await _step('Ende: Gruppe', () async {
+    if (store.publicGroups.isEmpty) return;
+    final g = ([...store.publicGroups]..sort((a, b) => b.memberCount.compareTo(a.memberCount))).first;
+    unawaited(LoclRoutes.group(_ctx, g));
+    await _loaded('Gruppe ${g.name}');
+    await _scrollToEnd('gruppe');
+  });
+  await _step('Ende: Postfach', () async {
+    unawaited(LoclRoutes.inbox(_ctx));
+    await _loaded('Postfach');
+    await _scrollToEnd('postfach');
+  });
+
+  // 2) Große Schrift (iOS "Größerer Text", etwa die vorletzte Stufe).
+  final pd = _t.platformDispatcher;
+  pd.textScaleFactorTestValue = 1.4;
+  await _wait(800);
+  await _step('Große Schrift: Home', () async {
+    await _tab('Home');
+    await _shot('p-gross-home', settleMs: 1500);
+    await _scroll(700);
+    await _shot('p-gross-home-2');
+  });
+  await _step('Große Schrift: Aktivität', () async {
+    final all = store.allMeetups.where((m) => !m.isGesuch).toList();
+    if (all.isEmpty) return;
+    unawaited(showMeetup(_ctx, all.first));
+    await _shot('p-gross-aktivitaet', settleMs: 2500);
+  });
+  await _step('Große Schrift: Spot', () async {
+    if (store.namedNearby.isEmpty) return;
+    unawaited(LoclRoutes.spot(_ctx, store.namedNearby.first));
+    await _shot('p-gross-spot', settleMs: 2500);
+  });
+  await _step('Große Schrift: Entdecken', () async {
+    await _tab('Entdecken');
+    await _shot('p-gross-entdecken', settleMs: 1500);
+  });
+  await _step('Große Schrift: Community', () async {
+    await _tab('Community');
+    await _shot('p-gross-community', settleMs: 1500);
+  });
+  await _step('Große Schrift: Profil', () async {
+    await _tab('Profil');
+    await _shot('p-gross-profil', settleMs: 1500);
+  });
+  await _step('Große Schrift: Aktivität starten', () async {
+    unawaited(startMeetupAnywhere(_ctx));
+    await _shot('p-gross-starten', settleMs: 1500);
+  });
+  pd.clearTextScaleFactorTestValue();
+  await _wait(800);
+
+  // 3) Langsames Netz (3 s pro Anfrage): Was sieht man, während es lädt?
+  final spots = store.namedNearby.skip(3).take(2).toList();
+  final groups = store.publicGroups.skip(2).take(1).toList();
+  CachedClient.fresh();
+  _net.delayMs = 3000;
+  await _step('Langsam: Spot', () async {
+    if (spots.isEmpty) return;
+    unawaited(LoclRoutes.spot(_ctx, spots.first));
+    await _shot('p-langsam-spot', settleMs: 600);
+    await _loaded('Spot bei langsamem Netz', maxMs: 25000);
+    await _shot('p-langsam-spot-fertig', settleMs: 300);
+  });
+  await _step('Langsam: Gruppe', () async {
+    if (groups.isEmpty) return;
+    unawaited(LoclRoutes.group(_ctx, groups.first));
+    await _shot('p-langsam-gruppe', settleMs: 600);
+    await _loaded('Gruppe bei langsamem Netz', maxMs: 25000);
+  });
+  await _step('Langsam: Postfach', () async {
+    unawaited(LoclRoutes.inbox(_ctx));
+    await _shot('p-langsam-postfach', settleMs: 600);
+    await _loaded('Postfach bei langsamem Netz', maxMs: 25000);
+  });
+  _net.delayMs = 0;
+
+  // 4) Offline: keine Endlos-Ladeanzeige, verständliche Meldung, kein Absturz.
+  CachedClient.fresh();
+  _net.offline = true;
+  await _step('Offline: Spot', () async {
+    if (spots.length < 2) return;
+    unawaited(LoclRoutes.spot(_ctx, spots.last));
+    await _loaded('Spot offline', maxMs: 12000);
+    await _shot('p-offline-spot', settleMs: 500);
+  });
+  await _step('Offline: Aktualisieren im Home', () async {
+    await _tab('Home');
+    // Wie Runterziehen: alles neu laden.
+    try {
+      await store.refreshNearby().timeout(const Duration(seconds: 15));
+    } catch (e) {
+      _log('Offline Aktualisieren: $e');
+    }
+    await _shot('p-offline-home', settleMs: 1500);
+  });
+  await _step('Offline: Aktivität starten', () async {
+    unawaited(startMeetupAnywhere(_ctx));
+    await _shot('p-offline-starten', settleMs: 1500);
+  });
+  await _step('Offline: Chat', () async {
+    final m = store.allMeetups.isEmpty ? null : store.allMeetups.first;
+    if (m == null) return;
+    unawaited(Navigator.of(_ctx).push(MaterialPageRoute(builder: (_) => ChatScreen.meetup(meetup: m))));
+    await _loaded('Chat offline', maxMs: 12000);
+    await _shot('p-offline-chat', settleMs: 500);
+  });
+  _net.offline = false;
+  await _step('Wieder online', () async {
+    await _tab('Home');
+    try {
+      await store.refreshNearby().timeout(const Duration(seconds: 20));
+    } catch (e) {
+      _log('FEHLER Wieder online: $e');
+    }
+    await _shot('p-online-wieder', settleMs: 1500);
+  });
+
+  // 5) Frischer Start ohne gemerkte Daten (wie App neu öffnen).
+  await _step('Neustart', () async {
+    CachedClient.fresh();
+    final fresh = LoclStore(locator: () async => _munich);
+    final sw = Stopwatch()..start();
+    final mark = _net.log.length;
+    await _t.pumpWidget(const SizedBox());
+    await _t.pumpWidget(LoclApp(key: UniqueKey(), store: fresh));
+    await _wait(300);
+    await _shot('p-neustart-0-3s', settleMs: 0);
+    for (var i = 0; i < 120 && (fresh.loading || fresh.nearby.isEmpty); i++) {
+      await _wait(250);
+    }
+    _log('LADEN Neustart bis Daten da: ${sw.elapsedMilliseconds} ms, ${_net.log.length - mark} Anfragen');
+    await _loaded('Neustart bis keine Ladeanzeige');
+    _log('LADEN Neustart gesamt: ${sw.elapsedMilliseconds} ms');
+    await _shot('p-neustart-fertig', settleMs: 500);
+  });
 }
