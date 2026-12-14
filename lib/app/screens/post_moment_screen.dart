@@ -58,7 +58,9 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
   bool _recording = false;
   Timer? _recTimer;
   int _filter = 0;
-  bool _sticker = true;
+  // Belal 14.12. abends: Ort steht in der Moment-Ansicht schon groß unten,
+  // darum kommt der Sticker nur noch auf Wunsch ins Bild.
+  bool _sticker = false;
   // Position des Orts-Stickers als Anteil von Breite/Höhe (verschiebbar).
   double _sx = 18 / 390, _sy = 0.6;
 
@@ -306,11 +308,10 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
                 leading: DaleIcon(DaleIcons.place, color: _spot?.id == s.id ? LoclColors.pink : LoclColors.ink),
                 title: Text(s.name, style: LoclType.textStrong),
                 subtitle: Text('${s.categoryLabel} · ${s.distanceText}', style: LoclType.meta),
-                trailing: _spot?.id == s.id && _sticker ? Icon(Icons.check_rounded, color: LoclColors.pink) : null,
+                trailing: _spot?.id == s.id ? Icon(Icons.check_rounded, color: LoclColors.pink) : null,
                 onTap: () {
                   setState(() {
                     _spot = s;
-                    _sticker = true;
                     _event = null;
                   });
                   Navigator.pop(c);
@@ -480,7 +481,8 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
           bottom: bottom + 16,
           child: hasShot ? _composer() : _shutterBar(),
         ),
-        // Belal 14.12.: Der Ort steht nur einmal da, als Sticker im Bild.
+        // Ort-Chip: zeigt den gewählten Spot. Weiß = als Sticker im Bild,
+        // durchsichtig = nur gewählt (Standard, Belal 14.12. abends).
         // Antippen = Ort wählen, ziehen = verschieben. Liegt über allem
         // anderen, damit er auch unten im Bild reagiert.
         if (hasShot)
@@ -518,7 +520,7 @@ class _PostMomentScreenState extends State<PostMomentScreen> {
                         const SizedBox(width: 5),
                         Flexible(
                           child: Text(
-                              spot == null ? 'Spot wählen' : (_sticker ? [spot.name, if (_event != null) _event!.title].join(' · ') : 'Spot im Bild'),
+                              spot == null ? 'Spot wählen' : [spot.name, if (_event != null) _event!.title].join(' · '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: LoclType.textStrong.copyWith(fontSize: 15, color: on ? const Color(0xFF111111) : LoclColors.pureWhite)),
