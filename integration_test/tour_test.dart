@@ -69,7 +69,7 @@ Future<void> _shot(String name, {int settleMs = 1500}) async {
   final file = '${_mode == 'dunkel' ? 'd' : 'h'}-$name';
   final dir = Directory('${Directory.systemTemp.path}/shots')..createSync(recursive: true);
   final req = File('${dir.path}/$file.req')..writeAsStringSync(file);
-  for (var i = 0; i < 100 && req.existsSync(); i++) {
+  for (var i = 0; i < 300 && req.existsSync(); i++) {
     await Future<void>.delayed(const Duration(milliseconds: 100));
   }
   if (req.existsSync()) {
@@ -116,18 +116,23 @@ Future<void> _step(String name, Future<void> Function() body) async {
   await _home();
 }
 
-BuildContext get _ctx => _t.element(find.byType(ShellScreen));
+final _shell = find.byType(ShellScreen, skipOffstage: false);
+BuildContext get _ctx => _t.element(_shell);
 
 Future<void> _home() async {
   try {
-    if (find.byType(ShellScreen).evaluate().isEmpty) return;
+    if (_shell.evaluate().isEmpty) return;
     Navigator.of(_ctx, rootNavigator: true).popUntil((r) => r.isFirst);
     await _wait(600);
   } catch (_) {}
 }
 
 Future<bool> _tap(Finder f, String what) async {
-  if (f.evaluate().isEmpty) {
+  var none = true;
+  try {
+    none = f.evaluate().isEmpty;
+  } catch (_) {}
+  if (none) {
     _log('NICHT GEFUNDEN [$_mode]: $what');
     return false;
   }
@@ -139,6 +144,7 @@ Future<bool> _tap(Finder f, String what) async {
 }
 
 Future<void> _tab(String label) async {
+  await _home();
   await _tap(find.bySemanticsLabel(label).last, 'Tab $label');
   await _wait(800);
 }
@@ -241,7 +247,7 @@ void main() {
       await _waitLoaded(store, maxS: 25);
     });
 
-    if (find.byType(ShellScreen).evaluate().isEmpty) {
+    if (_shell.evaluate().isEmpty) {
       _log('ABBRUCH: Hauptansicht nicht erreicht');
       _write();
       return;
