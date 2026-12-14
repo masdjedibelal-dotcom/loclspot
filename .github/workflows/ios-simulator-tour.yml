@@ -1,0 +1,153 @@
+name: iOS → Simulator-Rundgang
+
+# Klickt sich im iPhone-Simulator durch die App (integration_test/tour_test.dart),
+# hell und dunkel, und lädt Screenshots + Fehlerbericht als Artefakt hoch.
+# Kein Signieren, kein TestFlight. Nur auf Knopfdruck.
+#
+# Testkonto: dale-simtest@example.com ("Alex", kein Bot). Passwort kommt aus
+# dem Secret DALE_TEST_PASSWORD oder, falls das fehlt, aus der Eingabe
+# test_password (wird im Log maskiert; danach Passwort in Supabase wechseln).
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_password:
+        description: 'Passwort Testkonto (nur nötig, wenn Secret DALE_TEST_PASSWORD fehlt)'
+        required: false
+        default: ''
+      device:
+        description: 'Simulator'
+        required: false
+        default: 'iPhone 16 Pro Max'
+
+concurrency:
+  group: ios-simulator-tour
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  tour:
+    runs-on: macos-15
+    timeout-minutes: 75
+    env:
+      # Alter, ohnehin öffentlicher Test-Key (siehe ios-testflight.yml); Secret gewinnt.
+      TEST_MAPS_KEY: AIzaSyAFKjeD3q01MzDBWdubuhtFRhi3u4QbCfs
+      BUNDLE_ID: com.masdjedi.locl
+    steps:
+      - name: Passwort maskieren
+        env:
+          PW_SECRET: ${{ secrets.DALE_TEST_PASSWORD }}
+          PW_INPUT: ${{ github.event.inputs.test_password }}
+        run: |
+          PW="${PW_SECRET:-$PW_INPUT}"
+          [ -n "$PW" ] && echo "::add-mask::$PW"
+          echo "TEST_PASSWORD=$PW" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v4
+
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Keys bereitstellen
+        env:
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY || env.TEST_MAPS_KEY }}
+          GOOGLE_REVERSED_CLIENT_ID: ${{ secrets.GOOGLE_REVERSED_CLIENT_ID || 'com.googleusercontent.apps.603256969367-3ma639i6dmb3ljhk2nlohr2p0q5hoo0v' }}
+        run: |
+          printf 'GOOGLE_MAPS_API_KEY = %s\nGOOGLE_REVERSED_CLIENT_ID = %s\n' \
+            "$GOOGLE_MAPS_API_KEY" "$GOOGLE_REVERSED_CLIENT_ID" > ios/Flutter/Secrets.xcconfig
+          python3 - <<'PY'
+          import json, os
+          json.dump({
+            "GOOGLE_MAPS_API_KEY": os.environ["GOOGLE_MAPS_API_KEY"],
+            "TEST_EMAIL": "dale-simtest@example.com",
+            "TEST_PASSWORD": os.environ.get("TEST_PASSWORD", ""),
+          }, open(os.path.join(os.environ["RUNNER_TEMP"], "tour_defines.json"), "w"))
+          PY
+
+      - name: Simulator starten (München, 9:41)
+        run: |
+          xcrun simctl list devices available | grep -i iphone | head -20
+          NAME="${{ github.event.inputs.device || 'iPhone 16 Pro Max' }}"
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name']==sys.argv[1]]
+          c=c or [x for k,v in d.items() if 'iOS' in k for x in v if 'Pro Max' in x['name']]
+          print(c[-1]['udid'])" "$NAME")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 \
+            --cellularMode active --cellularBars 4 --batteryState charged --batteryLevel 100
+          xcrun simctl location "$UDID" set 48.1374,11.5755
+          xcrun simctl privacy "$UDID" grant location "$BUNDLE_ID" || true
+          xcrun simctl privacy "$UDID" grant photos "$BUNDLE_ID" || true
+
+      - name: Abhängigkeiten
+        run: |
+          flutter pub get
+          cd ios
+          for i in 1 2 3; do pod install --repo-update && break; sleep 20; done
+
+      - name: Rundgang
+        run: |
+          mkdir -p tour/shots
+          # Screenshot-Helfer: wartet auf <tmp>/shots/*.req aus dem Test.
+          (
+            LAST=light
+            while true; do
+              DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data 2>/dev/null || true)
+              if [ -n "$DATA" ] && [ -d "$DATA/tmp/shots" ]; then
+                for f in "$DATA"/tmp/shots/*.req; do
+                  [ -e "$f" ] || continue
+                  n=$(basename "$f" .req)
+                  case "$n" in d-*) WANT=dark ;; *) WANT=light ;; esac
+                  if [ "$WANT" != "$LAST" ]; then xcrun simctl ui "$UDID" appearance $WANT; LAST=$WANT; sleep 1; fi
+                  xcrun simctl io "$UDID" screenshot --type=png "tour/shots/$n.png" >/dev/null 2>&1
+                  rm -f "$f"
+                done
+                [ -f "$DATA/tmp/shots/report.txt" ] && cp "$DATA/tmp/shots/report.txt" tour/report.txt
+              fi
+              sleep 0.3
+            done
+          ) &
+          HELPER=$!
+          set +e
+          flutter test integration_test/tour_test.dart -d "$UDID" \
+            --dart-define-from-file="$RUNNER_TEMP/tour_defines.json" 2>&1 | tee tour/log.txt
+          RC=${PIPESTATUS[0]}
+          sleep 3
+          kill $HELPER
+          grep -o 'TOUR: .*' tour/log.txt | sed 's/^TOUR: //' > tour/report-log.txt || true
+          ls tour/shots | wc -l
+          echo "exit $RC"
+          exit 0
+
+      - name: Ergebnis hochladen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simulator-tour
+          path: tour/
+          retention-days: 14
+
+      - name: Ergebnis auf Branch sim-tour-results legen
+        # Artefakte sind aus der Claude-Sitzung nicht erreichbar, git schon.
+        if: always()
+        run: |
+          cd tour
+          git init -q -b sim-tour-results
+          git config user.name "dale-tour"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -qm "Rundgang ${{ github.run_id }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" sim-tour-results

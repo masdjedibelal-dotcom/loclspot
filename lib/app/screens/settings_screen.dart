@@ -312,8 +312,11 @@ class _SubPage extends StatelessWidget {
           body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 40), children: [
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: Container(
-                decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(20)),
+              // Material statt Container: sonst sieht man das Antippen der Zeilen nicht.
+              child: Material(
+                color: LoclColors.cream,
+                borderRadius: BorderRadius.circular(20),
+                clipBehavior: Clip.antiAlias,
                 child: Column(children: build_(context)),
               ),
             ),
@@ -334,8 +337,10 @@ class _Section extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
             child: Text(title.toUpperCase(), style: LoclType.meta.copyWith(letterSpacing: 1.1, fontWeight: FontWeight.w700)),
           ),
-          Container(
-            decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(20)),
+          Material(
+            color: LoclColors.cream,
+            borderRadius: BorderRadius.circular(20),
+            clipBehavior: Clip.antiAlias,
             child: Column(children: children),
           ),
         ]),

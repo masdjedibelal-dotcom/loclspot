@@ -128,7 +128,7 @@ class PlaceInfo {
   factory PlaceInfo.fromJson(Map<String, dynamic> j) => PlaceInfo(
         name: '${j['name'] ?? 'Unbekannter Ort'}',
         type: j['type'] as String?,
-        typeLabel: j['typeLabel'] as String?,
+        typeLabel: germanTypeLabel(j['typeLabel'] as String?),
         shortAddress: j['shortAddress'] as String?,
         address: j['address'] as String?,
         rating: _d(j['rating']),
@@ -1075,3 +1075,66 @@ List<LoclList> rankLists(List<LoclList> byRecency) {
   final idx = List<int>.generate(n, (i) => i)..sort((a, b) => score(b).compareTo(score(a)));
   return [for (final i in idx) byRecency[i]];
 }
+
+
+/// Google liefert manche Typ-Namen trotz languageCode=de nur englisch
+/// ("Art museum" im Simulator-Test 14.12.). Die häufigsten übersetzen wir.
+String? germanTypeLabel(String? label) {
+  if (label == null) return null;
+  return _typeDe[label.toLowerCase()] ?? label;
+}
+
+const _typeDe = {
+  'art museum': 'Kunstmuseum',
+  'history museum': 'Geschichtsmuseum',
+  'museum': 'Museum',
+  'art gallery': 'Galerie',
+  'cultural center': 'Kulturzentrum',
+  'performing arts theater': 'Theater',
+  'concert hall': 'Konzerthalle',
+  'movie theater': 'Kino',
+  'event venue': 'Veranstaltungsort',
+  'tourist attraction': 'Sehenswürdigkeit',
+  'historical landmark': 'Wahrzeichen',
+  'monument': 'Denkmal',
+  'observation deck': 'Aussichtspunkt',
+  'plaza': 'Platz',
+  'park': 'Park',
+  'dog park': 'Hundewiese',
+  'garden': 'Garten',
+  'botanical garden': 'Botanischer Garten',
+  'playground': 'Spielplatz',
+  'hiking area': 'Wandergebiet',
+  'lake': 'See',
+  'beach': 'Strand',
+  'swimming pool': 'Schwimmbad',
+  'gym': 'Fitnessstudio',
+  'fitness center': 'Fitnessstudio',
+  'sports club': 'Sportverein',
+  'sports complex': 'Sportanlage',
+  'bowling alley': 'Bowlingbahn',
+  'spa': 'Spa',
+  'sauna': 'Sauna',
+  'cafe': 'Café',
+  'coffee shop': 'Café',
+  'bakery': 'Bäckerei',
+  'ice cream shop': 'Eisdiele',
+  'breakfast restaurant': 'Frühstück',
+  'brunch restaurant': 'Brunch',
+  'restaurant': 'Restaurant',
+  'bar': 'Bar',
+  'pub': 'Kneipe',
+  'wine bar': 'Weinbar',
+  'cocktail bar': 'Cocktailbar',
+  'beer garden': 'Biergarten',
+  'night club': 'Club',
+  'comedy club': 'Comedy-Club',
+  'karaoke': 'Karaoke',
+  'market': 'Markt',
+  'shopping mall': 'Einkaufszentrum',
+  'book store': 'Buchhandlung',
+  'library': 'Bibliothek',
+  'church': 'Kirche',
+  'zoo': 'Zoo',
+  'aquarium': 'Aquarium',
+};

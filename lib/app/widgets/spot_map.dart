@@ -199,14 +199,21 @@ const _mapStyle = '[{"elementType":"geometry","stylers":[{"color":"#f1ecff"}]},'
     '{"featureType":"transit","stylers":[{"visibility":"off"}]},'
     '{"featureType":"water","elementType":"geometry","stylers":[{"color":"#b8e2fb"}]}]';
 
+// Gleiche Regeln wie hell (keine Straßennamen, POIs, ÖPNV; nur Viertel),
+// nur dunkle Farben. Vorher zeigte die dunkle Karte Straßennamen (Simulator-Test 14.12.).
 const _darkStyle = '[{"elementType":"geometry","stylers":[{"color":"#1b1b1d"}]},'
-    '{"elementType":"labels.icon","stylers":[{"visibility":"off"}]},'
-    '{"elementType":"labels.text.fill","stylers":[{"color":"#7d7d82"}]},'
-    '{"elementType":"labels.text.stroke","stylers":[{"color":"#1b1b1d"}]},'
+    '{"elementType":"labels","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"administrative","elementType":"geometry","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"administrative.neighborhood","elementType":"labels.text","stylers":[{"visibility":"on"}]},'
+    '{"featureType":"administrative.neighborhood","elementType":"labels.text.fill","stylers":[{"color":"#6e6a80"}]},'
+    '{"featureType":"administrative.neighborhood","elementType":"labels.text.stroke","stylers":[{"visibility":"on"},{"color":"#1b1b1d"},{"weight":3}]},'
+    '{"featureType":"landscape.man_made","elementType":"geometry.stroke","stylers":[{"visibility":"off"}]},'
     '{"featureType":"poi","stylers":[{"visibility":"off"}]},'
     '{"featureType":"poi.park","elementType":"geometry","stylers":[{"visibility":"on"},{"color":"#1f2a22"}]},'
-    '{"featureType":"road","elementType":"geometry","stylers":[{"color":"#2b2b2f"}]},'
-    '{"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#34343a"}]},'
+    '{"featureType":"road","elementType":"geometry.stroke","stylers":[{"visibility":"off"}]},'
+    '{"featureType":"road.local","elementType":"geometry.fill","stylers":[{"color":"#242428"},{"weight":0.6}]},'
+    '{"featureType":"road.arterial","elementType":"geometry.fill","stylers":[{"color":"#2b2b2f"},{"weight":1.2}]},'
+    '{"featureType":"road.highway","elementType":"geometry.fill","stylers":[{"color":"#34343a"},{"weight":1.6}]},'
     '{"featureType":"transit","stylers":[{"visibility":"off"}]},'
     '{"featureType":"water","elementType":"geometry","stylers":[{"color":"#16222c"}]}]';
 

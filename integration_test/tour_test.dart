@@ -1,0 +1,534 @@
+// Rundgang durch die App im iPhone-Simulator (Workflow ios-simulator-tour.yml).
+//
+// Meldet sich mit dem Testkonto "Alex" (dale-simtest@example.com) an,
+// klickt sich durch alle wichtigen Seiten, hell und dunkel, und lässt vom
+// Runner echte Simulator-Screenshots machen (mit Statusleiste 9:41).
+// Bricht bei Fehlern nicht ab: alles landet in build/tour/report.txt.
+//
+// Screenshots: Der Test legt <tmp>/shots/<name>.req an, das Skript im
+// Workflow macht `simctl io screenshot` und löscht die Datei wieder.
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:mingalive/app/data/cached_http.dart';
+import 'package:mingalive/app/data/locl_store.dart';
+import 'package:mingalive/app/data/push.dart';
+import 'package:mingalive/app/data/models.dart';
+import 'package:mingalive/app/locl_app.dart';
+import 'package:mingalive/app/routes.dart';
+import 'package:mingalive/app/screens/chat_screen.dart';
+import 'package:mingalive/app/screens/meetups_screen.dart';
+import 'package:mingalive/app/screens/shell_screen.dart';
+import 'package:mingalive/app/widgets/meetup_card.dart';
+import 'package:mingalive/config/app_config.dart';
+import 'package:mingalive/design/locl_theme.dart';
+import 'package:mingalive/services/supabase_gate.dart';
+
+const _email = String.fromEnvironment('TEST_EMAIL');
+const _password = String.fromEnvironment('TEST_PASSWORD');
+
+/// Marienplatz.
+const _munich = (48.1374, 11.5755);
+
+final _report = <String>[];
+void _log(String s) {
+  _report.add(s);
+  // ignore: avoid_print
+  print('TOUR: $s');
+}
+
+late WidgetTester _t;
+String _mode = 'hell';
+
+Future<void> _wait([int ms = 300]) async {
+  final end = DateTime.now().add(Duration(milliseconds: ms));
+  while (DateTime.now().isBefore(end)) {
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    await _t.pump(const Duration(milliseconds: 50));
+  }
+}
+
+/// Fehler aus dem letzten Schritt einsammeln, ohne den Test abzubrechen.
+void _collect(String where) {
+  Object? e;
+  while ((e = _t.takeException()) != null) {
+    final first = '$e'.split('\n').take(6).join(' | ');
+    _log('FEHLER [$_mode] $where: $first');
+  }
+}
+
+Future<void> _shot(String name, {int settleMs = 1500}) async {
+  await _wait(settleMs);
+  _collect(name);
+  _checkWhite(name);
+  final file = '${_mode == 'dunkel' ? 'd' : 'h'}-$name';
+  final dir = Directory('${Directory.systemTemp.path}/shots')..createSync(recursive: true);
+  final req = File('${dir.path}/$file.req')..writeAsStringSync(file);
+  for (var i = 0; i < 300 && req.existsSync(); i++) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  if (req.existsSync()) {
+    req.deleteSync();
+    _log('KEIN SCREENSHOT $file (Runner hat nicht reagiert)');
+  } else {
+    _log('Bild $file');
+  }
+}
+
+/// Große weiße Flächen im Dunkelmodus (gleiche Regel wie test/app_flow_test.dart).
+void _checkWhite(String where) {
+  if (_mode != 'dunkel') return;
+  const white = Color(0xFFFFFFFF);
+  final out = <String>{};
+  void check(Element e, Color? c) {
+    if (c != white) return;
+    final box = e.renderObject;
+    if (box is! RenderBox || !box.hasSize || !box.attached) return;
+    if (box.size.width < 120 || box.size.height < 60) return;
+    out.add('${e.widget.runtimeType} ${box.size.width.round()}x${box.size.height.round()} ← ${e.debugGetCreatorChain(4)}');
+  }
+  for (final e in find.byType(Material).evaluate()) {
+    check(e, (e.widget as Material).color);
+  }
+  for (final e in find.byType(DecoratedBox).evaluate()) {
+    final d = (e.widget as DecoratedBox).decoration;
+    if (d is BoxDecoration) check(e, d.color);
+  }
+  for (final w in out.take(5)) {
+    _log('WEISS [dunkel] $where: $w');
+  }
+}
+
+/// Ein Abschnitt des Rundgangs. Fehler werden notiert, dann geht es weiter.
+Future<void> _step(String name, Future<void> Function() body) async {
+  _log('— $name ($_mode)');
+  try {
+    await body();
+  } catch (e, st) {
+    _log('ABBRUCH [$_mode] $name: ${'$e'.split('\n').first} @ ${'$st'.split('\n').take(3).join(' | ')}');
+  }
+  _collect(name);
+  await _home();
+}
+
+final _shell = find.byType(ShellScreen, skipOffstage: false);
+BuildContext get _ctx => _t.element(_shell);
+
+Future<void> _home() async {
+  try {
+    if (_shell.evaluate().isEmpty) return;
+    Navigator.of(_ctx, rootNavigator: true).popUntil((r) => r.isFirst);
+    await _wait(600);
+  } catch (_) {}
+}
+
+Future<bool> _tap(Finder f, String what) async {
+  var none = true;
+  try {
+    none = f.evaluate().isEmpty;
+  } catch (_) {}
+  if (none) {
+    _log('NICHT GEFUNDEN [$_mode]: $what');
+    return false;
+  }
+  await _t.ensureVisible(f.first);
+  await _wait(200);
+  await _t.tap(f.first, warnIfMissed: false);
+  await _wait(400);
+  return true;
+}
+
+Future<void> _tab(String label) async {
+  await _home();
+  const tabs = {'Home': ShellTab.home, 'Entdecken': ShellTab.discover, 'Community': ShellTab.community, 'Profil': ShellTab.profile};
+  // Erst echt antippen (prüft die Tab-Leiste), sonst direkt umschalten.
+  final f = find.bySemanticsLabel(label);
+  if (f.evaluate().isNotEmpty) {
+    await _t.tap(f.last, warnIfMissed: false);
+    await _wait(800);
+  }
+  final st = _t.state<ShellScreenState>(_shell);
+  if (st.tab != tabs[label]!.index) {
+    _log('TAB-LEISTE [$_mode]: Antippen von "$label" hat nicht umgeschaltet');
+    st.selectTab(tabs[label]!.index);
+  }
+  await _wait(800);
+}
+
+Future<void> _scroll(double dy) async {
+  final s = find.byType(Scrollable);
+  if (s.evaluate().isEmpty) return;
+  // Den größten sichtbaren Scrollbereich nehmen.
+  Element? best;
+  var area = 0.0;
+  for (final e in s.evaluate()) {
+    final b = e.renderObject;
+    if (b is RenderBox && b.hasSize && b.attached) {
+      final st = e.widget as Scrollable;
+      if (st.axisDirection != AxisDirection.down) continue;
+      final a = b.size.width * b.size.height;
+      if (a > area) {
+        area = a;
+        best = e;
+      }
+    }
+  }
+  if (best == null) return;
+  final b = best.renderObject as RenderBox;
+  final c = b.localToGlobal(b.size.center(Offset.zero));
+  await _t.dragFrom(c, Offset(0, -dy));
+  await _wait(700);
+}
+
+Future<void> _waitLoaded(LoclStore store, {int maxS = 20}) async {
+  for (var i = 0; i < maxS * 4 && store.loading; i++) {
+    await _wait(250);
+  }
+  await _wait(1500);
+}
+
+void main() {
+  final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+
+  testWidgets('Rundgang', (tester) async {
+    _t = tester;
+    final sw = Stopwatch()..start();
+    PushService.skipPrompt = true;
+    final orig = FlutterError.onError;
+    final seen = <String>{};
+    FlutterError.onError = (d) {
+      final head = d.exceptionAsString().split('\n').first;
+      if (seen.add(head)) {
+        final st = (d.stack?.toString() ?? '').split('\n').where((l) => l.contains('package:mingalive')).take(4).join(' | ');
+        _log('DETAIL [$_mode]: $head ${d.context ?? ''} @ $st');
+      }
+      orig?.call(d);
+    };
+    SharedPreferences.setMockInitialValues({'invite_clipboard_checked': true});
+    await Supabase.initialize(url: AppConfig.supabaseUrl, anonKey: AppConfig.supabaseAnonKey, httpClient: CachedClient());
+    SupabaseGate.enabled = true;
+    final auth = Supabase.instance.client.auth;
+    await auth.signOut();
+    LoclTheme.dark.value = false;
+
+    final store = LoclStore(locator: () async => _munich);
+
+    // ---------- Einstieg ----------
+    await _step('Login', () async {
+      await tester.pumpWidget(LoclApp(key: UniqueKey(), store: store));
+      await _shot('00-login', settleMs: 2500);
+    });
+
+    if (_email.isEmpty || _password.isEmpty) {
+      _log('ABBRUCH: TEST_EMAIL/TEST_PASSWORD fehlen');
+      _write();
+      return;
+    }
+    try {
+      await auth.signInWithPassword(email: _email, password: _password);
+      _log('Angemeldet als ${auth.currentUser?.id}');
+    } catch (e) {
+      _log('ABBRUCH: Anmeldung fehlgeschlagen: $e');
+      _write();
+      return;
+    }
+
+    await _step('Onboarding', () async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(LoclApp(key: UniqueKey(), store: store));
+      await _wait(3000);
+      if (find.text('Wie sollen dich\nFreunde finden?').evaluate().isNotEmpty) {
+        await _shot('01-nutzername');
+        await tester.enterText(find.byType(TextField).first, 'alex_dale_test');
+        await _wait(1500);
+        await _tap(find.text('Weiter'), 'Nutzername Weiter');
+        await _wait(2500);
+      }
+      if (find.text('Worauf hast du Lust?').evaluate().isNotEmpty) {
+        await _shot('02-interessen');
+        for (final i in ['Laufen', 'Bouldern', 'Kaffee', 'Biergarten', 'Konzerte']) {
+          final f = find.text(i);
+          if (f.evaluate().isNotEmpty) await _tap(f, 'Interesse $i');
+        }
+        await _shot('02b-interessen-gewaehlt', settleMs: 500);
+        await _tap(find.text('Weiter'), 'Interessen Weiter');
+        await _wait(3000);
+      }
+      if (find.text('Mach gleich mit').evaluate().isNotEmpty) {
+        await _shot('03-start', settleMs: 3000);
+        await _scroll(500);
+        await _shot('03b-start-unten');
+        await _tap(find.text('Los geht\'s'), 'Los geht\'s');
+      }
+      await _waitLoaded(store, maxS: 25);
+      // Einführungs-Tour (4 Schritte auf dem Home).
+      for (var i = 0; i < 6; i++) {
+        await _wait(1500);
+        if (find.text('Überspringen').evaluate().isEmpty) break;
+        await _shot('04-tour-${i + 1}', settleMs: 600);
+        final next = find.text('Weiter').evaluate().isNotEmpty ? find.text('Weiter') : find.text("Los geht's");
+        await _tap(next, 'Tour weiter');
+      }
+    });
+
+    if (_shell.evaluate().isEmpty) {
+      _log('ABBRUCH: Hauptansicht nicht erreicht');
+      _write();
+      return;
+    }
+    _log('Geladen: ${store.nearby.length} Spots, ${store.allMeetups.length} Aktivitäten, ${store.events.length} Events, '
+        '${store.publicGroups.length} Gruppen, ${store.forYouLists.length} Listen, ${store.moments.length} Momente');
+
+    // ---------- Hell: kompletter Rundgang mit Aktionen ----------
+    await _tour(store, full: true);
+
+    // ---------- Dunkel ----------
+    _mode = 'dunkel';
+    LoclTheme.dark.value = true;
+    await _wait(1500);
+    await _tour(store, full: false);
+    LoclTheme.dark.value = false;
+    _mode = 'hell';
+    await _wait(1000);
+    // Zum Schluss, weil iOS dabei nach der Kamera fragt.
+    await _step('Kamera', () async {
+      unawaited(LoclRoutes.camera(_ctx));
+      await _shot('91-kamera', settleMs: 2500);
+    });
+
+    // Aufräumen: Aktivität wieder verlassen.
+    if (_joined != null) {
+      try {
+        final m = store.allMeetups.firstWhere((x) => x.id == _joined!.id, orElse: () => _joined!);
+        if (store.joinedMeetup(m)) await store.toggleMeetup(m);
+        _log('Aufgeräumt: Aktivität ${m.id} verlassen');
+      } catch (e) {
+        _log('Aufräumen fehlgeschlagen: $e');
+      }
+    }
+    _log('Fertig nach ${sw.elapsed.inSeconds} s');
+    _write();
+  }, timeout: const Timeout(Duration(minutes: 30)));
+}
+
+LoclMeetup? _joined;
+
+Future<void> _tour(LoclStore store, {required bool full}) async {
+  await _step('Home Feed', () async {
+    await _tab('Home');
+    if (find.bySemanticsLabel('Feed').evaluate().isNotEmpty) await _tap(find.bySemanticsLabel('Feed').last, 'Feed');
+    await _shot('10-home', settleMs: 2500);
+    await _scroll(600);
+    await _shot('11-home-2');
+    if (full) {
+      await _scroll(700);
+      await _shot('12-home-3');
+      await _scroll(900);
+      await _shot('13-home-4');
+    }
+  });
+
+  await _step('Home Karte', () async {
+    await _tab('Home');
+    await _tap(find.bySemanticsLabel('Karte').last, 'Umschalter Karte');
+    await _shot('14-karte', settleMs: 6000);
+    if (full) {
+      // Ein Ort aus dem Karussell antippen.
+      final card = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'PlaceCard');
+      if (card.evaluate().isNotEmpty) {
+        await _t.tap(card.first, warnIfMissed: false);
+        await _shot('15-karte-ort', settleMs: 2500);
+      }
+    }
+    Navigator.of(_ctx, rootNavigator: true).popUntil((r) => r.isFirst);
+    await _wait(500);
+    if (find.bySemanticsLabel('Feed').evaluate().isNotEmpty) await _tap(find.bySemanticsLabel('Feed').last, 'Feed');
+  });
+
+  await _step('Spot', () async {
+    final spots = [...store.namedNearby]..sort((a, b) => (store.live[b.id] ?? 0).compareTo(store.live[a.id] ?? 0));
+    if (spots.isEmpty) return _log('KEIN INHALT: keine Spots in der Nähe');
+    unawaited(LoclRoutes.spot(_ctx, spots.first));
+    await _shot('20-spot', settleMs: 3500);
+    await _scroll(600);
+    await _shot('21-spot-2');
+    if (full) {
+      await _scroll(800);
+      await _shot('22-spot-3');
+    }
+  });
+
+  await _step('Aktivität', () async {
+    final all = store.allMeetups.where((m) => !m.isGesuch).toList()
+      ..sort((a, b) => b.joiners.length.compareTo(a.joiners.length));
+    if (all.isEmpty) return _log('KEIN INHALT: keine Aktivitäten');
+    final m = all.firstWhere((m) => m.spotId != null && m.host.id != store.userId, orElse: () => all.first);
+    unawaited(showMeetup(_ctx, m));
+    await _shot('30-aktivitaet', settleMs: 3000);
+    await _scroll(600);
+    await _shot('31-aktivitaet-2');
+    if (full && !store.joinedMeetup(m)) {
+      if (await _tap(find.text('Bin dabei'), 'Bin dabei')) {
+        _joined = m;
+        await _wait(2500);
+        // Mitteilungs-Abfrage o. ä. wegdrücken, falls ein Blatt aufgeht.
+        await _shot('32-aktivitaet-dabei');
+      }
+    }
+    Navigator.of(_ctx, rootNavigator: true).popUntil((r) => r.isFirst);
+    final fresh = store.allMeetups.firstWhere((x) => x.id == m.id, orElse: () => m);
+    unawaited(Navigator.of(_ctx).push(MaterialPageRoute(builder: (_) => ChatScreen.meetup(meetup: fresh))));
+    await _shot('33-aktivitaets-chat', settleMs: 3500);
+    if (full) {
+      final plus = find.bySemanticsLabel(RegExp('Teilen|Mehr|Anhang|Plus'));
+      if (plus.evaluate().isNotEmpty) {
+        await _t.tap(plus.last, warnIfMissed: false);
+        await _shot('34-chat-plus');
+      }
+    }
+  });
+
+  await _step('Alle Aktivitäten', () async {
+    unawaited(Navigator.of(_ctx).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())));
+    await _shot('35-alle-aktivitaeten', settleMs: 2500);
+  });
+
+  await _step('Aktivität starten', () async {
+    unawaited(startMeetupAnywhere(_ctx));
+    await _shot('36-aktivitaet-starten', settleMs: 2000);
+    if (full) {
+      await _scroll(600);
+      await _shot('37-aktivitaet-starten-2');
+    }
+  });
+
+  await _step('Event', () async {
+    if (store.events.isEmpty) return _log('KEIN INHALT: keine Events');
+    unawaited(LoclRoutes.event(_ctx, store.events.first));
+    await _shot('40-event', settleMs: 3000);
+    if (full) {
+      await _scroll(600);
+      await _shot('41-event-2');
+    }
+  });
+
+  await _step('Entdecken', () async {
+    await _tab('Entdecken');
+    await _shot('50-entdecken', settleMs: 2500);
+    await _scroll(700);
+    await _shot('51-entdecken-2');
+    if (full) {
+      await _scroll(800);
+      await _shot('52-entdecken-3');
+      await _scroll(900);
+      await _shot('53-entdecken-4');
+    }
+  });
+
+  await _step('Liste', () async {
+    final lists = [...store.forYouLists]..sort((a, b) => (b.coverUrl == null ? 0 : 1).compareTo(a.coverUrl == null ? 0 : 1));
+    if (lists.isEmpty) return _log('KEIN INHALT: keine Listen');
+    unawaited(LoclRoutes.list(_ctx, lists.first));
+    await _shot('54-liste', settleMs: 3500);
+    await _scroll(600);
+    await _shot('55-liste-2');
+  });
+
+  if (full) {
+    await _step('Tag planen', () async {
+      unawaited(LoclRoutes.trip(_ctx));
+      await _shot('56-tag-planen', settleMs: 2000);
+    });
+    await _step('Suche', () async {
+      unawaited(LoclRoutes.search(_ctx));
+      await _shot('57-suche', settleMs: 1500);
+    });
+  }
+
+  await _step('Community', () async {
+    await _tab('Community');
+    await _shot('60-community', settleMs: 2500);
+    await _scroll(700);
+    await _shot('61-community-2');
+  });
+
+  await _step('Gruppe', () async {
+    final gs = [...store.publicGroups]..sort((a, b) {
+        final c = (b.coverUrl == null ? 0 : 1).compareTo(a.coverUrl == null ? 0 : 1);
+        return c != 0 ? c : b.memberCount.compareTo(a.memberCount);
+      });
+    if (gs.isEmpty) return _log('KEIN INHALT: keine Gruppen');
+    unawaited(LoclRoutes.group(_ctx, gs.first));
+    await _shot('62-gruppe', settleMs: 3000);
+    await _scroll(600);
+    await _shot('63-gruppe-2');
+    if (full) {
+      await _scroll(800);
+      await _shot('64-gruppe-3');
+    }
+  });
+
+  await _step('Postfach', () async {
+    unawaited(LoclRoutes.inbox(_ctx));
+    await _shot('70-postfach', settleMs: 2500);
+  });
+
+  await _step('Glocke', () async {
+    unawaited(LoclRoutes.bell(_ctx));
+    await _shot('71-glocke', settleMs: 2500);
+  });
+
+  await _step('Profil', () async {
+    await _tab('Profil');
+    await _shot('80-profil', settleMs: 2500);
+    await _scroll(700);
+    await _shot('81-profil-2');
+  });
+
+  await _step('Einstellungen', () async {
+    unawaited(LoclRoutes.settings(_ctx));
+    await _shot('82-einstellungen', settleMs: 1500);
+    await _scroll(700);
+    await _shot('83-einstellungen-2');
+    if (full) {
+      await _scroll(900);
+      await _shot('84-einstellungen-3');
+    }
+  });
+
+  await _step('Freunde', () async {
+    unawaited(LoclRoutes.friends(_ctx));
+    await _shot('85-freunde', settleMs: 2000);
+  });
+
+  await _step('Person', () async {
+    final m = store.allMeetups.isEmpty ? null : store.allMeetups.first;
+    if (m == null) return;
+    unawaited(LoclRoutes.person(_ctx, m.host));
+    await _shot('86-person', settleMs: 2500);
+  });
+
+  await _step('Momente', () async {
+    final by = store.momentsBySpot;
+    if (by.isEmpty) return _log('KEIN INHALT: keine Momente');
+    unawaited(LoclRoutes.moments(_ctx, by.keys.take(3).toList()));
+    await _shot('90-moment', settleMs: 3000);
+  });
+
+  await _tab('Home');
+}
+
+void _write() {
+  try {
+    final f = File('${Directory.systemTemp.path}/shots/report.txt');
+    f.parent.createSync(recursive: true);
+    f.writeAsStringSync(_report.join('\n'));
+  } catch (_) {}
+}
