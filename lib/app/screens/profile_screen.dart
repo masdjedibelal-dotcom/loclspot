@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../data/locl_store.dart';
@@ -6,7 +7,6 @@ import '../routes.dart';
 import 'bell_screen.dart' show MyPlans;
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
-import '../widgets/badges_view.dart';
 import '../widgets/login_options.dart';
 import '../widgets/spot_map.dart';
 import 'settings_screen.dart';
@@ -70,6 +70,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final store = context.store;
     if (!store.signedIn) return _guest(context);
     final me = store.me;
+    final stats = store.statsOf(store.userId ?? '');
     // Eigene und zugesagte Aktivitäten (Belal 13.12.).
     final friends = _friends;
     return Scaffold(
@@ -78,6 +79,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bottom: false,
         child: RefreshIndicator(
           onRefresh: () async {
+        CachedClient.fresh();
             await _loadFriends();
             await store.refreshMyLists();
           },
@@ -115,9 +117,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   showPeopleSheet(context, title: 'Freunde', people: friends);
                 }
               }),
-              _stat('${store.visited.length}', store.visited.length == 1 ? 'Ort' : 'Orte',
+              // Belal 14.12.: Freunde · Momente · Aktivitäten. Besuchte Spots
+              // zählen nur ins Level, "Wo ich war" bleibt weiter unten.
+              _stat('${stats.moments}', stats.moments == 1 ? 'Moment' : 'Momente',
                   () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
-              _stat('${store.myLists.length}', store.myLists.length == 1 ? 'Liste' : 'Listen', () => LoclRoutes.lists(context)),
+              _stat('${stats.activities}', stats.activities == 1 ? 'Aktivität' : 'Aktivitäten', () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => Scaffold(
+                        backgroundColor: LoclColors.white,
+                        appBar: loclAppBar('Meine Aktivitäten'),
+                        body: ListView(padding: const EdgeInsets.all(16), children: const [MyPlans()]),
+                      )))),
             ]),
             const SizedBox(height: 14),
             GestureDetector(
@@ -126,15 +135,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   Flexible(child: Text(me?.name ?? '', style: LoclType.card.copyWith(fontSize: 20), overflow: TextOverflow.ellipsis)),
-                  if (me != null) ...[const SizedBox(width: 8), LevelBadge(person: me)],
+                  if (me != null) LevelBadge(person: me),
                   const SizedBox(width: 6),
                   Icon(Icons.edit_outlined, size: 17, color: LoclColors.grey),
                 ]),
                 const SizedBox(height: 4),
+                // K22: kein Platzhalter-Satz, der Stift neben dem Namen reicht.
                 if (me?.bio != null && me!.bio!.trim().isNotEmpty)
-                  Text(me.bio!.trim(), style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.ink.withValues(alpha: 0.8)))
-                else
-                  Text('Erzähl kurz was über dich', style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.grey)),
+                  Text(me.bio!.trim(), style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.ink.withValues(alpha: 0.8))),
                 if (store.interests.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Wrap(spacing: 6, runSpacing: 6, children: [
@@ -151,6 +159,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // Eigene und zugesagte Aktivitäten (Belal 13.12.: gehören ins Profil, nicht in die Glocke).
             _heading('Meine Aktivitäten'),
             const MyPlans(),
+            _heading('War hier', action: store.visited.isEmpty ? null : 'Alle ansehen',
+                onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
+            _WhereIWas(store: store),
             _heading('Meine Listen'),
             SizedBox(
               height: 168,
@@ -160,9 +171,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Padding(padding: const EdgeInsets.only(left: 10), child: SizedBox(width: 150, child: ListCard(list: l, mine: true, height: 168))),
               ]),
             ),
-            _heading('Wo ich war', action: store.visited.isEmpty ? null : 'Alle ansehen',
-                onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
-            _WhereIWas(store: store),
           ]),
         ),
       ),
@@ -176,7 +184,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: ListView(padding: EdgeInsets.fromLTRB(20, 30, 20, tabBarSpace(context)), children: [
             Text('Mach mit', style: LoclType.title),
             const SizedBox(height: 10),
-            Text('Mit Konto kannst du Momente vor Ort posten, Listen anlegen, Gruppen beitreten und Freunden folgen.',
+            Text('Mit Konto machst du bei Aktivitäten mit, trittst Gruppen bei und folgst Freunden.',
                 style: LoclType.text),
             const SizedBox(height: 20),
             LoginOptions(onDone: () {}),
@@ -231,7 +239,7 @@ class _WhereIWasState extends State<_WhereIWas> {
               ? Center(
                   child: Padding(
                     padding: const EdgeInsets.all(20),
-                    child: Text('Deine Karte füllt sich, sobald du an Spots eincheckst oder Momente postest.',
+                    child: Text('Noch keine Spots besucht.',
                         textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 14)),
                   ),
                 )
@@ -241,6 +249,8 @@ class _WhereIWasState extends State<_WhereIWas> {
                     spots: _spots,
                     maxPins: 60,
                     showAll: true,
+                    // Kein Puls-Timer auf der Profil-Karte (spart Neuzeichnen).
+                    animate: false,
                     padding: const EdgeInsets.all(20),
                     onSpotTap: (s) => LoclRoutes.spot(context, s),
                   ),

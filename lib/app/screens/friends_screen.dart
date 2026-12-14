@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/invite.dart';
 
 /// Freunde: alle, denen du folgst (durchsuchbar, auch bei 1000), darunter neue
 /// Leute per Nutzername. Einladen klein oben rechts.
@@ -66,23 +66,16 @@ class _FriendsScreenState extends State<FriendsScreen> {
       if (!mounted) return;
       setState(() => _results = r.where((p) => p.id != context.store.userId).toList());
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Suche gerade nicht möglich.');
+      if (mounted) showLoclSnack(context, 'Suche hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _searching = false);
     }
   }
 
-  void _invite() {
-    final me = context.store.me;
-    final handle = (me?.username?.isNotEmpty ?? false) ? ' Such mich dort: @${me!.username}' : '';
-    SharePlus.instance.share(ShareParams(
-      text: 'Ich bin auf dale. Da siehst du, was gerade um dich los ist, und gehst einfach hin.$handle\nhttps://apps.apple.com/app/id6845815702',
-      subject: 'Komm zu dale',
-    ));
-  }
+  void _invite() => inviteToDale(context);
 
   Future<void> _follow(LoclPerson p) async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Leuten zu folgen.')) return;
+    if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
     await context.store.toggleFollow(p.id);
     setState(() {});

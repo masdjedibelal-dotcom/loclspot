@@ -1,3 +1,4 @@
+import 'invite_check.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
@@ -27,12 +28,15 @@ class PushService {
     _asked = true;
     _store = store;
     _context = context;
+    WidgetsBinding.instance.addObserver(_BadgeOnResume());
     _ch.setMethodCallHandler(_onCall);
     try {
-      await _ch.invokeMethod('register');
+      // K17: nicht beim Start fragen. Noch nie gefragt? Dann erst nach dem
+      // ersten "Bin dabei" (askAfterJoin), mit Grund ("Wir sagen dir, wer kommt").
+      final st = await _ch.invokeMethod<String>('status');
+      if (st != 'notDetermined') await _ch.invokeMethod('register');
       final pending = await _ch.invokeMethod<Map>('pendingOpen');
       if (pending != null) _open(Map<String, String>.from(pending.map((k, v) => MapEntry('$k', '$v'))));
-      await _ch.invokeMethod('clearBadge');
     } catch (e) {
       debugPrint('Push: $e');
     }
@@ -43,7 +47,10 @@ class PushService {
       case 'token':
         token = call.arguments as String?;
         await touch();
+      case 'received':
+        unawaited(_store?.loadBadge());
       case 'open':
+        unawaited(_store?.loadBadge());
         final m = call.arguments as Map?;
         if (m != null) _open(Map<String, String>.from(m.map((k, v) => MapEntry('$k', '$v'))));
     }
@@ -60,6 +67,11 @@ class PushService {
     }
   }
 
+  /// Nach der ersten Zusage einmal nach Mitteilungen fragen (K17).
+  static Future<void> askAfterJoin() async {
+    if (await status() == 'notDetermined') await requestNow();
+  }
+
   /// "notDetermined", "denied" oder "authorized" (null außerhalb von iOS).
   static Future<String?> status() async {
     if (kIsWeb || !Platform.isIOS) return null;
@@ -73,6 +85,14 @@ class PushService {
   static Future<void> openSettings() async {
     try {
       await _ch.invokeMethod('openSettings');
+    } catch (_) {}
+  }
+
+  /// Zahl am App-Icon (ungelesene Chats + offene Anfragen).
+  static Future<void> setBadge(int n) async {
+    if (kIsWeb || !Platform.isIOS) return;
+    try {
+      await _ch.invokeMethod('setBadge', n);
     } catch (_) {}
   }
 
@@ -106,7 +126,7 @@ class PushService {
         if (s != null && ctx.mounted) LoclRoutes.spot(ctx, s);
       case 'meetup' || 'meetup_chat' || 'meetup_after':
         await store.loadMeetups();
-        final m = [...store.meetups, ...store.allMeetups].where((m) => m.id == data['id']).firstOrNull;
+        final m = [...store.meetups, ...store.allMeetups, ...store.gesuche].where((m) => m.id == data['id']).firstOrNull;
         if (m == null || !ctx.mounted) return;
         if (data['type'] == 'meetup_chat') {
           unawaited(MeetupChatScreen.open(ctx, m));
@@ -116,6 +136,11 @@ class PushService {
           unawaited(showMeetup(ctx, m));
         }
       case 'username':
+        if ((data['invite'] ?? '').isNotEmpty) {
+          InviteCheck.pendingCode = data['invite'];
+          if (ctx.mounted) await InviteCheck.run(ctx);
+          return;
+        }
         final name = (data['name'] ?? '').toLowerCase();
         final hits = await store.api.searchPeople(name);
         final p = hits.where((p) => p.username?.toLowerCase() == name).firstOrNull;
@@ -127,5 +152,14 @@ class PushService {
       case 'weekend':
         if (ctx.mounted) ShellScreen.goTo(ctx, ShellTab.home);
     }
+  }
+}
+
+
+/// Beim Zurückkehren in die App die Zahl am Icon neu holen.
+class _BadgeOnResume extends WidgetsBindingObserver {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(PushService._store?.loadBadge());
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../routes.dart';
@@ -66,7 +67,7 @@ class _CityListScreenState extends State<CityListScreen> {
       body: SafeArea(
         child: RefreshIndicator(
           color: LoclColors.pink,
-          onRefresh: _load,
+          onRefresh: freshThen(_load),
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
           // Kopf wie die Listen-Kacheln (Belal 13.12.): Foto des besten Orts,
           // Titel weiß darauf, Zurück oben links; darunter der Umschalter.
@@ -115,7 +116,7 @@ class _CityListScreenState extends State<CityListScreen> {
           if (_order == null)
             const SkeletonList(square: true, count: 6)
           else if (spots.isEmpty)
-            const EmptyCenter('Noch keine Orte in dieser Liste')
+            const EmptyCenter('Noch keine Spots in dieser Liste')
           else
             for (var i = 0; i < spots.length; i++)
               Padding(
@@ -140,7 +141,7 @@ class _CityListScreenState extends State<CityListScreen> {
                         // Redaktioneller Satz statt nur Art (Belal 13.12.).
                         Text(editorialLine(spots[i]), style: LoclType.text.copyWith(fontSize: 13, height: 1.35), maxLines: 2, overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 3),
-                        Text(spots[i].distanceText, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text(reachTextFor(spots[i].distanceKm, reachMode(topReach(widget.category), _maxKm)), style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ]),
                     ),
                     const Icon(Icons.chevron_right_rounded),

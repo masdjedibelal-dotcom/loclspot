@@ -37,30 +37,39 @@ class _InterestsScreenState extends State<InterestsScreen> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
-                    value: 0.33, minHeight: 8,
+                    value: 0.5, minHeight: 8,
                     backgroundColor: LoclColors.lilac, color: LoclColors.pink,
                   ),
                 ),
               ),
               const SizedBox(width: 12),
-              Text('1 von 3', style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
+              Text('1 von 2', style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
             ]),
             const SizedBox(height: 18),
             Text('Worauf hast du Lust?', style: LoclType.title),
             const SizedBox(height: 10),
-            Text('Wähl mindestens drei. Danach schlagen wir dir Spots, Aktivitäten und Gruppen vor.',
+            Text('Wähl mindestens drei. Danach zeigen wir dir Aktivitäten und Gruppen, die passen.',
                 style: LoclType.text.copyWith(color: LoclColors.grey)),
             const SizedBox(height: 18),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Wrap(spacing: 10, runSpacing: 10, children: [
-              for (final (name, color) in loclInterests)
-                LoclChip(
-                  label: name, color: color, height: 48, tilt: true,
-                  selected: _selected.contains(name),
-                  onTap: () => setState(() => _selected.contains(name) ? _selected.remove(name) : _selected.add(name)),
-                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final (group, items) in loclInterestGroups) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6, bottom: 10),
+                      child: Text(group, style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.grey)),
+                    ),
+                    Wrap(spacing: 10, runSpacing: 10, children: [
+                      for (final (name, color) in items)
+                        LoclChip(
+                          label: name, color: color, height: 44, tilt: true,
+                          selected: _selected.contains(name),
+                          onTap: () => setState(() => _selected.contains(name) ? _selected.remove(name) : _selected.add(name)),
+                        ),
+                    ]),
+                    const SizedBox(height: 14),
+                  ],
                 ]),
               ),
             ),
@@ -83,27 +92,41 @@ class _InterestsScreenState extends State<InterestsScreen> {
   }
 }
 
-/// Interessen zur Auswahl beim Start. Belal 13.12.: ausgewählt muss
-/// man es sehen, deshalb nur kräftige Farben (keine hellen Pastelltöne).
-final loclInterests = [
-  ('Kaffee', LoclColors.sun),
-  ('Brunch', LoclColors.hotPink),
-  ('Natur', LoclColors.mint),
-  ('Drinks', LoclColors.violet),
-  ('Essen gehen', LoclColors.pink),
-  ('Kultur', LoclColors.sky),
-  ('Sport', LoclColors.mint),
-  ('Neue Leute', LoclColors.pink),
-  ('Musik', LoclColors.sun),
-  ('Flohmarkt', LoclColors.mint),
-  ('Laufen', LoclColors.sky),
-  ('Rooftops', LoclColors.violet),
-  ('Tennis', LoclColors.mint),
-  ('Fitness', LoclColors.sky),
-  ('Yoga', LoclColors.hotPink),
-  ('Tanzen', LoclColors.pink),
-  ('Bouldern', LoclColors.sun),
-  ('Brettspiele', LoclColors.violet),
-  ('Fotografie', LoclColors.sky),
-  ('Konzerte', LoclColors.violet),
+/// Interessen zur Auswahl (Belal 14.12.): Dinge, die man zusammen macht,
+/// in vier Gruppen. Nur kräftige Farben, damit "ausgewählt" sichtbar ist.
+final loclInterestGroups = [
+  ('Bewegen', [
+    ('Laufen', LoclColors.sky),
+    ('Padel & Tennis', LoclColors.mint),
+    ('Bouldern', LoclColors.sun),
+    ('Fitness', LoclColors.sky),
+    ('Yoga', LoclColors.hotPink),
+    ('Ballsport', LoclColors.mint),
+    ('Radfahren', LoclColors.sun),
+    ('Tanzen', LoclColors.pink),
+  ]),
+  ('Draußen', [
+    ('Wandern', LoclColors.mint),
+    ('Baden & Sauna', LoclColors.sky),
+    ('Biergarten', LoclColors.sun),
+    ('Picknick & Park', LoclColors.mint),
+  ]),
+  ('Ausgehen', [
+    ('Kaffee', LoclColors.sun),
+    ('Brunch', LoclColors.hotPink),
+    ('Essen gehen', LoclColors.pink),
+    ('Wein & Drinks', LoclColors.violet),
+    ('Clubbing', LoclColors.violet),
+    ('Konzerte', LoclColors.pink),
+    ('Pub-Quiz & Spieleabend', LoclColors.sky),
+  ]),
+  ('Kultur & Kreativ', [
+    ('Ausstellungen', LoclColors.sky),
+    ('Kino', LoclColors.violet),
+    ('Comedy & Open Mic', LoclColors.sun),
+    ('Töpfern & Workshops', LoclColors.hotPink),
+    ('Flohmarkt & Vintage', LoclColors.mint),
+  ]),
 ];
+
+final loclInterests = [for (final (_, items) in loclInterestGroups) ...items];

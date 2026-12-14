@@ -66,15 +66,21 @@ Deno.serve(async (req) => {
   if (!res.ok) return Response.json({ error: `Google ${res.status}` }, { status: 502, headers: cors });
   const ids: string[] = ((await res.json()).places ?? []).map((p: { id: string }) => p.id);
 
+  const closed: string[] = [];
   const details = await Promise.all(ids.map(async (id) => {
     const r = await fetch(`https://places.googleapis.com/v1/places/${id}?languageCode=de&regionCode=DE`, {
       headers: {
         "X-Goog-Api-Key": key,
-        "X-Goog-FieldMask": "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location",
+        "X-Goog-FieldMask": "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location,businessStatus",
       },
     });
     if (!r.ok) return null;
     const p = await r.json();
+    // Dauerhaft geschlossene Orte nie anlegen oder zeigen (Belal 13.12.).
+    if (p.businessStatus === "CLOSED_PERMANENTLY") {
+      closed.push(id);
+      return null;
+    }
     return {
       placeId: id,
       name: p.displayName?.text ?? null,
@@ -85,6 +91,7 @@ Deno.serve(async (req) => {
       lng: p.location?.longitude ?? null,
     };
   }));
+  if (closed.length) await db.from("spots").update({ hidden: true }).in("google_place_id", closed);
   const found = details.filter((d): d is NonNullable<typeof d> => d !== null);
   if (!found.length) return Response.json({ results: [] }, { headers: cors });
 

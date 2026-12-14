@@ -4,176 +4,156 @@ import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import 'chat_screen.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
-import '../widgets/report_sheet.dart';
 
-/// Mini-Chat einer Aktivität: alle, die zugesagt haben, plus Ersteller.
-/// Lädt alle paar Sekunden nach, solange er offen ist.
-class MeetupChatScreen extends StatefulWidget {
+/// Chat einer Aktivität: alle, die zugesagt haben, plus Ersteller.
+/// Belal 14.12.: gleicher Chat wie Direkt- und Gruppen-Chat (ChatScreen.meetup).
+class MeetupChatScreen extends StatelessWidget {
   const MeetupChatScreen({super.key, required this.meetup});
   final LoclMeetup meetup;
 
   static Future<void> open(BuildContext context, LoclMeetup m) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupChatScreen(meetup: m)));
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen.meetup(meetup: m)));
 
   @override
-  State<MeetupChatScreen> createState() => _MeetupChatScreenState();
+  Widget build(BuildContext context) => ChatScreen.meetup(meetup: meetup);
 }
 
-class _MeetupChatScreenState extends State<MeetupChatScreen> {
-  final _text = TextEditingController();
-  List<ChatMessage>? _msgs;
-  Timer? _poll;
-  bool _sending = false;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _load();
-      _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load());
-    });
-  }
-
-  @override
-  void dispose() {
-    _poll?.cancel();
-    _text.dispose();
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    try {
-      final m = await context.store.api.meetupMessages(widget.meetup.id);
-      if (mounted) setState(() => _msgs = m);
-    } catch (_) {
-      if (mounted && _msgs == null) setState(() => _msgs = []);
-    }
-  }
-
-  Future<void> _send() async {
-    final t = _text.text.trim();
-    if (t.isEmpty || _sending) return;
-    setState(() => _sending = true);
-    HapticFeedback.lightImpact();
-    try {
-      await context.store.api.sendMeetupMessage(widget.meetup.id, t);
-      _text.clear();
-      await _load();
-    } catch (e) {
-      if (mounted) showLoclSnack(context, errorText(e));
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
+class MeetupChatHead extends StatelessWidget {
+  const MeetupChatHead({required this.meetup, required this.onMembers});
+  final LoclMeetup meetup;
+  final VoidCallback onMembers;
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final m = widget.meetup;
-    final msgs = _msgs;
+    final m = meetup;
+    final spot = m.spotId == null ? null : store.spot(m.spotId!);
+    final img = m.imageUrl ?? (spot == null ? null : store.coverFor(spot));
     final people = [m.host, ...m.joiners];
-    return Scaffold(
-      backgroundColor: LoclColors.white,
-      appBar: loclAppBar(m.activity ?? 'Aktivität', actions: [
-        RoundIconButton(
-          icon: Icons.flag_outlined,
-          label: 'Aktivität melden',
-          onPressed: () => reportContent(context, type: 'meetup', id: m.id, what: 'Aktivität'),
-        ),
-      ]),
-      body: Column(children: [
-        // Kopf: wann, wer kommt
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Row(children: [
-            DaleIcon(DaleIcons.clock, size: 16, color: LoclColors.grey),
-            const SizedBox(width: 6),
-            Expanded(child: Text(meetupWhenWhere(context, m), style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis)),
-            Text(plural(people.length, 'Person', 'Leute'), style: LoclType.meta),
-          ]),
-        ),
-        const Divider(height: 1),
-        Expanded(
-          child: msgs == null
-              ? const SingleChildScrollView(child: SkeletonList(count: 6))
-              : msgs.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(32),
-                        child: Text('Sagt kurz Hallo und wo ihr euch trefft.',
-                            textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 15)),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      child: Material(
+        color: LoclColors.ink.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              showMeetup(context, m);
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+              child: Row(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    width: 52,
+                    height: 52,
+                    child: Stack(fit: StackFit.expand, children: [
+                      Container(
+                        color: activityColor(m.activity),
+                        child: Icon(activityIcon(m.activity ?? ''), size: 24, color: const Color(0xFF111111)),
                       ),
-                    )
-                  : ListView.builder(
-                      reverse: true,
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-                      itemCount: msgs.length,
-                      itemBuilder: (_, i) {
-                        final msg = msgs[msgs.length - 1 - i];
-                        final mine = msg.sender.id == store.userId;
-                        return Align(
-                          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 3),
-                            child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                              if (!mine) ...[
-                                GestureDetector(onTap: () => LoclRoutes.person(context, msg.sender), child: personAvatarOf(msg.sender, size: 28)),
-                                const SizedBox(width: 6),
-                              ],
-                              ConstrainedBox(
-                                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.7),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                  decoration: BoxDecoration(
-                                    color: mine ? LoclColors.ink : LoclColors.ink.withValues(alpha: 0.06),
-                                    borderRadius: BorderRadius.circular(18),
-                                  ),
-                                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                    if (!mine) Text(msg.sender.firstName, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
-                                    Text(msg.body, style: LoclType.text.copyWith(fontSize: 15, color: mine ? LoclColors.white : LoclColors.ink)),
-                                  ]),
-                                ),
-                              ),
-                            ]),
-                          ),
-                        );
-                      },
-                    ),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _text,
-                  maxLength: 1000,
-                  minLines: 1,
-                  maxLines: 4,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: loclInput('Nachricht', hint: 'Nachricht an alle').copyWith(counterText: '', isDense: true),
-                  onSubmitted: (_) => _send(),
+                      if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                    ]),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                tooltip: 'Senden',
-                style: IconButton.styleFrom(backgroundColor: LoclColors.ink),
-                onPressed: _sending ? null : _send,
-                icon: Icon(Icons.arrow_upward_rounded, color: LoclColors.white),
-              ),
-            ]),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(m.activity ?? (m.isGesuch ? 'Leute gesucht' : 'Aktivität'),
+                        maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15)),
+                    const SizedBox(height: 2),
+                    Text(meetupWhenWhere(context, m), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13)),
+                  ]),
+                ),
+                Text('Ansehen', style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+                Icon(Icons.chevron_right_rounded, size: 20, color: LoclColors.grey),
+              ]),
+            ),
           ),
-        ),
-      ]),
+          Divider(height: 1, indent: 10, endIndent: 10, color: LoclColors.ink.withValues(alpha: 0.08)),
+          InkWell(
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onMembers();
+            },
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 12, 8),
+              child: Row(children: [
+                LoclAvatarStack(
+                  size: 26,
+                  avatars: [for (final p in people.take(5)) personAvatarOf(p, size: 26)],
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    people.map((p) => p.id == store.userId ? 'Du' : p.firstName).join(', '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: LoclType.meta.copyWith(fontSize: 13),
+                  ),
+                ),
+                Text(plural(people.length, 'Mitglied', 'Mitglieder'),
+                    style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+                Icon(Icons.chevron_right_rounded, size: 20, color: LoclColors.grey),
+              ]),
+            ),
+          ),
+        ]),
+      ),
     );
   }
 }
+
+/// Mitglieder eines Aktivitäts-Chats wie bei WhatsApp: Liste mit Bild, Name,
+/// "Gestartet" beim Ersteller; Tippen öffnet das Profil.
+Future<void> showChatMembers(BuildContext context, LoclMeetup m) => showGlassSheet(
+      context,
+      builder: (c) {
+        final store = context.store;
+        final people = [m.host, ...m.joiners];
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(plural(people.length, 'Mitglied', 'Mitglieder'), style: LoclType.pageTitle),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.6),
+                child: ListView(shrinkWrap: true, children: [
+                  for (final p in people)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: personAvatarOf(p, size: 44),
+                      title: Text(p.id == store.userId ? 'Du' : p.displayName, style: LoclType.textStrong),
+                      subtitle: p.username == null ? null : Text(p.handle, style: LoclType.meta),
+                      trailing: p.id == m.host.id
+                          ? Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.07), borderRadius: BorderRadius.circular(10)),
+                              child: Text('Gestartet', style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+                            )
+                          : null,
+                      onTap: p.id == store.userId
+                          ? null
+                          : () {
+                              Navigator.pop(c);
+                              LoclRoutes.person(context, p);
+                            },
+                    ),
+                ]),
+              ),
+            ]),
+          ),
+        );
+      },
+    );
 
 /// Nach dem Treffen ("Wie war's?"): Moment posten und mit den Leuten in
 /// Kontakt bleiben (gegenseitig folgen = Freunde).
@@ -203,10 +183,22 @@ Future<void> showMeetupAfter(BuildContext context, LoclMeetup m) => showGlassShe
                     LoclRoutes.camera(context, spot: spot);
                   },
                 ),
+                const SizedBox(height: 10),
+                // Texte-Review 13.12.: aus einem Treffen das nächste machen.
+                LoclButton(
+                  label: 'Nochmal treffen',
+                  icon: Icons.replay_rounded,
+                  variant: LoclButtonVariant.soft,
+                  expand: true,
+                  onPressed: () {
+                    Navigator.pop(c);
+                    startMeetup(context, spot, activity: m.activity);
+                  },
+                ),
                 if (others.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   Row(children: [
-                    Expanded(child: Text('Befreundet bleiben?', style: LoclType.textStrong)),
+                    Expanded(child: Text('In Kontakt bleiben?', style: LoclType.textStrong)),
                     if (open.length > 1)
                       TextButton(
                         onPressed: () async {
@@ -218,7 +210,7 @@ Future<void> showMeetupAfter(BuildContext context, LoclMeetup m) => showGlassShe
                         child: Text('Allen folgen', style: LoclType.textStrong.copyWith(fontSize: 14)),
                       ),
                   ]),
-                  Text('Folgt ihr euch gegenseitig, seid ihr Freunde und seht, wo ihr unterwegs seid.',
+                  Text('Folgt ihr euch gegenseitig, seid ihr Freunde und seht, was die anderen vorhaben.',
                       style: LoclType.meta.copyWith(fontSize: 13)),
                   const SizedBox(height: 8),
                   ConstrainedBox(

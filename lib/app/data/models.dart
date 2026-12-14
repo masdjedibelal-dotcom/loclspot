@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import '../../design/locl_colors.dart';
+import 'interests.dart' show normalizeInterests;
 
 /// Farben für Avatare ohne Bild, fest pro Person.
 List<Color> get _avatarColors => [
@@ -64,7 +65,7 @@ class LoclPerson {
         bio: j['bio'] as String?,
         isCreator: j['is_creator'] == true,
         isDemo: j['is_demo'] == true,
-        interests: [for (final i in (j['interests'] as List? ?? const [])) '$i'],
+        interests: normalizeInterests([for (final i in (j['interests'] as List? ?? const [])) '$i']).toList(),
         figure: (j['figure'] as num?)?.toInt() ?? 0,
       );
 }
@@ -90,9 +91,13 @@ class PlaceInfo {
     this.photos = const [],
     this.lat,
     this.lng,
+    this.closed = false,
   });
 
   final String name;
+
+  /// Laut Google dauerhaft geschlossen: nie anzeigen (Belal 13.12.).
+  final bool closed;
   /// Googles Haupttyp (z. B. "night_club", "sports_club").
   final String? type;
   final String? typeLabel;
@@ -143,6 +148,7 @@ class PlaceInfo {
         ],
         lat: _d(j['lat']),
         lng: _d(j['lng']),
+        closed: j['closed'] == true,
       );
 }
 
@@ -252,7 +258,7 @@ class LoclSpot {
 
   /// Kette, Fast Food, Supermarkt & Co.: nie in Feed, Karte, Listen.
   bool get isJunk {
-    if (hidden) return true;
+    if (hidden || info?.closed == true) return true;
     final t = info?.type ?? '';
     if (junkTypes.contains(t)) return true;
     return chainNames.hasMatch(info?.name ?? '');
@@ -356,6 +362,21 @@ class LoclSpot {
     'night_club', 'brunch_restaurant', 'coffee_shop', 'lake', 'beach', 'hiking_area', 'adventure_sports_center',
     'go_karting_venue', 'trampoline_park', 'yoga_studio',
   };
+  /// Belal 14.12.: Orte, die erst durch Leben interessant werden (Park, Platz,
+  /// Kirche, Spielplatz …). Ohne Leute oder Aktivität tauchen sie weder als
+  /// Füller im Home noch als ruhiger Punkt auf der Karte auf. Orte, zu denen
+  /// man auch leer hingehen kann (Café, Bar, Boulderhalle, Biergarten, See),
+  /// dürfen das.
+  bool get needsLife {
+    final t = info?.type ?? '';
+    if (_lookTypes.contains(t)) return true;
+    if (category == 'other') return true;
+    if (category == 'outdoor') return !_goTypes.contains(t);
+    return false;
+  }
+
+  static const _goTypes = {'beer_garden', 'lake', 'beach', 'hiking_area', 'zoo', 'botanical_garden', 'swimming_pool', 'observation_deck', 'ice_skating_rink'};
+
   static const _lookTypes = {
     'church', 'monument', 'sculpture', 'library', 'historical_landmark', 'historical_place', 'cultural_landmark', 'plaza',
     'playground', 'dog_park', 'bakery', 'cafeteria', 'confectionery', 'food_court', 'tourist_attraction', 'athletic_field',
@@ -373,12 +394,7 @@ class LoclSpot {
         _ => 'Spot',
       };
 
-  String get distanceText {
-    final d = distanceKm;
-    if (d == null) return '';
-    if (d < 1) return '${((d * 1000) / 10).round() * 10} m';
-    return '${d.toStringAsFixed(1).replaceAll('.', ',')} km';
-  }
+  String get distanceText => reachText(distanceKm);
 
   String get meta => [categoryLabel, info?.area ?? '', distanceText].where((e) => e.isNotEmpty).join(' · ');
 
@@ -433,10 +449,6 @@ class LoclMoment {
     return 'vor ${m ~/ 60} Std';
   }
 
-  String leftText(DateTime now) {
-    final h = expiresAt.difference(now).inHours;
-    return h < 1 ? 'läuft bald ab' : 'noch $h Std';
-  }
 
   factory LoclMoment.fromJson(Map<String, dynamic> j) => LoclMoment(
         id: '${j['id']}',
@@ -888,7 +900,24 @@ class LoclMeetup {
     this.interested = const [],
     this.spotsNeeded,
     this.imageUrl,
+    this.kind = 'activity',
+    this.joinMode = 'open',
+    this.requested = const [],
+    this.declined = const [],
   });
+
+  /// 'activity' oder 'gesuch' ("Leute gesucht" in Gruppen, Belal 14.12.).
+  final String kind;
+  bool get isGesuch => kind == 'gesuch';
+
+  /// 'open' = alle direkt dabei, 'pick' = Ersteller wählt aus Anfragen.
+  final String joinMode;
+  bool get picks => joinMode == 'pick';
+
+  /// Offene Anfragen (nur bei 'pick') und Abgelehnte.
+  List<LoclPerson> requested;
+  List<LoclPerson> declined;
+
   /// Wie viele Leute gesucht werden (null = egal).
   final int? spotsNeeded;
   /// Optionales Foto zur Aktivität.
@@ -1020,4 +1049,29 @@ String niceSpotName(String raw) {
     n = n.toLowerCase().split(' ').map((w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1)).join(' ');
   }
   return n;
+}
+
+/// K24: Wege in Minuten statt km. Bis 30 Min. zu Fuß, dann Rad, ab 30 Min. Rad Auto.
+String reachText(double? km) {
+  if (km == null) return '';
+  final walk = (km * 1000 / 80).ceil();
+  if (walk <= 30) return '${walk.clamp(1, 30)} Min. zu Fuß';
+  final bike = (km * 4).ceil();
+  if (bike <= 30) return '$bike Min. mit dem Rad';
+  final car = (km * 2 + 5).ceil();
+  return car >= 90 ? '${(car / 60).round()} Std. mit dem Auto' : '$car Min. mit dem Auto';
+}
+
+
+/// Ranking für Listen (Belal 14.12.): Likes heben eine Liste, Frische zählt
+/// mit. Erwartet die Listen nach Aktualität sortiert (neueste zuerst).
+List<LoclList> rankLists(List<LoclList> byRecency) {
+  final n = byRecency.length;
+  double score(int i) {
+    final l = byRecency[i];
+    final fresh = n <= 1 ? 1.0 : 1 - i / (n - 1); // 1 = neueste
+    return math.log(1 + l.followers) * 2 + fresh * 1.5;
+  }
+  final idx = List<int>.generate(n, (i) => i)..sort((a, b) => score(b).compareTo(score(a)));
+  return [for (final i in idx) byRecency[i]];
 }

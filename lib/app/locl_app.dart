@@ -1,3 +1,5 @@
+import 'data/invite_check.dart';
+import 'dart:async';
 import 'screens/username_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -9,7 +11,6 @@ import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/onboarding_start.dart';
 import 'screens/shell_screen.dart';
-import 'screens/tour_screen.dart';
 import 'widgets/common.dart';
 
 /// Die neue locl-App: Login → Interessen → Tabs.
@@ -65,7 +66,7 @@ void _rebuildAll(BuildContext context) {
   if (context is Element && context.mounted) context.visitChildren(mark);
 }
 
-enum _Step { loading, login, interests, permissions, starter, tour, app }
+enum _Step { loading, login, interests, starter, app }
 
 class _Gate extends StatefulWidget {
   const _Gate({required this.skipIntro});
@@ -78,6 +79,41 @@ class _Gate extends StatefulWidget {
 class _GateState extends State<_Gate> {
   static const _introKey = 'locl_intro_done_v2';
   _Step _step = _Step.loading;
+
+  // Start-Ladebildschirm (Belal 14.12.): nur, wenn die ersten Daten nach dem
+  // Start länger als einen Moment brauchen, und nur einmal pro App-Start.
+  bool _splash = false;
+  bool _splashDone = false;
+  Timer? _splashTimer;
+  Timer? _splashMax;
+
+  void _checkSplash(LoclStore store) {
+    if (_splashDone || widget.skipIntro || _step != _Step.app) return;
+    if (!store.loading) {
+      _splashDone = true;
+      _splashTimer?.cancel();
+      _splashMax?.cancel();
+      if (_splash) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? setState(() => _splash = false) : null);
+      return;
+    }
+    _splashTimer ??= Timer(const Duration(milliseconds: 350), () {
+      if (!mounted || _splashDone || !context.store.loading) return;
+      setState(() => _splash = true);
+      _splashMax = Timer(const Duration(seconds: 10), () {
+        if (mounted) setState(() {
+          _splash = false;
+          _splashDone = true;
+        });
+      });
+    });
+  }
+
+  @override
+  void dispose() {
+    _splashTimer?.cancel();
+    _splashMax?.cancel();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -98,7 +134,7 @@ class _GateState extends State<_Gate> {
     if (!mounted) return;
     // Angemeldet, aber Einstieg nicht fertig: direkt zu den Interessen.
     setState(() => _step = done ? _Step.app : (context.store.signedIn ? _Step.interests : _Step.login));
-    // Erst im Erlaubnis-Schritt (mit Erklärung) nach dem Standort fragen.
+    // Standort erst nach den Interessen fragen (dann laden die Vorschläge).
     if (!done) context.store.deferLocation = true;
     context.store.load();
   }
@@ -107,6 +143,10 @@ class _GateState extends State<_Gate> {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_introKey, true);
     if (mounted) setState(() => _step = _Step.app);
+    // Eingeladen? Einmal nachfragen (Code aus Link oder Zwischenablage).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) InviteCheck.run(context);
+    });
   }
 
   @override
@@ -114,11 +154,13 @@ class _GateState extends State<_Gate> {
     final store = context.store;
     return ListenableBuilder(
       listenable: store,
-      builder: (context, _) => AnimatedSwitcher(
+      builder: (context, _) {
+        _checkSplash(store);
+        return AnimatedSwitcher(
       duration: const Duration(milliseconds: 280),
       child: _step != _Step.loading && store.signedIn && (store.age == AgeStatus.needed || store.age == AgeStatus.minor)
           ? const AgeScreen(key: ValueKey('age'))
-          // Reihenfolge: Login → Nutzername → Interessen → Erlaubnisse → Start.
+          // Reihenfolge: Login → Nutzername → Interessen → Start (K17/K18).
           : _step != _Step.loading && _step != _Step.login && store.signedIn && store.me != null && store.me!.username == null
               ? const UsernameScreen(key: ValueKey('username'))
               // Anmeldung ist Pflicht (Belal 12.12.): ohne Konto immer Login.
@@ -127,26 +169,101 @@ class _GateState extends State<_Gate> {
               : switch (_step) {
         _Step.loading => Scaffold(key: ValueKey('l'), backgroundColor: LoclColors.cream),
         _Step.login => LoginScreen(key: const ValueKey('login'), onDone: () => setState(() => _step = _Step.interests)),
+        // K17: keine Erlaubnis-Seite mehr. Standort fragt iOS jetzt beim ersten
+        // Laden der Vorschläge, Mitteilungen nach dem ersten "Bin dabei".
         _Step.interests => InterestsScreen(
             key: const ValueKey('int'),
             onBack: () => setState(() => _step = _Step.login),
-            onDone: () => setState(() => _step = _Step.permissions),
+            onDone: () {
+              unawaited(store.relocate());
+              setState(() => _step = _Step.starter);
+            },
           ),
-        _Step.permissions => PermissionsScreen(
-            key: const ValueKey('perm'),
-            onBack: () => setState(() => _step = _Step.interests),
-            onDone: () => setState(() => _step = _Step.starter),
-          ),
+        // K18: keine Tour mehr, stattdessen ein Hinweis am Plus (CoachMark, nur beim ersten Mal).
         _Step.starter => StarterScreen(
             key: const ValueKey('start'),
-            onBack: () => setState(() => _step = _Step.permissions),
-            onDone: () => setState(() => _step = _Step.tour),
+            onBack: () => setState(() => _step = _Step.interests),
+            onDone: _finishIntro,
           ),
-        // Einführung in 3 großen Schritten (Belal 13.12.), dann die App.
-        _Step.tour => TourScreen(key: const ValueKey('tour'), onDone: _finishIntro),
-        _Step.app => const ShellScreen(key: ValueKey('app')),
+        _Step.app => Stack(key: const ValueKey('app'), children: [
+            const ShellScreen(),
+            IgnorePointer(
+              ignoring: !_splash,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 350),
+                child: _splash ? const StartLoading(key: ValueKey('splash')) : const SizedBox.shrink(),
+              ),
+            ),
+          ]),
       },
-      ),
+        );
+      },
     );
   }
+}
+
+/// Ladebildschirm beim ersten Laden nach dem Start: Logo, wechselnde
+/// Sticker-Symbole und kurze Schritte, wie bei "Plan mir den Tag".
+class StartLoading extends StatefulWidget {
+  const StartLoading({super.key});
+  @override
+  State<StartLoading> createState() => _StartLoadingState();
+}
+
+class _StartLoadingState extends State<StartLoading> {
+  static const _steps = ['Wir schauen, was um dich los ist …', 'Wir suchen Spots in deiner Nähe …', 'Wir laden Momente und Aktivitäten …'];
+  static const _icons = [DaleIcons.live, DaleIcons.cafe, DaleIcons.outdoor, DaleIcons.bar, DaleIcons.culture, DaleIcons.friends];
+  int _k = 0;
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(milliseconds: 1200), (_) {
+      if (mounted) setState(() => _k++);
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: LoclColors.violet,
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(32),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 450),
+                transitionBuilder: (c, a) => ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.elasticOut), child: c),
+                child: Transform.rotate(
+                  key: ValueKey(_k),
+                  angle: _k.isEven ? -0.12 : 0.12,
+                  child: Container(
+                    width: 110,
+                    height: 110,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(32)),
+                    child: DaleIcon(_icons[_k % _icons.length], size: 56, color: LoclColors.pink),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+              const DaleWordmark(size: 40, color: Colors.white),
+              const SizedBox(height: 10),
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                child: Text(_steps[_k % _steps.length],
+                    key: ValueKey(_k % _steps.length),
+                    textAlign: TextAlign.center,
+                    style: LoclType.text.copyWith(fontSize: 15, color: Colors.white.withValues(alpha: 0.85))),
+              ),
+            ]),
+          ),
+        ),
+      );
 }

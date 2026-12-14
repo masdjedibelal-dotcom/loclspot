@@ -1,17 +1,84 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/locl_store.dart';
 import '../data/models.dart';
 import 'spot_map.dart' show categoryIcon;
 
 /// Stellt den [LoclStore] im Baum bereit und baut bei Änderungen neu.
-class StoreScope extends InheritedNotifier<LoclStore> {
-  StoreScope({super.key, required LoclStore store, required super.child})
-      : super(notifier: store);
+/// [notifier] erlaubt ein Tor (siehe [StoreGate]): verdeckte Seiten hören
+/// dann nicht mehr mit.
+class StoreScope extends InheritedNotifier<Listenable> {
+  StoreScope({super.key, required this.store, Listenable? notifier, required super.child}) : super(notifier: notifier ?? store);
+  final LoclStore store;
 
-  static LoclStore of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;
+  static LoclStore of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<StoreScope>()!.store;
+}
+
+/// Performance (Belal 14.12.): Nur sichtbare Seiten bauen bei neuen Daten neu.
+/// Verdeckte Tabs und Seiten unter der aktuellen merken sich nur, dass sich
+/// etwas geändert hat, und zeichnen einmal, sobald sie wieder sichtbar sind.
+/// Animationen pausieren dort ebenfalls.
+class StoreGate extends StatefulWidget {
+  const StoreGate({super.key, this.active, required this.child});
+
+  /// null = sichtbar, solange die eigene Seite oben liegt.
+  final bool? active;
+  final Widget child;
+
+  @override
+  State<StoreGate> createState() => _StoreGateState();
+}
+
+class _GateNotifier extends ChangeNotifier {
+  void fire() => notifyListeners();
+}
+
+class _StoreGateState extends State<StoreGate> {
+  final _gate = _GateNotifier();
+  LoclStore? _store;
+  bool _dirty = false;
+  bool _active = true;
+
+  void _changed() {
+    if (_active) {
+      _gate.fire();
+    } else {
+      _dirty = true;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final s = context.getInheritedWidgetOfExactType<StoreScope>()!.store;
+    if (!identical(s, _store)) {
+      _store?.removeListener(_changed);
+      _store = s..addListener(_changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    _store?.removeListener(_changed);
+    _gate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = (widget.active ?? true) && (ModalRoute.isCurrentOf(context) ?? true);
+    if (active && !_active && _dirty) {
+      _dirty = false;
+      // Nach diesem Bild einmal nachzeichnen, was verpasst wurde.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _gate.fire();
+      });
+    }
+    _active = active;
+    return TickerMode(enabled: active, child: StoreScope(store: _store!, notifier: _gate, child: widget.child));
+  }
 }
 
 extension StoreContext on BuildContext {
@@ -28,7 +95,7 @@ class RoundIconButton extends StatelessWidget {
     this.glass = false,
     Color? background,
     Color? foreground,
-  // Einheitlich: neutraler, leicht grauer Kreis (kein Pink) für Zurück, Schließen, Teilen, Speichern.
+    // Einheitlich: neutraler, leicht grauer Kreis (kein Pink) für Zurück, Schließen, Teilen, Speichern.
   })  : background = background ?? LoclColors.ink.withValues(alpha: 0.06),
         foreground = foreground ?? LoclColors.ink;
 
@@ -54,9 +121,7 @@ class RoundIconButton extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
-      child: glass
-          ? ClipOval(child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20), child: button))
-          : button,
+      child: glass ? ClipOval(child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20), child: button)) : button,
     );
   }
 }
@@ -87,10 +152,7 @@ class SpotHero extends StatelessWidget {
       height: height,
       width: double.infinity,
       color: spotTileColor,
-      child: imageUrl != null
-          ? NetImage(imageUrl!, fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => _word())
-          : _word(),
+      child: imageUrl != null ? NetImage(imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _word()) : _word(),
     );
   }
 
@@ -101,11 +163,7 @@ class SpotHero extends StatelessWidget {
           child: Transform.rotate(
             angle: -0.12,
             child: ExcludeSemantics(
-              child: Text(spot.moodWord,
-                  style: LoclType.title.copyWith(
-                      fontSize: wordSize,
-                      letterSpacing: -6,
-                      color: LoclColors.ink.withValues(alpha: 0.2))),
+              child: Text(spot.moodWord, style: LoclType.title.copyWith(fontSize: wordSize, letterSpacing: -6, color: LoclColors.ink.withValues(alpha: 0.2))),
             ),
           ),
         ),
@@ -135,7 +193,8 @@ LoclAvatar personAvatar(LoclPerson p, {double size = 36, bool ring = false}) => 
 
 /// Weißer Kasten mit weichem Schatten.
 class SoftCard extends StatelessWidget {
-  SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), Color? color, this.onTap, this.radius = 22}) : color = color ?? LoclColors.white;
+  SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), Color? color, this.onTap, this.radius = 22})
+      : color = color ?? LoclColors.white;
   final Widget child;
   final EdgeInsets padding;
   final Color color;
@@ -152,9 +211,7 @@ class SoftCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(radius),
             // Im Dunkelmodus trägt ein feiner Rand statt eines unsichtbaren Schattens.
             border: LoclColors.dark && color == LoclColors.white ? Border.all(color: LoclColors.line) : null,
-            boxShadow: color == LoclColors.white && !LoclColors.dark
-                ? const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))]
-                : null,
+            boxShadow: color == LoclColors.white && !LoclColors.dark ? const [BoxShadow(color: Color(0x0F111111), blurRadius: 14, offset: Offset(0, 4))] : null,
           ),
           child: child,
         ),
@@ -177,6 +234,8 @@ void showLoclSnack(BuildContext context, String text) {
 InputDecoration loclInput(String label, {String? hint}) => InputDecoration(
       labelText: label,
       hintText: hint,
+      // Belal 14.12.: mehrzeilige Felder wie in anderen Apps, Label oben links.
+      alignLabelWithHint: true,
       // Zeichenzähler sichtbar (z. B. 12/140), klein und grau.
       counterStyle: LoclType.meta.copyWith(fontSize: 11),
       filled: true,
@@ -188,6 +247,7 @@ InputDecoration loclInput(String label, {String? hint}) => InputDecoration(
 /// Hinweis-Kachel, wenn es noch nichts zu zeigen gibt.
 class EmptyCard extends StatelessWidget {
   const EmptyCard({super.key, required this.title, this.action, this.onAction, this.icon = Icons.info_outline_rounded});
+
   /// Ein Satz, ohne Punkt: "Noch keine …" (selbst anlegen) oder
   /// "Gerade keine … in deiner Nähe" (live). Keine Erklärtexte.
   final String title;
@@ -195,17 +255,40 @@ class EmptyCard extends StatelessWidget {
   final VoidCallback? onAction;
   final IconData icon;
 
+  // Belal 14.12.: keine farbigen oder grauen Leer-Kästen mehr. Nur ein
+  // schlichter Satz wie in anderen Apps, dahinter höchstens ein Textlink.
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-        decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(20)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          EmptyLine(title, icon: icon),
-          if (action != null) ...[
-            const SizedBox(height: 12),
-            LoclButton(label: action!, height: 40, variant: LoclButtonVariant.dark, onPressed: onAction),
-          ],
-        ]),
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text.rich(
+          TextSpan(children: [
+            TextSpan(text: title.endsWith('.') ? title : '$title.'),
+            if (action != null && onAction != null) ...[
+              const TextSpan(text: ' '),
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: GestureDetector(
+                  onTap: onAction,
+                  child: Text('${action!} ›', style: LoclType.textStrong.copyWith(fontSize: 15, color: LoclColors.pink)),
+                ),
+              ),
+            ],
+          ]),
+          style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.grey),
+        ),
+      );
+}
+
+/// Schräger dale-Sticker für Leer-Zustände (fremde Symbole → Aktivitäts-Sticker).
+class EmptySticker extends StatelessWidget {
+  const EmptySticker(this.icon, {super.key, this.size = 40});
+  final IconData icon;
+  final double size;
+  @override
+  Widget build(BuildContext context) => Transform.rotate(
+        angle: -0.12,
+        child: DaleIcon(icon.fontFamily == 'DaleIcons' ? icon : DaleIcons.activity, size: size, color: LoclColors.pink),
       );
 }
 
@@ -234,16 +317,23 @@ class EmptyCenter extends StatelessWidget {
   final String text;
   final IconData icon;
   @override
-  Widget build(BuildContext context) =>
-      Padding(padding: const EdgeInsets.all(32), child: Center(child: EmptyLine(text, icon: icon, center: true)));
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.all(32),
+        child: Center(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            EmptySticker(icon, size: 52),
+            const SizedBox(height: 12),
+            Text(text, textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(fontSize: 15, color: LoclColors.grey)),
+          ]),
+        ),
+      );
 }
 
 /// Kleines Hinweisfeld „Daten von Google“ (Pflicht bei Places-Daten ohne Karte).
 class GoogleAttribution extends StatelessWidget {
   const GoogleAttribution({super.key});
   @override
-  Widget build(BuildContext context) =>
-      Text('Google', style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
+  Widget build(BuildContext context) => Text('Google', style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
 }
 
 /// Kleines Abzeichen für Test-Profile (Demo-Bots).
@@ -264,6 +354,7 @@ class LiveDot extends StatefulWidget {
   const LiveDot({super.key, this.size = 9, this.color = LoclColors.mint, this.gradient = false});
   final double size;
   final Color color;
+
   /// dale-Verlauf statt einer Farbe (Belal 13.12.: Weiß sieht man nicht).
   final bool gradient;
   @override
@@ -295,7 +386,8 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
         child: Container(
             width: widget.size,
             height: widget.size,
-            decoration: BoxDecoration(color: widget.gradient ? null : widget.color, gradient: widget.gradient ? LoclColors.gradient : null, shape: BoxShape.circle)),
+            decoration:
+                BoxDecoration(color: widget.gradient ? null : widget.color, gradient: widget.gradient ? LoclColors.gradient : null, shape: BoxShape.circle)),
       );
 }
 
@@ -303,13 +395,15 @@ class LivePill extends StatelessWidget {
   const LivePill({super.key, required this.count, this.compact = false, this.onPhoto = false});
   final int count;
   final bool compact;
+
   /// Auf Fotos: dunkle Pille mit weißer Schrift, damit sie nicht untergeht.
   final bool onPhoto;
 
   @override
   Widget build(BuildContext context) => Container(
         padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: compact ? 3 : 5),
-        decoration: BoxDecoration(color: onPhoto ? Colors.black.withValues(alpha: 0.5) : LoclColors.mint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
+        decoration: BoxDecoration(
+            color: onPhoto ? Colors.black.withValues(alpha: 0.5) : LoclColors.mint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           LiveDot(size: onPhoto ? 8 : 7),
           const SizedBox(width: 6),
@@ -385,10 +479,8 @@ class _SwipeCardsState extends State<SwipeCards> {
       ]);
 }
 
-
 /// Einheitliche Kopfzeile: runder Zurück-Knopf links, Titel mittig, Aktionen rechts.
-PreferredSizeWidget loclAppBar(String title, {List<Widget> actions = const [], Color? background, Widget? titleWidget, bool back = true}) =>
-    AppBar(
+PreferredSizeWidget loclAppBar(String title, {List<Widget> actions = const [], Color? background, Widget? titleWidget, bool back = true}) => AppBar(
       automaticallyImplyLeading: false,
       leadingWidth: back ? 64 : 0,
       leading: back ? const Padding(padding: EdgeInsets.only(left: 12), child: Center(child: BackButtonRound())) : null,
@@ -400,6 +492,23 @@ PreferredSizeWidget loclAppBar(String title, {List<Widget> actions = const [], C
       title: titleWidget ?? Text(title, style: LoclType.pageTitle),
       actions: [for (final a in actions) Padding(padding: const EdgeInsets.only(left: 6), child: a), const SizedBox(width: 12)],
     );
+
+/// Einheitlicher "Alle ›"-Link rechts neben Bereichs-Titeln (Belal 14.12.).
+/// Erstellen gibt es nur auf der "Alle"-Seite, oben rechts als rundes Plus.
+class AllLink extends StatelessWidget {
+  const AllLink({super.key, required this.onPressed, this.label = 'Alle'});
+  final VoidCallback onPressed;
+  final String label;
+  @override
+  Widget build(BuildContext context) => TextButton(
+        onPressed: onPressed,
+        style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(label, style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14)),
+          Icon(Icons.chevron_right_rounded, size: 18, color: LoclColors.ink),
+        ]),
+      );
+}
 
 /// Einheitlicher "Neu"-Knopf in Kopfzeilen (rundes Plus).
 class AddButtonRound extends StatelessWidget {
@@ -434,23 +543,15 @@ class LoclGlass extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final br = borderRadius ?? BorderRadius.circular(radius);
+    // Belal 14.12.: echtes Liquid Glass, milchig mit glitzernder Kante.
     return Material(
       type: MaterialType.transparency,
-      child: ClipRRect(
-        borderRadius: br,
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: LoclColors.white.withValues(alpha: 0.84),
-              borderRadius: br,
-              border: Border.all(color: LoclColors.ink.withValues(alpha: 0.06)),
-              boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 24, offset: const Offset(0, 8))],
-            ),
-            child: child,
-          ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: br,
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.10), blurRadius: 24, offset: const Offset(0, 8))],
         ),
+        child: LiquidGlass(borderRadius: br, padding: padding, milk: 0.66, child: child),
       ),
     );
   }
@@ -458,17 +559,22 @@ class LoclGlass extends StatelessWidget {
 
 /// Eintrag für [showGlassMenu].
 class GlassMenuItem<T> {
-  const GlassMenuItem(this.value, this.icon, this.label, {this.destructive = false, this.selected = false});
+  const GlassMenuItem(this.value, this.icon, this.label, {this.destructive = false, this.selected = false, this.subtitle});
   final T value;
   final IconData icon;
   final String label;
   final bool destructive;
   final bool selected;
+
+  /// Kleine graue Zeile unter dem Namen (z. B. "Geht nur an deine Freunde").
+  final String? subtitle;
 }
 
-/// Menü in Liquid Glass direkt unter dem Element mit [anchor] (BuildContext
-/// des Knopfs). Ersetzt die Material-Popups, damit alle Menüs gleich aussehen.
-Future<T?> showGlassMenu<T>(BuildContext anchor, List<GlassMenuItem<T>> items, {double width = 240}) {
+/// Menü wie die iOS-Kontextmenüs (Belal 14.12.: hochwertiger): Glas mit
+/// weichem Schatten, Einträge mit feinen Trennlinien, Symbol rechts,
+/// optional eine graue Unterzeile. Öffnet am Knopf [anchor], rechtsbündig
+/// wenn der Knopf rechts sitzt, und nach oben, wenn unten kein Platz ist.
+Future<T?> showGlassMenu<T>(BuildContext anchor, List<GlassMenuItem<T>> items, {double width = 250}) {
   final box = anchor.findRenderObject() as RenderBox?;
   final origin = box == null ? Offset.zero : box.localToGlobal(Offset.zero);
   final size = box?.size ?? Size.zero;
@@ -476,69 +582,190 @@ Future<T?> showGlassMenu<T>(BuildContext anchor, List<GlassMenuItem<T>> items, {
     context: anchor,
     barrierDismissible: true,
     barrierLabel: 'Schließen',
-    barrierColor: Colors.black.withValues(alpha: 0.08),
-    transitionDuration: const Duration(milliseconds: 160),
+    barrierColor: Colors.black.withValues(alpha: 0.18),
+    transitionDuration: const Duration(milliseconds: 220),
     pageBuilder: (ctx, _, __) {
       final screen = MediaQuery.sizeOf(ctx);
-      final left = origin.dx.clamp(12.0, screen.width - width - 12);
-      final top = origin.dy + size.height + 6;
+      final pad = MediaQuery.paddingOf(ctx);
+      final rightSide = origin.dx + size.width / 2 > screen.width / 2;
+      final left = (rightSide ? origin.dx + size.width - width : origin.dx).clamp(12.0, screen.width - width - 12);
+      final estH = items.fold<double>(0, (h, it) => h + (it.subtitle == null ? 48 : 64));
+      final below = origin.dy + size.height + 8 + estH < screen.height - pad.bottom - 90;
+      final align = Alignment(rightSide ? 1 : -1, below ? -1 : 1);
       return Stack(children: [
         Positioned(
-          left: left, top: top, width: width,
-          child: LoclGlass(
-            radius: 18,
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              for (final it in items)
-                InkWell(
-                  onTap: () => Navigator.pop(ctx, it.value),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    child: Row(children: [
-                      Expanded(
-                        child: Text(it.label,
-                            style: LoclType.menu.copyWith(
-                                color: it.destructive ? const Color(0xFFE5484D) : LoclColors.ink,
-                                fontWeight: it.selected ? FontWeight.w600 : FontWeight.w400)),
-                      ),
-                      const SizedBox(width: 12),
-                      Icon(it.selected ? Icons.check_rounded : it.icon, size: 20,
-                          color: it.destructive ? const Color(0xFFE5484D) : LoclColors.ink),
-                    ]),
-                  ),
-                ),
-            ]),
-          ),
+          left: left,
+          width: width,
+          top: below ? origin.dy + size.height + 8 : null,
+          bottom: below ? null : screen.height - origin.dy + 8,
+          child: _MenuScale(alignment: align, child: ContextMenuList<T>(items: items, onPick: (v) => Navigator.pop(ctx, v))),
         ),
       ]);
     },
-    transitionBuilder: (_, a, __, child) => FadeTransition(
-      opacity: a,
-      child: ScaleTransition(alignment: Alignment.topLeft, scale: Tween(begin: 0.92, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutCubic)), child: child),
-    ),
+    transitionBuilder: (_, a, __, child) => FadeTransition(opacity: CurvedAnimation(parent: a, curve: Curves.easeOut), child: child),
   );
 }
 
+/// Die eine Menü-Fläche für alle Popover (Belal 14.12.): klar wie bei iOS,
+/// fast deckendes Weiß mit Unschärfe dahinter, weicher Schatten, feine
+/// Trennlinien, Symbol rechts, gefährliche Einträge kräftig rot.
+class ContextMenuList<T> extends StatelessWidget {
+  const ContextMenuList({super.key, required this.items, required this.onPick});
+  final List<GlassMenuItem<T>> items;
+  final ValueChanged<T> onPick;
+
+  static const red = Color(0xFFE0281E);
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 32, offset: const Offset(0, 12)),
+            BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 2),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: Material(
+              color: LoclColors.dark ? const Color(0xF02A2A2C) : const Color(0xF5FFFFFF),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (final (i, it) in items.indexed) ...[
+                  if (i > 0) Divider(height: 0.5, thickness: 0.5, color: LoclColors.ink.withValues(alpha: 0.12)),
+                  InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onPick(it.value);
+                    },
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: it.subtitle == null ? 13 : 11),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                            Text(it.label,
+                                style: LoclType.menu.copyWith(
+                                    fontSize: 16,
+                                    color: it.destructive ? red : LoclColors.ink,
+                                    fontWeight: it.selected || it.subtitle != null ? FontWeight.w600 : FontWeight.w400)),
+                            if (it.subtitle != null) ...[
+                              const SizedBox(height: 2),
+                              Text(it.subtitle!, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.grey)),
+                            ],
+                          ]),
+                        ),
+                        const SizedBox(width: 12),
+                        it.icon.fontFamily == 'DaleIcons'
+                            ? DaleIcon(it.icon, size: 21, color: it.destructive ? red : LoclColors.ink)
+                            : Icon(it.selected ? Icons.check_rounded : it.icon, size: 21, color: it.destructive ? red : LoclColors.ink),
+                      ]),
+                    ),
+                  ),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// Federndes Aufgehen vom Knopf aus, wie bei iOS.
+class _MenuScale extends StatelessWidget {
+  const _MenuScale({required this.alignment, required this.child});
+  final Alignment alignment;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    final a = ModalRoute.of(context)?.animation;
+    if (a == null) return child;
+    return ScaleTransition(
+      alignment: alignment,
+      scale: Tween(begin: 0.6, end: 1.0).animate(CurvedAnimation(parent: a, curve: Curves.easeOutBack, reverseCurve: Curves.easeIn)),
+      child: child,
+    );
+  }
+}
+
+/// Belal 14.12.: Liegt ein Blatt, Menü oder eine andere Seite über diesem
+/// Inhalt, läuft im Hintergrund nichts weiter (Laufbänder, Storys, Puls).
+/// Timer fragen das vor jedem Schritt ab.
+bool isCovered(BuildContext context) => ModalRoute.isCurrentOf(context) == false || !TickerMode.valuesOf(context).enabled;
+
+/// Hält Animationen im Hintergrund an, solange etwas darüber offen ist.
+class PauseWhenCovered extends StatelessWidget {
+  const PauseWhenCovered({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => TickerMode(enabled: ModalRoute.isCurrentOf(context) ?? true, child: child);
+}
+
 /// Blatt von unten in Liquid Glass.
-Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder builder, bool scrollControlled = true}) =>
-    showModalBottomSheet<T>(
+Future<T?> showGlassSheet<T>(BuildContext context, {required WidgetBuilder builder, bool scrollControlled = true}) => showModalBottomSheet<T>(
       context: context,
       isScrollControlled: scrollControlled,
       backgroundColor: Colors.transparent,
       showDragHandle: false,
-      barrierColor: Colors.black.withValues(alpha: 0.25),
-      builder: (c) => LoclGlass(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      // Hintergrund deutlich abdunkeln, wie bei anderen Apps.
+      barrierColor: Colors.black.withValues(alpha: 0.45),
+      // Belal 14.12.: Blätter und Karten deckend, Glas nur für Leisten,
+      // Popover und Kreise um Symbole.
+      builder: (c) => Container(
+        decoration: BoxDecoration(
+          color: LoclColors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 24, offset: const Offset(0, -4))],
+        ),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
             margin: const EdgeInsets.only(top: 10, bottom: 8),
-            width: 38, height: 5,
+            width: 38,
+            height: 5,
             decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(3)),
           ),
-          Flexible(child: SingleChildScrollView(child: builder(c))),
+          Flexible(child: _PullToClose(child: builder(c))),
         ]),
       ),
     );
+
+/// Belal 14.12.: Blätter ließen sich nicht mit einem Wisch schließen, weil der
+/// Inhalt den Wisch als Scrollen geschluckt hat. Jetzt: oben angekommen und
+/// weiter nach unten gezogen (oder schnell gewischt) = Blatt zu.
+class _PullToClose extends StatefulWidget {
+  const _PullToClose({required this.child});
+  final Widget child;
+  @override
+  State<_PullToClose> createState() => _PullToCloseState();
+}
+
+class _PullToCloseState extends State<_PullToClose> {
+  double _pull = 0;
+  bool _closing = false;
+
+  void _close() {
+    if (_closing) return;
+    _closing = true;
+    Navigator.of(context).maybePop();
+  }
+
+  @override
+  Widget build(BuildContext context) => NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n is OverscrollNotification && n.overscroll < 0 && n.dragDetails != null) {
+            _pull -= n.overscroll;
+            if (_pull > 60) _close();
+          } else if (n is ScrollEndNotification) {
+            final v = n.dragDetails?.primaryVelocity ?? 0;
+            if (n.metrics.pixels <= 0 && v > 700) _close();
+            _pull = 0;
+          } else if (n is ScrollUpdateNotification && n.metrics.pixels > 0) {
+            _pull = 0;
+          }
+          return false;
+        },
+        child: SingleChildScrollView(physics: const ClampingScrollPhysics(), child: widget.child),
+      );
+}
 
 /// "1 Mitglied" / "5 Mitglieder".
 String membersText(int n) => n == 1 ? '1 Mitglied' : '$n Mitglieder';
@@ -550,7 +777,7 @@ Future<bool> showGlassConfirm(BuildContext context,
     context: context,
     barrierDismissible: true,
     barrierLabel: cancel,
-    barrierColor: Colors.black.withValues(alpha: 0.25),
+    barrierColor: Colors.black.withValues(alpha: 0.45),
     transitionDuration: const Duration(milliseconds: 180),
     transitionBuilder: (c, a, _, child) => FadeTransition(
       opacity: a,
@@ -559,8 +786,10 @@ Future<bool> showGlassConfirm(BuildContext context,
     pageBuilder: (c, _, __) => Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 36),
-        child: LoclGlass(
-          radius: 26,
+        child: Material(
+          color: LoclColors.white,
+          borderRadius: BorderRadius.circular(26),
+          clipBehavior: Clip.antiAlias,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 22, 22, 16),
@@ -627,12 +856,11 @@ String errorText(Object e) {
   if (m.contains('limit_')) return 'Für heute ist das Limit erreicht. Morgen geht es weiter.';
   if (m.contains('event_full')) return 'Das Event ist schon voll.';
   if (m.contains('meetup_full')) return 'Alle Plätze sind schon vergeben.';
-  if (m.contains('bad_url')) return 'Dieses Bild geht leider nicht. Lade es direkt hoch.';
+  if (m.contains('bad_url')) return 'Dieses Bild können wir nicht laden. Wähl es bitte aus deiner Mediathek.';
   if (m.contains('name_reserved')) return 'Dieser Name ist reserviert. Nimm bitte einen anderen.';
   if (m.contains('Tageslimit')) return 'Tageslimit erreicht. Morgen geht es weiter.';
-  return 'Das hat nicht geklappt.';
+  return 'Das hat nicht geklappt. Versuch es gleich nochmal.';
 }
-
 
 /// Feste Höhe, die mit der Schriftgröße (Dynamic Type) mitwächst.
 double textScaled(BuildContext context, double h) => h * MediaQuery.textScalerOf(context).scale(16) / 16;
@@ -742,4 +970,54 @@ class WhenPill extends StatelessWidget {
           if (w != null) onChanged(w);
         },
       );
+}
+
+/// „Bin dabei“ → „Dabei ✓“ springt kurz auf: der kleine Erleb-Moment beim Mitmachen.
+Widget joinPop(bool joined, Widget child) => AnimatedSwitcher(
+      duration: const Duration(milliseconds: 420),
+      switchInCurve: Curves.elasticOut,
+      transitionBuilder: (c, a) => ScaleTransition(scale: Tween(begin: 0.6, end: 1.0).animate(a), child: FadeTransition(opacity: a, child: c)),
+      child: KeyedSubtree(key: ValueKey(joined), child: child),
+    );
+
+/// Höhe der Statusleiste (Uhrzeit, Notch). Auch dann richtig, wenn eine
+/// Route das Padding entfernt hat (z. B. aus einem Blatt geöffnet).
+double safeTop(BuildContext context) {
+  final mq = MediaQuery.paddingOf(context).top;
+  final view = View.of(context);
+  final raw = view.viewPadding.top / view.devicePixelRatio;
+  return mq > raw ? mq : raw;
+}
+
+/// Unscharfer Streifen hinter der Statusleiste (wie in der Claude-App),
+/// sobald Inhalt darunter scrollt. [show] blendet ihn weich ein.
+class StatusBarBlur extends StatelessWidget {
+  const StatusBarBlur({super.key, required this.show, this.extra = 0});
+  final bool show;
+
+  /// Zusätzliche Höhe unter der Statusleiste (z. B. für schwebende Knöpfe).
+  final double extra;
+
+  @override
+  Widget build(BuildContext context) {
+    final h = safeTop(context) + extra;
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      height: h,
+      child: IgnorePointer(
+        child: AnimatedOpacity(
+          opacity: show ? 1 : 0,
+          duration: const Duration(milliseconds: 200),
+          child: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+              child: ColoredBox(color: Colors.white.withValues(alpha: 0.72)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

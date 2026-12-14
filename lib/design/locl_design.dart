@@ -13,6 +13,7 @@ export 'widgets/locl_list_cover.dart';
 export 'widgets/locl_section_label.dart';
 export 'widgets/locl_spot_card.dart';
 export 'widgets/locl_tab_bar.dart';
+export 'widgets/liquid_glass.dart';
 export 'widgets/dale_wordmark.dart';
 export 'widgets/pressable.dart';
 export 'widgets/net_image.dart';

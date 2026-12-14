@@ -9,6 +9,7 @@ import 'home_screen.dart';
 import 'groups_screen.dart';
 import 'lists_screen.dart';
 import 'profile_screen.dart';
+import '../widgets/coach.dart';
 
 /// Die vier Tabs neben dem Kamera-Knopf.
 enum ShellTab { home, discover, community, profile }
@@ -38,8 +39,14 @@ class ShellScreenState extends State<ShellScreen> {
   /// Beim Runterscrollen wird die Leiste kleiner, beim Hochscrollen wieder groß.
   bool _small = false;
 
+  int get tab => _tab;
+
+  /// Tabs werden erst beim ersten Öffnen gebaut (und laden erst dann).
+  late final Set<int> _seen = {_tab};
+
   void selectTab(int i) => setState(() {
         _tab = i;
+        _seen.add(i);
         _small = false;
       });
 
@@ -84,7 +91,11 @@ class ShellScreenState extends State<ShellScreen> {
         Positioned.fill(
           child: NotificationListener<ScrollUpdateNotification>(
             onNotification: _onScroll,
-            child: IndexedStack(index: _tab, children: _pages),
+            child: PauseWhenCovered(
+              child: IndexedStack(index: _tab, children: [
+                for (final (i, p) in _pages.indexed) _seen.contains(i) ? StoreGate(active: i == _tab, child: p) : const SizedBox.shrink(),
+              ]),
+            ),
           ),
         ),
         if (!keyboard)
@@ -96,17 +107,21 @@ class ShellScreenState extends State<ShellScreen> {
             bottom: (_small || (homeMapOpen.value && _tab == 0) ? 8 : 14) + MediaQuery.paddingOf(context).bottom * 0.5,
             child: ValueListenableBuilder<bool>(
               valueListenable: homeMapOpen,
-              builder: (_, map, __) => LoclTabBar(
+              builder: (_, map, __) => TourTarget(id: 'tabs', child: LoclTabBar(
                 // Auf der Karte automatisch klein (mehr Platz für die Karte).
                 small: _small || (map && _tab == 0),
-                items: LoclTabBar.defaultItems,
+                items: [
+                  for (final (i, it) in LoclTabBar.defaultItems.indexed)
+                    // Community-Punkt: jemand fragt für dein Gesuch an.
+                    i == 2 && context.store.openRequests > 0 ? LoclTabItem(icon: it.icon, label: it.label, dot: true) : it,
+                ],
                 currentIndex: _tab,
                 onTap: (i) {
                   HapticFeedback.selectionClick();
                   selectTab(i);
                 },
                 onCenter: () => LoclRoutes.camera(context),
-              ),
+              )),
             ),
           ),
       ]),

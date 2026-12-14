@@ -10,6 +10,8 @@ type Msg = { title: string; body: string; data: Record<string, string> };
 
 // Einladungen tragen am Ende "⟦spot:<id>|<zeit>⟧": nicht im Push zeigen.
 function plain(body: string): string {
+  if (/⟦item:event\|[^⟧]*⟧/.test(body)) { const t = body.replace(/\n?⟦item:[^⟧]*⟧/, "").trim(); return t ? `Event geteilt: ${t}` : "Hat ein Event geteilt"; }
+  if (/⟦item:meetup\|[^⟧]*⟧/.test(body)) { const t = body.replace(/\n?⟦item:[^⟧]*⟧/, "").trim(); return t ? `Aktivität vorgeschlagen: ${t}` : "Hat eine Aktivität vorgeschlagen"; }
   if (!/⟦spot:[^⟧]*⟧/.test(body)) return body;
   const t = body.replace(/\n?⟦spot:[^⟧]*⟧/, "").trim();
   if (/⟦spot:[^|⟧]+\|tipp⟧/.test(body)) return t ? `📍 Spot-Tipp: ${t}` : "📍 Hat einen Spot geteilt";
@@ -47,7 +49,8 @@ async function apnsJwt(): Promise<string | null> {
 const CATEGORY: Record<string, string> = {
   dm: "messages", dm_request: "messages", meetup_msg: "messages",
   meetup_join: "activity", meetup_reminder: "activity", meetup_after: "activity", weekend: "activity",
-  follow: "follows", nearby: "nearby",
+  follow: "follows", nearby: "nearby", activity_nearby: "nearby",
+  gesuch_request: "activity", gesuch_accepted: "activity",
 };
 
 // Eigene Einstellungen: Kategorie aus oder Ruhezeit -> kein Push. Fehlt die Tabelle, wird gesendet.
@@ -73,6 +76,13 @@ async function sendTo(userId: string, kind: string, msg: Msg, ref?: string) {
   if (kind !== "selftest" && !(await allowed(userId, kind))) return 0;
   const { data: devices } = await db.from("push_devices").select("token").eq("user_id", userId);
   if (!devices?.length) return 0;
+  // Belal 14.12.: Zahl am App-Icon = ungelesene Chats + offene Gesuch-Anfragen.
+  let badge: number | undefined;
+  try {
+    const { data: b } = await db.rpc("badge_count", { p_user: userId });
+    const row = Array.isArray(b) ? b[0] : b;
+    if (row) badge = Number(row.chats ?? 0) + Number(row.requests ?? 0);
+  } catch (_) { /* ohne Zahl senden */ }
   const jwt = await apnsJwt();
   if (!jwt) {
     console.log("push: APNS-Schlüssel fehlt noch");
@@ -89,7 +99,7 @@ async function sendTo(userId: string, kind: string, msg: Msg, ref?: string) {
         "apns-priority": "10",
         "content-type": "application/json",
       },
-      body: JSON.stringify({ aps: { alert: { title: msg.title, body: msg.body }, sound: "default" }, ...msg.data }),
+      body: JSON.stringify({ aps: { alert: { title: msg.title, body: msg.body }, sound: "default", ...(badge != null ? { badge } : {}) }, ...msg.data }),
     });
     if (res.ok) sent++;
     else {
@@ -184,10 +194,54 @@ async function cron() {
       const p = await person(u);
       if (!p || p.is_demo) continue;
       await sendTo(u, "weekend", {
-        title: "Dein Wochenende",
-        body: "5 Ideen aus deinen Gruppen und Interessen. Schau rein, wer mitkommt.",
+        title: "Am Wochenende was vor?",
+        body: "5 Aktivitäten, die zu dir passen. Schau, wer mitkommt.",
         data: { type: "weekend" },
       });
+    }
+  }
+  // 4) Neue offene Aktivität in der Nähe, die zu deinen Interessen passt (Texte-Review 13.12.).
+  //    Höchstens einmal am Tag pro Person, nur Aktivitäten ohne Gruppe, nicht von Demo-Bots.
+  const { data: fresh } = await db.from("meetups")
+    .select("id, host_id, activity, starts_at, spot_id, area_lat, area_lng, spots_needed")
+    .is("group_id", null).gte("created_at", iso(-10)).gt("expires_at", iso(0));
+  if (fresh?.length) {
+    const since = new Date(now - 3 * 3600 * 1000).toISOString();
+    const { data: devs } = await db.from("push_devices").select("user_id, last_lat, last_lng")
+      .gte("seen_at", since).not("last_lat", "is", null);
+    for (const m of fresh) {
+      if (!m.activity) continue;
+      const host = await person(m.host_id);
+      if (!host || host.is_demo) continue;
+      let lat = m.area_lat as number | null, lng = m.area_lng as number | null;
+      if (m.spot_id) {
+        const { data: sp } = await db.from("spots").select("lat, lng").eq("id", m.spot_id).maybeSingle();
+        if (sp?.lat) { lat = sp.lat; lng = sp.lng; }
+      }
+      if (lat == null || lng == null) continue;
+      const { count: going } = await db.from("meetup_joins").select("user_id", { count: "exact", head: true })
+        .eq("meetup_id", m.id).eq("status", "going");
+      const left = m.spots_needed != null ? Math.max(0, m.spots_needed - (going ?? 0)) : null;
+      if (left === 0) continue;
+      const act = String(m.activity).toLowerCase();
+      const done = new Set<string>();
+      for (const d of devs ?? []) {
+        const u = d.user_id as string;
+        if (u === m.host_id || done.has(u)) continue;
+        if (km(d.last_lat, d.last_lng, lat, lng) > 2) continue;
+        const { data: prof } = await db.from("profiles").select("interests").eq("id", u).maybeSingle();
+        const ints = ((prof?.interests ?? []) as string[]).map((x) => x.toLowerCase());
+        if (!ints.some((i) => i.length > 2 && act.includes(i))) continue;
+        if (await recently(u, "activity_nearby", 24 * 60)) continue;
+        if (await blocked(u, m.host_id)) continue;
+        done.add(u);
+        const at = m.starts_at ? ` um ${berlin(new Date(m.starts_at), { hour: "2-digit", minute: "2-digit" })}` : "";
+        await sendTo(u, "activity_nearby", {
+          title: `${nameOf(host)} startet ${m.activity}${at}`,
+          body: left != null ? `Noch ${left} ${left === 1 ? "Platz" : "Plätze"} frei. Kommst du mit?` : "Kommst du mit?",
+          data: { type: "meetup", id: m.id },
+        }, m.id);
+      }
     }
   }
 }
@@ -197,10 +251,31 @@ async function cron() {
 async function handle(type: string, r: any) {
   switch (type) {
     case "meetup_joins": {
-      if (r.status === "interested") return;
-      const { data: m } = await db.from("meetups").select("id, host_id, activity, note").eq("id", r.meetup_id).maybeSingle();
+      if (r.status !== "going" && r.status !== "requested") return;
+      const { data: m } = await db.from("meetups").select("id, host_id, activity, note, kind").eq("id", r.meetup_id).maybeSingle();
       if (!m || m.host_id === r.user_id) return;
       if (await blocked(m.host_id, r.user_id)) return;
+      const what = m.activity ?? (m.note ? String(m.note).slice(0, 60) : null);
+      // Gesuch: jemand fragt an -> an Ersteller.
+      if (r.status === "requested") {
+        if (r.old_status === "requested") return;
+        const p = await person(r.user_id);
+        return sendTo(m.host_id, "gesuch_request", {
+          title: `${nameOf(p)} möchte mitmachen`,
+          body: what ? `Bei deinem Gesuch: ${what}. Annehmen oder ablehnen?` : "Bei deinem Gesuch. Annehmen oder ablehnen?",
+          data: { type: "meetup", id: m.id },
+        }, `${m.id}:${r.user_id}`);
+      }
+      // Ersteller hat angenommen -> an die Person.
+      if (r.old_status === "requested") {
+        const h = await person(m.host_id);
+        return sendTo(r.user_id, "gesuch_accepted", {
+          title: "Du bist dabei",
+          body: `${nameOf(h)} hat dich angenommen${what ? ` (${what})` : ""}. Schreibt euch zusammen.`,
+          data: { type: "meetup_chat", id: m.id },
+        }, m.id);
+      }
+      if (r.old_status === "going") return;
       const p = await person(r.user_id);
       return sendTo(m.host_id, "meetup_join", {
         title: `${nameOf(p)} kommt mit`,
@@ -230,9 +305,11 @@ async function handle(type: string, r: any) {
       if (await blocked(r.follower_id, r.followee_id)) return;
       if (await recently(r.followee_id, "follow", 24 * 60, r.follower_id)) return;
       const mutual = await follows(r.followee_id, r.follower_id);
+      // Belal 14.12.: "folgt dir" nur in der Glocke, Push nur bei "Ihr seid jetzt Freunde".
+      if (!mutual) return;
       return sendTo(r.followee_id, "follow", {
         title: mutual ? `Ihr seid jetzt Freunde` : `${nameOf(p)} folgt dir jetzt`,
-        body: mutual ? `Du siehst jetzt, wo ${nameOf(p)} unterwegs ist.` : "Folg zurück, dann seht ihr, wo ihr unterwegs seid.",
+        body: mutual ? `Du siehst jetzt, was ${nameOf(p)} vorhat.` : "Folg zurück, dann seid ihr Freunde.",
         data: { type: "person", id: r.follower_id },
       }, r.follower_id);
     }
@@ -282,7 +359,7 @@ async function handle(type: string, r: any) {
         if (done.has(d.user_id)) continue;
         const dist = km(d.last_lat, d.last_lng, spot.lat, spot.lng);
         if (dist > 2) continue;
-        if (await recently(d.user_id, "nearby", 60)) continue;
+        if (await recently(d.user_id, "nearby", 24 * 60)) continue; // höchstens 1 pro Tag
         done.add(d.user_id);
         await sendTo(d.user_id, "nearby", {
           title: `${nameOf(p)} hat in deiner Nähe gepostet`,

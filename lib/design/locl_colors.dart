@@ -9,6 +9,8 @@ class LoclColors {
 
   static const pink = Color(0xFFC8466E); // Beere: Aktionen, Buttons, Live
   static const hotPink = Color(0xFFE07A9A); // helleres Beere: Story-Ringe, Akzente
+  static const activity = Color(0xFF7B5CD6); // Lila: Aktivitäten auf Karte und Karten (Belal 14.12.)
+  static const activitySoft = Color(0xFFEFEAFB);
   static const sun = Color(0xFFF2C255); // Kaffee, Frühstück
   static const violet = Color(0xFF7564D8); // KI, Abend, Bars
   static const mint = Color(0xFF3FB993); // Natur, Märkte, bestätigt
@@ -31,12 +33,18 @@ class LoclColors {
   static Color get white => dark ? const Color(0xFF0B0B0B) : const Color(0xFFFFFFFF); // Hintergrund
   static Color get lilac => dark ? const Color(0xFF232326) : const Color(0xFFF0F0F0); // weiche Buttons, Tracks
   static Color get line => dark ? const Color(0xFF262626) : const Color(0xFFEAEAEA); // Rahmen
+  /// Karten, Menüs, Blätter: weiß, im Dunkelmodus dunkelgrau (Belal 14.12.: im
+  /// Dunkelmodus nirgends weiße Flächen).
+  static Color get card => dark ? const Color(0xFF1C1C1E) : const Color(0xFFFFFFFF);
   /// Immer weiß, z. B. Text auf Pink.
   static const pureWhite = Color(0xFFFFFFFF);
 
   // Helle Avatar-Hintergründe. Im Dunkelmodus gedämpft (Belal 13.12.:
   // sonst zu großer Kontrast zum schwarzen Hintergrund).
   static Color get blush => soft(const Color(0xFFFFD6E4));
+  /// Eigene Chat-Nachrichten: helles Beere statt kräftigem Pink (Belal 14.12.),
+  /// Text bleibt Tinte.
+  static Color get myBubble => dark ? const Color(0xFF4A2231) : const Color(0xFFF9DCE6);
   static Color get butter => soft(const Color(0xFFFFF0C2));
   static Color get ice => soft(const Color(0xFFCFEFFF));
   static Color get mintLight => soft(const Color(0xFFD9F7EC));

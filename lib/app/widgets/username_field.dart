@@ -13,7 +13,7 @@ String usernameReason(String code) => switch (code) {
       'taken' => 'Schon vergeben.',
       'held' => 'Dieser Name war gerade noch vergeben und ist 14 Tage gesperrt.',
       'wait' => 'Du kannst deinen Nutzernamen nur alle 30 Tage ändern.',
-      _ => 'Das hat nicht geklappt.',
+      _ => 'Das hat nicht geklappt. Versuch es gleich nochmal.',
     };
 
 /// Übersetzt einen Fehler aus der Datenbank (username_taken usw.) in Text.

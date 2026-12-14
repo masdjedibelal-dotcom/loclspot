@@ -5,7 +5,13 @@ import '../locl_colors.dart';
 /// Netzbild mit Cache auf dem Gerät und sanftem Einblenden. Solange es lädt,
 /// liegt ein ruhiger Schimmer darunter, damit nichts "nachploppt".
 class NetImage extends StatelessWidget {
-  const NetImage(this.url, {super.key, this.fit, this.width, this.height, this.alignment = Alignment.center, this.errorBuilder});
+  const NetImage(this.url, {super.key, this.fit, this.width, this.height, this.alignment = Alignment.center, this.errorBuilder, this.shimmer = true});
+
+  /// Für Bildwechsel über einem anderen Bild: ohne Lade-Schimmer.
+  final bool shimmer;
+
+  /// Zum Vorladen (precacheImage) mit demselben Cache.
+  static ImageProvider provider(String url) => CachedNetworkImageProvider(url);
   final String url;
   final BoxFit? fit;
   final double? width;
@@ -34,7 +40,7 @@ class NetImage extends StatelessWidget {
       memCacheWidth: target,
       fadeInDuration: const Duration(milliseconds: 180),
       fadeOutDuration: Duration.zero,
-      placeholder: (_, __) => const Shimmer(),
+      placeholder: (_, __) => shimmer ? const Shimmer() : const SizedBox.shrink(),
       errorWidget: (c, _, e) => errorBuilder?.call(c, e, null) ?? const SizedBox(),
     );
   }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
 import '../data/interests.dart';
 import '../data/models.dart';
@@ -20,17 +21,19 @@ class GroupsScreen extends StatefulWidget {
   /// Im Community-Tab: ohne eigene Kopfzeile.
   final bool embedded;
 
+  /// Belal 14.12.: Gruppen legt zum Start nur dale an (kein Wildwuchs).
+  /// Nutzer schlagen eine Gruppe vor, dale entscheidet.
   static Future<void> create(BuildContext context) async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um eine Gruppe zu gründen.')) return;
+    if (!await ensureSignedIn(context)) return;
     if (!context.mounted) return;
     final r = await showTextPrompt(context,
-        title: 'Neue Gruppe', label: 'Name', hint: 'z. B. Laufen am Isarufer', secondLabel: 'Worum geht es? (optional)', action: 'Gruppe gründen');
+        title: 'Gruppe vorschlagen', label: 'Name', hint: 'z. B. Laufen am Fluss', secondLabel: 'Worum soll es gehen?', action: 'Vorschlagen');
     if (r == null || !context.mounted) return;
     try {
-      final g = await context.store.createGroup(r.$1, about: r.$2.isEmpty ? null : r.$2);
-      if (context.mounted) LoclRoutes.group(context, g);
+      await context.store.api.sendFeedback('idea', 'Gruppe vorschlagen: ${r.$1}${r.$2.isEmpty ? '' : ' – ${r.$2}'}');
+      if (context.mounted) showLoclSnack(context, 'Danke! Wir schauen uns deinen Vorschlag an.');
     } catch (_) {
-      if (context.mounted) showLoclSnack(context, 'Die Gruppe konnte nicht angelegt werden.');
+      if (context.mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
 
@@ -134,7 +137,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
           height: 32,
           variant: LoclButtonVariant.dark,
           onPressed: () async {
-            if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
+            if (!await ensureSignedIn(context)) return;
             if (context.mounted) await context.store.toggleMember(g);
             _loadRec();
           },
@@ -143,10 +146,13 @@ class _GroupsScreenState extends State<GroupsScreen> {
     final list = RefreshIndicator(
       color: LoclColors.pink,
       onRefresh: () async {
+        CachedClient.fresh();
         await store.signedInChanged();
         await _loadRec();
       },
       child: ListView(padding: EdgeInsets.fromLTRB(0, embedded ? 8 : 0, 0, tabBarSpace(context)), children: [
+        // Belal 14.12.: Kopf scrollt mit, fest ist nur der Mini-Kopf im Home.
+        if (!embedded) const TabHeader(title: 'Community'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -164,7 +170,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             ),
             label('Deine Gruppen'),
             if (mine.isEmpty)
-              EmptyCard(icon: DaleIcons.groups, title: 'Noch in keiner Gruppe', action: 'Gruppe gründen', onAction: () => create(context))
+              const EmptyCard(icon: DaleIcons.groups, title: 'Tritt einer Gruppe bei und finde Leute, die das Gleiche mögen.')
             else if (mineShown.isEmpty)
               EmptyLine('Keine deiner Gruppen passt zu „$_filter“'),
             for (final g in mineShown)
@@ -195,34 +201,38 @@ class _GroupsScreenState extends State<GroupsScreen> {
             if (more.isNotEmpty || (fits.isEmpty && mineShown.isEmpty)) ...[
               label('In deiner Nähe'),
               if (more.isEmpty)
-                EmptyCard(
-                    title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Gerade keine Gruppen zu „$_filter“',
-                    action: 'Gruppe gründen',
-                    onAction: () => create(context)),
+                EmptyCard(title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Keine Gruppen zu „$_filter“'),
               for (final g in more)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: _NearGroupRow(group: g, theme: _theme(g), meta: _meta(g), join: join(g)),
                 ),
             ],
+            // Belal 14.12.: "Gruppe vorschlagen" klar als Abbinder ganz unten.
+            Padding(
+              padding: const EdgeInsets.only(top: 28),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
+                decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(22)),
+                child: Column(children: [
+                  DaleIcon(DaleIcons.groups, size: 30, color: LoclColors.ink),
+                  const SizedBox(height: 8),
+                  Text('Fehlt dir eine Gruppe?', textAlign: TextAlign.center, style: LoclType.heading.copyWith(fontSize: 18)),
+                  const SizedBox(height: 4),
+                  Text('Sag uns, was du gern mit anderen machen würdest. Wir legen die Gruppe an.',
+                      textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 14)),
+                  const SizedBox(height: 4),
+                  AllLink(label: 'Gruppe vorschlagen', onPressed: () => create(context)),
+                ]),
+              ),
+            ),
           ]),
         ),
       ]),
     );
     // Community = nur Gruppen (Aktivitäten stehen im Home-Feed).
-    final body = Column(children: [
-      if (!embedded)
-        TabHeader(title: 'Community', actions: [
-          RoundIconButton(
-            icon: Icons.group_add_outlined,
-            label: 'Gruppe gründen',
-            background: LoclColors.ink,
-            foreground: LoclColors.white,
-            onPressed: () => create(context),
-          ),
-        ]),
-      Expanded(child: list),
-    ]);
+    final body = Column(children: [Expanded(child: list)]);
     if (embedded) return body;
     return Scaffold(
       backgroundColor: LoclColors.white,
@@ -298,23 +308,6 @@ class _MyGroupCard extends StatelessWidget {
               ),
             ),
             Positioned(
-              top: 10,
-              right: 10,
-              child: Semantics(
-                button: true,
-                label: 'Chat',
-                child: Pressable(
-                  onTap: () => LoclRoutes.groupChat(context, group),
-                  child: Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.92), shape: BoxShape.circle),
-                    child: const DaleIcon(DaleIcons.chat, size: 18, color: Color(0xFF111111)),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
               left: 14,
               right: 14,
               bottom: 12,
@@ -348,7 +341,7 @@ class _MyGroupCard extends StatelessWidget {
                             Icon(activityIcon(next.activity ?? ''), size: 14, color: const Color(0xFF111111)),
                             const SizedBox(width: 5),
                             Flexible(
-                              child: Text(meetupWhen(next, store.now).replaceFirst('Um ', ''),
+                              child: Text(meetupWhen(next, store.now),
                                   maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 12, color: const Color(0xFF111111))),
                             ),
                           ]),
@@ -380,8 +373,8 @@ class _FitGroupCard extends StatelessWidget {
     return SizedBox(
       width: 220,
       child: Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: const BorderSide(color: Color(0xFFEAEAEA))),
+        color: LoclColors.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: LoclColors.line)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => LoclRoutes.group(context, group),
@@ -399,7 +392,7 @@ class _FitGroupCard extends StatelessWidget {
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14)),
                 const SizedBox(height: 2),
-                Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
                 const SizedBox(height: 2),
                 Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: fg)),
                 const SizedBox(height: 8),
@@ -423,8 +416,8 @@ class _NearGroupRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFFEAEAEA))),
+        color: LoclColors.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: LoclColors.line)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => LoclRoutes.group(context, group),
@@ -436,7 +429,7 @@ class _NearGroupRow extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14)),
-                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
                 ]),
               ),
               const SizedBox(width: 8),

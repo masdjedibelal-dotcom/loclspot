@@ -30,7 +30,10 @@ class ShareLinks {
     // dale://a/<id> hat "a" als Host.
     if (u.scheme == 'dale' && u.host.isNotEmpty) seg.insert(0, u.host);
     if (seg.length >= 2 && seg[0] == 'a') return {'type': 'meetup', 'id': seg[1]};
-    if (seg.length == 1 && seg[0].startsWith('@') && seg[0].length > 1) return {'type': 'username', 'name': seg[0].substring(1)};
+    if (seg.length == 1 && seg[0].startsWith('@') && seg[0].length > 1) {
+      final i = u.queryParameters['i'];
+      return {'type': 'username', 'name': seg[0].substring(1), if (i != null && i.isNotEmpty) 'invite': i};
+    }
     if (seg.length >= 2 && seg[0] == 'u') return {'type': 'username', 'name': seg[1]};
     return null;
   }

@@ -1,7 +1,7 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/push.dart';
 import '../data/start_areas.dart';
@@ -9,10 +9,13 @@ import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import 'moment_viewer.dart' show momentHeroTag;
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/invite.dart';
 import '../widgets/meetup_card.dart';
+import '../widgets/coach.dart';
 import '../widgets/home_parts.dart';
 import '../widgets/spot_map.dart';
 import 'meetups_screen.dart';
@@ -39,16 +42,23 @@ final homeMapOpen = ValueNotifier<bool>(false);
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _feed = true;
+  bool _tourAsked = false;
   HomeFilter _filter = HomeFilter.forYou;
   bool _newArea = false;
   String? _focus;
 
   /// Orte der Mini-Karte im Feed; die große Karte zeigt sie zuerst.
-  List<String> _miniIds = const [];
+  // Belal 14.12.: die Orts-Karten unter der Mini-Karte (max 5) und der zuletzt
+  // angetippte Ort, der auf der Mini-Karte markiert wird.
+  List<String> _cardIds = const [];
+  List<String> _homeIds = const [];
+  String? _miniSel;
 
   /// Karussell wird gerade an die sichtbaren Pins angepasst (kein Wisch).
   bool _syncingPages = false;
   final _pages = PageController(viewportFraction: 0.8);
+  // Belal 14.12.: Karussell unter der Mini-Karte rastet ein wie auf der großen Karte.
+  final _miniPages = PageController(viewportFraction: 0.78);
 
   /// Spots, die gerade als Pin auf der Karte stehen (Reihenfolge der Karte).
   List<String>? _shown;
@@ -76,11 +86,96 @@ class _HomeScreenState extends State<HomeScreen> {
       _loadReach();
     });
     _scroll.addListener(_maybeMore);
+    _scroll.addListener(() {
+      // Belal 14.12.: ab den Momenten ein kleiner fester Kopf (Ort + Momente).
+      final stuck = _scroll.hasClients && _scroll.offset > 260;
+      if (stuck != _stuck) setState(() => _stuck = stuck);
+    });
+  }
+
+  bool _stuck = false;
+
+  /// Kleiner fester Kopf beim Scrollen: links der Ort, rechts kleine Momente.
+  Widget _stickyHead(String? district, double top) {
+    final store = context.store;
+    final ms = [...store.moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final spotIds = <String>[];
+    final firsts = <LoclMoment>[];
+    for (final m in ms) {
+      if (spotIds.contains(m.spotId)) continue;
+      spotIds.add(m.spotId);
+      firsts.add(m);
+    }
+    final show = firsts.take(4).toList();
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: 0,
+      child: IgnorePointer(
+        ignoring: !_stuck,
+        child: AnimatedSlide(
+          offset: _stuck ? Offset.zero : const Offset(0, -0.3),
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          child: AnimatedOpacity(
+            opacity: _stuck ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: ClipRect(
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                child: Container(
+                  color: LoclColors.cream.withValues(alpha: 0.82),
+                  padding: EdgeInsets.fromLTRB(16, top + 6, 12, 8),
+                  child: Row(children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => _scroll.animateTo(0, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic),
+                        child: Row(children: [
+                          const LiveDot(size: 8, gradient: true),
+                          const SizedBox(width: 8),
+                          Flexible(
+                            child: Text(district ?? 'deiner Nähe',
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 17, height: 1.1)),
+                          ),
+                        ]),
+                      ),
+                    ),
+                    for (final (i, m) in show.indexed)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: GestureDetector(
+                          onTap: () => LoclRoutes.moments(context, spotIds, start: i),
+                          child: Container(
+                            width: 34,
+                            height: 34,
+                            padding: const EdgeInsets.all(2),
+                            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LoclColors.gradient),
+                            child: Container(
+                              padding: const EdgeInsets.all(1.5),
+                              decoration: BoxDecoration(shape: BoxShape.circle, color: LoclColors.cream),
+                              child: ClipOval(
+                                child: m.mediaUrl != null && !m.isVideo
+                                    ? NetImage(m.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => personAvatarOf(m.author, size: 28))
+                                    : personAvatarOf(m.author, size: 28),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   void dispose() {
     _pages.dispose();
+    _miniPages.dispose();
     _scroll.dispose();
     homeMapOpen.value = false;
     super.dispose();
@@ -98,7 +193,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _maybeMore() {
     if (!_scroll.hasClients) return;
     if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 700) {
-      final total = _acts(LiveNow(context.store)).length;
+      final total = _acts(LiveNow.of(context.store)).length;
       if (_actCount < total) setState(() => _actCount += 8);
     }
   }
@@ -110,7 +205,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// "Bist du gerade bei …?" als kleines Blatt von unten (Belal 13.12.),
   /// nicht mehr als Banner. Höchstens einmal pro Ort und Sitzung.
   void _maybeAskHere(LiveNow live) {
-    if (!HomeScreen.askHere || _hereOpen || context.store.loading) return;
+    if (!HomeScreen.askHere || _hereOpen || context.store.loading || Tour.busy) return;
     final here = _hereSpot();
     if (here == null) return;
     _hereOpen = true;
@@ -169,7 +264,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _spotOk(LoclSpot s, LiveNow live) {
     final store = context.store;
     final here = [
-      for (final m in store.meetups)
+      for (final m in store.feedMeetups)
         if (m.spotId == s.id) m
     ];
     return switch (_filter) {
@@ -180,33 +275,6 @@ class _HomeScreenState extends State<HomeScreen> {
       HomeFilter.alone => here.any((m) => !m.isFull) || live.present(s.id) >= 3,
     };
   }
-
-  Widget _filterRow(LiveNow live, {bool glass = false}) => SizedBox(
-        height: 36,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          children: [
-            // Belal 13.12. abends: nur Für dich, Freunde, Heute. "Gruppen" und
-            // "Allein hin" ergeben bei "jetzt und in der Nähe" keinen Sinn.
-            for (final f in const [HomeFilter.forYou, HomeFilter.withFriends, HomeFilter.today])
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FilterPill(
-                  label: f.label,
-                  icon: f.icon,
-                  iconOnly: glass,
-                  glass: glass,
-                  selected: _filter == f,
-                  onTap: () => setState(() {
-                    _filter = f;
-                    _actCount = 8;
-                  }),
-                ),
-              ),
-          ],
-        ),
-      );
 
   /// EINE Regel für Feed und Karte: welche Spots überhaupt in Frage kommen
   /// (Filter, Name bekannt, keine Ketten/Fast Food, keine Kinos ohne Grund).
@@ -226,7 +294,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Orte für "Was geht gerade?" mit Stufenleiter, damit es nie leer ist:
   /// 1. Orte mit Grund im Umkreis, 2. Umkreis auf 5 km, 3. beste Orte
-  /// (eigene Bewertung, offen, keine Ketten) mit "Starte hier was".
+  /// (eigene Bewertung, offen, keine Ketten) mit kleinem Plus (K4).
   (List<LoclSpot>, String?, Set<String>) _places(LiveNow live) {
     double d(LoclSpot s) => s.distanceKm ?? 99;
     final pool = _pool(live);
@@ -248,11 +316,13 @@ class _HomeScreenState extends State<HomeScreen> {
       // Belal 13.12.: Dinge, die man machen kann, passend zur Uhrzeit.
       double fit(LoclSpot s) => s.doFit(hour);
 
-      final extra = pool.where((s) => !list.contains(s) && !s.isVenue && d(s) <= (_radius < 1.6 ? 1.6 : _radius) && s.info?.openNow != false).toList()
+      final extra = pool
+          .where((s) => !list.contains(s) && !s.isVenue && !s.needsLife && d(s) <= (_radius < 1.6 ? 1.6 : _radius) && s.info?.openNow != false)
+          .toList()
         ..sort((a, b) => (spotQuality(b) + fit(b) + context.store.daleScore(b) * 0.3).compareTo(spotQuality(a) + fit(a) + context.store.daleScore(a) * 0.3));
       // Zu wenig offen in Reichweite: bis 3 km und auch gerade geschlossene.
       if (extra.length < 10 - list.length) {
-        final more = pool.where((s) => !list.contains(s) && !extra.contains(s) && !s.isVenue && d(s) <= 3).toList()
+        final more = pool.where((s) => !list.contains(s) && !extra.contains(s) && !s.isVenue && !s.needsLife && d(s) <= 3).toList()
           ..sort((a, b) => (spotQuality(b) + fit(b) - d(b) * 0.5).compareTo(spotQuality(a) + fit(a) - d(a) * 0.5));
         extra.addAll(more);
       }
@@ -260,7 +330,7 @@ class _HomeScreenState extends State<HomeScreen> {
         best.add(s.id);
       }
       list = [...list, ...extra.take(10 - list.length)];
-      if (list.length == best.length && list.isNotEmpty) note = 'Grad ruhig hier. Diese Orte sind beliebt und jetzt offen.';
+      if (list.length == best.length && list.isNotEmpty) note = 'Gerade ruhig, aber diese Spots haben offen.';
     }
     return (list.take(12).toList(), note, best);
   }
@@ -272,7 +342,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final store = context.store;
     final now = store.now;
     final list = [
-      for (final m in store.meetups)
+      for (final m in store.feedMeetups)
         if (!m.isFull && !store.joinedMeetup(m) && _meetupOk(m) && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))) m
     ]..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
     final out = <LoclMeetup>[];
@@ -296,11 +366,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final out = <(DateTime, TickerItem)>[];
     String ago(DateTime t) {
       final m = now.difference(t).inMinutes;
+      // K3: kurz wie bei Instagram ("5 Min."), das "vor" steckt im Kontext.
       return m < 1
-          ? 'gerade'
+          ? 'jetzt'
           : m < 60
-              ? 'vor $m Min.'
-              : 'vor ${m ~/ 60} Std.';
+              ? '$m Min.'
+              : '${m ~/ 60} Std.';
     }
 
     final seen = <String>{};
@@ -310,19 +381,15 @@ class _HomeScreenState extends State<HomeScreen> {
       if (now.difference(m.createdAt).inMinutes > 360 || !seen.add(m.author.id)) continue;
       final s = store.spot(m.spotId);
       if (s == null || !s.hasName) continue;
-      // Belal 13.12.: Profilbild + "chillt gerade bei …" statt "Neuer Moment".
-      const verbs = ['ist gerade bei', 'chillt gerade bei', 'hat eingecheckt bei'];
-      final verb = s.category == 'cafe'
-          ? 'trinkt Kaffee bei'
-          : s.category == 'sport'
-              ? 'ist beim Sport bei'
-              : verbs[m.id.hashCode.abs() % verbs.length];
+      // K3: Profilbild + Spot + Zeit. Der Name steckt im Bild, das Verb fällt weg
+      // (im Blatt "Gerade passiert" steht der Name davor).
       out.add((
         m.createdAt,
-        TickerItem('$verb ${s.name}', name: m.author.firstName, person: m.author, ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
+        TickerItem('${tickerVibe(s.category, now.hour)} · ${s.name}',
+            name: m.author.firstName, nameInSheetOnly: true, person: m.author, ago: ago(m.createdAt), onTap: () => LoclRoutes.spot(context, s))
       ));
     }
-    for (final m in store.meetups) {
+    for (final m in store.feedMeetups) {
       final t = m.startsAt;
       if (t == null || m.isFull) continue;
       final mins = t.difference(now).inMinutes;
@@ -333,23 +400,23 @@ class _HomeScreenState extends State<HomeScreen> {
               ? '\u201e${m.note!.trim().length > 28 ? '${m.note!.trim().substring(0, 26)}\u2026' : m.note!.trim()}\u201c'
               : 'was')
           : m.activity!;
-      final at = mins < 60 ? 'in $mins Min.' : 'um ${hm(t.toLocal())}';
+      final at = whenText(t, now);
       out.add((
         now.subtract(Duration(minutes: (180 - mins) ~/ 2)),
-        TickerItem('startet $what $at${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
+        TickerItem('startet ${activityEmoji(what)} $what $at${m.spotsLeft != null && m.spotsLeft! <= 2 ? ' · nur noch ${m.spotsLeft} frei' : ''}',
             name: m.host.firstName, person: m.host, onTap: () => showMeetup(context, m))
       ));
     }
     for (final e in store.events) {
       if (!e.isLive(now)) continue;
-      out.add((e.start, TickerItem('Läuft gerade: ${e.title}', icon: DaleIcons.event, onTap: () => LoclRoutes.event(context, e))));
+      out.add((e.start, TickerItem('🎉 Läuft gerade: ${e.title}', icon: DaleIcons.event, onTap: () => LoclRoutes.event(context, e))));
     }
     for (final s in store.located) {
       final w = crowdWord(live.present(s.id), growing: live.growing(s.id));
       if (w != null && s.hasName) {
         out.add((
           now.subtract(const Duration(minutes: 30)),
-          TickerItem(w, name: s.name, image: store.coverFor(s), icon: categoryIcon(s.category), onTap: () => LoclRoutes.spot(context, s))
+          TickerItem('🔥 ${w.toLowerCase()}', name: s.name, image: store.coverFor(s), icon: categoryIcon(s.category), onTap: () => LoclRoutes.spot(context, s))
         ));
       }
     }
@@ -360,7 +427,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     return Scaffold(
       backgroundColor: _feed ? LoclColors.cream : LoclColors.white,
       body: _feed ? _buildFeed(live) : _buildMap(live),
@@ -369,10 +436,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ---------------------------------------------------------------- Kopf
 
-  Widget _iconBadge({required IconData icon, required String label, required int count, required VoidCallback onTap}) =>
+  Widget _iconBadge({required IconData icon, required String label, required int count, required VoidCallback onTap, bool dotOnly = false}) =>
       Stack(clipBehavior: Clip.none, children: [
         RoundIconButton(icon: icon, label: label, onPressed: onTap),
-        if (count > 0)
+        if (count > 0 && dotOnly)
+          Positioned(
+            right: 4,
+            top: 4,
+            child: IgnorePointer(
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 1.5)),
+              ),
+            ),
+          )
+        else if (count > 0)
           Positioned(
             right: 0,
             top: 0,
@@ -390,51 +469,95 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
       ]);
 
-  /// Kopf im Feed: Logo, Glocke (Mitteilungen), Postfach, Schalter.
-  Widget _header() {
+  /// Wie viel gerade um dich los ist (Leute an Orten + frische Momente).
+  static String vibeLine(int score) => score >= 12
+      ? 'Ziemlich viel los hier in'
+      : score >= 5
+          ? 'Einiges los hier in'
+          : score >= 1
+              ? 'Bisschen was los hier in'
+              : 'Gerade ruhig hier in';
+
+  /// Kopf im Feed (Belal 14.12.: keine Bereichs-Überschriften, oben links nur,
+  /// wie viel los ist und wo): Glocke, Postfach, Schalter.
+  Widget _header(LiveNow live, String? district) {
     final store = context.store;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
-      child: Row(children: [
-        const DaleGlyph(size: 28),
-        const SizedBox(width: 4),
-        const Expanded(child: DaleWordmark(size: 26)),
-        _iconBadge(
-          icon: DaleIcons.bell,
-          label: 'Mitteilungen',
-          count: store.newActivity,
-          onTap: () async {
-            if (!await ensureSignedIn(context, reason: 'Melde dich an, um deine Mitteilungen zu sehen.')) return;
-            if (mounted) LoclRoutes.bell(context);
-          },
+    var score = 0;
+    for (final p in live.people.values) {
+      score += p.length;
+    }
+    score += store.moments.where((m) => store.now.difference(m.createdAt).inMinutes < 60).length;
+    // Belal 14.12.: Logo bleibt oben, darunter (vor dem Ticker) wie viel los ist und wo.
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
+        child: Row(children: [
+          const DaleGlyph(size: 28),
+          const SizedBox(width: 4),
+          const Expanded(child: DaleWordmark(size: 26)),
+          _iconBadge(
+            icon: DaleIcons.bell,
+            label: 'Mitteilungen',
+            count: store.newActivity,
+            // Glocke: nur ein Punkt, keine Zahl (Belal 14.12.).
+            dotOnly: true,
+            onTap: () async {
+              if (!await ensureSignedIn(context)) return;
+              if (mounted) LoclRoutes.bell(context);
+            },
+          ),
+          const SizedBox(width: 6),
+          _iconBadge(
+            icon: DaleIcons.chat,
+            label: 'Postfach',
+            count: store.unreadChats,
+            onTap: () async {
+              if (!await ensureSignedIn(context)) return;
+              if (mounted) await LoclRoutes.inbox(context);
+              if (mounted) unawaited(context.store.loadBadge());
+            },
+          ),
+          const SizedBox(width: 8),
+          TourTarget(
+            id: 'map',
+            child: ViewSwitch(feed: _feed, onChanged: _setFeed),
+          ),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 0),
+        child: Semantics(
+          header: true,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+            Text(vibeLine(score), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
+            Text(district ?? 'deiner Nähe', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 24, height: 1.1)),
+          ]),
         ),
-        const SizedBox(width: 6),
-        _iconBadge(
-          icon: DaleIcons.chat,
-          label: 'Postfach',
-          count: 0,
-          onTap: () async {
-            if (!await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu sehen.')) return;
-            if (mounted) LoclRoutes.inbox(context);
-          },
-        ),
-        const SizedBox(width: 8),
-        ViewSwitch(feed: _feed, onChanged: _setFeed),
-      ]),
-    );
+      ),
+    ]);
   }
 
   // ---------------------------------------------------------------- Karte
+
+  /// Pin auf der Mini-Karte: Karussell fährt zur passenden Karte, sonst große Karte.
+  void _miniPick(LoclSpot s) {
+    final i = _cardIds.take(5).toList().indexOf(s.id);
+    if (i < 0 || !_miniPages.hasClients) return _setFeed(false);
+    setState(() => _miniSel = s.id);
+    _miniPages.animateToPage(i, duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic);
+  }
 
   Widget _map(LiveNow live, {required bool mini, EdgeInsets padding = EdgeInsets.zero}) {
     final store = context.store;
     return SpotMap(
       spots: _pool(live),
       pins: live.pins,
+      // Belal 14.12.: Leucht-Flecken nur auf der großen Karte, die Mini-Karte bleibt ruhig.
       heat: store.heat,
+      showHeat: !mini,
       bubbles: [
         if (!mini)
-          for (final m in store.meetups)
+          for (final m in store.feedMeetups)
             if (m.spotId == null && m.areaLat != null && m.areaLng != null && _meetupOk(m))
               MapBubble(
                 id: m.id,
@@ -454,15 +577,17 @@ class _HomeScreenState extends State<HomeScreen> {
       center: (store.lat, store.lng),
       me: store.me,
       myPosition: store.hasLocation ? (store.lat, store.lng) : null,
-      focus: mini ? null : _focus,
-      highlight: mini ? null : (_focus ?? _shown?.firstOrNull),
+      focus: mini ? _miniSel : _focus,
+      highlight: mini ? (_miniSel ?? _cardIds.firstOrNull) : (_focus ?? _shown?.firstOrNull),
       padding: padding,
       // Mini-Karte: die ersten 5 Orte; groß dieselben plus mehr (Belal 13.12.).
       maxPins: mini ? 5 : 14,
-      prefer: mini ? const [] : _miniIds,
+      // Belal 14.12.: Mini-Karte = die 5 Karten im Home, große Karte = alle Orte
+      // aus dem Home zuerst, dann mehr.
+      prefer: mini ? _cardIds : _homeIds,
       animate: !mini,
       searchButton: !mini,
-      onSpotTap: (s) => mini ? _setFeed(false) : _pickSpot(s),
+      onSpotTap: (s) => mini ? _miniPick(s) : _pickSpot(s),
       rank: live.rank,
       onAreaChanged: mini
           ? null
@@ -471,20 +596,28 @@ class _HomeScreenState extends State<HomeScreen> {
               store.exploreArea(la, ln);
             },
       onVisible: mini
-          ? (v) => _miniIds = [for (final s in v) s.id]
+          ? null
           : (v) {
               store.ensureInfo(v.where((s) => !s.hasName).toList());
               store.ensureCovers(v);
               // Karussell = genau die sichtbaren Pins.
-              final ids = v.map((s) => s.id).toList();
               final reset = _newArea;
               _newArea = false;
+              // Belal 14.12.: beim Zurückwischen sprang das Karussell immer ans
+              // Ende, weil der gewählte Ort in der Pin-Liste nach hinten rutschte.
+              // Jetzt bleibt die Reihenfolge stabil, neue Orte kommen hinten dran.
+              final fresh = v.map((s) => s.id).toList();
+              final prev = reset ? const <String>[] : (_shown ?? const <String>[]);
+              // Nichts fällt raus (sonst verrutscht die Seite), erst "Hier schauen" setzt neu.
+              final ids = [...prev, ...fresh.where((x) => !prev.contains(x))].take(24).toList();
               if (_shown?.join(',') == ids.join(',') && !reset) return;
+              final lostFocus = _focus != null && !ids.contains(_focus);
               setState(() {
                 _shown = ids;
                 // Neue Gegend ("Hier schauen"): Karussell zurück auf den ersten Ort.
-                if (reset || (_focus != null && !ids.contains(_focus))) _focus = null;
+                if (reset || lostFocus) _focus = null;
               });
+              if (!reset && !lostFocus) return;
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (!mounted || !_pages.hasClients) return;
                 final i = _focus == null ? 0 : ids.indexOf(_focus!);
@@ -541,9 +674,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ViewSwitch(feed: false, onChanged: _setFeed),
             ]),
           ),
-          const SizedBox(height: 10),
-          _filterRow(live, glass: true),
-          if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: LiveTicker(items: ticker, glass: true)),
+          // Belal 14.12.: Filter Für dich / Freunde / Heute entfernt.
+          if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 10, 14, 0), child: LiveTicker(items: ticker, glass: true)),
         ]),
       ),
       // Unten: Karussell der sichtbaren Orte, synchron mit den Pins.
@@ -560,11 +692,11 @@ class _HomeScreenState extends State<HomeScreen> {
             ]),
           ),
           SizedBox(
-            height: textScaled(context, 112),
+            height: textScaled(context, 134),
             child: cards.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: EmptyCard(title: 'Grad ruhig hier. Starte du was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
+                    child: EmptyCard(title: 'Gerade ruhig hier. Starte doch was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
                   )
                 : PageView.builder(
                     controller: _pages,
@@ -649,159 +781,198 @@ class _HomeScreenState extends State<HomeScreen> {
         if ((s.distanceKm ?? 99) < 2 && s.info != null) s.info!.area
     ]);
     final friendsLine = _friendsLine(live);
+    _cardIds = [for (final s in places.take(5)) s.id];
+    _homeIds = [for (final s in places) s.id];
     _maybeAskHere(live);
-    return RefreshIndicator(
-      color: LoclColors.pink,
-      onRefresh: () => store.refreshNearby(),
-      child: ListView(
-        controller: _scroll,
-        padding: EdgeInsets.only(top: top, bottom: tabBarSpace(context)),
-        children: [
-          _header(),
-          // Bis die erste Ladung komplett ist (Orte, Namen, Titelbilder,
-          // Momente, Aktivitäten): Skeleton statt springender Zwischenstände.
-          if (store.loading) ...[
-            const _FeedSkeleton(),
-          ] else ...[
-            if (_pushDenied)
-              _PushBanner(onClose: () async {
-                setState(() => _pushDenied = false);
-                (await SharedPreferences.getInstance()).setBool('push_banner_hidden', true);
-              }),
-            // Belal 13.12.: Ticker über den Storys; Storys heißen "Momente"
-            // (Freunde und Orte).
-            if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: LiveTicker(items: ticker)),
-            const _SectionTitle(title: 'Momente'),
-            _PeopleStories(live: live),
-            // ------------------------------------------- Was geht gerade?
-            // Belal 13.12.: im Feed ohne Umkreis-Auswahl und Filter; die gibt
-            // es auf der großen Karte.
-            const _SectionTitle(title: 'Was geht gerade?'),
-            if (friendsLine != null) friendsLine,
-            if (note != null)
+    // Einführung einmal nach dem ersten Login, wenn alles geladen ist.
+    if (!store.loading && !_tourAsked) {
+      _tourAsked = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted)
+          Tour.maybeStart(context,
+              ready: () => mounted && _feed && !context.store.loading && (context.findAncestorStateOfType<ShellScreenState>()?.tab ?? 0) == 0);
+      });
+    }
+    // Belal 14.12.: beim Scrollen nichts unter Uhrzeit und Akku – fester
+    // Streifen in Hintergrundfarbe hinter der Statusleiste.
+    return Stack(children: [
+      RefreshIndicator(
+        color: LoclColors.pink,
+        onRefresh: () => store.refreshNearby(),
+        child: ListView(
+          controller: _scroll,
+          padding: EdgeInsets.only(top: top, bottom: tabBarSpace(context)),
+          children: [
+            _header(live, district),
+            // Bis die erste Ladung komplett ist (Orte, Namen, Titelbilder,
+            // Momente, Aktivitäten): Skeleton statt springender Zwischenstände.
+            if (store.loading) ...[
+              const _FeedSkeleton(),
+            ] else ...[
+              if (_pushDenied)
+                _PushBanner(onClose: () async {
+                  setState(() => _pushDenied = false);
+                  (await SharedPreferences.getInstance()).setBool('push_banner_hidden', true);
+                }),
+              // Belal 13.12.: Ticker über den Storys; Storys heißen "Momente"
+              // (Freunde und Orte).
+              if (ticker.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(14, 8, 14, 0), child: LiveTicker(items: ticker)),
+              const SizedBox(height: 12),
+              _PeopleStories(live: live),
+              // Belal 14.12.: keine Überschriften ("Momente", "Wo ist was los?"),
+              // Ort steht oben im Kopf.
+              const SizedBox(height: 8),
+              if (friendsLine != null) friendsLine,
+              if (note != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
+                  child: Text(note, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
+                ),
+              // Kartenausschnitt mit denselben Pins. Tipp öffnet die Karte.
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
-                child: Text(note, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
-              ),
-            // Kartenausschnitt mit denselben Pins. Tipp öffnet die Karte.
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-              child: Semantics(
-                button: true,
-                label: 'Karte öffnen',
-                child: GestureDetector(
-                  onTap: () => _setFeed(false),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
-                    child: SizedBox(
-                      height: 230,
-                      child: Stack(children: [
-                        Positioned.fill(child: RepaintBoundary(child: IgnorePointer(child: _map(live, mini: true)))),
-                        Positioned(
-                          right: 10,
-                          top: 10,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(14)),
-                            child: Row(mainAxisSize: MainAxisSize.min, children: [
-                              const Icon(Icons.open_in_full_rounded, size: 14, color: Color(0xFF111111)),
-                              const SizedBox(width: 4),
-                              Text('Karte', style: LoclType.meta.copyWith(fontWeight: FontWeight.w800, color: const Color(0xFF111111))),
-                            ]),
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                child: Semantics(
+                  button: true,
+                  label: 'Karte öffnen',
+                  child: GestureDetector(
+                    onTap: () => _setFeed(false),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: SizedBox(
+                        height: 230,
+                        child: Stack(children: [
+                          // Belal 14.12.: beim schnellen Hochscrollen hing es kurz, weil die
+                          // Karte (Plattform-Ansicht) neu erzeugt wurde. Jetzt bleibt sie bestehen.
+                          Positioned.fill(child: _KeepMapAlive(child: RepaintBoundary(child: IgnorePointer(child: _map(live, mini: true))))),
+                          Positioned(
+                            right: 10,
+                            top: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                              decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(14)),
+                              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                const Icon(Icons.open_in_full_rounded, size: 14, color: Color(0xFF111111)),
+                                const SizedBox(width: 4),
+                                Text('Karte', style: LoclType.meta.copyWith(fontWeight: FontWeight.w800, color: const Color(0xFF111111))),
+                              ]),
+                            ),
                           ),
-                        ),
-                      ]),
+                        ]),
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            if (places.isEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-                child: _filter == HomeFilter.forYou
-                    ? EmptyCard(title: 'Grad ruhig hier. Starte du was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context))
-                    : EmptyCard(title: 'Gerade nichts in diesem Filter', action: 'Alles zeigen', onAction: () => setState(() => _filter = HomeFilter.forYou)),
-              )
-            else
-              SizedBox(
-                height: textScaled(context, 146),
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
+              if (places.isEmpty)
+                Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-                  children: [
-                    for (final s in places)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 10),
-                        child: PlaceCard(
-                          spot: s,
-                          live: live,
-                          nameLines: 2,
-                          reason: best.contains(s.id) ? 'Beliebt · Starte hier was' : null,
-                          onTap: () => showPlaceSheet(context, s, onOpen: () => LoclRoutes.spot(context, s)),
-                        ),
-                      ),
-                  ],
+                  child: _filter == HomeFilter.forYou
+                      ? EmptyCard(title: 'Gerade ruhig hier. Starte doch was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context))
+                      : EmptyCard(title: 'Gerade nichts in diesem Filter', action: 'Alles zeigen', onAction: () => setState(() => _filter = HomeFilter.forYou)),
+                )
+              else
+                SizedBox(
+                  height: textScaled(context, 156),
+                  child: Builder(builder: (_) {
+                    final shown = places.take(5).toList();
+                    final more = places.length > 5;
+                    return PageView.builder(
+                      controller: _miniPages,
+                      padEnds: false,
+                      itemCount: shown.length + (more ? 1 : 0),
+                      onPageChanged: (i) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _miniSel = i < shown.length ? shown[i].id : null);
+                      },
+                      itemBuilder: (_, i) {
+                        final pad = EdgeInsets.only(left: i == 0 ? 14 : 5, right: 5, top: 12);
+                        if (i >= shown.length) {
+                          // Belal 14.12.: hinten "Mehr sehen" → große Karte.
+                          return Padding(
+                            padding: pad,
+                            child: Semantics(
+                              button: true,
+                              label: 'Mehr auf der Karte sehen',
+                              excludeSemantics: true,
+                              child: Pressable(
+                                onTap: () {
+                                  _focus = _miniSel;
+                                  _setFeed(false);
+                                },
+                                child: Container(
+                                  decoration: BoxDecoration(color: LoclColors.ink, borderRadius: BorderRadius.circular(20)),
+                                  padding: const EdgeInsets.all(14),
+                                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                    DaleIcon(DaleIcons.map, size: 30, color: LoclColors.pureWhite),
+                                    const SizedBox(height: 8),
+                                    Text('Mehr sehen',
+                                        textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 14)),
+                                    Text('+${places.length - 5} auf der Karte',
+                                        textAlign: TextAlign.center,
+                                        style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 12)),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                          );
+                        }
+                        final s = shown[i];
+                        return Padding(
+                          padding: pad,
+                          child: PlaceCard(
+                            spot: s,
+                            live: live,
+                            width: double.infinity,
+                            nameLines: 2,
+                            selected: s.id == (_miniSel ?? shown.first.id),
+                            reason: best.contains(s.id) ? 'Beliebt' : null,
+                            onStart: best.contains(s.id) ? () => startMeetup(context, s) : null,
+                            onTap: () {
+                              setState(() => _miniSel = s.id);
+                              showPlaceSheet(context, s, onOpen: () => LoclRoutes.spot(context, s));
+                            },
+                          ),
+                        );
+                      },
+                    );
+                  }),
                 ),
-              ),
-            // ------------------------------------------------- Mach mit
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 24, 14, 10),
-              child: Row(children: [
-                Expanded(child: Text('Mach mit', style: LoclType.heading.copyWith(fontSize: 20))),
-                TextButton(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
-                  child: Text('Alle', style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14)),
-                ),
-                const SizedBox(width: 4),
-                const StartPlusButton(),
-              ]),
-            ),
-            if (acts.isEmpty)
+              // ------------------------------------------------- Mach mit
+              // Belal 14.12.: keine Überschrift, nur "Alle"; Starten gibt es erst dort.
+              // Belal 14.12.: kleine Zeile "Aktivitäten" links, "Alle" rechts.
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: EmptyCard(
-                  title: district != null ? 'Starte die erste Aktivität in $district' : 'Grad ruhig hier. Starte du was.',
-                  action: 'Was starten',
-                  onAction: () => startMeetupAnywhere(context),
-                ),
-              )
-            else
-              for (final m in acts) Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 12), child: MeetupCard(meetup: m, width: null)),
-            if (acts.length < allActs.length)
-              const Padding(padding: EdgeInsets.fromLTRB(14, 0, 14, 12), child: _LoadingRow())
-            else
-              const Padding(padding: EdgeInsets.fromLTRB(18, 8, 18, 0), child: GoogleAttribution()),
+                padding: const EdgeInsets.fromLTRB(18, 20, 8, 6),
+                child: Row(children: [
+                  Expanded(child: Text('Aktivitäten', style: LoclType.heading.copyWith(fontSize: 18))),
+                  AllLink(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen()))),
+                ]),
+              ),
+              if (acts.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: EmptyCard(
+                    title: 'Gerade keine Aktivitäten in deiner Nähe',
+                    action: 'Alle Aktivitäten',
+                    onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen())),
+                  ),
+                )
+              else
+                // Belal 14.12.: überall dieselbe Wischreihe, höchstens 5, dann "Alle".
+                MeetupRow(
+                    meetups: allActs,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    onAll: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen()))),
+              const Padding(padding: EdgeInsets.fromLTRB(18, 14, 18, 0), child: GoogleAttribution()),
+            ],
           ],
-        ],
+        ),
       ),
-    );
+      Positioned(left: 0, right: 0, top: 0, height: top, child: ColoredBox(color: LoclColors.cream)),
+      _stickyHead(district, top),
+    ]);
   }
 }
 
-class _SectionTitle extends StatelessWidget {
-  const _SectionTitle({required this.title, this.action, this.onAction, this.trailing}); // ignore: unused_element_parameter
-  final String title;
-  final String? action;
-  final VoidCallback? onAction;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(18, 20, 10, 10),
-        child: Row(children: [
-          Expanded(child: Text(title, style: LoclType.heading.copyWith(fontSize: 20))),
-          if (action != null) TextButton(onPressed: onAction, child: Text(action!, style: LoclType.textStrong.copyWith(color: LoclColors.ink, fontSize: 14))),
-          if (trailing != null) Padding(padding: const EdgeInsets.only(right: 6), child: trailing!),
-        ]),
-      );
-}
-
-/// Storys oben im Feed: nur Menschen. Du (posten), dann Freunde mit Ort,
-/// dann andere in der Nähe. Leer: Hinweis zum Posten und Einladen.
-/// Story-Kachel, die von selbst läuft: Bilder blenden alle 3 s über,
-/// dazu ein langsamer Zoom (Ken Burns). Versetzt gestartet, damit nicht
-/// alle Kacheln gleichzeitig wechseln.
 class _StoryAutoplay extends StatefulWidget {
   const _StoryAutoplay({required this.urls, this.delay = 0});
   final List<String> urls;
@@ -821,10 +992,21 @@ class _StoryAutoplayState extends State<_StoryAutoplay> {
     if (!HomeScreen.autoplay) return;
     _t = Timer(Duration(milliseconds: 600 * (widget.delay % 5)), () {
       if (!mounted) return;
-      _t = Timer.periodic(const Duration(seconds: 3), (_) {
-        if (mounted) setState(() => _i++);
-      });
+      _t = Timer.periodic(const Duration(milliseconds: 3200), (_) => _next());
     });
+  }
+
+  /// Belal 14.12.: beim Wechsel schimmerten Symbole durch. Jetzt wird das
+  /// nächste Bild erst geladen, das alte bleibt deckend darunter liegen.
+  Future<void> _next() async {
+    if (!mounted || widget.urls.length < 2 || isCovered(context)) return;
+    final url = widget.urls[(_i + 1) % widget.urls.length];
+    try {
+      await precacheImage(NetImage.provider(url), context);
+    } catch (_) {
+      return;
+    }
+    if (mounted) setState(() => _i++);
   }
 
   @override
@@ -833,22 +1015,52 @@ class _StoryAutoplayState extends State<_StoryAutoplay> {
     super.dispose();
   }
 
+  Widget _img(int i) {
+    final url = widget.urls[i % widget.urls.length];
+    return NetImage(url, key: ValueKey('$url$i'), fit: BoxFit.cover, shimmer: i == 0, errorBuilder: (_, __, ___) => const SizedBox());
+  }
+
   @override
   Widget build(BuildContext context) {
-    final url = widget.urls[_i % widget.urls.length];
-    final img = NetImage(url, key: ValueKey('$url$_i'), fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox());
-    if (!HomeScreen.autoplay) return img;
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 700),
-      child: TweenAnimationBuilder<double>(
-        key: ValueKey(_i),
-        tween: Tween(begin: 1.0, end: 1.08),
-        duration: const Duration(milliseconds: 3600),
-        builder: (_, v, child) => Transform.scale(scale: v, child: child),
-        child: SizedBox.expand(child: img),
-      ),
+    if (!HomeScreen.autoplay) return _img(0);
+    // Wie eine Postkarte: das neue Bild gleitet von der Seite herein,
+    // zoomt sanft heran und wandert dann langsam weiter (abwechselnd links/rechts).
+    final dir = _i.isEven ? 1.0 : -1.0;
+    return ClipRect(
+      child: Stack(fit: StackFit.expand, children: [
+        if (_i > 0) _Drift(dir: -dir, start: 1, child: _img(_i - 1)),
+        TweenAnimationBuilder<double>(
+          key: ValueKey(_i),
+          tween: Tween(begin: _i == 0 ? 1 : 0, end: 1),
+          duration: const Duration(milliseconds: 650),
+          curve: Curves.easeOutCubic,
+          builder: (_, v, child) => Opacity(
+            opacity: v,
+            child: Transform.translate(offset: Offset(dir * 18 * (1 - v), 0), child: child),
+          ),
+          child: _Drift(dir: dir, start: 0, child: _img(_i)),
+        ),
+      ]),
     );
   }
+}
+
+/// Langsamer Zoom mit seitlichem Wandern (Ken Burns).
+class _Drift extends StatelessWidget {
+  const _Drift({required this.dir, required this.start, required this.child});
+  final double dir;
+  final double start;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: start, end: 1),
+        duration: const Duration(milliseconds: 3800),
+        builder: (_, v, c) => Transform.translate(
+          offset: Offset(dir * 6 * v, 0),
+          child: Transform.scale(scale: 1.12 - 0.06 * v, child: c),
+        ),
+        child: SizedBox.expand(child: child),
+      );
 }
 
 class _PeopleStories extends StatelessWidget {
@@ -891,43 +1103,35 @@ class _PeopleStories extends StatelessWidget {
       if (!spotOrder.contains(m.spotId)) spotOrder.add(m.spotId);
     }
 
-    void invite() => SharePlus.instance.share(ShareParams(
-          text: 'Ich bin auf dale. Da siehst du, was gerade um dich los ist, und gehst einfach hin.\nhttps://apps.apple.com/app/id6845815702',
-          subject: 'Komm zu dale',
-        ));
+    void invite() => inviteToDale(context);
 
     // Hohe Story-Kacheln wie im Entwurf (Belal 13.12.).
     const cw = 104.0, ch = 156.0;
-    final me = Semantics(
-      button: true,
-      label: 'Moment posten',
-      excludeSemantics: true,
-      child: Pressable(
-        onTap: () => LoclRoutes.camera(context),
-        child: CustomPaint(
-          painter: _DashedRect(color: const Color(0xFFBBBBBB), radius: 18),
-          child: SizedBox(
-            width: cw - 14,
-            height: ch,
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Stack(clipBehavior: Clip.none, children: [
-                store.me != null
-                    ? personAvatarOf(store.me!, size: 48)
-                    : Container(width: 48, height: 48, decoration: BoxDecoration(color: LoclColors.lilac, shape: BoxShape.circle)),
-                Positioned(
-                  right: -4,
-                  bottom: -4,
-                  child: Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(color: LoclColors.ink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 2)),
-                    child: Icon(Icons.add_rounded, size: 14, color: LoclColors.white),
-                  ),
+    final me = TourTarget(
+      id: 'post',
+      child: Semantics(
+        button: true,
+        label: 'Moment posten',
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: () => LoclRoutes.camera(context),
+          child: CustomPaint(
+            painter: _DashedRect(color: const Color(0xFFBBBBBB), radius: 18),
+            child: SizedBox(
+              width: cw - 14,
+              height: ch,
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                // Belal 14.12.: klar als Kamera-Knopf, ohne eigenes Profilbild.
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(color: LoclColors.ink, shape: BoxShape.circle),
+                  child: Icon(Icons.photo_camera_rounded, size: 24, color: LoclColors.white),
                 ),
+                const SizedBox(height: 8),
+                Text('Posten', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
               ]),
-              const SizedBox(height: 8),
-              Text('Posten', style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w800)),
-            ]),
+            ),
           ),
         ),
       ),
@@ -952,7 +1156,7 @@ class _PeopleStories extends StatelessWidget {
         child: Pressable(
           onTap: () => LoclRoutes.moments(context, spotOrder, start: spotOrder.indexOf(m.spotId)),
           child: Opacity(
-            opacity: seen ? 0.6 : 1,
+            opacity: seen ? 0.75 : 1,
             child: Container(
               width: cw,
               height: ch,
@@ -961,10 +1165,28 @@ class _PeopleStories extends StatelessWidget {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(seen ? 20 : 17.5),
                 child: Stack(fit: StackFit.expand, children: [
-                  Container(color: bg, alignment: Alignment.center, child: DaleIcon(categoryIcon(sp?.category ?? 'other'), color: fg, size: 40)),
-                  // Belal 13.12.: Storys laufen schon im Feed (Bilder blenden
-                  // durch, leichter Zoom), ohne dass man reintippen muss.
-                  if (img != null) _StoryAutoplay(urls: [img, ...more.where((u) => u != img)], delay: spotOrder.indexOf(m.spotId)),
+                  // Belal 14.12.: Kachel wächst beim Antippen ins Vollbild (Hero).
+                  Hero(
+                    tag: momentHeroTag(m.spotId),
+                    child: Stack(fit: StackFit.expand, children: [
+                      Container(color: bg, alignment: Alignment.center, child: DaleIcon(categoryIcon(sp?.category ?? 'other'), color: fg, size: 40)),
+                      // Belal 13.12.: Storys laufen schon im Feed (Bilder blenden
+                      // durch, leichter Zoom), ohne dass man reintippen muss.
+                      // Belal 14.12.: gesehen = kein Autoplay mehr, nur das letzte Bild, ausgegraut.
+                      if (img != null && seen)
+                        ColorFiltered(
+                          colorFilter: const ColorFilter.matrix([
+                            0.2126, 0.7152, 0.0722, 0, 0, //
+                            0.2126, 0.7152, 0.0722, 0, 0,
+                            0.2126, 0.7152, 0.0722, 0, 0,
+                            0, 0, 0, 1, 0,
+                          ]),
+                          child: NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                        )
+                      else if (img != null)
+                        _StoryAutoplay(urls: [img, ...more.where((u) => u != img)], delay: spotOrder.indexOf(m.spotId)),
+                    ]),
+                  ),
                   const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -1052,7 +1274,7 @@ class _PeopleStories extends StatelessWidget {
                 : NetImage(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(categoryIcon(sp?.category ?? 'other'), size: 14, color: fg)),
           ),
         ),
-        title: sp?.hasName == true ? sp!.name : 'In der Nähe',
+        title: sp?.hasName == true ? sp!.name : (sp != null && sp.categoryLabel.isNotEmpty ? sp.categoryLabel : 'In der Nähe'),
         sub: n == 1 ? m.agoText(store.now) : plural(n, 'Moment', 'Momente'),
         label: '${sp?.name ?? 'Spot'}, $n neue Momente',
       );
@@ -1079,7 +1301,9 @@ class _PeopleStories extends StatelessWidget {
                 onTap: invite,
                 child: SizedBox(
                   width: 70,
-                  child: Column(children: [
+                  height: ch,
+                  // Belal 14.12.: mittig zu den Moment-Kacheln.
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Container(
                       width: 62,
                       height: 62,
@@ -1184,7 +1408,7 @@ class _PlaceCardSkeleton extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         width: 270,
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(18)),
+        decoration: BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(18)),
         child: const Row(children: [
           SkeletonBox(width: 76, height: 76, radius: 16),
           SizedBox(width: 12),
@@ -1221,7 +1445,7 @@ class _HereSheet extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
         padding: const EdgeInsets.fromLTRB(18, 10, 18, 16),
-        decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(28)),
+        decoration: BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(28)),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Center(child: Container(width: 36, height: 4, decoration: BoxDecoration(color: LoclColors.line, borderRadius: BorderRadius.circular(2)))),
           const SizedBox(height: 14),
@@ -1261,7 +1485,7 @@ class _HereSheet extends StatelessWidget {
             ]),
           ],
           const SizedBox(height: 8),
-          Text('Deine Freunde sehen 2 Stunden, dass du hier bist.', style: LoclType.meta.copyWith(fontSize: 12)),
+          Text('Deine Freunde sehen 2 Stunden lang, dass du hier bist.', style: LoclType.meta.copyWith(fontSize: 12)),
           const SizedBox(height: 16),
           Row(children: [
             Expanded(
@@ -1292,7 +1516,7 @@ class _HereSheet extends StatelessWidget {
                     Navigator.of(context).pop();
                     try {
                       await store.checkInHere(spot);
-                      messenger?.showSnackBar(const SnackBar(content: Text('Eingecheckt. Deine Freunde sehen 2 Stunden, dass du hier bist.')));
+                      HapticFeedback.mediumImpact();
                     } catch (e) {
                       messenger?.showSnackBar(SnackBar(content: Text(errorText(e))));
                     }
@@ -1317,18 +1541,22 @@ class _PushBanner extends StatelessWidget {
   const _PushBanner({required this.onClose});
   final VoidCallback onClose;
 
+  // K5: eine Zeile mit Glocke + Schalter (wie iOS). Wegwischen blendet aus.
   @override
-  Widget build(BuildContext context) => Container(
-        margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
-        padding: const EdgeInsets.fromLTRB(14, 8, 4, 8),
-        decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(18)),
-        child: Row(children: [
-          Icon(Icons.notifications_off_outlined, color: LoclColors.ink),
-          const SizedBox(width: 10),
-          Expanded(child: Text('Mitteilungen sind aus. So verpasst du, wenn jemand mitkommt.', style: LoclType.text)),
-          TextButton(onPressed: PushService.openSettings, child: const Text('Aktivieren')),
-          IconButton(onPressed: onClose, icon: const Icon(Icons.close_rounded, size: 18), tooltip: 'Ausblenden'),
-        ]),
+  Widget build(BuildContext context) => Dismissible(
+        key: const ValueKey('push-banner'),
+        onDismissed: (_) => onClose(),
+        child: Container(
+          margin: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+          padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
+          decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(18)),
+          child: Row(children: [
+            const DaleIcon(DaleIcons.bell, size: 20),
+            const SizedBox(width: 10),
+            Expanded(child: Text('Mitteilungen', style: LoclType.textStrong)),
+            Switch.adaptive(value: false, onChanged: (_) => PushService.openSettings()),
+          ]),
+        ),
       );
 }
 
@@ -1354,4 +1582,22 @@ class _DashedRect extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _DashedRect old) => old.color != color;
+}
+
+/// Hält die Mini-Karte im Feed am Leben, auch wenn sie aus dem Bild scrollt.
+class _KeepMapAlive extends StatefulWidget {
+  const _KeepMapAlive({required this.child});
+  final Widget child;
+  @override
+  State<_KeepMapAlive> createState() => _KeepMapAliveState();
+}
+
+class _KeepMapAliveState extends State<_KeepMapAlive> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
+  }
 }

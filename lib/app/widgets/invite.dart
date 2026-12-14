@@ -2,12 +2,15 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
+import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import 'auth_gate.dart';
 import 'cards.dart';
+import 'chat_share.dart';
 import 'common.dart';
+import 'invite_contacts.dart';
 
 /// Einladung zu einem Spot steckt als unsichtbare Markierung am Ende einer
 /// Direktnachricht: "Text\n⟦spot:<id>|<ISO-Zeit oder leer>⟧".
@@ -31,6 +34,8 @@ bool isSpotShare(String body) => _marker.firstMatch(body)?.group(2) == _shareTag
 
 /// Nachrichtentext ohne Einladungs-Markierung (für Vorschauen).
 String plainMessage(String body) {
+  final item = plainItem(body);
+  if (item != null) return item;
   final (t, id, _) = parseInvite(body);
   if (id == null) return body;
   final label = isSpotShare(body) ? '📍 Spot geteilt' : '📍 Einladung';
@@ -63,11 +68,11 @@ class InviteBubble extends StatelessWidget {
       WidgetsBinding.instance.addPostFrameCallback((_) => store.fetchSpots([spotId]));
     }
     final cover = spot == null ? null : store.coverFor(spot);
-    final fg = mine ? LoclColors.pureWhite : LoclColors.ink;
+    final fg = LoclColors.ink;
     return SizedBox(
       width: 230,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(share ? '📍 SPOT-TIPP' : '📍 EINLADUNG', style: LoclType.meta.copyWith(fontSize: 10.5, fontWeight: FontWeight.w800, color: mine ? LoclColors.pureWhite : LoclColors.pink)),
+        Text(share ? '📍 SPOT-TIPP' : '📍 EINLADUNG', style: LoclType.meta.copyWith(fontSize: 10.5, fontWeight: FontWeight.w800, color: LoclColors.pink)),
         const SizedBox(height: 6),
         GestureDetector(
           onTap: spot == null ? null : () => LoclRoutes.spot(context, spot),
@@ -103,7 +108,7 @@ class InviteBubble extends StatelessWidget {
         if (!mine && !share) ...[
           const SizedBox(height: 8),
           Row(children: [
-            _Quick(label: 'Bin dabei 🙌', onTap: () => _reply(context, 'Bin dabei 🙌')),
+            _Quick(label: 'Bin dabei', onTap: () => _reply(context, 'Bin dabei!')),
             const SizedBox(width: 6),
             _Quick(label: 'Heute nicht', onTap: () => _reply(context, 'Heute klappt es leider nicht.')),
           ]),
@@ -115,7 +120,7 @@ class InviteBubble extends StatelessWidget {
   Future<void> _reply(BuildContext context, String text) async {
     try {
       await context.store.api.sendDm(sender.id, text);
-      if (context.mounted) showLoclSnack(context, 'Gesendet.');
+      HapticFeedback.mediumImpact();
     } catch (e) {
       if (context.mounted) showLoclSnack(context, errorText(e));
     }
@@ -142,7 +147,7 @@ class _Quick extends StatelessWidget {
 /// Mit [what] und [at] lädt man zu einem Event oder einer Aktivität ein
 /// (feste Zeit, keine Zeit-Auswahl).
 Future<void> inviteFriends(BuildContext context, LoclSpot spot, {String? what, DateTime? at}) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Freunde einzuladen.')) return;
+  if (!await ensureSignedIn(context)) return;
   if (!context.mounted) return;
   await showModalBottomSheet(
     context: context,
@@ -234,7 +239,7 @@ class _InviteSheetState extends State<_InviteSheet> {
     } catch (_) {
       if (mounted) {
         setState(() => _busy = false);
-        showLoclSnack(context, 'Das hat nicht geklappt.');
+        showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
       }
     }
   }
@@ -340,9 +345,9 @@ class _InviteSheetState extends State<_InviteSheet> {
           ],
           const SizedBox(height: 12),
           TextField(
-            controller: _text, maxLength: 140, minLines: 2, maxLines: 4,
+            controller: _text, maxLength: 140, minLines: 4, maxLines: 8,
             keyboardType: TextInputType.multiline, textCapitalization: TextCapitalization.sentences,
-            decoration: loclInput('Nachricht (optional)', hint: 'z. B. Lust auf ein Bier? Ich bin um 7 da.'),
+            decoration: loclInput('Nachricht', hint: 'z. B. Lust auf ein Bier? Ich bin um 7 da.'),
           ),
           const SizedBox(height: 6),
           LoclButton(
@@ -569,12 +574,12 @@ class _SpotPickSheetState extends State<_SpotPickSheet> {
                 const SizedBox(height: 8),
                 TextField(
                   controller: _note,
-                  minLines: 1,
-                  maxLines: 3,
+                  minLines: 4,
+                  maxLines: 8,
                   maxLength: 140,
                   keyboardType: TextInputType.multiline,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: loclInput('Nachricht (optional)', hint: 'Lust auf …?'),
+                  decoration: loclInput('Nachricht', hint: 'Lust auf …?'),
                 ),
                 LoclButton(
                   label: '${_picked!.name} vorschlagen',
@@ -592,11 +597,19 @@ class _SpotPickSheetState extends State<_SpotPickSheet> {
 
 /// Freunde zu dale einladen (Onboarding + Freunde-Seite, Belal 13.12.:
 /// ohne Freunde kommt man nicht wieder).
-Future<void> inviteToDale(BuildContext context) {
-  final me = context.store.me;
-  final handle = (me?.username?.isNotEmpty ?? false) ? ' Such mich dort: @${me!.username}' : '';
-  return SharePlus.instance.share(ShareParams(
-    text: 'Ich bin auf dale. Da siehst du, was gerade um dich los ist, und wer mitkommt.$handle\nhttps://apps.apple.com/app/id6845815702',
+Future<void> inviteToDale(BuildContext context) => inviteFromContacts(context, fallback: () => shareDaleLink(context));
+
+/// Einladung als Link teilen (WhatsApp & Co.). Der Link trägt den
+/// Einladungs-Code, damit ihr nach der Anmeldung direkt Freunde werdet.
+Future<void> shareDaleLink(BuildContext context) async {
+  final store = context.store;
+  final u = store.me?.username;
+  final code = await store.api.myInviteCode();
+  final link = (u != null && u.isNotEmpty)
+      ? '${AppConfig.legalBaseUrl}/@$u${code != null ? '?i=$code' : ''}'
+      : 'https://apps.apple.com/app/id6845815702';
+  await SharePlus.instance.share(ShareParams(
+    text: 'Komm zu dale! Da sehen wir, was um uns los ist, und machen spontan was aus: $link',
     subject: 'Komm zu dale',
   ));
 }

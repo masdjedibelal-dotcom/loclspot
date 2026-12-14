@@ -1,3 +1,4 @@
+import 'widgets/common.dart' show StoreGate;
 import 'package:flutter/material.dart';
 import 'data/models.dart';
 import 'screens/bell_screen.dart';
@@ -24,20 +25,27 @@ class LoclRoutes {
   LoclRoutes._();
 
   static Future<T?> _push<T>(BuildContext c, Widget page, {bool fullscreen = false}) =>
-      Navigator.of(c, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => page, fullscreenDialog: fullscreen));
+      Navigator.of(c, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => StoreGate(child: page), fullscreenDialog: fullscreen));
 
   static Future<void> spot(BuildContext c, LoclSpot s) => _push(c, SpotScreen(spot: s));
-  static Future<void> list(BuildContext c, LoclList l) => _push(c, ListScreen(list: l));
+  static Future<void> list(BuildContext c, LoclList l, {bool draft = false}) => _push(c, ListScreen(list: l, draft: draft));
   static Future<void> event(BuildContext c, LoclEvent e) => _push(c, EventScreen(event: e));
   static Future<void> group(BuildContext c, LoclGroup g) => _push(c, GroupScreen(group: g));
   static Future<void> person(BuildContext c, LoclPerson p) => _push(c, PersonScreen(person: p));
   static Future<void> moments(BuildContext c, List<String> spotIds, {int start = 0}) =>
-      _push(c, MomentViewer(spotIds: spotIds, start: start), fullscreen: true);
+      // Durchsichtige Route mit Überblendung: die Kachel wächst per Hero ins
+      // Vollbild, beim Runterziehen sieht man das Home dahinter.
+      Navigator.of(c, rootNavigator: true).push(PageRouteBuilder(
+        opaque: false,
+        transitionDuration: const Duration(milliseconds: 380),
+        reverseTransitionDuration: const Duration(milliseconds: 320),
+        pageBuilder: (_, __, ___) => MomentViewer(spotIds: spotIds, start: start),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: CurvedAnimation(parent: a, curve: Curves.easeOut), child: child),
+      ));
   static Future<void> postMoment(BuildContext c, {LoclSpot? spot}) => _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
 
   /// Kamera-Knopf in der Mitte der Tab-Leiste.
-  static Future<void> camera(BuildContext c, {LoclSpot? spot}) =>
-      _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
+  static Future<void> camera(BuildContext c, {LoclSpot? spot}) => _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
   static Future<void> search(BuildContext c) => _push(c, const SearchScreen());
 
   /// Karte: im Tab, wenn wir in der Hauptansicht sind, sonst als eigene Seite.
@@ -56,5 +64,4 @@ class LoclRoutes {
   static Future<void> inbox(BuildContext c) => _push(c, const InboxScreen());
   static Future<void> bell(BuildContext c, {bool notifications = false}) => _push(c, BellScreen(notifications: notifications));
   static Future<void> dm(BuildContext c, LoclPerson p) => _push(c, ChatScreen.dm(partner: p));
-  static Future<void> groupChat(BuildContext c, LoclGroup g) => _push(c, ChatScreen.group(group: g));
 }

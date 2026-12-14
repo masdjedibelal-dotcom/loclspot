@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
@@ -35,7 +36,7 @@ class _EventsScreenState extends State<EventsScreen> {
   Widget build(BuildContext context) {
     final store = context.store;
     final now = store.now;
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     final inRange = store.events.where((e) => eventInRange(e, _when, now)).toList();
     // Arten nur anbieten, wenn es dazu Events gibt.
     final kinds = <String, String>{
@@ -61,10 +62,22 @@ class _EventsScreenState extends State<EventsScreen> {
       });
     }
 
-    Widget card(LoclEvent e) => Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: EventTile(event: e, onAsk: () => _ask(e), width: double.infinity, imageHeight: 170),
-        );
+    Widget card(LoclEvent e) => EventTile(event: e, onAsk: () => _ask(e), width: double.infinity, imageHeight: 110);
+
+    // Belal 14.12.: zwei Events nebeneinander.
+    List<Widget> grid(List<LoclEvent> list) => [
+          for (var i = 0; i < list.length; i += 2)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: card(list[i])),
+                  const SizedBox(width: 10),
+                  Expanded(child: i + 1 < list.length ? card(list[i + 1]) : const SizedBox()),
+                ]),
+              ),
+            ),
+        ];
 
     Widget chip(String label, bool selected, VoidCallback onTap) =>
         Padding(padding: const EdgeInsets.only(right: 6), child: SmallChip(label: label, selected: selected, onTap: onTap));
@@ -75,7 +88,7 @@ class _EventsScreenState extends State<EventsScreen> {
         bottom: false,
         child: RefreshIndicator(
           color: LoclColors.pink,
-          onRefresh: store.refreshNearby,
+          onRefresh: freshThen(store.refreshNearby),
           child: ListView(padding: EdgeInsets.only(bottom: tabBarSpace(context) + 16), children: [
             TabHeader(title: 'Events', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),
@@ -106,13 +119,13 @@ class _EventsScreenState extends State<EventsScreen> {
                 if (nowList.isNotEmpty) ...[
                   const LoclSectionLabel('Läuft gerade'),
                   const SizedBox(height: 10),
-                  for (final e in nowList) card(e),
+                  ...grid(nowList),
                 ],
                 if (later.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   const LoclSectionLabel('Demnächst'),
                   const SizedBox(height: 10),
-                  for (final e in later) card(e),
+                  ...grid(later),
                 ],
               ]),
             ),

@@ -1,3 +1,4 @@
+import '../../design/widgets/google_g.dart';
 import 'package:flutter/material.dart';
 import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
@@ -25,7 +26,7 @@ class _LoginOptionsState extends State<LoginOptions> {
     } catch (_) {
       if (mounted)
         showLoclSnack(
-            context, 'Anmeldung hat nicht geklappt. Versuch es nochmal.');
+            context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -54,7 +55,7 @@ class _LoginOptionsState extends State<LoginOptions> {
             const SizedBox(height: 10),
             LoclButton(
               label: 'Mit Google fortfahren',
-              icon: Icons.g_mobiledata_rounded,
+              leading: const GoogleG(size: 20),
               expand: true,
               variant: LoclButtonVariant.soft,
               onPressed:
@@ -120,7 +121,7 @@ class _EmailCodeSheetState extends State<_EmailCodeSheet> {
     } catch (_) {
       if (mounted)
         setState(() => _error =
-            'Code konnte nicht gesendet werden. Versuch es gleich nochmal.');
+            'Code senden hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }

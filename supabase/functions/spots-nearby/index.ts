@@ -72,7 +72,7 @@ Deno.serve(async (req) => {
       headers: {
         "Content-Type": "application/json",
         "X-Goog-Api-Key": key,
-        "X-Goog-FieldMask": "places.id,places.location,places.primaryType",
+        "X-Goog-FieldMask": "places.id,places.location,places.primaryType,places.businessStatus",
       },
       body: JSON.stringify({
         includedTypes: INCLUDED_TYPES,
@@ -85,7 +85,10 @@ Deno.serve(async (req) => {
     if (!res.ok) return json({ error: `Google ${res.status}` }, 502);
     const body = await res.json();
     const now = new Date().toISOString();
-    const rows = (body.places ?? []).map((p: any) => ({
+    // Dauerhaft geschlossene Orte nie anlegen, vorhandene ausblenden (Belal 13.12.).
+    const gone = (body.places ?? []).filter((p: any) => p.businessStatus === "CLOSED_PERMANENTLY").map((p: any) => p.id);
+    if (gone.length) await db.from("spots").update({ hidden: true }).in("google_place_id", gone);
+    const rows = (body.places ?? []).filter((p: any) => p.businessStatus !== "CLOSED_PERMANENTLY").map((p: any) => ({
       google_place_id: p.id,
       category: TYPE_TO_CATEGORY[p.primaryType] ?? (String(p.primaryType ?? "").includes("restaurant") ? "food" : "other"),
       city: "",
@@ -109,6 +112,7 @@ Deno.serve(async (req) => {
     .select("id, google_place_id, category, mood, blurb, city, lat, lng, hidden")
     .gte("lat", lat - dLat).lte("lat", lat + dLat)
     .gte("lng", lng - dLng).lte("lng", lng + dLng)
+    .eq("hidden", false)
     .limit(200);
   if (error) return json({ error: error.message }, 500);
 

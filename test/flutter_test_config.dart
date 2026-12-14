@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/app/screens/home_screen.dart';
+import 'package:mingalive/app/screens/list_screen.dart';
+import 'package:mingalive/app/screens/login_screen.dart';
 
 /// Lädt die echten App-Schriften, damit Layout-Tests realistische
 /// Textbreiten messen (statt der Standard-Testschrift).
@@ -25,5 +27,7 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
   ]);
   HomeScreen.askHere = false;
   HomeScreen.autoplay = false;
+  LoginScreen.animate = false;
+  ListScreen.animate = false;
   await testMain();
 }

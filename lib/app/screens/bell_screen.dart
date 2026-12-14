@@ -34,13 +34,12 @@ class MyPlans extends StatelessWidget {
     return Column(children: [
       for (final x in plans.take(max)) Padding(padding: const EdgeInsets.only(bottom: 10), child: _PlanRow(item: x)),
       if (plans.length > max)
-        TextButton(
+        AllLink(
           onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(
                 backgroundColor: LoclColors.white,
                 appBar: loclAppBar('Meine Aktivitäten'),
                 body: const PlansList(),
               ))),
-          child: Text('Alle ${plans.length} ansehen', style: LoclType.textStrong.copyWith(fontSize: 14)),
         ),
     ]);
   }
@@ -171,6 +170,6 @@ Future<void> addToCalendar(BuildContext context, {required String title, require
   try {
     await Add2Calendar.addEvent2Cal(Event(title: title, startDate: start, endDate: end, location: where, description: 'Geplant mit dale'));
   } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Der Kalender lässt sich gerade nicht öffnen.');
+    if (context.mounted) showLoclSnack(context, 'Kalender öffnen hat nicht geklappt. Versuch es gleich nochmal.');
   }
 }

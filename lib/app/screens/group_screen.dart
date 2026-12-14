@@ -32,7 +32,6 @@ class GroupScreen extends StatefulWidget {
 class _GroupScreenState extends State<GroupScreen> {
   late LoclGroup _group = widget.group;
   List<LoclEvent> _events = [];
-  List<ChatMessage> _chat = [];
   List<(LoclSpot, int)> _places = [];
   List<LoclPerson> _members = [];
   Set<String> _hosts = {};
@@ -66,7 +65,6 @@ class _GroupScreenState extends State<GroupScreen> {
     try {
       final g = await store.api.group(_group.id);
       final ev = await store.api.eventsForGroup(_group.id);
-      final chat = store.isMember(_group.id) ? await store.api.groupMessages(_group.id).catchError((_) => <ChatMessage>[]) : <ChatMessage>[];
       final members = await store.api.groupMembers(_group.id).catchError((_) => <LoclPerson>[]);
       final hosts = await store.api.groupHosts(_group.id).catchError((_) => <String>{});
       await store.fetchSpots(ev.map((e) => e.spotId).toList());
@@ -93,7 +91,6 @@ class _GroupScreenState extends State<GroupScreen> {
       setState(() {
         if (g != null) _group = g;
         _events = ev;
-        _chat = chat;
         _places = places.where((p) => p.$1.hasName).toList();
         _members = members;
         _hosts = hosts;
@@ -106,7 +103,7 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 
   Future<void> _join() async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um beizutreten.')) return;
+    if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
     try {
       await context.store.toggleMember(_group);
@@ -114,7 +111,7 @@ class _GroupScreenState extends State<GroupScreen> {
       if (mounted) {
         showLoclSnack(context, _group.womenOnly
             ? 'Diese Gruppe ist nur für Frauen. Du kannst dein Geschlecht privat unter Einstellungen › Privatsphäre angeben.'
-            : 'Beitreten hat nicht geklappt.');
+            : 'Das hat nicht geklappt. Versuch es gleich nochmal.');
       }
     }
     await _load();
@@ -132,11 +129,6 @@ class _GroupScreenState extends State<GroupScreen> {
 
   void _share() => SharePlus.instance.share(ShareParams(
       text: 'Komm in die Gruppe „${_group.name}“ auf dale${_group.about != null ? ': ${_group.about}' : ''}'));
-
-  Future<void> _openChat() async {
-    await LoclRoutes.groupChat(context, _group);
-    _load();
-  }
 
   // ------------------------------------------------------------ Verwaltung
   Future<void> _menu(BuildContext anchor) async {
@@ -169,7 +161,7 @@ class _GroupScreenState extends State<GroupScreen> {
             unawaited(context.store.refreshGroups());
             Navigator.pop(context);
           } catch (_) {
-            if (mounted) showLoclSnack(context, 'Löschen hat nicht geklappt.');
+            if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
           }
         }
     }
@@ -194,8 +186,8 @@ class _GroupScreenState extends State<GroupScreen> {
             TextField(
               controller: about,
               maxLength: 280,
-              minLines: 2,
-              maxLines: 5,
+              minLines: 4,
+              maxLines: 8,
               keyboardType: TextInputType.multiline,
               textCapitalization: TextCapitalization.sentences,
               decoration: loclInput('Beschreibung'),
@@ -242,7 +234,7 @@ class _GroupScreenState extends State<GroupScreen> {
         await _load();
         if (mounted) unawaited(context.store.refreshGroups());
       } catch (_) {
-        if (mounted) showLoclSnack(context, 'Speichern hat nicht geklappt.');
+        if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
       }
     }
     name.dispose();
@@ -328,8 +320,7 @@ class _GroupScreenState extends State<GroupScreen> {
         padding: const EdgeInsets.fromLTRB(16, 22, 8, 10),
         child: Row(children: [
           Expanded(child: Text(title, style: LoclType.heading.copyWith(fontSize: 19))),
-          if (onAll != null)
-            TextButton(onPressed: onAll, child: Text('Alle', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 14))),
+          if (onAll != null) AllLink(onPressed: onAll),
         ]),
       );
 
@@ -424,96 +415,47 @@ class _GroupScreenState extends State<GroupScreen> {
     );
   }
 
-  /// Chat als Live-Fenster: die letzten Nachrichten, dann "Chat öffnen".
-  /// Ohne Mitgliedschaft verschwommen mit "Beitreten".
-  Widget _chatWindow(BuildContext context) {
-    final store = context.store;
-    final member = store.isMember(_group.id);
-    final recent = _chat.length > 3 ? _chat.sublist(_chat.length - 3) : _chat;
-    Widget bubble(String name, String text, LoclPerson? p) => Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (p != null) personAvatarOf(p, size: 28) else CircleAvatar(radius: 14, backgroundColor: LoclColors.ink.withValues(alpha: 0.1)),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(16)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(name, style: LoclType.meta.copyWith(fontWeight: FontWeight.w700, color: LoclColors.ink, fontSize: 12)),
-                  Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 14)),
-                ]),
-              ),
-            ),
-          ]),
-        );
-    final live = _chat.isNotEmpty && store.now.difference(_chat.last.createdAt).inMinutes < 30;
-    final header = Row(children: [
-      if (live) ...[const LiveDot(size: 8), const SizedBox(width: 6)],
-      Expanded(
-        child: Text(
-          !member
-              ? 'Chat'
-              : _chat.isEmpty
-                  ? 'Gerade ruhig'
-                  : live
-                      ? 'Gerade aktiv · ${plural(_chat.length, 'Nachricht', 'Nachrichten')}'
-                      : '${plural(_chat.length, 'Nachricht', 'Nachrichten')} in den letzten 6 Std.',
-          style: LoclType.textStrong.copyWith(fontSize: 14),
-        ),
-      ),
-    ]);
-    final content = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      header,
-      const SizedBox(height: 10),
-      if (member)
-        for (final m in recent) bubble(m.sender.firstName, plainMessageForGroup(m.body), m.sender)
-      else ...[
-        bubble('…', 'Wer ist heute Abend dabei?', null),
-        bubble('…', 'Ich bring noch zwei Leute mit 🙌', null),
-      ],
-      if (member && recent.isEmpty)
-        Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('Schreib die erste Nachricht.', style: LoclType.meta)),
-      if (member)
-        LoclButton(label: 'Chat öffnen', icon: Icons.chat_bubble_rounded, variant: LoclButtonVariant.soft, expand: true, onPressed: _openChat),
-    ]);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(22)),
-        child: member
-            ? content
-            : Stack(alignment: Alignment.center, children: [
-                ImageFiltered(imageFilter: ImageFilter.blur(sigmaX: 6, sigmaY: 6), child: content),
-                Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text('Beitreten, um mitzureden', style: LoclType.textStrong),
-                  const SizedBox(height: 10),
-                  LoclButton(label: 'Beitreten', icon: Icons.group_add_rounded, onPressed: _join),
-                ]),
+  /// "Leute gesucht" (Belal 14.12.): ersetzt Gruppen-Chat und Schwarzes Brett.
+  /// Kein Posten-Knopf hier, das passiert auf der "Alle"-Seite.
+  /// Alle Aktivitäten der Gruppe als eigene Seite, Starten oben rechts
+  /// (nur Mitglieder), zwei Karten nebeneinander.
+  Future<void> _allMeetups(List<LoclMeetup> _) => Navigator.of(context).push(MaterialPageRoute(
+        builder: (c) => ListenableBuilder(
+          listenable: c.store,
+          builder: (c, _) {
+            final list = c.store.meetupsForGroup(_group);
+            final member = c.store.isMember(_group.id);
+            return Scaffold(
+              backgroundColor: LoclColors.cream,
+              appBar: loclAppBar('Aktivitäten', background: LoclColors.cream, actions: [
+                if (member) AddButtonRound(label: 'Aktivität starten', onPressed: () => startMeetupAnywhere(context, group: _group)),
               ]),
-      ),
-    );
-  }
-
-  Future<void> _allMeetups(List<LoclMeetup> list) => showGlassSheet(
-        context,
-        builder: (c) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Aktivitäten · ${list.length}', style: LoclType.pageTitle),
-            const SizedBox(height: 10),
-            for (final m in list) Padding(padding: const EdgeInsets.only(bottom: 10), child: MeetupCard(meetup: m, width: null)),
-          ]),
+              body: ListView(padding: const EdgeInsets.fromLTRB(14, 4, 14, 24), children: [
+                if (list.isEmpty)
+                  EmptyCard(title: 'Gerade nichts geplant', action: member ? 'Aktivität starten' : null, onAction: member ? () => startMeetupAnywhere(context, group: _group) : null),
+                for (var i = 0; i < list.length; i += 2)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: IntrinsicHeight(
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Expanded(child: MeetupTile(meetup: list[i])),
+                        const SizedBox(width: 10),
+                        Expanded(child: i + 1 < list.length ? MeetupTile(meetup: list[i + 1]) : const SizedBox()),
+                      ]),
+                    ),
+                  ),
+              ]),
+            );
+          },
         ),
-      );
+      ));
 
   Future<void> _allPlaces() => showGlassSheet(
         context,
         builder: (c) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Orte der Gruppe · ${_places.length}', style: LoclType.pageTitle),
+            Text('Spots der Gruppe', style: LoclType.pageTitle),
             const SizedBox(height: 6),
             for (final (sp, n) in _places)
               ListTile(
@@ -538,6 +480,27 @@ class _GroupScreenState extends State<GroupScreen> {
         ),
       );
 
+  /// Platzhalter für Chat, Aktivitäten und Spots, solange die Gruppe lädt.
+  Widget _loadingBody() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const SkeletonBox(width: 140, height: 20, radius: 8),
+          const SizedBox(height: 12),
+          const SkeletonBox(height: 120, radius: 22),
+          const SizedBox(height: 26),
+          const SkeletonBox(width: 120, height: 20, radius: 8),
+          const SizedBox(height: 12),
+          const Row(children: [
+            Expanded(child: SkeletonBox(height: 150, radius: 20)),
+            SizedBox(width: 10),
+            Expanded(child: SkeletonBox(height: 150, radius: 20)),
+          ]),
+          const SizedBox(height: 26),
+          const SkeletonBox(width: 100, height: 20, radius: 8),
+          const SkeletonList(count: 3, square: true, padding: EdgeInsets.only(top: 12)),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -549,7 +512,10 @@ class _GroupScreenState extends State<GroupScreen> {
       body: Stack(children: [
         ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
           _cover(context),
-          // Aktivitäten zuerst (wie im Entwurf), mit dem einen Plus.
+          // Belal 14.12.: beim Nachladen Platzhalter statt kurz leerer Seite.
+          if (_loading) _loadingBody() else ...[
+          // K16: Mitglieder sehen zuerst den Chat, dort passiert die Gruppe.
+          // Aktivitäten (für Nicht-Mitglieder zuerst), mit dem einen Plus.
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
             child: Row(children: [
@@ -557,57 +523,21 @@ class _GroupScreenState extends State<GroupScreen> {
                 child: Text(meetups.isEmpty ? 'Aktivitäten' : '${meetups.length} ${meetups.length == 1 ? 'Aktivität' : 'Aktivitäten'} offen',
                     style: LoclType.heading.copyWith(fontSize: 19)),
               ),
-              if (member)
-                Semantics(
-                  button: true,
-                  label: 'Aktivität starten',
-                  excludeSemantics: true,
-                  child: Pressable(
-                    onTap: () => startMeetupAnywhere(context, group: _group),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: LoclColors.pink,
-                        shape: BoxShape.circle,
-                        boxShadow: [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))],
-                      ),
-                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 22),
-                    ),
-                  ),
-                ),
+              // Belal 14.12.: rechts "Alle", Starten erst auf der Alle-Seite.
+              AllLink(onPressed: () => _allMeetups(meetups)),
             ]),
           ),
           if (meetups.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                decoration: BoxDecoration(color: const Color(0xFFFFD6E4), borderRadius: BorderRadius.circular(14)),
-                child: Text(member ? 'Gerade nichts geplant. Starte du was.' : 'Gerade nichts geplant.',
-                    style: LoclType.textStrong.copyWith(fontSize: 14, fontWeight: FontWeight.w600)),
-              ),
+              child: EmptyCard(
+                  title: 'Gerade nichts geplant',
+                  action: member ? 'Aktivität starten' : null,
+                  onAction: member ? () => startMeetupAnywhere(context, group: _group) : null),
             )
-          else ...[
-            for (final m in meetups.take(4))
-              Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: ActivityJoinCard(m: m)),
-            if (meetups.length > 4)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => _allMeetups(meetups),
-                    style: TextButton.styleFrom(foregroundColor: LoclColors.ink, padding: EdgeInsets.zero),
-                    child: Text('Alle ${meetups.length} Aktivitäten', style: LoclType.textStrong.copyWith(fontSize: 14, decoration: TextDecoration.underline)),
-                  ),
-                ),
-              ),
-          ],
-          // Chat: hier redet die Gruppe.
-          _heading('Chat'),
-          _chatWindow(context),
+          else
+            MeetupRow(meetups: meetups, onAll: () => _allMeetups(meetups)),
+          // Chat: für Nicht-Mitglieder angedeutet, nach den Aktivitäten.
           if (_events.isNotEmpty) ...[
             _heading('Events'),
             SwipeCards(
@@ -618,7 +548,7 @@ class _GroupScreenState extends State<GroupScreen> {
             ),
           ],
           if (_places.isNotEmpty) ...[
-            _heading('Orte der Gruppe', onAll: _places.length > 10 ? _allPlaces : null),
+            _heading('Lieblingsorte der Gruppe', onAll: _places.length > 10 ? _allPlaces : null),
             SizedBox(
               height: 150,
               child: ListView(
@@ -649,7 +579,7 @@ class _GroupScreenState extends State<GroupScreen> {
               ),
             ),
           ],
-          if (_loading) const SkeletonList(count: 4),
+          ],
           SizedBox(height: member ? 40 : 120),
         ]),
         // Eingeklappter Kopf beim Scrollen (wie Spot-Seite): Name auf Milchglas.
@@ -692,10 +622,3 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 }
 
-/// Text für die Chat-Vorschau (Fotos und Einladungen lesbar).
-String plainMessageForGroup(String body) {
-  final m = RegExp(r'\n?⟦spot:[^⟧]*⟧').firstMatch(body);
-  if (m == null) return body;
-  final t = body.replaceFirst(m.group(0)!, '').trim();
-  return t.isEmpty ? '📍 Spot' : '📍 $t';
-}

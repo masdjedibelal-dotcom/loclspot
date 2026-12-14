@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import 'lists_screen.dart' show createNewList;
 
 /// System-Listen von dale (eigene Bewertung, ohne Ketten): Chip-Name, Titel,
 /// Kategorie, Farbe, Symbol. Dieselben Kategorien wie die Pin-Farben.
@@ -20,9 +21,10 @@ class ReachSelect extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = reachLabel(km);
-    final car = label.contains('Auto');
-    final short = label.replaceAll(' zu Fuß', '').replaceAll(' mit dem Auto', '').replaceAll('Min.', 'Min').trim();
+    final opt = options.where((o) => o.$1 == km).firstOrNull;
+    final label = opt?.$2 ?? reachLabel(km);
+    final mode = opt?.$3 ?? (label.contains('Auto') ? 'car' : 'walk');
+    final short = label.replaceAll(' zu Fuß', '').replaceAll(' mit dem Auto', '').replaceAll(' mit dem Rad', '').replaceAll('Min.', 'Min').trim();
     return Builder(
       builder: (b) => Semantics(
         button: true,
@@ -32,7 +34,7 @@ class ReachSelect extends StatelessWidget {
           onTap: () async {
             final v = await showGlassMenu<double>(b, [
               for (final r in options)
-                GlassMenuItem(r.$1, r.$3 == 'walk' ? DaleIcons.walk : DaleIcons.car, r.$2, selected: label == r.$2),
+                GlassMenuItem(r.$1, _modeIcon(r.$3), r.$2, selected: label == r.$2),
             ]);
             if (v != null) onChanged(v);
           },
@@ -41,7 +43,7 @@ class ReachSelect extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(999)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(car ? DaleIcons.car : DaleIcons.walk, size: 16, color: Colors.white),
+              Icon(_modeIcon(mode), size: 16, color: Colors.white),
               const SizedBox(width: 4),
               Text(short, style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
               const Icon(Icons.expand_more_rounded, size: 18, color: Colors.white),
@@ -52,6 +54,12 @@ class ReachSelect extends StatelessWidget {
     );
   }
 }
+
+IconData _modeIcon(String mode) => switch (mode) {
+      'bike' => Icons.directions_bike_rounded,
+      'car' => DaleIcons.car,
+      _ => DaleIcons.walk,
+    };
 
 final systemLists = <(String, String, String, Color, IconData)>[
   ('Kaffee', 'Top Kaffee', 'cafe', LoclColors.sun, DaleIcons.cafe),
@@ -161,7 +169,7 @@ class TopListTile extends StatelessWidget {
 }
 
 /// "Alle" bei den Listen von Leuten: alle Listen (dale und Creator), plus
-/// eigene und gefolgte.
+/// eigene und gemochte.
 class PeopleListsScreen extends StatefulWidget {
   const PeopleListsScreen({super.key, this.mine = false});
   final bool mine;
@@ -171,7 +179,7 @@ class PeopleListsScreen extends StatefulWidget {
 }
 
 class _PeopleListsScreenState extends State<PeopleListsScreen> {
-  late String _tab = widget.mine ? 'Meine & gefolgt' : 'Neu';
+  late String _tab = widget.mine ? 'Meine & gemocht' : 'Neu';
 
   @override
   Widget build(BuildContext context) {
@@ -184,9 +192,13 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
       body: SafeArea(
         bottom: false,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 0, 16, 32), children: [
-          const TabHeader(title: 'Listen von Leuten', leading: BackButtonRound()),
+          TabHeader(
+            title: 'Empfehlungen aus der Community',
+            leading: const BackButtonRound(),
+            actions: [AddButtonRound(label: 'Neue Liste', onPressed: () => createNewList(context))],
+          ),
           Row(children: [
-            for (final t in ['Neu', 'Meine & gefolgt'])
+            for (final t in ['Neu', 'Meine & gemocht'])
               Padding(padding: const EdgeInsets.only(right: 8), child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t))),
           ]),
           const SizedBox(height: 14),
@@ -201,7 +213,7 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
               const SizedBox(height: 8),
             ],
             if (followed.isNotEmpty) ...[
-              const LoclSectionLabel('Gefolgt'),
+              const LoclSectionLabel('Gemocht'),
               const SizedBox(height: 8),
               ...listGrid(followed),
             ],

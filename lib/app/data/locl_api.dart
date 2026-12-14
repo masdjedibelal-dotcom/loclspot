@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'models.dart';
+import 'levels.dart';
 
 /// Alles, was die App vom Backend braucht. Die echte Umsetzung spricht mit
 /// Supabase und den Edge Functions; Tests nutzen eine Attrappe.
@@ -65,9 +66,9 @@ abstract class LoclApi {
   Future<List<LoclList>> followedLists();
   Future<List<LoclList>> publicLists({int limit = 30});
   Future<LoclList?> list(String id);
-  Future<LoclList> createList(String title, {String? description});
+  Future<LoclList> createList(String title, {String? description, bool isPublic = false});
   Future<void> addToList(String listId, String spotId);
-  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false});
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false, bool? isPublic});
   Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media});
   Future<String> uploadListMedia(List<int> bytes, String mime);
   Future<void> removeFromList(String listId, String spotId);
@@ -95,6 +96,8 @@ abstract class LoclApi {
   Future<List<LoclPerson>> followingPeople();
   Future<void> setFollow(String personId, bool follow);
   Future<int> followerCount(String personId);
+  /// Freunde · Momente · Aktivitäten (+ Besuche fürs Level), RPC profile_stats.
+  Future<Map<String, ProfileStats>> profileStats(List<String> ids);
   Future<List<String>> visitedSpotIds(String userId);
   Future<List<SpotVisit>> visitsForSpot(String spotId, Set<String> people);
   Future<void> setVisited(String spotId, bool visited, {String? quote});
@@ -113,7 +116,14 @@ abstract class LoclApi {
   Future<List<(String, int)>> groupSpots(String groupId);
   /// Communities, deren Mitglieder oft an diesem Spot sind.
   Future<List<(String, int)>> spotGroups(String spotId);
-  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng, int? spotsNeeded, String? imageUrl});
+  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng, int? spotsNeeded, String? imageUrl, String kind = 'activity', String joinMode = 'open'});
+  /// Ersteller ändert Text, Art, Plätze, Modus oder Spot.
+  Future<void> updateMeetup(String id, {String? note, String? activity, int? spotsNeeded, bool clearSpotsNeeded = false, String? joinMode, String? spotId, bool clearSpot = false});
+  /// "Erledigt": läuft sofort ab, Chat zu.
+  Future<void> closeMeetup(String id);
+  Future<void> deleteMeetup(String id);
+  /// Ersteller nimmt an ('going') oder lehnt ab ('declined').
+  Future<void> setJoinStatus(String meetupId, String userId, String status);
   Future<List<LoclPerson>> groupMembers(String groupId);
   /// Ids der Admins (Rolle host) einer Gruppe.
   Future<Set<String>> groupHosts(String groupId);
@@ -126,7 +136,13 @@ abstract class LoclApi {
 
   /// Mini-Chat einer Aktivität (nur Ersteller + Zusagen).
   Future<List<ChatMessage>> meetupMessages(String meetupId);
-  Future<void> sendMeetupMessage(String meetupId, String body);
+  Future<void> sendMeetupMessage(String meetupId, String body, {String? replyTo});
+  /// Aktivitäts-Chat hat Fotos, Antworten, Bearbeiten, Reaktionen (Migration meetup_chat_v2).
+  bool get meetupChatV2;
+  /// Zahl am Icon/Postfach: (ungelesene Chats, offene Gesuch-Anfragen).
+  Future<(int, int)> myBadge();
+  /// Aktivitäts-/Gesuch-Chat als gelesen merken.
+  Future<void> markMeetupRead(String meetupId);
 
   /// "Ich bin da" bei einer Aktivität.
   Future<void> setArrived(String meetupId);
@@ -137,6 +153,12 @@ abstract class LoclApi {
 
   /// Gründer-Rolle an ein Mitglied übergeben.
   Future<void> transferGroup(String groupId, String userId);
+  /// Einladen (Belal 14.12.): eigener Code für den Einladungslink.
+  Future<String?> myInviteCode();
+  /// Wer hat mit diesem Code eingeladen? null, wenn ungültig.
+  Future<LoclPerson?> inviteInfo(String code);
+  /// Einladung annehmen: beide folgen sich (= Freunde).
+  Future<void> acceptInvite(String code);
   /// Live-Prüfung eines Nutzernamens: 'ok' oder Grund (invalid, reserved, blocked, taken, held).
   Future<String> usernameCheck(String name);
   /// Freunde = gegenseitig folgen.
@@ -152,7 +174,8 @@ abstract class LoclApi {
   Future<void> setMeetupJoined(String meetupId, bool joined);
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
   // Chats
-  Future<List<ChatMessage>> groupMessages(String groupId);
+  /// [window]: Chat 6 Std., Schwarzes Brett 7 Tage (Belal 14.12.).
+  Future<List<ChatMessage>> groupMessages(String groupId, {Duration window = const Duration(hours: 6)});
   Future<void> sendGroupMessage(String groupId, String body, {String? replyTo});
   Future<List<Conversation>> inbox();
   Future<List<ChatMessage>> conversation(String partnerId);
@@ -178,7 +201,7 @@ abstract class LoclApi {
   /// Reagiert auf eine Chat-Nachricht (kind: group/dm); null nimmt die Reaktion weg.
   Future<void> reactMessage(String messageId, String kind, String? emoji);
   /// Schickt ein Foto in eine Gruppe (groupId) oder an eine Person (partnerId).
-  Future<void> sendChatImage({String? groupId, String? partnerId, required List<int> bytes, required String mime});
+  Future<void> sendChatImage({String? groupId, String? partnerId, String? meetupId, required List<int> bytes, required String mime});
   /// Fragen der letzten 3 h an einem Spot, mit Antworten.
   Future<List<SpotQuestion>> questionsForSpot(String spotId);
   Future<void> askQuestion(String spotId, String body);
@@ -419,7 +442,8 @@ class SupabaseLoclApi implements LoclApi {
     final data = await _db.from('moments').select(_momentCols)
         .eq('spot_id', spotId)
         .gt('expires_at', DateTime.now().toUtc().toIso8601String())
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        .limit(60);
     return [for (final r in _rows(data)) LoclMoment.fromJson(r)];
   }
 
@@ -506,14 +530,14 @@ class SupabaseLoclApi implements LoclApi {
   Future<List<LoclEvent>> eventsForSpot(String spotId) async {
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
     final data = await _db.from('events').select(await _ec()).eq('spot_id', spotId)
-        .or('starts_at.gte.$since,ends_at.gte.${DateTime.now().toUtc().toIso8601String()}').order('starts_at');
+        .or('starts_at.gte.$since,ends_at.gte.${DateTime.now().toUtc().toIso8601String()}').order('starts_at').limit(30);
     return [for (final r in _rows(data)) LoclEvent.fromJson(r)];
   }
 
   @override
   Future<List<LoclEvent>> eventsForGroup(String groupId) async {
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
-    final data = await _db.from('events').select(await _ec()).eq('group_id', groupId).gte('starts_at', since).order('starts_at');
+    final data = await _db.from('events').select(await _ec()).eq('group_id', groupId).gte('starts_at', since).order('starts_at').limit(50);
     return [for (final r in _rows(data)) LoclEvent.fromJson(r)];
   }
 
@@ -603,9 +627,10 @@ class SupabaseLoclApi implements LoclApi {
   Future<List<LoclList>> publicLists({int limit = 30}) async {
     var q = _db.from('lists').select(_listCols).eq('is_public', true);
     if (userId != null) q = q.neq('owner_id', userId!);
-    final data = await q.order('updated_at', ascending: false).limit(limit + 20);
+    final data = await q.order('updated_at', ascending: false).limit(limit * 3);
     // Leere oder fast leere Listen nicht zeigen (wirken wie Datenmüll).
-    return [for (final r in _rows(data)) LoclList.fromJson(r)].where((l) => l.spotIds.length >= 3).take(limit).toList();
+    final lists = [for (final r in _rows(data)) LoclList.fromJson(r)].where((l) => l.spotIds.length >= 3).toList();
+    return rankLists(lists).take(limit).toList();
   }
 
   @override
@@ -615,18 +640,21 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<LoclList> createList(String title, {String? description}) async {
+  Future<LoclList> createList(String title, {String? description, bool isPublic = false}) async {
+    // Belal 14.12.: neue Listen sind erst privat (Entwurf), bis man sie veröffentlicht.
     final data = await _db.from('lists').insert({
       'owner_id': _uid,
       'title': title.trim(),
       'description': description,
+      'is_public': isPublic,
     }).select(_listCols).single();
     return LoclList.fromJson(Map<String, dynamic>.from(data));
   }
 
   @override
-  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false}) async {
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false, bool? isPublic}) async {
     await _db.from('lists').update({
+      if (isPublic != null) 'is_public': isPublic,
       if (title != null) 'title': title.trim(),
       if (description != null) 'description': description.trim().isEmpty ? null : description.trim(),
       if (coverUrl != null || clearCover) 'cover_url': clearCover ? null : coverUrl,
@@ -832,26 +860,48 @@ class SupabaseLoclApi implements LoclApi {
     await _db.from('group_members').delete().eq('group_id', groupId).eq('user_id', userId);
   }
 
+  bool? _meetupV2;
+  @override
+  bool get meetupChatV2 => _meetupV2 == true;
+
   @override
   Future<List<ChatMessage>> meetupMessages(String meetupId) async {
-    final data = await _db.from('meetup_messages')
-        .select('id, body, created_at, user:profiles!meetup_messages_user_id_fkey($_personCols)')
+    Future<dynamic> q(String extra) => _db.from('meetup_messages')
+        .select('id, body, created_at$extra, sender:profiles!meetup_messages_user_id_fkey($_personCols)')
         .eq('meetup_id', meetupId).order('created_at').limit(300);
-    return [
-      for (final r in _rows(data))
-        if (r['user'] is Map)
-          ChatMessage(
-            id: '${r['id']}',
-            sender: LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)),
-            body: '${r['body']}',
-            createdAt: DateTime.parse('${r['created_at']}').toLocal(),
-          ),
-    ];
+    dynamic data;
+    if (_meetupV2 != false) {
+      try {
+        data = await q(', image_path, edited_at, reply_to');
+        _meetupV2 = true;
+      } catch (_) {
+        _meetupV2 = false;
+      }
+    }
+    data ??= await q('');
+    final rows = [for (final r in _rows(data)) if (r['sender'] is Map) r];
+    if (_meetupV2 == true) return _withExtras(rows, 'meetup');
+    return [for (final r in rows) _msg(r)];
   }
 
   @override
-  Future<void> sendMeetupMessage(String meetupId, String body) async {
-    await _db.from('meetup_messages').insert({'meetup_id': meetupId, 'user_id': _uid, 'body': body});
+  Future<(int, int)> myBadge() async {
+    if (userId == null) return (0, 0);
+    final rows = _rows(await _db.rpc('my_badge'));
+    if (rows.isEmpty) return (0, 0);
+    return ((rows.first['chats'] as num?)?.toInt() ?? 0, (rows.first['requests'] as num?)?.toInt() ?? 0);
+  }
+
+  @override
+  Future<void> markMeetupRead(String meetupId) async {
+    if (userId == null) return;
+    await _db.from('meetup_reads').upsert({'user_id': _uid, 'meetup_id': meetupId, 'read_at': DateTime.now().toUtc().toIso8601String()});
+  }
+
+  @override
+  Future<void> sendMeetupMessage(String meetupId, String body, {String? replyTo}) async {
+    await _db.from('meetup_messages').insert({'meetup_id': meetupId, 'user_id': _uid, 'body': body,
+      if (replyTo != null && meetupChatV2) 'reply_to': replyTo});
   }
 
   @override
@@ -875,6 +925,26 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> transferGroup(String groupId, String userId) async {
     await _db.rpc('transfer_group', params: {'p_group': groupId, 'p_new': userId});
+  }
+
+  @override
+  Future<String?> myInviteCode() async {
+    try {
+      return await _db.rpc('my_invite_code') as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<LoclPerson?> inviteInfo(String code) async {
+    final rows = _rows(await _db.rpc('invite_info', params: {'p_code': code}));
+    return rows.isEmpty ? null : LoclPerson.fromJson(rows.first);
+  }
+
+  @override
+  Future<void> acceptInvite(String code) async {
+    await _db.rpc('accept_invite', params: {'p_code': code});
   }
 
   @override
@@ -983,9 +1053,20 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
+  Future<Map<String, ProfileStats>> profileStats(List<String> ids) async {
+    if (ids.isEmpty || userId == null) return {};
+    final rows = _rows(await _db.rpc('profile_stats', params: {'p_ids': ids.take(100).toList()}));
+    int n(Object? v) => (v as num?)?.toInt() ?? 0;
+    return {
+      for (final r in rows)
+        '${r['user_id']}': ProfileStats(moments: n(r['moments']), activities: n(r['activities']), visits: n(r['visits']), friends: n(r['friends'])),
+    };
+  }
+
+  @override
   Future<int> followerCount(String personId) async {
-    final res = await _db.from('follows').select('follower_id').eq('followee_id', personId).count(CountOption.exact);
-    return res.count;
+    // Nur zählen (HEAD), nicht alle Zeilen laden.
+    return await _db.from('follows').count(CountOption.exact).eq('followee_id', personId);
   }
 
   @override
@@ -1043,10 +1124,20 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<List<LoclMeetup>> meetups() async {
     final now = DateTime.now().toUtc().toIso8601String();
-    final data = await _db.from('meetups')
-        .select('id, spot_id, starts_at, note, activity, group_id, event_id, area_lat, area_lng, spots_needed, image_url, host:profiles!meetups_host_id_fkey($_personCols), '
+    Future<dynamic> q(String extra) => _db.from('meetups')
+        .select('id, spot_id, starts_at, note, activity, group_id, event_id, area_lat, area_lng, spots_needed, image_url$extra, host:profiles!meetups_host_id_fkey($_personCols), '
             'joins:meetup_joins(status, user:profiles!meetup_joins_user_id_fkey($_personCols))')
-        .gt('expires_at', now).order('starts_at', nullsFirst: false).limit(60);
+        .gt('expires_at', now).order('starts_at', nullsFirst: false).limit(80);
+    dynamic data;
+    try {
+      data = await q(', kind, join_mode');
+    } on PostgrestException {
+      data = await q(''); // Schema ohne Gesuche (vor Migration gesuche)
+    }
+    List<LoclPerson> people(Map r, bool Function(String?) ok) => [
+          for (final j in (r['joins'] as List? ?? const []))
+            if (j is Map && j['user'] is Map && ok(j['status'] as String?)) LoclPerson.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
+        ];
     return [
       for (final r in _rows(data))
         if (r['host'] is Map)
@@ -1062,21 +1153,47 @@ class SupabaseLoclApi implements LoclApi {
             areaLng: (r['area_lng'] as num?)?.toDouble(),
             spotsNeeded: (r['spots_needed'] as num?)?.toInt(),
             imageUrl: r['image_url'] as String?,
+            kind: (r['kind'] as String?) ?? 'activity',
+            joinMode: (r['join_mode'] as String?) ?? 'open',
             host: LoclPerson.fromJson(Map<String, dynamic>.from(r['host'] as Map)),
-            joiners: [
-              for (final j in (r['joins'] as List? ?? const []))
-                if (j is Map && j['user'] is Map && j['status'] != 'interested') LoclPerson.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
-            ],
-            interested: [
-              for (final j in (r['joins'] as List? ?? const []))
-                if (j is Map && j['user'] is Map && j['status'] == 'interested') LoclPerson.fromJson(Map<String, dynamic>.from(j['user'] as Map)),
-            ],
+            joiners: people(r, (st) => st == null || st == 'going'),
+            interested: people(r, (st) => st == 'interested'),
+            requested: people(r, (st) => st == 'requested'),
+            declined: people(r, (st) => st == 'declined'),
           ),
     ];
   }
 
   @override
-  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng, int? spotsNeeded, String? imageUrl}) async {
+  Future<void> updateMeetup(String id, {String? note, String? activity, int? spotsNeeded, bool clearSpotsNeeded = false, String? joinMode, String? spotId, bool clearSpot = false}) async {
+    await _db.from('meetups').update({
+      if (note != null) 'note': note.trim(),
+      if (activity != null) 'activity': activity,
+      if (spotsNeeded != null) 'spots_needed': spotsNeeded,
+      if (clearSpotsNeeded) 'spots_needed': null,
+      if (joinMode != null) 'join_mode': joinMode,
+      if (spotId != null) 'spot_id': spotId,
+      if (clearSpot) 'spot_id': null,
+    }).eq('id', id).eq('host_id', _uid);
+  }
+
+  @override
+  Future<void> closeMeetup(String id) async {
+    await _db.from('meetups').update({'expires_at': DateTime.now().toUtc().toIso8601String()}).eq('id', id).eq('host_id', _uid);
+  }
+
+  @override
+  Future<void> deleteMeetup(String id) async {
+    await _db.from('meetups').delete().eq('id', id).eq('host_id', _uid);
+  }
+
+  @override
+  Future<void> setJoinStatus(String meetupId, String userId, String status) async {
+    await _db.from('meetup_joins').update({'status': status}).eq('meetup_id', meetupId).eq('user_id', userId);
+  }
+
+  @override
+  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng, int? spotsNeeded, String? imageUrl, String kind = 'activity', String joinMode = 'open'}) async {
     // Ohne Ort nur grob die Gegend speichern (auf ca. 1 km gerundet).
     double round(double v) => (v * 100).round() / 100;
     await _db.from('meetups').insert({
@@ -1089,6 +1206,8 @@ class SupabaseLoclApi implements LoclApi {
       if (eventId != null) 'event_id': eventId,
       if (spotsNeeded != null) 'spots_needed': spotsNeeded,
       if (imageUrl != null) 'image_url': imageUrl,
+      if (kind != 'activity') 'kind': kind,
+      if (joinMode != 'open') 'join_mode': joinMode,
       if (spotId == null && lat != null && lng != null) ...{'area_lat': round(lat), 'area_lng': round(lng)},
     });
   }
@@ -1156,11 +1275,13 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<void> sendChatImage({String? groupId, String? partnerId, required List<int> bytes, required String mime}) async {
+  Future<void> sendChatImage({String? groupId, String? partnerId, String? meetupId, required List<int> bytes, required String mime}) async {
     final ext = mime.contains('png') ? 'png' : 'jpg';
     final path = '$_uid/${DateTime.now().millisecondsSinceEpoch}-${bytes.length}.$ext';
     await _db.storage.from('chat').uploadBinary(path, Uint8List.fromList(bytes), fileOptions: FileOptions(contentType: mime));
-    if (groupId != null) {
+    if (meetupId != null) {
+      await _db.from('meetup_messages').insert({'meetup_id': meetupId, 'user_id': _uid, 'body': '📷 Foto', 'image_path': path});
+    } else if (groupId != null) {
       await _db.from('group_messages').insert({'group_id': groupId, 'user_id': _uid, 'body': '📷 Foto', 'image_path': path});
     } else {
       await _db.from('direct_messages').insert({'sender_id': _uid, 'recipient_id': partnerId, 'body': '📷 Foto', 'image_path': path});
@@ -1196,12 +1317,12 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<List<ChatMessage>> groupMessages(String groupId) async {
+  Future<List<ChatMessage>> groupMessages(String groupId, {Duration window = const Duration(hours: 6)}) async {
     Future<dynamic> q(String extra) => _db.from('group_messages')
         .select('id, body, created_at$extra, sender:profiles!group_messages_user_id_fkey($_personCols)')
         .eq('group_id', groupId)
         // Gruppen-Chats sind flüchtig: nur die letzten 6 Stunden.
-        .gte('created_at', DateTime.now().toUtc().subtract(const Duration(hours: 6)).toIso8601String())
+        .gte('created_at', DateTime.now().toUtc().subtract(window).toIso8601String())
         .order('created_at', ascending: false).limit(100);
     final data = await _chatQuery(q);
     return _withExtras([for (final r in _rows(data).reversed) if (r['sender'] is Map) r], 'group');
@@ -1215,13 +1336,14 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<void> deleteMessage(String messageId, String kind) async {
-    await _db.from(kind == 'dm' ? 'direct_messages' : 'group_messages').delete()
+    final table = kind == 'dm' ? 'direct_messages' : kind == 'meetup' ? 'meetup_messages' : 'group_messages';
+    await _db.from(table).delete()
         .eq('id', messageId).eq(kind == 'dm' ? 'sender_id' : 'user_id', _uid);
   }
 
   @override
   Future<void> editMessage(String messageId, String kind, String body) async {
-    await _db.from(kind == 'dm' ? 'direct_messages' : 'group_messages').update({'body': body})
+    await _db.from(kind == 'dm' ? 'direct_messages' : kind == 'meetup' ? 'meetup_messages' : 'group_messages').update({'body': body})
         .eq('id', messageId).eq(kind == 'dm' ? 'sender_id' : 'user_id', _uid);
   }
 
@@ -1287,7 +1409,7 @@ class SupabaseLoclApi implements LoclApi {
     try {
       final data = await _db.from('friend_locations')
           .select('lat, lng, updated_at, person:profiles!friend_locations_user_id_fkey($_personCols)')
-          .neq('user_id', _uid).gt('expires_at', DateTime.now().toUtc().toIso8601String());
+          .neq('user_id', _uid).gt('expires_at', DateTime.now().toUtc().toIso8601String()).limit(200);
       return [
         for (final r in _rows(data))
           if (r['person'] is Map)

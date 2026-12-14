@@ -5,11 +5,7 @@ import 'models.dart';
 import 'start_areas.dart';
 
 /// "6 Min. zu Fuß" (bis 2 km), sonst "3,4 km".
-String walkText(double? km) {
-  if (km == null) return '';
-  if (km <= 2) return '${(km * 1000 / 80).ceil().clamp(1, 99)} Min. zu Fuß';
-  return '${km.toStringAsFixed(1).replaceAll('.', ',')} km';
-}
+String walkText(double? km) => reachText(km);
 
 /// Umkreis des Jetzt-Feeds: ca. 20 Minuten zu Fuß.
 const feedRadiusKm = 1.6;
@@ -21,19 +17,44 @@ const reachOptions = <(double, String, String)>[
   (12.0, '30 Min. mit dem Auto', 'car'),
   (25.0, '1 Std. mit dem Auto', 'car'),
 ];
-/// Top Spots (Belal 13.12.): je Kategorie zwei sinnvolle Entfernungen.
-/// Kaffee/Bars/Essen nah zu Fuß, Parks/Sport/Kultur auch mit dem Auto.
-/// Die zweite Stufe zeigt nur Orte jenseits der ersten (andere Ergebnisse).
+/// Top Spots (Belal 13.12./14.12.): je Kategorie sinnvolle Wege, auch mit
+/// dem Rad. Kaffee/Bars/Essen: zu Fuß oder kurz mit dem Rad; Parks, Sport,
+/// Kultur, Clubs: zu Fuß, Rad oder Auto. Jede weitere Stufe zeigt nur Orte
+/// jenseits der vorigen (andere Ergebnisse).
 List<(double, String, String)> topReach(String category) => switch (category) {
-      'cafe' || 'bar' || 'food' || 'nightlife' => const [(0.8, '10 Min. zu Fuß', 'walk'), (1.6, '20 Min. zu Fuß', 'walk')],
-      _ => const [(1.6, '20 Min. zu Fuß', 'walk'), (12.0, '30 Min. mit dem Auto', 'car')],
+      'cafe' || 'bar' || 'food' => const [(0.8, '10 Min. zu Fuß', 'walk'), (1.6, '20 Min. zu Fuß', 'walk'), (3.75, '15 Min. mit dem Rad', 'bike')],
+      'outdoor' => const [(1.6, '20 Min. zu Fuß', 'walk'), (5.0, '20 Min. mit dem Rad', 'bike'), (25.0, '1 Std. mit dem Auto', 'car')],
+      _ => const [(1.6, '20 Min. zu Fuß', 'walk'), (3.75, '15 Min. mit dem Rad', 'bike'), (12.0, '30 Min. mit dem Auto', 'car')],
     };
 
-/// Untergrenze zur gewählten Stufe: 0 für die erste, sonst die erste Stufe.
+/// Untergrenze zur gewählten Stufe: die vorige Stufe (0 für die erste).
 double topMinKm(String category, double km) {
-  final o = topReach(category);
-  return km > o.first.$1 ? o.first.$1 : 0;
+  double prev = 0;
+  for (final o in topReach(category)) {
+    if (o.$1 >= km) return prev;
+    prev = o.$1;
+  }
+  return prev;
 }
+
+/// Weg in Minuten passend zum gewählten Filter (Belal 14.12.: bei "Auto"
+/// nicht "mit dem Rad" anzeigen).
+String reachTextFor(double? km, String mode) {
+  if (km == null) return '';
+  switch (mode) {
+    case 'bike':
+      return '${(km * 4).ceil().clamp(1, 600)} Min. mit dem Rad';
+    case 'car':
+      final car = (km * 2 + 5).ceil();
+      return car >= 90 ? '${(car / 60).round()} Std. mit dem Auto' : '$car Min. mit dem Auto';
+    default:
+      return reachText(km);
+  }
+}
+
+/// Fortbewegung der Stufe, die zu [km] gehört.
+String reachMode(List<(double, String, String)> options, double km) =>
+    options.where((o) => o.$1 == km).firstOrNull?.$3 ?? (km > 2 ? 'car' : 'walk');
 
 /// Zeitraum-Filter für Events (Entdecken, Events-Seite).
 const eventRanges = ['Heute', 'Wochenende', 'Diese Woche', 'Diesen Monat', 'Alle'];
@@ -65,6 +86,17 @@ String hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toStri
 /// ist: Freunde vor Ort (letzte 2 Stunden), Andrang, Bild des letzten
 /// Moments und Uhrzeit des nächsten Events oder Treffens.
 class LiveNow {
+  /// Performance (Belal 14.12.): einmal pro Datenstand rechnen, nicht bei
+  /// jedem Neuzeichnen.
+  static LiveNow? _last;
+  static int _lastVersion = -1;
+  static LiveNow of(LoclStore store) {
+    final l = _last;
+    if (l != null && identical(l.store, store) && _lastVersion == store.version) return l;
+    _lastVersion = store.version;
+    return _last = LiveNow(store);
+  }
+
   LiveNow(this.store) {
     final now = store.now;
     final bySpot = store.momentsBySpot;
@@ -103,7 +135,7 @@ class LiveNow {
     // Gesuch. Das wichtigste steht im Badge, der Rest als "+N". Ein Event
     // übernimmt den Fokus (Titel statt Spot-Name).
     final plans = <String, List<(int, DateTime, String, bool, String?)>>{};
-    for (final m in store.meetups) {
+    for (final m in store.feedMeetups) {
       final sid = m.spotId;
       if (sid == null) continue; // Gesuche ohne Ort stehen nur im Feed.
       final t = m.startsAt;
@@ -204,7 +236,7 @@ class LiveNow {
       if (e.isMultiDay && e.runsOn(now)) return '${e.title} · ${e.untilText}';
       if (!e.timeUnknown && e.start.isAfter(now) && e.start.difference(now).inHours < 12) return 'Event um ${hm(e.start)}';
     }
-    final ms = [for (final m in store.meetups) if (m.spotId == s.id) m];
+    final ms = [for (final m in store.feedMeetups) if (m.spotId == s.id) m];
     if (ms.isNotEmpty) {
       final m = ms.first;
       final t = m.startsAt;
@@ -245,19 +277,11 @@ class LiveNow {
     );
   }
 
-  /// Aktivitäten und Events gemischt, nach demselben Ranking.
-  List<Object> mixed(Iterable<LoclMeetup> meetups, Iterable<LoclEvent> events) {
-    final all = <(Object, double)>[
-      for (final m in meetups) (m, rankMeetup(m)),
-      for (final e in events) (e, rankEvent(e)),
-    ]..sort((a, b) => b.$2.compareTo(a.$2));
-    return [for (final x in all) x.$1];
-  }
 
   /// Offene Aktivitäten am Spot (nicht voll, nicht vorbei).
   int openActs(String spotId) {
     final now = store.now;
-    return store.meetups
+    return store.feedMeetups
         .where((m) => m.spotId == spotId && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1)))))
         .length;
   }
@@ -330,7 +354,7 @@ class LiveNow {
     bool inWindow(DateTime t) => !t.isBefore(fri) && t.isBefore(end) && t.isAfter(now);
     double area(double? la, double? ln) => startAreaAt(la, ln) != null ? 1 : 0;
     final scored = <(Object, double)>[];
-    for (final m in store.meetups) {
+    for (final m in store.feedMeetups) {
       final t = m.startsAt;
       if (t == null || !inWindow(t) || m.host.id == store.userId) continue;
       final s = m.spotId == null ? null : store.spot(m.spotId!);
@@ -359,7 +383,8 @@ class LiveNow {
             title: focus[s.id],
             live: showsUp(s),
             acts: openActs(s.id),
-            line: pinLine(s) ?? (_tip(s) ? 'Beliebt' : null),
+            // Belal 14.12.: "Beliebt" nur als kleine Pille, nie an einer Foto-Kachel.
+            line: pinLine(s) ?? (_tip(s) && photo[s.id] == null ? 'Beliebt' : null),
             tip: !showsUp(s) && _tip(s),
           ),
       };
@@ -374,7 +399,7 @@ class LiveNow {
     // Freunde stehen als Figur mit Namen neben dem Pin (Entwurf), nicht als Text.
     final now = store.now;
     final soon = [
-      for (final m in store.meetups)
+      for (final m in store.feedMeetups)
         if (m.spotId == s.id && !m.isFull && m.startsAt != null && m.startsAt!.difference(now).inMinutes.abs() <= 180) m
     ]..sort((a, b) => a.startsAt!.compareTo(b.startsAt!));
     if (soon.isNotEmpty) {

@@ -1,3 +1,4 @@
+import 'liquid_glass.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../design/dale_icons.dart';
@@ -6,9 +7,11 @@ import '../locl_colors.dart';
 import '../locl_type.dart';
 
 class LoclTabItem {
-  const LoclTabItem({required this.icon, required this.label});
+  const LoclTabItem({required this.icon, required this.label, this.dot = false});
   final IconData icon;
   final String label;
+  /// Kleiner pinker Punkt: hier wartet etwas auf dich.
+  final bool dot;
 }
 
 /// Schwebende Tab-Leiste aus Glas. Alle Tabs gleich: Symbol mit kleinem
@@ -57,30 +60,17 @@ class LoclTabBar extends StatelessWidget {
           BoxShadow(color: dark ? const Color(0x66000000) : const Color(0x24111111), blurRadius: 30, offset: const Offset(0, 10)),
         ],
       ),
-      child: ClipRRect(
+      child: LiquidGlass(
         borderRadius: BorderRadius.circular(999),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(999),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                colors: dark
-                    ? [const Color(0xB82A2A2E), const Color(0x991A1A1D)]
-                    : [const Color(0xD9FFFFFF), const Color(0x99FFFFFF)],
-              ),
-              border: Border.all(color: dark ? const Color(0x33FFFFFF) : const Color(0xCCFFFFFF), width: 1),
-            ),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        blur: 30,
+        milk: 0.62,
             child: Row(children: [
               for (var i = 0; i < items.length; i++) ...[
                 if (onCenter != null && i == half) Expanded(child: _center()),
                 Expanded(child: _tab(i)),
               ],
             ]),
-          ),
-        ),
       ),
     );
   }
@@ -123,7 +113,17 @@ class LoclTabBar extends StatelessWidget {
           AnimatedScale(
             duration: const Duration(milliseconds: 200),
             scale: active ? 1.08 : 1,
-            child: DaleIcon(item.icon, size: small ? 22 : 24, color: color),
+            child: Stack(clipBehavior: Clip.none, children: [
+              DaleIcon(item.icon, size: small ? 22 : 24, color: color),
+              if (item.dot)
+                Positioned(
+                  right: -3, top: -2,
+                  child: Container(
+                    width: 9, height: 9,
+                    decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 1.5)),
+                  ),
+                ),
+            ]),
           ),
           if (!small) ...[
             const SizedBox(height: 2),

@@ -78,7 +78,7 @@ class _ShareCard extends StatelessWidget {
           const SizedBox(width: 6),
           Text('dale', style: LoclType.heading.copyWith(color: Colors.white, fontSize: 18)),
           const Spacer(),
-          Text(places == 1 ? '1 Ort' : '$places Orte', style: LoclType.meta.copyWith(color: Colors.white70)),
+          Text(places == 1 ? '1 Spot' : '$places Spots', style: LoclType.meta.copyWith(color: Colors.white70)),
         ]),
         const SizedBox(height: 22),
         Container(

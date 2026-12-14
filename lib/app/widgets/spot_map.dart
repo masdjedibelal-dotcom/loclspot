@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'common.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
@@ -83,6 +84,7 @@ class SpotMap extends StatefulWidget {
     this.center,
     this.pins = const {},
     this.heat = const {},
+    this.showHeat = true,
     this.padding = const EdgeInsets.only(top: 130, bottom: 300),
     this.rank,
     this.maxPins = 12,
@@ -130,6 +132,9 @@ class SpotMap extends StatefulWidget {
 
   /// Aktivität pro Spot (Check-ins + Momente), zeichnet die Heatmap.
   final Map<String, int> heat;
+
+  /// Leucht-Flecken zeigen (Belal 14.12.: auf der Mini-Karte im Home aus).
+  final bool showHeat;
   final EdgeInsets padding;
   final double Function(LoclSpot)? rank;
   final int maxPins;
@@ -219,6 +224,7 @@ class _SpotMapState extends State<SpotMap> {
   /// verschoben. Jeder aktive Spot bekommt einen kleinen Kranz aus Punkten,
   /// so entsteht eine weiche Fläche statt einzelner Tupfen.
   List<gm.WeightedLatLng> _heatData(List<LoclSpot> located) {
+    if (!widget.showHeat) return const [];
     for (final s in located) {
       final h = (widget.heat[s.id] ?? 0) + (widget.pins[s.id]?.count ?? 0) + (widget.pins[s.id]?.friends.length ?? 0) * 2;
       if (h > 0) _heatAcc[s.id] = (s.lat!, s.lng!, h.clamp(1, 12).toDouble());
@@ -280,13 +286,13 @@ class _SpotMapState extends State<SpotMap> {
     if (SpotMap.useGoogle) _buildDots();
     if (SpotMap.useGoogle && widget.rotate) {
       _rotTimer = Timer.periodic(const Duration(seconds: 7), (_) {
-        if (mounted) setState(() => _rot++);
+        if (mounted && !isCovered(context)) setState(() => _rot++);
       });
     }
     if (SpotMap.useGoogle && widget.animate) {
       // Belebte Spots pulsieren, die Heatmap atmet langsam.
       _pulse = Timer.periodic(const Duration(milliseconds: 160), (_) {
-        if (!mounted) return;
+        if (!mounted || isCovered(context)) return;
         setState(() {
           _phase = (_phase + 0.08) % 1;
           _breath = (_breath + 0.025) % 1;
@@ -388,26 +394,27 @@ class _SpotMapState extends State<SpotMap> {
   static const _w = 200.0, _tileW = 52.0, _tileH = 66.0, _stem = 7.0, _pillH = 34.0;
   static const _h = 10 + _tileH + 12 + _stem;
 
-  /// Bild-Pin, wenn ein aktueller Moment ein Foto hat.
-  static bool _isPhoto(SpotPinData d) => d.image != null;
+  /// Belal 14.12.: groß (Bild-Kachel) nur, wenn es dort aktuelle Momente gibt.
+  static bool _isPhoto(SpotPinData d) => d.moment && d.image != null;
 
   /// Eigener Puls-Takt pro Pin: voller = schneller (bis 2,2x), versetzt je Ort.
   double _pinPhase(String id, int pulse) => (_phase * (1 + pulse / 12) + (id.hashCode % 100) / 100) % 1;
 
   /// Wie hoch die Mitte des Pins über der Spitze liegt (für den Puls).
-  static double _centerUp(SpotPinData d) => !d.notable
-      ? _stem + 16
-      : (_isPhoto(d) || d.line == null)
-          ? _stem + 12 + _tileH / 2
-          : _stem + _pillH / 2;
+  static double _centerUp(SpotPinData d) => _isPhoto(d)
+      ? _stem + 12 + _tileH / 2
+      : _isPill(d)
+          ? _stem + _pillH / 2
+          : _stem + 16;
 
-  /// Text-Pille statt Kachel (breiter, braucht seitlich mehr Platz).
-  static bool _isPill(SpotPinData? d) => d != null && d.notable && d.image == null && d.line != null;
+  /// Text-Pille statt Kachel (breiter, braucht seitlich mehr Platz): Ort ohne
+  /// Momente, aber mit Zeile (Aktivität, Event, Andrang).
+  static bool _isPill(SpotPinData? d) => d != null && !_isPhoto(d) && _pinText(null, d) != null;
 
   /// Text am Pin (wie im Entwurf, Belal 13.12. abends): Aktivität bald,
   /// Event, Andrang, sonst Zahl der Aktivitäten, ab 3 Leuten "N Leute da".
   /// Sonst keine Zeile (kein "1 da"); Freunde stehen als Figur daneben.
-  static String? _pinText(LoclSpot s, SpotPinData d) {
+  static String? _pinText(LoclSpot? s, SpotPinData d) {
     if (d.line != null) return d.line!;
     if (d.acts > 0) return d.acts == 1 ? '1 Aktivität' : '${d.acts} Aktivitäten';
     final total = math.max(d.count, d.people.length);
@@ -415,12 +422,14 @@ class _SpotMapState extends State<SpotMap> {
     return null;
   }
 
-  /// Farbe der Text-Zeile: Event schwarz, Andrang orange, sonst weiß.
+  /// Farbe der Text-Zeile: Event schwarz, Andrang orange, Aktivitäten lila
+  /// (Belal 14.12.), sonst weiß.
   static (Color, Color) _pinColors(String? text) {
     if (text == null) return (Colors.white, const Color(0xFF111111));
     if (text.startsWith('★')) return (const Color(0xFF111111), Colors.white);
     if (text == 'Wird voll' || text == 'Richtig voll') return (const Color(0xFFF0783C), Colors.white);
-    return (Colors.white, const Color(0xFF111111));
+    if (text == 'Beliebt' || text.endsWith('Leute da')) return (Colors.white, const Color(0xFF111111));
+    return (LoclColors.activity, Colors.white);
   }
 
   /// Zeichnet einen Spot-Pin wie im Entwurf (Umbau 13.12.):
@@ -439,8 +448,9 @@ class _SpotMapState extends State<SpotMap> {
     const shadow = Color(0x38000000);
     // Stiel
     canvas.drawRect(Rect.fromLTWH(_w / 2 - 1, _h - _stem, 2, _stem), Paint()..color = const Color(0xFF111111));
-    if (!d.notable && !focused) {
+    if (!_isPhoto(d) && text == null) {
       // Ruhiger Ort (Belal 13.12.: weniger Text): nur ein runder Farbpunkt mit Symbol.
+      // Belal 14.12.: ausgewählt bleibt er klein, nur mit pinkem Rand.
       final c = Offset(_w / 2, _h - _stem - 16);
       canvas.drawCircle(
           c.translate(0, 3),
@@ -448,7 +458,7 @@ class _SpotMapState extends State<SpotMap> {
           Paint()
             ..color = shadow
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
-      canvas.drawCircle(c, 16, Paint()..color = Colors.white);
+      canvas.drawCircle(c, 16, Paint()..color = focused ? LoclColors.pink : Colors.white);
       canvas.drawCircle(c, 13.5, Paint()..color = bg);
       if (img != null) {
         // Ruhiger Ort mit Titelbild: rundes Foto statt Symbol.
@@ -460,7 +470,7 @@ class _SpotMapState extends State<SpotMap> {
         final icon = categoryIcon(s.category);
         paintDaleIcon(canvas, icon, c, 15, fg);
       }
-    } else if (img != null || d.line == null) {
+    } else if (_isPhoto(d)) {
       // Kachel (Entwurf): Foto vom Moment, sonst Farbe + Symbol, mit Story-Rand.
       final tile = RRect.fromRectAndRadius(Rect.fromLTWH((_w - _tileW) / 2, 10, _tileW, _tileH), const Radius.circular(16));
       canvas.drawRRect(
@@ -517,6 +527,7 @@ class _SpotMapState extends State<SpotMap> {
           Paint()
             ..color = shadow
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
+      if (focused) canvas.drawRRect(pill.inflate(2.5), Paint()..color = LoclColors.pink);
       canvas.drawRRect(pill, Paint()..color = lbg);
       final c = Offset(pill.left + 5 + 12, pill.center.dy);
       canvas.drawCircle(c, 12, Paint()..color = bg);
@@ -723,15 +734,27 @@ class _SpotMapState extends State<SpotMap> {
   /// Zoom passt sich an, was los ist (Belal 13.12.): so weit raus, dass
   /// etwa 10 Orte (zuerst die mit Leben) zu sehen sind, zwischen ~400 m und 3 km.
   void _autoFit(gm.GoogleMapController c) {
-    if (widget.showAll) {
-      final all = widget.spots.where((x) => x.lat != null && x.lng != null).toList();
+    // Belal 14.12.: Karte zeigt zuerst dieselben Orte wie die Karten im Home
+    // (prefer). Dann passt der Ausschnitt genau auf sie (und auf dich).
+    final prefSpots = [
+      for (final id in widget.prefer.take(8)) ...widget.spots.where((x) => x.id == id && x.lat != null && x.lng != null)
+    ];
+    if (widget.showAll || (prefSpots.length >= 2 && widget.focus == null)) {
+      final all = widget.showAll ? widget.spots.where((x) => x.lat != null && x.lng != null).toList() : prefSpots;
       if (all.isEmpty) return;
+      final me = widget.showAll ? null : widget.myPosition;
       var s = all.first.lat!, n = s, w = all.first.lng!, e = w;
       for (final x in all) {
         s = math.min(s, x.lat!);
         n = math.max(n, x.lat!);
         w = math.min(w, x.lng!);
         e = math.max(e, x.lng!);
+      }
+      if (me != null) {
+        s = math.min(s, me.$1);
+        n = math.max(n, me.$1);
+        w = math.min(w, me.$2);
+        e = math.max(e, me.$2);
       }
       // Mindestens ~600 m, damit ein einzelner Ort nicht maximal gezoomt ist.
       const m = 0.003;
@@ -806,7 +829,8 @@ class _SpotMapState extends State<SpotMap> {
     // Belal 13.12. abends: trotzdem 8-12 Sachen sehen. Ruhige Orte füllen auf,
     // aber nur als kleiner Symbol-Punkt ohne Text (Name erst beim Antippen).
     bool hot(LoclSpot s) => live(s) && !(widget.pins[s.id]?.tip ?? false);
-    final rest = inView.where((s) => !hot(s)).toList();
+    // Belal 14.12.: Parks, Plätze & Co. nur mit Leben, nie als ruhiger Füller.
+    final rest = inView.where((s) => !hot(s) && !(s.needsLife && !live(s))).toList();
     // Wechselnde Auswahl: die ruhigen/beliebten Orte rücken pro Takt weiter.
     if (widget.rotate && rest.length > 4) {
       final k = (_rot * 3) % rest.length;
@@ -825,6 +849,11 @@ class _SpotMapState extends State<SpotMap> {
     final missing = <LoclSpot>[];
     bool noPhoto(LoclSpot x) {
       if (live(x) || x.id == widget._hl || widget.pins[x.id]?.image != null) return false;
+      // Orte aus dem Home immer zeigen (als Symbol-Punkt, bis das Foto da ist).
+      if (pref.contains(x)) {
+        if (missing.length < 12) missing.add(x);
+        return false;
+      }
       if (missing.length < 12) missing.add(x);
       return true;
     }
@@ -835,7 +864,7 @@ class _SpotMapState extends State<SpotMap> {
       // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich
       // Kacheln in keiner Zoomstufe (Kachel ~50x60 pt auf ~400 pt Karte).
       // Punkt-Pins sind klein (~36 pt): brauchen weniger Abstand als Text-Pillen.
-      bool big(LoclSpot x) => live(x) || x.id == widget._hl;
+      bool big(LoclSpot x) => widget.pins[x.id] != null && (_isPhoto(widget.pins[x.id]!) || _isPill(widget.pins[x.id]));
       // Breite: Text-Pille ~170 pt, Kachel mit Zeile ~100 pt, Punkt ~40 pt;
       // Freunde-Figuren daneben machen den Pin breiter.
       double fx(LoclSpot x) {
@@ -845,6 +874,14 @@ class _SpotMapState extends State<SpotMap> {
       }
 
       double fy(LoclSpot x) => big(x) ? 1.0 : 0.6;
+      // Orte aus dem Home stehen drauf, aber nie übereinander (Belal 14.12.):
+      // liegt einer fast auf einem schon gesetzten Pin, fällt er weg.
+      if (pref.contains(s)) {
+        final onTop = out.any((o) =>
+            (o.lat! - s.lat!).abs() < dLat * 0.7 * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * 0.7 * math.max(fx(o), fx(s)));
+        if (!onTop) out.add(s);
+        continue;
+      }
       final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * math.max(fx(o), fx(s))) ||
           // Nie über der eigenen Figur ("Du").
           (me != null && (me.$1 - s.lat!).abs() < dLat * fy(s) && (me.$2 - s.lng!).abs() < dLng * 0.5 * math.max(fx(s), 0.4));

@@ -105,7 +105,7 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
             _results = [];
             _searching = false;
           });
-          showLoclSnack(context, 'Suche klappt gerade nicht. Versuch es gleich nochmal.');
+          showLoclSnack(context, 'Suche hat nicht geklappt. Versuch es gleich nochmal.');
         }
       }
     });
@@ -181,7 +181,7 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
                   controller: _search,
                   onChanged: _query,
                   textInputAction: TextInputAction.search,
-                  decoration: loclInput('Ort suchen', hint: 'Name, Straße oder Kategorie')
+                  decoration: loclInput('Spot suchen', hint: 'Name, Straße oder Kategorie')
                       .copyWith(prefixIcon: const Icon(Icons.search_rounded)),
                 ),
                 const SizedBox(height: 10),
@@ -205,7 +205,7 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
                             if (suggestions.isEmpty)
                               Padding(
                                 padding: const EdgeInsets.all(24),
-                                child: EmptyLine(_tab == 'saved' ? 'Noch nichts gespeichert' : 'Noch keine Orte besucht', center: true),
+                                child: EmptyLine(_tab == 'saved' ? 'Noch nichts gespeichert' : 'Noch keine Spots besucht', center: true),
                               ),
                           ],
                           const GoogleAttribution(),

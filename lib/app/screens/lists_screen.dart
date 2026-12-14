@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -10,7 +11,6 @@ import 'shell_screen.dart';
 import 'package:share_plus/share_plus.dart';
 import '../data/live_now.dart';
 import '../widgets/home_parts.dart';
-import '../widgets/meetup_card.dart';
 import '../widgets/spot_map.dart';
 import 'all_lists_screen.dart';
 
@@ -35,7 +35,25 @@ class _ListsScreenState extends State<ListsScreen> {
   double _km = 0.8;
   double get _maxKm => _km;
 
-  Future<void> _newList() => createNewList(context);
+  // Belal 14.12.: nach einem Filter erst laden, dann einmal zeigen (nicht
+  // erst alte Orte und dann springen).
+  bool _topBusy = false;
+  final Set<String> _topTried = {};
+
+  Future<void> _loadTop(String cat, double km) async {
+    final store = context.store;
+    _topTried.add('$cat:$km');
+    setState(() => _topBusy = true);
+    try {
+      if (km > 2) await store.loadArea(km);
+      await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= km).take(60).toList());
+      await store.loadTopList(cat, km, minKm: topMinKm(cat, km));
+      final best = store.cityList(cat, n: 5, maxKm: km, minKm: topMinKm(cat, km));
+      await store.ensureCovers(best).timeout(const Duration(seconds: 4), onTimeout: () {});
+    } catch (_) {}
+    if (mounted && _mood == cat && _km == km) setState(() => _topBusy = false);
+  }
+
 
   String _coversKey = '';
 
@@ -64,7 +82,7 @@ class _ListsScreenState extends State<ListsScreen> {
     final store = context.store;
     final now = store.now;
     bool fits(LoclEvent e) => eventInRange(e, _week, now);
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     return store.events.where(fits).toList()..sort((a, b) => live.rankEvent(b).compareTo(live.rankEvent(a)));
   }
 
@@ -81,12 +99,14 @@ class _ListsScreenState extends State<ListsScreen> {
     });
     final mineIds = store.myLists.map((l) => l.id).toSet();
     final followed = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     final week = _weekEvents();
     final minKm = topMinKm(_mood, _km);
     final best = store.cityList(_mood, n: 5, maxKm: _maxKm, minKm: minKm);
-    if (best.length < 5 && !store.loading) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => store.loadTopList(_mood, _km, minKm: minKm));
+    if (best.length < 5 && !store.loading && !_topBusy && !_topTried.contains('$_mood:$_km')) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadTop(_mood, _km);
+      });
     }
     final editorial = store.forYouLists.where((l) => l.owner.username == 'dale').toList();
     final community = store.forYouLists.where((l) => l.owner.username != 'dale').toList();
@@ -109,13 +129,13 @@ class _ListsScreenState extends State<ListsScreen> {
         bottom: false,
         child: RefreshIndicator(
           color: LoclColors.pink,
-          onRefresh: store.signedInChanged,
+          onRefresh: freshThen(store.signedInChanged),
           child: ListView(padding: EdgeInsets.fromLTRB(0, 0, 0, tabBarSpace(context)), children: [
             TabHeader(title: widget.pushed ? 'Listen' : 'Entdecken', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               // KI-Modus als kleiner Knopf statt Banner (Belal 13.12.).
               Semantics(
                 button: true,
-                label: 'Plan mir den Tag',
+                label: 'Tag planen',
                 excludeSemantics: true,
                 child: Pressable(
                   onTap: () => LoclRoutes.trip(context),
@@ -126,7 +146,7 @@ class _ListsScreenState extends State<ListsScreen> {
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       const Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.white),
                       const SizedBox(width: 5),
-                      Text('Plan mir den Tag', style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
+                      Text('Tag planen', style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
                     ]),
                   ),
                 ),
@@ -148,7 +168,7 @@ class _ListsScreenState extends State<ListsScreen> {
                     child: Row(children: [
                       Icon(Icons.search_rounded, color: LoclColors.grey, size: 20),
                       const SizedBox(width: 8),
-                      Text('Orte, Listen, Events suchen', style: LoclType.text.copyWith(color: LoclColors.grey)),
+                      Expanded(child: Text('Spots, Leute, Gruppen, Listen', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(color: LoclColors.grey))),
                     ]),
                   ),
                 ),
@@ -158,15 +178,11 @@ class _ListsScreenState extends State<ListsScreen> {
             // (dale), Favoriten aus der Community.
             // ------------------------------------------------ Top Events
             title('Top Events',
-                trailing: TextButton(
-                  onPressed: () => LoclRoutes.events(context),
-                  style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
-                  child: Text('Alle', style: LoclType.textStrong.copyWith(fontSize: 14)),
-                )),
+                trailing: AllLink(onPressed: () => LoclRoutes.events(context))),
             if (week.isEmpty && store.loading)
               const _RowSkeleton(height: 236, width: 200)
             else if (week.isEmpty)
-              Padding(padding: pad, child: const EmptyLine('Gerade keine Events', icon: DaleIcons.today))
+              Padding(padding: pad, child: const EmptyLine('Keine Events', icon: DaleIcons.today))
             else
               SizedBox(
                 height: textScaled(context, 236),
@@ -183,13 +199,9 @@ class _ListsScreenState extends State<ListsScreen> {
                 trailing: ReachSelect(
                     km: _km,
                     options: topReach(_mood),
-                    onChanged: (v) async {
+                    onChanged: (v) {
                       setState(() => _km = v);
-                      final store = context.store;
-                      if (v > 2) await store.loadArea(v);
-                      await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= v).take(60).toList());
-                      await store.loadTopList(_mood, v, minKm: topMinKm(_mood, v));
-                      if (mounted) setState(() {});
+                      _loadTop(_mood, v);
                     })),
             SizedBox(
               height: 38,
@@ -210,15 +222,15 @@ class _ListsScreenState extends State<ListsScreen> {
                               _mood = cat;
                               _km = km;
                             });
-                            context.store.loadTopList(cat, km);
+                            _loadTop(cat, km);
                           }),
                     ),
                 ],
               ),
             ),
             const SizedBox(height: 14),
-            if (best.isEmpty && store.loading)
-              const _RowSkeleton(height: 100, width: 270)
+            if (_topBusy || (best.isEmpty && store.loading))
+              const SkeletonList(count: 3)
             else if (best.isEmpty)
               Padding(padding: pad, child: const EmptyLine('Nichts gefunden', icon: Icons.search_rounded))
             else ...[
@@ -234,7 +246,7 @@ class _ListsScreenState extends State<ListsScreen> {
                             nameLines: 2,
                             width: double.infinity,
                             blurb: editorialLine(s),
-                            reason: s.distanceText,
+                            reason: reachTextFor(s.distanceKm, reachMode(topReach(_mood), _km)),
                             onTap: () => LoclRoutes.spot(context, s))),
                     const SizedBox(width: 8),
                     StartPlusButton(spot: s, size: 36, soft: true),
@@ -255,26 +267,17 @@ class _ListsScreenState extends State<ListsScreen> {
                 ),
               ),
             ],
-            // ----------------------------------------------- Empfehlungen
-            if (editorial.isNotEmpty) ...[
-              title('Empfehlungen von dale'),
-              Padding(padding: pad, child: Column(children: listGrid(editorial.take(4).toList()))),
-            ],
             // ------------------------------------- Aus der Community
-            title('Aus der Community',
-                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                  RoundIconButton(icon: Icons.add_rounded, label: 'Neue Liste', onPressed: _newList),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PeopleListsScreen(mine: _tab != 'Neu'))),
-                    style: TextButton.styleFrom(foregroundColor: LoclColors.ink),
-                    child: Text('Alle', style: LoclType.textStrong.copyWith(fontSize: 14)),
-                  ),
-                ])),
+            // Belal 14.12.: "Empfehlungen von dale" und "Listen von Leuten" sind
+            // ein Bereich; dale-Listen stehen darin vorne.
+            title('Empfehlungen aus der Community',
+                // Belal 14.12.: Erstellen erst auf der "Alle"-Seite.
+                trailing: AllLink(onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PeopleListsScreen(mine: _tab != 'Neu'))))),
             Padding(
               padding: pad,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  for (final t in ['Neu', 'Meine & gefolgt'])
+                  for (final t in ['Neu', 'Meine & gemocht'])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t)),
@@ -282,9 +285,13 @@ class _ListsScreenState extends State<ListsScreen> {
                 ]),
                 const SizedBox(height: 14),
                 if (_tab == 'Neu')
-                  ...listGrid(community.take(4).toList(), empty: 'Noch keine Listen von anderen')
+                  ...listGrid([...editorial.take(2), ...community.where((l) => !editorial.contains(l))].take(4).toList(), empty: 'Noch keine Empfehlungen')
                 else if (store.myLists.isEmpty && followed.isEmpty)
-                  EmptyCard(icon: Icons.bookmark_border_rounded, title: 'Noch keine Listen', action: 'Liste anlegen', onAction: _newList)
+                  EmptyCard(
+                      icon: Icons.bookmark_border_rounded,
+                      title: 'Noch keine Listen',
+                      action: 'Alle Listen',
+                      onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PeopleListsScreen(mine: true))))
                 else
                   ...listGrid([...store.myLists, ...followed].take(4).toList()),
               ]),
@@ -405,38 +412,8 @@ class EventTile extends StatelessWidget {
               Text([if (s != null && s.hasName) s.name, if (s != null) s.distanceText].where((e) => e.isNotEmpty).join(' · '),
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
               const SizedBox(height: 8),
-              Row(children: [
-                Expanded(
-                  child: Material(
-                    color: LoclColors.cream,
-                    shape: const StadiumBorder(),
-                    child: InkWell(
-                      customBorder: const StadiumBorder(),
-                      onTap: onAsk,
-                      child: Container(
-                        height: 34,
-                        alignment: Alignment.center,
-                        child: Text('Freunde fragen', style: LoclType.textStrong.copyWith(fontSize: 13)),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Semantics(
-                  button: true,
-                  label: 'Aktivität starten',
-                  excludeSemantics: true,
-                  child: Pressable(
-                    onTap: () => startMeetup(context, s, event: event),
-                    child: Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle),
-                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 20),
-                    ),
-                  ),
-                ),
-              ]),
+              // Belal 14.12.: ein Plus, das fragt: Aktivität starten oder Freunde fragen.
+              Align(alignment: Alignment.centerRight, child: StartPlusButton(spot: s, event: event, size: 34)),
             ]),
           ),
         ]),
@@ -447,7 +424,7 @@ class EventTile extends StatelessWidget {
 
 /// Neue Liste anlegen und öffnen (auch vom Profil aus).
 Future<void> createNewList(BuildContext context) async {
-  if (!await ensureSignedIn(context, reason: 'Melde dich an, um Listen anzulegen.')) return;
+  if (!await ensureSignedIn(context)) return;
   if (!context.mounted) return;
   if (context.store.myLists.length >= 50) {
     showLoclSnack(context, 'Höchstens 50 Listen pro Person.');
@@ -457,8 +434,9 @@ Future<void> createNewList(BuildContext context) async {
   if (r == null || !context.mounted) return;
   try {
     final l = await context.store.createList(r.$1);
-    if (context.mounted) LoclRoutes.list(context, l);
+    // Belal 14.12.: erst bearbeiten, dann veröffentlichen.
+    if (context.mounted) LoclRoutes.list(context, l, draft: true);
   } catch (_) {
-    if (context.mounted) showLoclSnack(context, 'Die Liste konnte nicht angelegt werden.');
+    if (context.mounted) showLoclSnack(context, 'Anlegen hat nicht geklappt. Versuch es gleich nochmal.');
   }
 }

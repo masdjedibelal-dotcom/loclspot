@@ -7,8 +7,11 @@ import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../design/locl_design.dart';
 import '../data/locl_api.dart' show TypingRoom;
+import '../data/locl_store.dart';
 import '../data/models.dart';
 import '../routes.dart';
+import '../widgets/chat_backdrop.dart';
+import '../widgets/chat_share.dart';
 import '../widgets/invite.dart';
 import '../widgets/activity_list.dart';
 import '../widgets/cards.dart';
@@ -23,11 +26,18 @@ import 'shell_screen.dart';
 /// Lädt alle paar Sekunden neu, solange der Chat offen ist.
 class ChatScreen extends StatefulWidget {
   const ChatScreen.dm({super.key, required LoclPerson this.partner})
-      : group = null;
+      : group = null,
+        meetup = null;
   const ChatScreen.group({super.key, required LoclGroup this.group})
-      : partner = null;
+      : partner = null,
+        meetup = null;
+  /// Belal 14.12.: Aktivitäts-Chat sieht aus und funktioniert wie jeder Chat.
+  const ChatScreen.meetup({super.key, required LoclMeetup this.meetup})
+      : partner = null,
+        group = null;
   final LoclPerson? partner;
   final LoclGroup? group;
+  final LoclMeetup? meetup;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -65,7 +75,11 @@ class _ChatScreenState extends State<ChatScreen> {
         if (mounted && p.getBool('chat.hint') != true) setState(() => _showHint = true);
       });
     });
-    _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load());
+    // Nur nachfragen, wenn der Chat zu sehen ist und die App offen ist.
+    _poll = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || isCovered(context) || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      _load();
+    });
     _text.addListener(() {
       if (_text.text.trim().isNotEmpty && _editing == null) _room?.ping();
     });
@@ -78,7 +92,9 @@ class _ChatScreenState extends State<ChatScreen> {
     if (me == null) return;
     final room = widget.partner != null
         ? 'dm:${([me, widget.partner!.id]..sort()).join(':')}'
-        : 'group:${widget.group!.id}';
+        : widget.meetup != null
+            ? 'meetup:${widget.meetup!.id}'
+            : 'group:${widget.group!.id}';
     _room = store.api.typingRoom(room);
     _typingSub = _room!.typing.listen((names) {
       if (mounted) setState(() => _typers = names);
@@ -91,8 +107,19 @@ class _ChatScreenState extends State<ChatScreen> {
     (await SharedPreferences.getInstance()).setBool('chat.hint', true);
   }
 
+  LoclStore? _badgeStore;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _badgeStore ??= context.store;
+  }
+
   @override
   void dispose() {
+    // Gelesen-Stand ist gesetzt: Zahl am Icon/Postfach neu holen.
+    final st = _badgeStore;
+    if (st != null) Future.delayed(const Duration(milliseconds: 400), st.loadBadge);
     _poll?.cancel();
     _typingSub?.cancel();
     _room?.dispose();
@@ -109,11 +136,14 @@ class _ChatScreenState extends State<ChatScreen> {
       final list = [
         for (final m in widget.partner != null
             ? await api.conversation(widget.partner!.id)
-            : await api.groupMessages(widget.group!.id))
+            : widget.meetup != null
+                ? await api.meetupMessages(widget.meetup!.id)
+                : await api.groupMessages(widget.group!.id))
           if (h == null || m.createdAt.isAfter(h)) m
       ];
       if (widget.partner != null)
         unawaited(api.markRead(widget.partner!.id).catchError((_) {}));
+      if (widget.meetup != null) unawaited(api.markMeetupRead(widget.meetup!.id).catchError((_) {}));
       if (!mounted) return;
       final grew = list.length != _messages.length;
       setState(() {
@@ -143,9 +173,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (editing != null) {
         await api.editMessage(editing.id, _kind, body);
       } else {
-        widget.partner != null
-            ? await api.sendDm(widget.partner!.id, body, replyTo: replying?.id)
-            : await api.sendGroupMessage(widget.group!.id, body, replyTo: replying?.id);
+        await _sendBody(body, replyTo: replying?.id);
       }
       _text.clear();
       if (mounted) setState(() { _editing = null; _replying = null; });
@@ -157,20 +185,30 @@ class _ChatScreenState extends State<ChatScreen> {
           _messages.any((m) => m.sender.id == me) &&
           !_messages.any((m) => m.sender.id != me);
       if (editing != null) {
-        showLoclSnack(context, 'Bearbeiten klappt gerade nicht.');
+        showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
         return;
       }
       showLoclSnack(
           context,
           waiting
               ? 'Du kannst weiterschreiben, sobald ${widget.partner!.firstName} antwortet oder dir folgt.'
-              : 'Nachricht konnte nicht gesendet werden.');
+              : 'Senden hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
-  String get _kind => widget.partner != null ? 'dm' : 'group';
+  String get _kind => widget.partner != null ? 'dm' : widget.meetup != null ? 'meetup' : 'group';
+
+  /// Fotos, Antworten, Reaktionen: im Aktivitäts-Chat erst mit Migration meetup_chat_v2.
+  bool get _extras => widget.meetup == null || context.store.api.meetupChatV2;
+
+  Future<void> _sendBody(String body, {String? replyTo}) {
+    final api = context.store.api;
+    if (widget.partner != null) return api.sendDm(widget.partner!.id, body, replyTo: replyTo);
+    if (widget.meetup != null) return api.sendMeetupMessage(widget.meetup!.id, body, replyTo: replyTo);
+    return api.sendGroupMessage(widget.group!.id, body, replyTo: replyTo);
+  }
 
   /// Langes Drücken wie in Chat-Apps: oben Emoji-Leiste (nur bei fremden
   /// Nachrichten), darunter ein Glas-Menü mit den üblichen Aktionen.
@@ -178,14 +216,14 @@ class _ChatScreenState extends State<ChatScreen> {
     _hideHint();
     final mine = m.sender.id == context.store.userId;
     final api = context.store.api;
-    final isText = m.imageUrl == null && parseInvite(m.body).$2 == null;
-    final canEdit = mine && isText && api.chatEditing && context.store.now.difference(m.createdAt).inMinutes < 15;
-    if (quick != null && mine) return;
+    final isText = m.imageUrl == null && parseInvite(m.body).$2 == null && parseItem(m.body) == null;
+    final canEdit = mine && isText && (widget.meetup != null ? api.meetupChatV2 : api.chatEditing) && context.store.now.difference(m.createdAt).inMinutes < 15;
+    if (quick != null && (mine || !_extras)) return;
     final pick = quick ?? await showGeneralDialog<String>(
       context: context,
       barrierDismissible: true,
       barrierLabel: 'Schließen',
-      barrierColor: const Color(0x33111111),
+      barrierColor: const Color(0x55111111),
       transitionDuration: const Duration(milliseconds: 180),
       pageBuilder: (ctx, _, __) {
         final size = MediaQuery.sizeOf(ctx);
@@ -198,7 +236,7 @@ class _ChatScreenState extends State<ChatScreen> {
               child: BackdropFilter(filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6), child: const SizedBox.expand()),
             ),
           ),
-          if (!mine)
+          if (!mine && _extras)
             Positioned(
               top: y - 72, left: 16, right: 16,
               child: Align(
@@ -232,13 +270,14 @@ class _ChatScreenState extends State<ChatScreen> {
               alignment: align,
               child: SizedBox(
                 width: 230,
-                child: LoclGlass(
-                  radius: 16,
-                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                    _popItem(ctx, Icons.reply_rounded, 'Antworten', '__reply'),
-                    if (isText || parseInvite(m.body).$1.isNotEmpty) _popItem(ctx, Icons.copy_rounded, 'Kopieren', '__copy'),
-                    if (canEdit) _popItem(ctx, Icons.edit_outlined, 'Bearbeiten', '__edit'),
-                  ]),
+                child: ContextMenuList<String>(
+                  onPick: (v) => Navigator.pop(ctx, v),
+                  items: [
+                    if (!mine && _extras) const GlassMenuItem('__reply', Icons.reply_rounded, 'Antworten'),
+                    if (isText || parseInvite(m.body).$1.isNotEmpty) const GlassMenuItem('__copy', Icons.copy_rounded, 'Kopieren'),
+                    if (canEdit) const GlassMenuItem('__edit', Icons.edit_outlined, 'Bearbeiten'),
+                    if (mine) const GlassMenuItem('__delete', Icons.delete_outline_rounded, 'Löschen', destructive: true),
+                  ],
                 ),
               ),
             ),
@@ -254,7 +293,7 @@ class _ChatScreenState extends State<ChatScreen> {
     switch (pick) {
       case '__copy':
         await Clipboard.setData(ClipboardData(text: parseInvite(m.body).$1));
-        if (mounted) showLoclSnack(context, 'Kopiert.');
+        HapticFeedback.selectionClick();
         return;
       case '__reply':
         setState(() { _replying = m; _editing = null; });
@@ -273,7 +312,7 @@ class _ChatScreenState extends State<ChatScreen> {
       await _load(force: true);
     } catch (_) {
       if (mounted)
-        showLoclSnack(context, 'Das klappt gerade nicht. Versuch es gleich nochmal.');
+        showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
 
@@ -287,47 +326,24 @@ class _ChatScreenState extends State<ChatScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _messages = before);
-      showLoclSnack(context, 'Löschen hat nicht geklappt.');
+      showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
 
-  Widget _popItem(BuildContext ctx, IconData icon, String label, String value, {bool destructive = false}) {
-    final color = destructive ? const Color(0xFFE5484D) : LoclColors.ink;
-    return InkWell(
-      onTap: () => Navigator.pop(ctx, value),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(children: [
-          Expanded(child: Text(label, style: LoclType.menu.copyWith(color: color))),
-          const SizedBox(width: 24),
-          DaleIcon(icon, size: 20, color: color),
-        ]),
-      ),
-    );
-  }
+
 
   /// "+" im Eingabefeld: Kamera, Mediathek, Spot teilen, Aktivität vorschlagen.
-  Future<void> _plus() async {
+  Future<void> _plus(BuildContext anchor) async {
     FocusScope.of(context).unfocus();
-    final pick = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Colors.transparent,
-      showDragHandle: false,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-          child: LoclGlass(
-            radius: 22,
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _plusItem(c, DaleIcons.camera, 'Kamera', 'camera'),
-              _plusItem(c, Icons.photo_library_outlined, 'Mediathek', 'gallery'),
-              _plusItem(c, DaleIcons.place, 'Spot teilen', 'spot'),
-              _plusItem(c, Icons.event_available_outlined, 'Aktivität vorschlagen', 'invite'),
-            ]),
-          ),
-        ),
-      ),
-    );
+    // Belal 14.12.: alle Menüs im gleichen iOS-Kontextmenü-Stil.
+    final pick = await showGlassMenu<String>(anchor, [
+      if (_extras) ...const [
+        GlassMenuItem('camera', DaleIcons.camera, 'Kamera'),
+        GlassMenuItem('gallery', Icons.photo_library_outlined, 'Mediathek'),
+      ],
+      const GlassMenuItem('spot', DaleIcons.place, 'Spot oder Event teilen'),
+      const GlassMenuItem('invite', Icons.event_available_outlined, 'Aktivität vorschlagen'),
+    ], width: 260);
     if (!mounted || pick == null) return;
     switch (pick) {
       case 'camera':
@@ -336,34 +352,20 @@ class _ChatScreenState extends State<ChatScreen> {
         return _sendPhoto(ImageSource.gallery);
       case 'spot':
       case 'invite':
-        final r = await pickSpotForChat(context, withTime: pick == 'invite');
-        if (r == null || !mounted) return;
-        final body = '${r.$3}${spotMarker(r.$1.id, at: r.$2, share: pick == 'spot')}'.trim();
+        final body = pick == 'spot' ? await pickSpotOrEvent(context) : await pickActivityForChat(context);
+        if (body == null || body.isEmpty || !mounted) return;
         setState(() => _sending = true);
         try {
-          widget.partner != null
-              ? await context.store.api.sendDm(widget.partner!.id, body)
-              : await context.store.api.sendGroupMessage(widget.group!.id, body);
+          await _sendBody(body);
           await _load();
         } catch (_) {
-          if (mounted) showLoclSnack(context, 'Nachricht konnte nicht gesendet werden.');
+          if (mounted) showLoclSnack(context, 'Senden hat nicht geklappt. Versuch es gleich nochmal.');
         } finally {
           if (mounted) setState(() => _sending = false);
         }
     }
   }
 
-  Widget _plusItem(BuildContext c, IconData icon, String label, String value) => InkWell(
-        onTap: () => Navigator.pop(c, value),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-          child: Row(children: [
-            DaleIcon(icon, size: 22, color: LoclColors.ink),
-            const SizedBox(width: 14),
-            Text(label, style: LoclType.menu),
-          ]),
-        ),
-      );
 
   Future<void> _sendPhoto([ImageSource source = ImageSource.gallery]) async {
     final file = await ImagePicker().pickImage(
@@ -373,7 +375,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final bytes = await file.readAsBytes();
       if (bytes.length > 10 * 1024 * 1024) {
-        if (mounted) showLoclSnack(context, 'Das Foto ist zu groß (max. 10 MB).');
+        if (mounted) showLoclSnack(context, 'Das Foto ist zu groß (höchstens 10 MB).');
         return;
       }
       final mime =
@@ -381,11 +383,12 @@ class _ChatScreenState extends State<ChatScreen> {
       await context.store.api.sendChatImage(
           groupId: widget.group?.id,
           partnerId: widget.partner?.id,
+          meetupId: widget.meetup?.id,
           bytes: bytes,
           mime: mime);
       await _load(force: true);
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Foto konnte nicht gesendet werden.');
+      if (mounted) showLoclSnack(context, 'Senden hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -393,6 +396,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _menu(String choice) async {
     if (choice == 'report') {
+      if (widget.meetup != null) return reportContent(context, type: 'meetup', id: widget.meetup!.id, what: 'Aktivität');
       return widget.partner != null
           ? reportContent(context, type: 'profile', id: widget.partner!.id, what: 'Person')
           : reportContent(context, type: 'group', id: widget.group!.id, what: 'Gruppe');
@@ -468,7 +472,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         p.id == store.userId
                             ? 'Du'
                             : [
-                                if (store.following.contains(p.id)) 'Du folgst',
+                                if (store.following.contains(p.id)) 'Folgst du',
                                 if (p.interests.any(store.interests.contains))
                                   '${p.interests.where(store.interests.contains).length} Gemeinsamkeiten: ${p.interests.where(store.interests.contains).take(2).join(', ')}',
                               ].join(' · ').ifEmpty('Profil ansehen'),
@@ -500,8 +504,11 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final store = context.store;
     final me = store.me?.id;
-    final title = widget.partner?.name ?? widget.group!.name;
-    final isGroup = widget.group != null;
+    final mt = widget.meetup == null
+        ? null
+        : [...store.meetups, ...store.allMeetups, ...store.gesuche].where((x) => x.id == widget.meetup!.id).firstOrNull ?? widget.meetup!;
+    final title = widget.partner?.name ?? widget.group?.name ?? mt?.activity ?? 'Aktivität';
+    final isGroup = widget.partner == null;
     return Scaffold(
       backgroundColor: LoclColors.white,
       appBar: AppBar(
@@ -514,7 +521,7 @@ class _ChatScreenState extends State<ChatScreen> {
         foregroundColor: LoclColors.ink,
         titleSpacing: 0,
         actions: [
-          if (isGroup)
+          if (widget.group != null)
             IconButton(
               tooltip: 'Mitglieder',
               icon: const DaleIcon(DaleIcons.friends),
@@ -526,7 +533,7 @@ class _ChatScreenState extends State<ChatScreen> {
               icon: const Icon(Icons.more_horiz_rounded),
               onPressed: () async {
                 final c = await showGlassMenu<String>(b, [
-                  GlassMenuItem('report', Icons.flag_outlined, isGroup ? 'Gruppe melden' : 'Melden', destructive: true),
+                  GlassMenuItem('report', Icons.flag_outlined, mt != null ? 'Aktivität melden' : (isGroup ? 'Gruppe melden' : 'Melden'), destructive: true),
                   if (!isGroup) GlassMenuItem('block', Icons.block_rounded, '${widget.partner!.firstName} blockieren', destructive: true),
                 ]);
                 if (c != null) _menu(c);
@@ -562,9 +569,14 @@ class _ChatScreenState extends State<ChatScreen> {
         ),
       ),
       body: Column(children: [
+        // Aktivitäts-Chat: oben die Aktivität und die Mitglieder (Belal 14.12.).
+        if (mt != null) ...[
+          MeetupChatHead(meetup: mt, onMembers: () => showChatMembers(context, mt)),
+          const Divider(height: 1),
+        ],
         if (!_loading && _isRequest) _requestBanner(),
         Expanded(
-          child: _loading
+          child: ChatBackdrop(child: _loading
               ? const Center(
                   child: CircularProgressIndicator(color: LoclColors.pink))
               : _messages.isEmpty
@@ -606,7 +618,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 child: Dismissible(
                                   // Nach rechts wischen = antworten (wie bei WhatsApp).
                                   key: ValueKey('swipe-${m.id}'),
-                                  direction: DismissDirection.startToEnd,
+                                  direction: mine || !_extras ? DismissDirection.none : DismissDirection.startToEnd,
                                   dismissThresholds: const {DismissDirection.startToEnd: 0.2},
                                   confirmDismiss: (_) async {
                                     HapticFeedback.selectionClick();
@@ -632,6 +644,13 @@ class _ChatScreenState extends State<ChatScreen> {
                                           ? CrossAxisAlignment.end
                                           : CrossAxisAlignment.start,
                                       children: [
+                                        // Belal 14.12.: Bilder ohne Blase, wie bei WhatsApp.
+                                        if (m.imageUrl != null && m.replyTo == null)
+                                          BareChatImage(
+                                              url: m.imageUrl!,
+                                              time: _time(m.createdAt),
+                                              name: showName ? m.sender.firstName : null)
+                                        else
                                         Container(
                                           constraints: BoxConstraints(
                                               maxWidth:
@@ -642,8 +661,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                               12, 8, 12, 8),
                                           decoration: BoxDecoration(
                                             color: mine
-                                                ? LoclColors.pink
-                                                : LoclColors.cream,
+                                                ? LoclColors.myBubble
+                                                : ChatBackdrop.otherBubble,
                                             borderRadius:
                                                 BorderRadius.circular(18),
                                           ),
@@ -689,31 +708,22 @@ class _ChatScreenState extends State<ChatScreen> {
                                                                   height: 120)),
                                                     ),
                                                   )
+                                                else if (parseItem(m.body) != null)
+                                                  ItemBubble(body: m.body)
                                                 else if (parseInvite(m.body).$2 != null)
                                                   InviteBubble(body: m.body, mine: mine, sender: m.sender)
                                                 else
                                                   Text(m.body,
                                                       style: LoclType.text
                                                           .copyWith(
-                                                              color: mine
-                                                                  ? LoclColors
-                                                                      .pureWhite
-                                                                  : LoclColors
-                                                                      .ink,
+                                                              color: LoclColors.ink,
                                                               fontSize: 15)),
                                                 const SizedBox(height: 2),
                                                 Text(m.editedAt != null ? 'Bearbeitet ${_time(m.createdAt)}' : _time(m.createdAt),
                                                     style: LoclType.meta
                                                         .copyWith(
                                                             fontSize: 11,
-                                                            color: mine
-                                                                ? LoclColors
-                                                                    .pureWhite
-                                                                    .withValues(
-                                                                        alpha:
-                                                                            0.75)
-                                                                : LoclColors
-                                                                    .grey)),
+                                                            color: LoclColors.grey)),
                                               ]),
                                         ),
                                         if (m.reactions.isNotEmpty)
@@ -725,7 +735,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                                       horizontal: 7,
                                                       vertical: 2),
                                               decoration: BoxDecoration(
-                                                color: LoclColors.pureWhite,
+                                                color: LoclColors.card,
                                                 borderRadius:
                                                     BorderRadius.circular(999),
                                                 border: Border.all(
@@ -780,7 +790,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           ),
                         );
                       },
-                    ),
+                    )),
         ),
         SafeArea(
           top: false,
@@ -806,10 +816,12 @@ class _ChatScreenState extends State<ChatScreen> {
                         ),
                         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                           if (_editing == null)
-                            IconButton(
-                              tooltip: 'Anhängen',
-                              onPressed: _sending ? null : _plus,
-                              icon: Icon(Icons.add_rounded, color: LoclColors.ink),
+                            Builder(
+                              builder: (b) => IconButton(
+                                tooltip: 'Anhängen',
+                                onPressed: _sending ? null : () => _plus(b),
+                                icon: Icon(Icons.add_rounded, color: LoclColors.ink),
+                              ),
                             )
                           else
                             const SizedBox(width: 16),
@@ -899,14 +911,14 @@ class _ChatScreenState extends State<ChatScreen> {
     for (final x in _messages) {
       if (x.id == id) { q = x; break; }
     }
-    final fg = mine ? LoclColors.pureWhite : LoclColors.ink;
+    final fg = LoclColors.ink;
     return Container(
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.fromLTRB(8, 5, 8, 5),
       decoration: BoxDecoration(
-        color: (mine ? LoclColors.pureWhite : LoclColors.ink).withValues(alpha: 0.12),
+        color: LoclColors.ink.withValues(alpha: mine ? 0.06 : 0.08),
         borderRadius: BorderRadius.circular(10),
-        border: Border(left: BorderSide(color: mine ? LoclColors.pureWhite : LoclColors.pink, width: 3)),
+        border: Border(left: BorderSide(color: LoclColors.pink, width: 3)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(q == null ? 'Nachricht' : (q.sender.id == context.store.userId ? 'Du' : q.sender.firstName),
@@ -1000,7 +1012,7 @@ class _InboxScreenState extends State<InboxScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _prefs = {..._prefs, c.partner.id: before ?? const ChatPref()});
-      showLoclSnack(context, 'Das klappt gerade nicht.');
+      showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
   }
 
@@ -1057,9 +1069,13 @@ class _InboxScreenState extends State<InboxScreen> {
   Future<void> _load() async {
     try {
       final api = context.store.api;
-      final list = await api.inbox();
-      final friends = await api.followingPeople().catchError((_) => <LoclPerson>[]);
-      final prefs = await api.chatPrefs();
+      // Parallel statt nacheinander.
+      final listF = api.inbox();
+      final friendsF = api.followingPeople().catchError((_) => <LoclPerson>[]);
+      final prefsF = api.chatPrefs();
+      final list = await listF;
+      final friends = await friendsF;
+      final prefs = await prefsF;
       if (mounted)
         setState(() {
           _all = list;
@@ -1086,10 +1102,10 @@ class _InboxScreenState extends State<InboxScreen> {
         return ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, tabBarSpace(context)), children: [
           EmptyCard(
             icon: Icons.forum_outlined,
-            title: 'Melde dich an, um zu schreiben',
+            title: 'Melde dich an, um mitzumachen.',
             action: 'Anmelden',
             onAction: () async {
-              if (await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu sehen.')) _load();
+              if (await ensureSignedIn(context)) _load();
             },
           ),
         ]);
@@ -1124,7 +1140,8 @@ class _InboxScreenState extends State<InboxScreen> {
     final now = store.now;
     final seen = <String>{};
     final mine = [
-      for (final m in [...store.meetups, ...store.allMeetups])
+      // Gesuch-Chats (Leute gesucht) in derselben Reihe; schließen mit dem Gesuch.
+      for (final m in [...store.meetups, ...store.allMeetups, ...store.gesuche])
         if (store.joinedMeetup(m) && seen.add(m.id) && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 6))))) m
     ]..sort((a, b) => (a.startsAt ?? now).compareTo(b.startsAt ?? now));
     if (mine.isEmpty) return const SizedBox.shrink();
@@ -1155,8 +1172,8 @@ class _InboxScreenState extends State<InboxScreen> {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
                         Text(m.activity ?? 'Aktivität', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14, color: const Color(0xFF111111))),
-                        Text('${meetupWhen(m, now)} · ${m.joiners.length + 1} dabei', maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: LoclType.meta.copyWith(fontSize: 12, color: const Color(0xFF444444))),
+                        Text(m.isGesuch ? 'Gesuch · ${m.joiners.length + 1} dabei' : '${meetupWhen(m, now)} · ${m.joiners.length + 1} dabei', maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
                       ]),
                     ),
                     const DaleIcon(DaleIcons.chat, size: 18, color: Color(0xFF111111)),

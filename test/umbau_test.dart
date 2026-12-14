@@ -78,24 +78,24 @@ void main() {
     });
   });
 
-  testWidgets('Home: Momente, Was geht gerade?, Mach mit; Schalter öffnet Karte', (tester) async {
+  testWidgets('Home: ohne Überschriften, Kopf zeigt Ort; Schalter öffnet Karte', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    expect(find.text('Momente'), findsOneWidget);
-    expect(find.text('Was geht gerade?'), findsOneWidget);
+    expect(find.text('Momente'), findsNothing);
+    expect(find.text('Wo ist was los?'), findsNothing);
+    expect(find.textContaining('los hier in').evaluate().isNotEmpty || find.text('Gerade ruhig hier in').evaluate().isNotEmpty, isTrue);
     // Filter gibt es im Feed nicht mehr, nur auf der großen Karte.
     expect(find.text('Für dich'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Mach mit'), 300, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Mach mit'), findsOneWidget);
-    expect(find.byType(StartPlusButton), findsWidgets);
+    await tester.scrollUntilVisible(find.text('Aktivitäten').first, 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Was kannst du machen?'), findsNothing);
     // Kein Events-Abschnitt mehr auf Home.
     expect(find.text('Events'), findsNothing);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('Karte').first);
     await settle(tester);
-    expect(find.text('Momente'), findsNothing);
+    expect(find.text('Alle Aktivitäten'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -116,7 +116,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('Entdecken').last);
     await settle(tester);
-    expect(find.text('Plan mir den Tag'), findsOneWidget);
+    expect(find.text('Tag planen'), findsOneWidget);
     expect(find.text('Top Events'), findsOneWidget);
     expect(find.text('Feierabend-Drinks'), findsOneWidget);
     await tester.tap(find.bySemanticsLabel('Community').last);
@@ -182,7 +182,7 @@ void main() {
     store.meetups = [
       LoclMeetup(id: 'm', host: const LoclPerson(id: 'x', name: 'Max'), spotId: 'sx', activity: 'Bouldern', note: 'Bouldern für Anfänger', startsAt: store.now.add(const Duration(minutes: 40)))
     ];
-    final ctx = tester.element(find.text('Momente'));
+    final ctx = tester.element(find.byType(LiveTicker).first);
     showPlaceSheet(ctx, s, onOpen: () => opened = true);
     await settle(tester);
     expect(find.text('Boulderwelt'), findsWidgets);
@@ -194,20 +194,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Aktivitäts-Seite: Wann/Wo/Plätze, freie Plätze, Chat-Hinweis', (tester) async {
+  testWidgets('Aktivitäts-Seite: Symbolzeile, freie Plätze, Chat mit Schloss', (tester) async {
     await phone(tester);
     await store.signedInChanged();
     final m = LoclMeetup(id: 'm2', host: const LoclPerson(id: 'x', name: 'Max'), activity: 'Tennis', note: 'Wer spielt Tennis?', spotsNeeded: 3, startsAt: store.now.add(const Duration(hours: 2)));
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    showMeetup(tester.element(find.text('Momente')), m);
+    showMeetup(tester.element(find.byType(LiveTicker).first), m);
     await settle(tester);
     expect(find.text('Wer spielt Tennis?'), findsOneWidget);
-    expect(find.text('Wann'), findsOneWidget);
-    expect(find.text('Plätze'), findsOneWidget);
-    expect(find.text('Noch 3'), findsOneWidget);
+    // K10: Symbolzeile statt Wann/Wo/Plätze-Kästen, K9: Chat mit Schloss.
+    expect(find.text('3 frei'), findsOneWidget);
     expect(find.text('frei'), findsNWidgets(3));
-    expect(find.textContaining('Postfach'), findsOneWidget);
+    expect(find.text('Gruppenchat'), findsOneWidget);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsOneWidget);
     expect(find.text('Bin dabei'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -220,8 +220,8 @@ void main() {
     await settle(tester);
     expect(find.text('Top Spots'), findsOneWidget);
     expect(find.textContaining('Beste Orte'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Aus der Community'), 300, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Aus der Community'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Empfehlungen aus der Community'), 300, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Empfehlungen aus der Community'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

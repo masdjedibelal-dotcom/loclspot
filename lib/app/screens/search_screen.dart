@@ -58,7 +58,7 @@ class _SearchScreenState extends State<SearchScreen> {
         if (mounted && _q.text.trim() == q) setState(() => _people = r);
       }
     } catch (_) {
-      if (mounted) showLoclSnack(context, 'Suche gerade nicht möglich.');
+      if (mounted) showLoclSnack(context, 'Suche hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -120,7 +120,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   onChanged: _changed,
                   onSubmitted: (_) => _run(),
                   decoration: InputDecoration(
-                    hintText: 'Spots, Leute, Listen, Gruppen',
+                    hintText: 'Spots, Leute, Gruppen, Listen',
                     prefixIcon: Icon(Icons.search_rounded, color: LoclColors.ink),
                     filled: true,
                     fillColor: LoclColors.lilac,

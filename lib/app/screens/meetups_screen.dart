@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
@@ -47,7 +48,7 @@ class _MeetupsListState extends State<MeetupsList> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     final max = _areas[_area]!;
     final all = (store.allMeetups.isEmpty ? store.meetups : store.allMeetups).where((m) {
       if (_activity != null && m.activity != _activity) return false;
@@ -63,7 +64,7 @@ class _MeetupsListState extends State<MeetupsList> {
     final acts = {for (final m in store.allMeetups) if (m.activity != null) m.activity!}.toList()..sort();
     return RefreshIndicator(
       color: LoclColors.pink,
-      onRefresh: store.loadMeetups,
+      onRefresh: freshThen(store.loadMeetups),
       child: ListView(padding: widget.padding, children: [
         // Eine Filterzeile: Umkreis als Auswahl-Pille, danach die Aktivitäten.
         SizedBox(
@@ -97,7 +98,18 @@ class _MeetupsListState extends State<MeetupsList> {
             action: 'Aktivität starten',
             onAction: () => widget.spot == null ? startMeetupAnywhere(context) : startMeetup(context, widget.spot),
           ),
-        for (final m in all) Padding(padding: const EdgeInsets.only(bottom: 10), child: MeetupCard(meetup: m, width: null)),
+        // Belal 14.12.: zwei Aktivitäten nebeneinander wie im Home.
+        for (var i = 0; i < all.length; i += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: MeetupTile(meetup: all[i])),
+                const SizedBox(width: 10),
+                Expanded(child: i + 1 < all.length ? MeetupTile(meetup: all[i + 1]) : const SizedBox()),
+              ]),
+            ),
+          ),
       ]),
     );
   }

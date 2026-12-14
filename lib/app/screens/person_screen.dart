@@ -5,7 +5,6 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
-import '../widgets/badges_view.dart';
 import '../widgets/report_sheet.dart';
 
 /// Profil einer anderen Person: folgen, Listen, besuchte Spots.
@@ -21,8 +20,9 @@ class _PersonScreenState extends State<PersonScreen> {
   late LoclPerson _p = widget.person;
   List<LoclList> _lists = [];
   List<LoclSpot> _visited = [];
-  String _tab = 'Listen';
+  String _tab = 'War hier'; // Belal 14.12.: War hier zuerst, dann Listen
   int _visitedShown = 12;
+  bool _loading = true;
 
   @override
   void initState() {
@@ -47,11 +47,14 @@ class _PersonScreenState extends State<PersonScreen> {
         _lists = (results[1] as List<LoclList>).where((l) => l.isPublic).toList();
         _visited = spots;
       });
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _follow() async {
-    if (!await ensureSignedIn(context, reason: 'Melde dich an, um Leuten zu folgen.')) return;
+    if (!await ensureSignedIn(context)) return;
     if (!mounted) return;
     await context.store.toggleFollow(_p.id);
     _load();
@@ -95,12 +98,13 @@ class _PersonScreenState extends State<PersonScreen> {
     final store = context.store;
     final me = store.userId == _p.id;
     final following = store.isFollowing(_p.id);
+    final stats = store.statsOf(_p.id);
     final mine = store.myInterests;
     final shared = _p.interests.where(mine.contains).toList();
     final rest = _p.interests.where((i) => !mine.contains(i)).toList();
 
     Future<void> message() async {
-      if (!await ensureSignedIn(context, reason: 'Melde dich an, um Nachrichten zu schreiben.')) return;
+      if (!await ensureSignedIn(context)) return;
       if (context.mounted) LoclRoutes.dm(context, _p);
     }
 
@@ -124,18 +128,16 @@ class _PersonScreenState extends State<PersonScreen> {
             const SizedBox(width: 18),
             Expanded(
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-                _Stat(value: _visited.length, label: 'Spots'),
-                _Stat(value: _lists.length, label: 'Listen'),
-                // Keine öffentlichen Follower-Zahlen: stattdessen Gemeinsamkeiten.
-                _Stat(value: context.store.myInterests.intersection({..._p.interests}).length, label: 'Gemeinsam'),
+                // Belal 14.12.: Freunde · Momente · Aktivitäten.
+                _Stat(value: stats.friends, label: stats.friends == 1 ? 'Freund' : 'Freunde'),
+                _Stat(value: stats.moments, label: stats.moments == 1 ? 'Moment' : 'Momente'),
+                _Stat(value: stats.activities, label: stats.activities == 1 ? 'Aktivität' : 'Aktivitäten'),
               ]),
             ),
           ]),
           const SizedBox(height: 12),
           Row(children: [
             Flexible(child: Text(_p.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 19))),
-            ProfileCheck(person: _p, size: 18),
-            const SizedBox(width: 8),
             LevelBadge(person: _p),
           ]),
           if (_p.bio != null && _p.bio!.trim().isNotEmpty)
@@ -163,7 +165,7 @@ class _PersonScreenState extends State<PersonScreen> {
             Row(children: [
               Expanded(
                 child: LoclButton(
-                  label: following ? 'Folge ich' : 'Folgen',
+                  label: following ? 'Folgst du' : 'Folgen',
                   height: 40,
                   variant: following ? LoclButtonVariant.soft : LoclButtonVariant.primary,
                   expand: true,
@@ -185,7 +187,7 @@ class _PersonScreenState extends State<PersonScreen> {
           // 4) Inhalte als Tabs.
           const SizedBox(height: 18),
           Row(children: [
-            for (final t in const ['Listen', 'War hier'])
+            for (final t in const ['War hier', 'Listen'])
               Expanded(
                 child: InkWell(
                   onTap: () => setState(() => _tab = t),
@@ -201,6 +203,14 @@ class _PersonScreenState extends State<PersonScreen> {
               ),
           ]),
           const SizedBox(height: 12),
+          // Belal 14.12.: beim Nachladen Platzhalter statt "Noch keine …".
+          if (_loading)
+            GridView.count(
+              crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 4, crossAxisSpacing: 4,
+              children: [for (var i = 0; i < 6; i++) const SkeletonBox(radius: 6)],
+            )
+          else ...[
           if (_tab == 'Listen')
             if (_lists.isEmpty)
               const EmptyCenter('Noch keine öffentlichen Listen')
@@ -212,13 +222,14 @@ class _PersonScreenState extends State<PersonScreen> {
               ),
           if (_tab == 'War hier')
             if (_visited.isEmpty)
-              const EmptyCenter('Noch keine Orte besucht')
+              const EmptyCenter('Noch keine Spots besucht')
             else
               GridView.count(
                 crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
                 mainAxisSpacing: 4, crossAxisSpacing: 4,
                 children: [for (final s in _visited.take(_visitedShown)) _SpotTile(spot: s)],
               ),
+          ],
           // Go-live-Liste Punkt 6: Melden/Blockieren sichtbar, nicht nur im Menü.
           if (!me) ...[
             const SizedBox(height: 28),

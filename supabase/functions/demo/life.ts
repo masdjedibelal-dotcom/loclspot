@@ -36,9 +36,9 @@ const WORK: Record<string, [number, number] | null> = {
 const CATS = ["cafe", "food", "bar", "nightlife", "outdoor", "culture", "sport", "other"];
 const ACTIVITIES = ["Tennis", "Padel", "Laufen", "Fitness", "Bouldern", "Fußball", "Tanzen", "Yoga", "Brettspiele", "Ausgehen", "Kaffee", "Sonstiges"];
 // Feste Interessen-Liste der App ("Ihr habt N Gemeinsamkeiten")
-const INTERESTS = ["Kaffee", "Brunch", "Natur", "Drinks", "Essen gehen", "Kultur", "Sport", "Neue Leute", "Musik", "Flohmarkt", "Laufen", "Rooftops", "Tennis", "Fitness", "Yoga", "Tanzen", "Bouldern", "Brettspiele", "Fotografie", "Konzerte"];
+const INTERESTS = ["Laufen", "Padel & Tennis", "Bouldern", "Fitness", "Yoga", "Ballsport", "Radfahren", "Tanzen", "Wandern", "Baden & Sauna", "Biergarten", "Picknick & Park", "Kaffee", "Brunch", "Essen gehen", "Wein & Drinks", "Clubbing", "Konzerte", "Pub-Quiz & Spieleabend", "Ausstellungen", "Kino", "Comedy & Open Mic", "Töpfern & Workshops", "Flohmarkt & Vintage"];
 // Welche Interessen zu welcher Gesuch-Aktivität passen
-const FITS: Record<string, string[]> = { Padel: ["Tennis", "Sport"], "Fußball": ["Sport"], Ausgehen: ["Drinks", "Neue Leute", "Musik"], Sonstiges: ["Neue Leute"], Tanzen: ["Tanzen", "Musik"] };
+const FITS: Record<string, string[]> = { Tennis: ["Padel & Tennis"], Padel: ["Padel & Tennis"], "Fußball": ["Ballsport"], Brettspiele: ["Pub-Quiz & Spieleabend"], Ausgehen: ["Wein & Drinks", "Clubbing", "Konzerte"], Sonstiges: ["Kaffee"], Tanzen: ["Tanzen", "Clubbing"] };
 const PLAN_BATCH = 8;
 const NEW_PLACES_PER_BATCH = 30; // Google-Kosten deckeln
 
@@ -495,7 +495,7 @@ ${batch.map((p, i) => `${i}: ${p.name}, ${p.age}, ${p.job}, wohnt ${p.home}, arb
       if (m.starts_at && Date.parse(m.starts_at) < Date.now() - 30 * 60e3) continue; // schon vorbei
       if (Math.random() > (isBot ? 0.35 : 0.6)) continue;
       const lat = m.spot?.lat ?? m.area_lat, lng = m.spot?.lng ?? m.area_lng;
-      const fits = m.activity ? (FITS[m.activity] ?? [m.activity]) : ["Neue Leute"];
+      const fits = m.activity ? (FITS[m.activity] ?? [m.activity]) : ["Kaffee"];
       const cands = people.filter((p) => p.user_id !== m.host_id && !joins.has(p.user_id)).map((p) => {
         let s = Math.random();
         if ((p.interests ?? []).some((x: string) => fits.includes(x))) s += 2;

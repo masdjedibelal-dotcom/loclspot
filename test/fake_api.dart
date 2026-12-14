@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'package:mingalive/app/data/locl_api.dart';
 import 'package:mingalive/app/data/models.dart';
+import 'package:mingalive/app/data/levels.dart';
 
 /// Backend-Attrappe für Widget-Tests.
 class FakeLoclApi implements LoclApi {
@@ -67,7 +68,15 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<List<LoclMeetup>> meetups() async => [];
   @override
-  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng, int? spotsNeeded, String? imageUrl}) async {}
+  Future<void> createMeetup({String? spotId, DateTime? startsAt, String? note, String? activity, String? groupId, String? eventId, double? lat, double? lng, int? spotsNeeded, String? imageUrl, String kind = 'activity', String joinMode = 'open'}) async {}
+  @override
+  Future<void> updateMeetup(String id, {String? note, String? activity, int? spotsNeeded, bool clearSpotsNeeded = false, String? joinMode, String? spotId, bool clearSpot = false}) async {}
+  @override
+  Future<void> closeMeetup(String id) async {}
+  @override
+  Future<void> deleteMeetup(String id) async {}
+  @override
+  Future<void> setJoinStatus(String meetupId, String userId, String status) async {}
   @override
   Future<List<LoclPerson>> groupMembers(String groupId) async => const [];
   @override
@@ -83,9 +92,21 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> transferGroup(String groupId, String userId) async {}
   @override
+  Future<String?> myInviteCode() async => 'abc123';
+  @override
+  Future<LoclPerson?> inviteInfo(String code) async => null;
+  @override
+  Future<void> acceptInvite(String code) async {}
+  @override
   Future<List<ChatMessage>> meetupMessages(String meetupId) async => [];
   @override
-  Future<void> sendMeetupMessage(String meetupId, String body) async {}
+  Future<void> sendMeetupMessage(String meetupId, String body, {String? replyTo}) async {}
+  @override
+  bool get meetupChatV2 => true;
+  @override
+  Future<(int, int)> myBadge() async => (0, 0);
+  @override
+  Future<void> markMeetupRead(String meetupId) async {}
   @override
   Future<void> setArrived(String meetupId) async {}
   @override
@@ -180,8 +201,8 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<LoclList?> list(String id) async => lists.where((l) => l.id == id).firstOrNull;
   @override
-  Future<LoclList> createList(String title, {String? description}) async {
-    final l = LoclList(id: 'l${lists.length + 1}', title: title, owner: me);
+  Future<LoclList> createList(String title, {String? description, bool isPublic = false}) async {
+    final l = LoclList(id: 'l${lists.length + 1}', title: title, owner: me, isPublic: isPublic);
     lists.add(l);
     return l;
   }
@@ -236,6 +257,9 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<int> followerCount(String personId) async => 4;
   @override
+  Future<Map<String, ProfileStats>> profileStats(List<String> ids) async =>
+      {for (final id in ids) id: const ProfileStats(moments: 3, activities: 2, visits: 4, friends: 5)};
+  @override
   Future<List<String>> visitedSpotIds(String userId) async => ['s1'];
   @override
   Future<List<SpotVisit>> visitsForSpot(String spotId, Set<String> people) async => [];
@@ -280,7 +304,7 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> verifyEmailCode(String email, String code) async {}
   @override
-  Future<List<ChatMessage>> groupMessages(String groupId) async => [];
+  Future<List<ChatMessage>> groupMessages(String groupId, {Duration window = const Duration(hours: 6)}) async => [];
   @override
   Future<void> sendGroupMessage(String groupId, String body, {String? replyTo}) async {}
   @override
@@ -306,7 +330,7 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> reactMessage(String messageId, String kind, String? emoji) async {}
   @override
-  Future<void> sendChatImage({String? groupId, String? partnerId, required List<int> bytes, required String mime}) async {}
+  Future<void> sendChatImage({String? groupId, String? partnerId, String? meetupId, required List<int> bytes, required String mime}) async {}
   @override
   Future<List<Conversation>> inbox() async => [];
   @override
@@ -317,7 +341,7 @@ class FakeLoclApi implements LoclApi {
   Future<void> markRead(String partnerId) async {}
 
   @override
-  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false}) async {}
+  Future<void> updateList(String listId, {String? title, String? description, String? coverUrl, bool clearCover = false, bool? isPublic}) async {}
   @override
   Future<void> updateListEntry(String listId, String spotId, {String? note, List<MediaItem>? media}) async {}
   @override

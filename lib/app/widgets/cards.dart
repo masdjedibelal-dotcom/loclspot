@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
+import '../data/levels.dart';
 import '../routes.dart';
 import 'common.dart';
 
@@ -324,7 +325,9 @@ class GroupCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final g = group;
-    final kicker = ['GRUPPE', if (g.category != null) g.category!.toUpperCase(), if (g.womenOnly) 'NUR FÜR FRAUEN'].join(' · ');
+    final kicker = ['Gruppe', if (g.category != null) g.category!, if (g.womenOnly) 'Nur für Frauen'].join(' · ');
+    // K15: statt Beschreibung nur ein Signal: offene Aktivitäten.
+    final open = context.store.meetupsForGroup(g).where((m) => !m.isFull).length;
     return SoftCard(
       padding: EdgeInsets.zero,
       onTap: () => LoclRoutes.group(context, g),
@@ -350,7 +353,7 @@ class GroupCard extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
                 Text(kicker, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.pureWhite.withValues(alpha: 0.85))),
+                    style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w700, color: LoclColors.pureWhite.withValues(alpha: 0.85))),
                 Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis,
                     style: LoclType.heading.copyWith(fontSize: 18, color: LoclColors.pureWhite)),
               ]),
@@ -360,12 +363,14 @@ class GroupCard extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (g.about != null && g.about!.trim().isNotEmpty) ...[
-              Text(g.about!, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(fontSize: 14, height: 1.3)),
-              const SizedBox(height: 8),
-            ],
             Row(children: [
               Expanded(child: Text(subtitle ?? membersText(g.memberCount), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta)),
+              if (open > 0) ...[
+                Container(width: 7, height: 7, decoration: const BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle)),
+                const SizedBox(width: 4),
+                Text('$open offen', style: LoclType.meta.copyWith(fontWeight: FontWeight.w700, color: LoclColors.ink)),
+                const SizedBox(width: 8),
+              ],
               if (action != null) action!,
             ]),
           ]),
@@ -426,21 +431,100 @@ class TabHeader extends StatelessWidget {
 }
 
 
-/// Kleines Häkchen neben dem Namen für vollständige Profile.
-class ProfileCheck extends StatelessWidget {
-  const ProfileCheck({super.key, required this.person, this.size = 16});
+/// Level-Abzeichen neben dem Namen (Belal 14.12.): jeder hat eins ab
+/// Level 1, statt eines Hakens. [compact] zeigt nur die Zahl.
+class LevelBadge extends StatelessWidget {
+  const LevelBadge({super.key, required this.person, this.compact = false});
   final LoclPerson person;
-  final double size;
+  final bool compact;
+
+  static Color colorFor(int level) => switch (level) {
+        <= 2 => LoclColors.mint,
+        <= 4 => LoclColors.sky,
+        <= 6 => LoclColors.violet,
+        <= 8 => LoclColors.hotPink,
+        _ => LoclColors.pink,
+      };
+
   @override
   Widget build(BuildContext context) {
-    if (!person.complete) return const SizedBox.shrink();
-    return Tooltip(
-      message: 'Profil mit Foto und Interessen',
-      triggerMode: TooltipTriggerMode.tap,
-      child: Padding(
-        padding: const EdgeInsets.only(left: 4),
-        child: Icon(Icons.verified_rounded, size: size, color: LoclColors.pink),
+    final stats = context.store.statsOf(person.id);
+    final level = stats.level;
+    final c = colorFor(level);
+    final dot = Container(
+      width: compact ? 16 : 18,
+      height: compact ? 16 : 18,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: level >= 9 ? null : c,
+        gradient: level >= 9 ? LoclColors.gradient : null,
+      ),
+      child: Text('$level', style: LoclType.meta.copyWith(fontSize: compact ? 9.5 : 10.5, fontWeight: FontWeight.w900, color: Colors.white, height: 1)),
+    );
+    return Semantics(
+      label: 'Level $level, ${levelName(level)}',
+      button: true,
+      child: GestureDetector(
+        onTap: () => showLevelSheet(context, person, stats),
+        child: Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: compact
+              ? dot
+              : Container(
+                  padding: const EdgeInsets.fromLTRB(2, 2, 8, 2),
+                  decoration: BoxDecoration(color: c.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(999)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    dot,
+                    const SizedBox(width: 5),
+                    Text(levelName(level), style: LoclType.meta.copyWith(fontSize: 11.5, fontWeight: FontWeight.w800, color: LoclColors.ink)),
+                  ]),
+                ),
+        ),
       ),
     );
   }
+}
+
+/// Erklärt das Level: was zählt und wie weit es bis zum nächsten ist.
+Future<void> showLevelSheet(BuildContext context, LoclPerson person, ProfileStats stats) {
+  final mine = person.id == context.store.userId;
+  final level = stats.level;
+  final next = pointsToNext(stats.points);
+  return showGlassSheet<void>(
+    context,
+    scrollControlled: false,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 8, 22, 22),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Level $level · ${levelName(level)}', style: LoclType.heading.copyWith(fontSize: 22)),
+          const SizedBox(height: 6),
+          Text(
+            mine
+                ? (next == null ? 'Höchstes Level. Respekt.' : 'Noch $next Punkte bis ${levelName(level + 1)}.')
+                : '${person.firstName} ist mit dale unterwegs.',
+            style: LoclType.text.copyWith(color: LoclColors.grey),
+          ),
+          if (mine && next != null) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(99),
+              child: LinearProgressIndicator(
+                value: ((stats.points - levelSteps[level - 1]) / (levelSteps[level] - levelSteps[level - 1])).clamp(0.0, 1.0),
+                minHeight: 8,
+                backgroundColor: LoclColors.lilac,
+                color: LevelBadge.colorFor(level),
+              ),
+            ),
+          ],
+          const SizedBox(height: 16),
+          Text('So steigt man auf', style: LoclType.textStrong),
+          const SizedBox(height: 6),
+          Text('Bei einer Aktivität dabei sein: 3 Punkte\nEinen Moment posten: 2 Punkte\nEinen Spot besuchen: 1 Punkt',
+              style: LoclType.text.copyWith(height: 1.5)),
+        ]),
+      ),
+    ),
+  );
 }

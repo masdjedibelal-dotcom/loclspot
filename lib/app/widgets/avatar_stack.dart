@@ -100,7 +100,7 @@ class _PeopleSheetState extends State<_PeopleSheet> {
       child: Padding(
         padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(context).bottom),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('${widget.title} · ${widget.people.length}', style: LoclType.pageTitle),
+          Text(widget.title, style: LoclType.pageTitle),
           const SizedBox(height: 10),
           if (widget.people.length > 8)
             TextField(
@@ -116,7 +116,7 @@ class _PeopleSheetState extends State<_PeopleSheet> {
                   contentPadding: EdgeInsets.zero,
                   leading: personAvatarOf(p, size: 42),
                   title: Text(p.id == store.userId ? '${p.name} (du)' : p.name, style: LoclType.textStrong),
-                  subtitle: store.isFollowing(p.id) ? Text('Du folgst', style: LoclType.meta) : null,
+                  subtitle: store.isFollowing(p.id) ? Text('Folgst du', style: LoclType.meta) : null,
                   onTap: () {
                     Navigator.pop(context);
                     LoclRoutes.person(context, p);

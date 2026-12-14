@@ -1,9 +1,9 @@
+import 'package:mingalive/design/locl_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/app/data/locl_store.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:mingalive/design/locl_design.dart';
 import 'fake_api.dart';
 
 void main() {
@@ -32,12 +32,12 @@ void main() {
     }
   }
 
-  testWidgets('Einstieg: Login → Interessen → Erlaubnisse → Start → Home', (tester) async {
+  testWidgets('Einstieg: Login → Interessen → Start → Home', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
     // Ohne Konto: nur Login, kein Umschauen als Gast.
-    expect(find.text('Sieh, was jetzt um dich los ist. Und geh hin.'), findsOneWidget);
+    expect(find.bySemanticsLabel('Einfach wieder was erleben.'), findsOneWidget);
     expect(find.text('Erst mal umschauen'), findsNothing);
 
     // Angemeldet: weiter zu den Interessen.
@@ -46,29 +46,22 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
     expect(find.text('Worauf hast du Lust?'), findsOneWidget);
-    await tester.tap(find.text('Drinks'));
+    await tester.tap(find.text('Laufen'));
     await tester.pump();
     expect(find.text('4 ausgewählt'), findsOneWidget);
 
     await tester.tap(find.text('Weiter'));
     await settle(tester);
-    // Erlaubnisse mit Erklärung, dann gleich etwas zum Mitmachen.
-    expect(find.text('Standort'), findsOneWidget);
-    await tester.tap(find.text('Später'));
-    await settle(tester);
+    // K17: keine Erlaubnis-Seite, gleich etwas zum Mitmachen.
+    expect(find.text('Standort'), findsNothing);
     expect(find.text('Mach gleich mit'), findsOneWidget);
     await tester.tap(find.text('Los geht\'s'));
     await settle(tester);
-    // Einführung in 3 großen Schritten statt Erklärkarte.
-    expect(find.text('Sieh, was gerade los ist'), findsOneWidget);
-    await tester.tap(find.text('Weiter'));
-    await settle(tester);
-    expect(find.text('Mach mit oder starte was'), findsOneWidget);
-    await tester.tap(find.text('Überspringen'));
-    await settle(tester);
-    expect(find.byType(DaleWordmark), findsWidgets);
+    // K18: keine Tour; der Hinweis am Plus kommt erst auf der Aktivitäten-Seite.
+    expect(find.text('Überspringen'), findsNothing);
+    expect(find.text('Hier startest du was.'), findsNothing);
     expect(find.text('Café Frischhut'), findsWidgets);
-    expect(store.interests.contains('Drinks'), isTrue);
+    expect(store.interests.contains('Laufen'), isTrue);
   });
 
   testWidgets('Dunkelmodus und große Schrift: alle Tabs ohne Überlauf', (tester) async {
@@ -76,13 +69,17 @@ void main() {
     tester.platformDispatcher.textScaleFactorTestValue = 1.35;
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearAllTestValues);
+    LoclTheme.dark.value = true;
+    addTearDown(() => LoclTheme.dark.value = false);
     await tester.pumpWidget(LoclApp(store: makeStore(uid: 'u1'), skipIntro: true));
     await settle(tester);
     expect(tester.takeException(), isNull, reason: 'Start');
+    expect(_whiteSurfaces(tester), isEmpty, reason: 'Weiße Flächen im Dunkelmodus (Start)');
     for (final tab in ['Entdecken', 'Community', 'Profil', 'Home']) {
       await tester.tap(find.bySemanticsLabel(tab).last);
       await settle(tester);
       expect(tester.takeException(), isNull, reason: tab);
+      expect(_whiteSurfaces(tester), isEmpty, reason: 'Weiße Flächen im Dunkelmodus ($tab)');
     }
   });
 
@@ -124,10 +121,10 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Feierabend-Drinks').first);
     await settle(tester);
-    await tester.tap(find.text('Ich gehe hin'));
+    await tester.tap(find.text('Bin dabei').last);
     await settle(tester);
     expect(api.going.contains('e1'), isTrue);
-    expect(find.text('Ich gehe hin ✓'), findsOneWidget);
+    expect(find.text('Dabei ✓'), findsWidgets);
     await tester.tap(find.bySemanticsLabel('Zurück').last);
     await settle(tester);
 
@@ -160,4 +157,26 @@ void main() {
     await settle(tester);
     expect(api.follows.contains('u2'), isTrue);
   });
+}
+
+/// Große weiße Flächen (Karten, Blätter) auf dem Bildschirm. Im Dunkelmodus
+/// darf es keine geben (Belal 14.12.). Kleine Pillen auf Fotos zählen nicht.
+List<String> _whiteSurfaces(WidgetTester tester) {
+  const white = Color(0xFFFFFFFF);
+  final out = <String>[];
+  void check(Element e, Color? c) {
+    if (c != white) return;
+    final box = e.renderObject;
+    if (box is! RenderBox || !box.hasSize || !box.attached) return;
+    if (box.size.width < 120 || box.size.height < 60) return;
+    out.add('${e.widget.runtimeType} ${box.size} ${e.debugGetCreatorChain(6)}');
+  }
+  for (final e in find.byType(Material).evaluate()) {
+    check(e, (e.widget as Material).color);
+  }
+  for (final e in find.byType(DecoratedBox).evaluate()) {
+    final d = (e.widget as DecoratedBox).decoration;
+    if (d is BoxDecoration) check(e, d.color);
+  }
+  return out;
 }

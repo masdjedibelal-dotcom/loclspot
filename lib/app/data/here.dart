@@ -53,7 +53,7 @@ class HereService {
         await _ch.invokeMethod('stop');
         return;
       }
-      final friendSpots = LiveNow(store).friends.keys.toList();
+      final friendSpots = LiveNow.of(store).friends.keys.toList();
       final now = store.now;
       // Eigene oder zugesagte Aktivitäten mit Ort, die heute laufen oder bald starten.
       final actIds = <String>{
@@ -108,12 +108,23 @@ class HereService {
             const SizedBox(height: 10),
             Text('Soll dale dich fragen, wenn du da bist?', style: LoclType.heading.copyWith(fontSize: 22)),
             const SizedBox(height: 8),
-            Text(
-              'Kommst du am Ort deiner Aktivität an oder dort, wo gerade Freunde sind, fragt dich dale nach ein paar Minuten: '
-              '„Bist du gerade hier?“ Ein Tipp, und du bist eingecheckt.\n\n'
-              'Dafür braucht dale den Standort „Immer“. iOS überwacht dann nur diese wenigen Orte direkt auf deinem iPhone. '
-              'dale verfolgt deinen Weg nicht, und dein Standort geht dafür nicht an unseren Server. Höchstens 3 Hinweise am Tag.',
-              style: LoclType.text.copyWith(fontSize: 15),
+            // K19: ein Satz, der Rest aufklappbar.
+            Text('Kommst du bei deiner Aktivität oder bei Freunden an, fragt dale kurz nach. Ein Tipp, und sie sehen dich.',
+                style: LoclType.text.copyWith(fontSize: 15)),
+            Theme(
+              data: Theme.of(c).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                childrenPadding: const EdgeInsets.only(bottom: 4),
+                title: Text('Mehr erfahren', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.grey)),
+                children: [
+                  Text(
+                    'Dafür braucht dale den Standort „Immer“. Dein iPhone prüft nur diese paar Orte. '
+                    'Das prüft nur dein iPhone, dein Weg wird nirgends gespeichert. Höchstens 3 Hinweise am Tag.',
+                    style: LoclType.meta.copyWith(fontSize: 13),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 16),
             LoclButton(label: st == 'denied' ? 'In den Einstellungen erlauben' : 'Ja, fragen', expand: true, onPressed: () => Navigator.pop(c, true)),
