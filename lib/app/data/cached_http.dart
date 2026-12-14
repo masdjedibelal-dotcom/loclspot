@@ -39,6 +39,10 @@ class CachedClient extends http.BaseClient {
     if (r.method == 'GET' || r.method == 'HEAD') return false;
     final u = r.url.toString();
     if (u.contains('/functions/') || u.contains('/auth/')) return false;
+    // Senior-Check 14.12.: Nachrichten, Gelesen-Stand und Reaktionen merken
+    // wir nie, also muss Schreiben dort auch nichts vergessen. Vorher leerte
+    // ein offener Chat (Gelesen alle 5 s) ständig den ganzen Speicher.
+    if (u.contains('/rest/v1/') && _never.any(u.contains)) return false;
     if (u.contains('/rpc/')) return u.contains('accept_invite') || u.contains('transfer_group');
     return true;
   }

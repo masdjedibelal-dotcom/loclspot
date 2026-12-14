@@ -47,6 +47,17 @@ class LoclTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Senior-Check 14.12.: Bei großer Schrift (iOS "Größerer Text") wurden die
+    // Beschriftungen abgeschnitten. Die Leiste hat feste Höhe: Schrift hier
+    // höchstens 115 %, wie es iOS bei seiner eigenen Tab-Leiste auch macht.
+    final mq = MediaQuery.of(context);
+    return MediaQuery(
+      data: mq.copyWith(textScaler: mq.textScaler.clamp(maxScaleFactor: 1.15)),
+      child: Builder(builder: _bar),
+    );
+  }
+
+  Widget _bar(BuildContext context) {
     final half = items.length ~/ 2;
     final h = small ? 54.0 : 64.0;
     final dark = LoclColors.dark;

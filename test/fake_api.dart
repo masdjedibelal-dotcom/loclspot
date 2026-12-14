@@ -44,6 +44,8 @@ class FakeLoclApi implements LoclApi {
   Stream<void> get authChanges => _auth.stream;
 
   @override
+  Future<List<LoclSpot>> spotsInBox(double lat, double lng, {int radius = 1500}) => spotsNearby(lat, lng, radius: radius);
+  @override
   Future<List<LoclSpot>> spotsNearby(double lat, double lng, {int radius = 1500}) async =>
       [for (final s in spots) LoclSpot(id: s.id, placeId: s.placeId, category: s.category, lat: s.lat, lng: s.lng)];
   @override

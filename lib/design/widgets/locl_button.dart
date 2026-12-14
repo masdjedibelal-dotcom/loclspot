@@ -38,7 +38,17 @@ class LoclButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (bg, fg) = _colors;
+    var (bg, fg) = _colors;
+    // Senior-Check 14.12.: Im Dunkelmodus war der graue Knopf (weiß 40 %)
+    // mit fast schwarzer Schrift kaum lesbar. Dunkel: dunkelgraue Fläche,
+    // graue Schrift. Hell bleibt wie bisher.
+    final off = onPressed == null;
+    if (off && LoclColors.dark) {
+      bg = const Color(0xFF2C2C2E);
+      fg = const Color(0xFF8E8E93);
+    } else if (off) {
+      bg = bg.withValues(alpha: 0.4);
+    }
     final child = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -57,7 +67,7 @@ class LoclButton extends StatelessWidget {
       excludeSemantics: true,
       enabled: onPressed != null,
       child: Material(
-        color: onPressed == null ? bg.withValues(alpha: 0.4) : bg,
+        color: bg,
         shape: const StadiumBorder(),
         child: InkWell(
           customBorder: const StadiumBorder(),
