@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../locl_colors.dart';
+import 'route_calm.dart';
 
 /// Liquid Glass (Belal 14.12.): milchig durchsichtig, Hintergrund weich
 /// verschwommen und etwas kräftiger in der Farbe, dazu ein glitzernder Rand
@@ -39,11 +40,7 @@ class LiquidGlass extends StatelessWidget {
   Widget build(BuildContext context) {
     final dark = LoclColors.dark;
     final base = dark ? const Color(0xFF1C1C1F) : Colors.white;
-    return ClipRRect(
-      borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.compose(outer: _saturate, inner: ImageFilter.blur(sigmaX: blur, sigmaY: blur)),
-        child: CustomPaint(
+    final glass = CustomPaint(
           foregroundPainter: _GlassRim(borderRadius, dark),
           child: Container(
             padding: padding,
@@ -60,6 +57,18 @@ class LiquidGlass extends StatelessWidget {
             ),
             child: child,
           ),
+        );
+    // Ruckeln beim Seitenwechsel (Belal 14.12.): Die Unschärfe muss in jedem
+    // Bild neu gerechnet werden. Während die Seite darunter liegt und eine
+    // andere hinein-/hinausfährt, reicht ein etwas milchigeres Glas.
+    return ClipRRect(
+      borderRadius: borderRadius,
+      // Immer derselbe Baum (nur ein/aus), damit nichts darin neu entsteht.
+      child: RouteSettledBuilder(
+        builder: (_, settled) => BackdropFilter(
+          enabled: settled,
+          filter: ImageFilter.compose(outer: _saturate, inner: ImageFilter.blur(sigmaX: blur, sigmaY: blur)),
+          child: ColoredBox(color: settled ? const Color(0x00000000) : base.withValues(alpha: (milk + 0.3).clamp(0, 0.92)), child: glass),
         ),
       ),
     );

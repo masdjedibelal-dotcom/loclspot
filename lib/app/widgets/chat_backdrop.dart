@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 
@@ -42,11 +43,28 @@ class _StickerPattern extends CustomPainter {
   static const _cell = 74.0;
   static const _glyphs = 0x22; // DaleIcons U+E000 … U+E021
 
+  /// Ruckeln beim Öffnen eines Chats (Belal 14.12.): Das Muster brauchte im
+  /// ersten Bild rund 80 Text-Layouts. Jetzt wird es einmal pro Größe und
+  /// Hell/Dunkel aufgezeichnet und danach nur noch abgespielt.
+  static final Map<String, ui.Picture> _cache = {};
+
   @override
   void paint(Canvas canvas, Size size) {
-    final color = dark ? const Color(0x14FFFFFF) : const Color(0x12000000);
     final cols = (size.width / _cell).ceil() + 1;
     final rows = (size.height / _cell).ceil() + 1;
+    final key = '$dark:$cols:$rows';
+    var pic = _cache[key];
+    if (pic == null) {
+      if (_cache.length > 8) _cache.clear();
+      final rec = ui.PictureRecorder();
+      _draw(Canvas(rec), cols, rows);
+      pic = _cache[key] = rec.endRecording();
+    }
+    canvas.drawPicture(pic);
+  }
+
+  void _draw(Canvas canvas, int cols, int rows) {
+    final color = dark ? const Color(0x14FFFFFF) : const Color(0x12000000);
     for (var r = 0; r < rows; r++) {
       for (var c = 0; c < cols; c++) {
         // Fester Zufall je Zelle, damit das Muster beim Neuzeichnen gleich bleibt.
@@ -65,6 +83,7 @@ class _StickerPattern extends CustomPainter {
         canvas.translate(x, y);
         canvas.rotate((rnd.nextDouble() - 0.5) * 0.7);
         tp.paint(canvas, Offset(-tp.width / 2, -tp.height / 2));
+        tp.dispose();
         canvas.restore();
       }
     }

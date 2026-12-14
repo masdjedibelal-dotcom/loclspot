@@ -74,7 +74,7 @@ class ShellScreenState extends State<ShellScreen> {
     homeMapOpen.addListener(_mapChanged);
     // Push: nach dem ersten Bild fragen, damit die App schon zu sehen ist.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) PushService.start(context.store, () => context);
+      if (mounted) PushService.start(context.getInheritedWidgetOfExactType<StoreScope>()!.store, () => context);
       // Teilen-Links (dale.app/a/…) erst nach dem ersten Bild öffnen.
       if (mounted) ShareLinks.start();
     });
@@ -107,13 +107,15 @@ class ShellScreenState extends State<ShellScreen> {
             bottom: (_small || (homeMapOpen.value && _tab == 0) ? 8 : 14) + MediaQuery.paddingOf(context).bottom * 0.5,
             child: ValueListenableBuilder<bool>(
               valueListenable: homeMapOpen,
-              builder: (_, map, __) => TourTarget(id: 'tabs', child: LoclTabBar(
+              // Eigener Kontext: nur die Leiste hört auf den Store, nicht die ganze
+              // Hauptansicht (die sonst bei jeder Änderung neu baut, auch verdeckt).
+              builder: (bar, map, __) => TourTarget(id: 'tabs', child: LoclTabBar(
                 // Auf der Karte automatisch klein (mehr Platz für die Karte).
                 small: _small || (map && _tab == 0),
                 items: [
                   for (final (i, it) in LoclTabBar.defaultItems.indexed)
                     // Community-Punkt: jemand fragt für dein Gesuch an.
-                    i == 2 && context.store.openRequests > 0 ? LoclTabItem(icon: it.icon, label: it.label, dot: true) : it,
+                    i == 2 && bar.store.openRequests > 0 ? LoclTabItem(icon: it.icon, label: it.label, dot: true) : it,
                 ],
                 currentIndex: _tab,
                 onTap: (i) {
