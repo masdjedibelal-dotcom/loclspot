@@ -768,8 +768,10 @@ class LoclStore extends ChangeNotifier {
       });
     }
     // Performance (Belal 14.12.): alles parallel statt erst Namen, dann den Rest.
+    // Google-Kosten (Belal 14.12.): beim Start nur die 30 nächsten Spots, der
+    // Rest kommt beim Scrollen oder auf der Karte.
     await Future.wait([
-      ensureInfo(spots.take(60).toList()).then(
+      ensureInfo(spots.take(30).toList()).then(
             // Titelbilder der nächsten Orte gleich mitladen (kein Nachspringen).
             (_) => ensureCovers(spots.where((s) => s.hasName).take(12).toList()).timeout(const Duration(seconds: 4), onTimeout: () {}),
           ),
