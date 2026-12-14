@@ -530,65 +530,76 @@ Future<T?> showGlassMenu<T>(BuildContext anchor, List<GlassMenuItem<T>> items, {
           width: width,
           top: below ? origin.dy + size.height + 8 : null,
           bottom: below ? null : screen.height - origin.dy + 8,
-          child: _MenuScale(
-            alignment: align,
-            // Belal 14.12.: kein verwaschener Glas-Verlauf, sondern klar wie bei
-            // iOS: fast deckendes Weiß mit Unschärfe dahinter und weichem Schatten.
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 32, offset: const Offset(0, 12)),
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 2),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(16),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                  child: Material(
-                    color: LoclColors.dark ? const Color(0xF02A2A2C) : const Color(0xF5FFFFFF),
-                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      for (final (i, it) in items.indexed) ...[
-                        if (i > 0) Divider(height: 0.5, thickness: 0.5, color: LoclColors.ink.withValues(alpha: 0.12)),
-                        InkWell(
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            Navigator.pop(ctx, it.value);
-                          },
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 16, vertical: it.subtitle == null ? 13 : 11),
-                            child: Row(children: [
-                              Expanded(
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                                  Text(it.label,
-                                      style: LoclType.menu.copyWith(
-                                          fontSize: 16,
-                                          color: it.destructive ? const Color(0xFFE0281E) : LoclColors.ink,
-                                          fontWeight: it.selected || it.subtitle != null ? FontWeight.w600 : FontWeight.w400)),
-                                  if (it.subtitle != null) ...[
-                                    const SizedBox(height: 2),
-                                    Text(it.subtitle!, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.grey)),
-                                  ],
-                                ]),
-                              ),
-                              const SizedBox(width: 12),
-                              Icon(it.selected ? Icons.check_rounded : it.icon, size: 21, color: it.destructive ? const Color(0xFFE0281E) : LoclColors.ink),
-                            ]),
-                          ),
-                        ),
-                      ],
-                    ]),
-                  ),
-                ),
-              ),
-            ),
-          ),
+          child: _MenuScale(alignment: align, child: ContextMenuList<T>(items: items, onPick: (v) => Navigator.pop(ctx, v))),
         ),
       ]);
     },
     transitionBuilder: (_, a, __, child) => FadeTransition(opacity: CurvedAnimation(parent: a, curve: Curves.easeOut), child: child),
   );
+}
+
+/// Die eine Menü-Fläche für alle Popover (Belal 14.12.): klar wie bei iOS,
+/// fast deckendes Weiß mit Unschärfe dahinter, weicher Schatten, feine
+/// Trennlinien, Symbol rechts, gefährliche Einträge kräftig rot.
+class ContextMenuList<T> extends StatelessWidget {
+  const ContextMenuList({super.key, required this.items, required this.onPick});
+  final List<GlassMenuItem<T>> items;
+  final ValueChanged<T> onPick;
+
+  static const red = Color(0xFFE0281E);
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withValues(alpha: 0.18), blurRadius: 32, offset: const Offset(0, 12)),
+            BoxShadow(color: Colors.black.withValues(alpha: 0.06), blurRadius: 2),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+            child: Material(
+              color: LoclColors.dark ? const Color(0xF02A2A2C) : const Color(0xF5FFFFFF),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (final (i, it) in items.indexed) ...[
+                  if (i > 0) Divider(height: 0.5, thickness: 0.5, color: LoclColors.ink.withValues(alpha: 0.12)),
+                  InkWell(
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      onPick(it.value);
+                    },
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: it.subtitle == null ? 13 : 11),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                            Text(it.label,
+                                style: LoclType.menu.copyWith(
+                                    fontSize: 16,
+                                    color: it.destructive ? red : LoclColors.ink,
+                                    fontWeight: it.selected || it.subtitle != null ? FontWeight.w600 : FontWeight.w400)),
+                            if (it.subtitle != null) ...[
+                              const SizedBox(height: 2),
+                              Text(it.subtitle!, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.grey)),
+                            ],
+                          ]),
+                        ),
+                        const SizedBox(width: 12),
+                        it.icon.fontFamily == 'DaleIcons'
+                            ? DaleIcon(it.icon, size: 21, color: it.destructive ? red : LoclColors.ink)
+                            : Icon(it.selected ? Icons.check_rounded : it.icon, size: 21, color: it.destructive ? red : LoclColors.ink),
+                      ]),
+                    ),
+                  ),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 /// Federndes Aufgehen vom Knopf aus, wie bei iOS.

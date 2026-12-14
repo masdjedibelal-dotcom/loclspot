@@ -100,7 +100,9 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<List<ChatMessage>> meetupMessages(String meetupId) async => [];
   @override
-  Future<void> sendMeetupMessage(String meetupId, String body) async {}
+  Future<void> sendMeetupMessage(String meetupId, String body, {String? replyTo}) async {}
+  @override
+  bool get meetupChatV2 => true;
   @override
   Future<(int, int)> myBadge() async => (0, 0);
   @override
@@ -328,7 +330,7 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> reactMessage(String messageId, String kind, String? emoji) async {}
   @override
-  Future<void> sendChatImage({String? groupId, String? partnerId, required List<int> bytes, required String mime}) async {}
+  Future<void> sendChatImage({String? groupId, String? partnerId, String? meetupId, required List<int> bytes, required String mime}) async {}
   @override
   Future<List<Conversation>> inbox() async => [];
   @override

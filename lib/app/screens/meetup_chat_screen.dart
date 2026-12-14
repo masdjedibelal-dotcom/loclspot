@@ -2,214 +2,28 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
-import '../data/locl_store.dart';
 import '../data/models.dart';
 import '../routes.dart';
-import '../widgets/chat_backdrop.dart';
+import 'chat_screen.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
-import '../widgets/report_sheet.dart';
 
-/// Mini-Chat einer Aktivität: alle, die zugesagt haben, plus Ersteller.
-/// Lädt alle paar Sekunden nach, solange er offen ist.
-class MeetupChatScreen extends StatefulWidget {
+/// Chat einer Aktivität: alle, die zugesagt haben, plus Ersteller.
+/// Belal 14.12.: gleicher Chat wie Direkt- und Gruppen-Chat (ChatScreen.meetup).
+class MeetupChatScreen extends StatelessWidget {
   const MeetupChatScreen({super.key, required this.meetup});
   final LoclMeetup meetup;
 
   static Future<void> open(BuildContext context, LoclMeetup m) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => MeetupChatScreen(meetup: m)));
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen.meetup(meetup: m)));
 
   @override
-  State<MeetupChatScreen> createState() => _MeetupChatScreenState();
+  Widget build(BuildContext context) => ChatScreen.meetup(meetup: meetup);
 }
 
-class _MeetupChatScreenState extends State<MeetupChatScreen> {
-  final _text = TextEditingController();
-  List<ChatMessage>? _msgs;
-  Timer? _poll;
-  bool _sending = false;
-  LoclStore? _store;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _store = context.store;
-      _store!.api.markMeetupRead(widget.meetup.id).catchError((_) {});
-      _load();
-      _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load());
-    });
-  }
-
-  @override
-  void dispose() {
-    _poll?.cancel();
-    final st = _store;
-    if (st != null) {
-      st.api.markMeetupRead(widget.meetup.id).then((_) => st.loadBadge()).catchError((_) {});
-    }
-    _text.dispose();
-    super.dispose();
-  }
-
-  Future<void> _actions(BuildContext bubble, ChatMessage msg, bool mine) async {
-    HapticFeedback.mediumImpact();
-    final pick = await showGlassMenu<String>(bubble, [
-      const GlassMenuItem('copy', Icons.copy_rounded, 'Kopieren'),
-      if (mine) const GlassMenuItem('delete', Icons.delete_outline_rounded, 'Löschen', destructive: true),
-    ], width: 200);
-    if (!mounted || pick == null) return;
-    if (pick == 'copy') {
-      await Clipboard.setData(ClipboardData(text: msg.body));
-      HapticFeedback.selectionClick();
-      return;
-    }
-    final ok = await showGlassConfirm(context, title: 'Nachricht löschen?', text: 'Sie wird für alle im Chat gelöscht.', action: 'Löschen');
-    if (ok != true || !mounted) return;
-    final before = _msgs;
-    setState(() => _msgs = [for (final x in _msgs ?? const <ChatMessage>[]) if (x.id != msg.id) x]);
-    try {
-      await context.store.api.deleteMessage(msg.id, 'meetup');
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _msgs = before);
-      showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
-    }
-  }
-
-  Future<void> _load() async {
-    try {
-      final m = await context.store.api.meetupMessages(widget.meetup.id);
-      if (mounted) setState(() => _msgs = m);
-    } catch (_) {
-      if (mounted && _msgs == null) setState(() => _msgs = []);
-    }
-  }
-
-  Future<void> _send() async {
-    final t = _text.text.trim();
-    if (t.isEmpty || _sending) return;
-    setState(() => _sending = true);
-    HapticFeedback.lightImpact();
-    try {
-      await context.store.api.sendMeetupMessage(widget.meetup.id, t);
-      _text.clear();
-      await _load();
-    } catch (e) {
-      if (mounted) showLoclSnack(context, errorText(e));
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.store;
-    final m = widget.meetup;
-    final live = [...store.meetups, ...store.allMeetups, ...store.gesuche].where((x) => x.id == m.id).firstOrNull ?? m;
-    final msgs = _msgs;
-    return Scaffold(
-      backgroundColor: LoclColors.white,
-      appBar: loclAppBar(m.activity ?? 'Aktivität', actions: [
-        RoundIconButton(
-          icon: Icons.flag_outlined,
-          label: 'Aktivität melden',
-          onPressed: () => reportContent(context, type: 'meetup', id: m.id, what: 'Aktivität'),
-        ),
-      ]),
-      body: Column(children: [
-        // Kopf (Belal 14.12.): Aktivität als Karte zum Antippen, darunter
-        // die Mitglieder wie bei WhatsApp.
-        _ChatHead(meetup: live, onMembers: () => showChatMembers(context, live)),
-        const Divider(height: 1),
-        Expanded(
-          child: ChatBackdrop(child: msgs == null
-              ? const SingleChildScrollView(child: SkeletonList(count: 6))
-              : msgs.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(32),
-                        child: Text('Sagt kurz Hallo und wo ihr euch trefft.',
-                            textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 15)),
-                      ),
-                    )
-                  : ListView.builder(
-                      reverse: true,
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
-                      itemCount: msgs.length,
-                      itemBuilder: (_, i) {
-                        final msg = msgs[msgs.length - 1 - i];
-                        final mine = msg.sender.id == store.userId;
-                        return Align(
-                          alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 3),
-                            child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                              if (!mine) ...[
-                                GestureDetector(onTap: () => LoclRoutes.person(context, msg.sender), child: personAvatarOf(msg.sender, size: 28)),
-                                const SizedBox(width: 6),
-                              ],
-                              ConstrainedBox(
-                                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.7),
-                                child: Builder(
-                                  builder: (bubble) => GestureDetector(
-                                    // Langes Drücken wie in Chat-Apps: Kopieren, eigene löschen.
-                                    onLongPress: () => _actions(bubble, msg, mine),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: mine ? LoclColors.myBubble : ChatBackdrop.otherBubble,
-                                        borderRadius: BorderRadius.circular(18),
-                                      ),
-                                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                        if (!mine) Text(msg.sender.firstName, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
-                                        Text(msg.body, style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.ink)),
-                                      ]),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ]),
-                          ),
-                        );
-                      },
-                    )),
-        ),
-        SafeArea(
-          top: false,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-            child: Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: _text,
-                  maxLength: 1000,
-                  minLines: 1,
-                  maxLines: 4,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: loclInput('Nachricht', hint: 'Nachricht an alle').copyWith(counterText: '', isDense: true),
-                  onSubmitted: (_) => _send(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.filled(
-                tooltip: 'Senden',
-                style: IconButton.styleFrom(backgroundColor: LoclColors.ink),
-                onPressed: _sending ? null : _send,
-                icon: Icon(Icons.arrow_upward_rounded, color: LoclColors.white),
-              ),
-            ]),
-          ),
-        ),
-      ]),
-    );
-  }
-}
-
-class _ChatHead extends StatelessWidget {
-  const _ChatHead({required this.meetup, required this.onMembers});
+class MeetupChatHead extends StatelessWidget {
+  const MeetupChatHead({required this.meetup, required this.onMembers});
   final LoclMeetup meetup;
   final VoidCallback onMembers;
 

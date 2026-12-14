@@ -136,7 +136,9 @@ abstract class LoclApi {
 
   /// Mini-Chat einer Aktivität (nur Ersteller + Zusagen).
   Future<List<ChatMessage>> meetupMessages(String meetupId);
-  Future<void> sendMeetupMessage(String meetupId, String body);
+  Future<void> sendMeetupMessage(String meetupId, String body, {String? replyTo});
+  /// Aktivitäts-Chat hat Fotos, Antworten, Bearbeiten, Reaktionen (Migration meetup_chat_v2).
+  bool get meetupChatV2;
   /// Zahl am Icon/Postfach: (ungelesene Chats, offene Gesuch-Anfragen).
   Future<(int, int)> myBadge();
   /// Aktivitäts-/Gesuch-Chat als gelesen merken.
@@ -199,7 +201,7 @@ abstract class LoclApi {
   /// Reagiert auf eine Chat-Nachricht (kind: group/dm); null nimmt die Reaktion weg.
   Future<void> reactMessage(String messageId, String kind, String? emoji);
   /// Schickt ein Foto in eine Gruppe (groupId) oder an eine Person (partnerId).
-  Future<void> sendChatImage({String? groupId, String? partnerId, required List<int> bytes, required String mime});
+  Future<void> sendChatImage({String? groupId, String? partnerId, String? meetupId, required List<int> bytes, required String mime});
   /// Fragen der letzten 3 h an einem Spot, mit Antworten.
   Future<List<SpotQuestion>> questionsForSpot(String spotId);
   Future<void> askQuestion(String spotId, String body);
@@ -857,21 +859,28 @@ class SupabaseLoclApi implements LoclApi {
     await _db.from('group_members').delete().eq('group_id', groupId).eq('user_id', userId);
   }
 
+  bool? _meetupV2;
+  @override
+  bool get meetupChatV2 => _meetupV2 == true;
+
   @override
   Future<List<ChatMessage>> meetupMessages(String meetupId) async {
-    final data = await _db.from('meetup_messages')
-        .select('id, body, created_at, user:profiles!meetup_messages_user_id_fkey($_personCols)')
+    Future<dynamic> q(String extra) => _db.from('meetup_messages')
+        .select('id, body, created_at$extra, sender:profiles!meetup_messages_user_id_fkey($_personCols)')
         .eq('meetup_id', meetupId).order('created_at').limit(300);
-    return [
-      for (final r in _rows(data))
-        if (r['user'] is Map)
-          ChatMessage(
-            id: '${r['id']}',
-            sender: LoclPerson.fromJson(Map<String, dynamic>.from(r['user'] as Map)),
-            body: '${r['body']}',
-            createdAt: DateTime.parse('${r['created_at']}').toLocal(),
-          ),
-    ];
+    dynamic data;
+    if (_meetupV2 != false) {
+      try {
+        data = await q(', image_path, edited_at, reply_to');
+        _meetupV2 = true;
+      } catch (_) {
+        _meetupV2 = false;
+      }
+    }
+    data ??= await q('');
+    final rows = [for (final r in _rows(data)) if (r['sender'] is Map) r];
+    if (_meetupV2 == true) return _withExtras(rows, 'meetup');
+    return [for (final r in rows) _msg(r)];
   }
 
   @override
@@ -889,8 +898,9 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<void> sendMeetupMessage(String meetupId, String body) async {
-    await _db.from('meetup_messages').insert({'meetup_id': meetupId, 'user_id': _uid, 'body': body});
+  Future<void> sendMeetupMessage(String meetupId, String body, {String? replyTo}) async {
+    await _db.from('meetup_messages').insert({'meetup_id': meetupId, 'user_id': _uid, 'body': body,
+      if (replyTo != null && meetupChatV2) 'reply_to': replyTo});
   }
 
   @override
@@ -1264,11 +1274,13 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<void> sendChatImage({String? groupId, String? partnerId, required List<int> bytes, required String mime}) async {
+  Future<void> sendChatImage({String? groupId, String? partnerId, String? meetupId, required List<int> bytes, required String mime}) async {
     final ext = mime.contains('png') ? 'png' : 'jpg';
     final path = '$_uid/${DateTime.now().millisecondsSinceEpoch}-${bytes.length}.$ext';
     await _db.storage.from('chat').uploadBinary(path, Uint8List.fromList(bytes), fileOptions: FileOptions(contentType: mime));
-    if (groupId != null) {
+    if (meetupId != null) {
+      await _db.from('meetup_messages').insert({'meetup_id': meetupId, 'user_id': _uid, 'body': '📷 Foto', 'image_path': path});
+    } else if (groupId != null) {
       await _db.from('group_messages').insert({'group_id': groupId, 'user_id': _uid, 'body': '📷 Foto', 'image_path': path});
     } else {
       await _db.from('direct_messages').insert({'sender_id': _uid, 'recipient_id': partnerId, 'body': '📷 Foto', 'image_path': path});
@@ -1330,7 +1342,7 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<void> editMessage(String messageId, String kind, String body) async {
-    await _db.from(kind == 'dm' ? 'direct_messages' : 'group_messages').update({'body': body})
+    await _db.from(kind == 'dm' ? 'direct_messages' : kind == 'meetup' ? 'meetup_messages' : 'group_messages').update({'body': body})
         .eq('id', messageId).eq(kind == 'dm' ? 'sender_id' : 'user_id', _uid);
   }
 
