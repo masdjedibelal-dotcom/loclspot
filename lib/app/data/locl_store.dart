@@ -656,6 +656,27 @@ class LoclStore extends ChangeNotifier {
     return true;
   }
 
+  /// Belal 14.12. (Build 65): Nach der Anmeldung blieben Karte und Momente
+  /// leer ("In der Nähe" statt Namen), weil die Umgebung vorher ohne Login
+  /// geladen wurde (401) und die Namenssuche 5 Min pausierte. Jetzt wird
+  /// nach dem Anmelden alles frisch geladen.
+  bool _wasSignedIn = false;
+  Future<void> _onAuthChanged() async {
+    final now = signedIn;
+    if (now && !_wasSignedIn) {
+      _infoPauseUntil = null;
+      _infoAsked.clear();
+      _coverAsked.clear();
+      try {
+        await refreshNearby();
+      } catch (e) {
+        debugPrint('LoclStore: nach Login laden: $e');
+      }
+    }
+    _wasSignedIn = now;
+    await _loadUser();
+  }
+
   Future<void> load() async {
     loading = true;
     error = null;
@@ -663,7 +684,7 @@ class LoclStore extends ChangeNotifier {
     await _restorePrefs();
     await _loadDemoSwitch();
     await loadSeen();
-    _authSub ??= api.authChanges.listen((_) => _loadUser());
+    _authSub ??= api.authChanges.listen((_) => _onAuthChanged());
     final loc = deferLocation ? null : await _locator();
     if (loc != null) {
       lat = loc.$1;
@@ -678,6 +699,7 @@ class LoclStore extends ChangeNotifier {
       error = 'Spots konnten nicht geladen werden.';
       debugPrint('LoclStore.load: $e');
     }
+    _wasSignedIn = signedIn;
     await _loadUser();
     loading = false;
     notifyListeners();
@@ -923,6 +945,8 @@ class LoclStore extends ChangeNotifier {
   DateTime? _infoPauseUntil;
 
   Future<void> ensureInfo(List<LoclSpot> spots) async {
+    // Ohne Login liefert place-details 401: dann nichts merken, nicht pausieren.
+    if (!signedIn) return;
     if (_infoPauseUntil != null && DateTime.now().isBefore(_infoPauseUntil!)) return;
     final missing = spots
         .where((s) => s.info == null && _info[s.placeId] == null)
@@ -956,6 +980,7 @@ class LoclStore extends ChangeNotifier {
 
   /// Lädt Titelbilder nur für sichtbare Kacheln, einmal pro Sitzung.
   Future<void> ensureCovers(List<LoclSpot> spots) async {
+    if (!signedIn) return;
     final ids = spots.map((s) => s.placeId).where((id) => !_coverAsked.contains(id)).take(12).toList();
     if (ids.isEmpty) return;
     _coverAsked.addAll(ids);

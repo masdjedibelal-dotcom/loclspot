@@ -136,11 +136,10 @@ class _StarterScreenState extends State<StarterScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _progress(context, 1, '2 von 2', widget.onBack),
             const SizedBox(height: 18),
-            Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-              Expanded(child: Text('Mach gleich mit', style: LoclType.title)),
-              // Belal 14.12.: Einladen oben rechts, auffällig und animiert.
-              const _InvitePill(),
-            ]),
+            // Belal 14.12.: Einladen über dem Titel, nicht daneben (überlappte).
+            const Align(alignment: Alignment.centerRight, child: _InvitePill()),
+            const SizedBox(height: 10),
+            Text('Mach gleich mit', style: LoclType.title),
             const SizedBox(height: 8),
             Text('Das passt zu dir. Ein Tipp reicht, du kannst jederzeit wieder absagen.',
                 style: LoclType.text.copyWith(color: LoclColors.grey)),

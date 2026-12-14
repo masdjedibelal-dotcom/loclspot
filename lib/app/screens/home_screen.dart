@@ -1140,7 +1140,7 @@ class _PeopleStories extends StatelessWidget {
                 : NetImage(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(categoryIcon(sp?.category ?? 'other'), size: 14, color: fg)),
           ),
         ),
-        title: sp?.hasName == true ? sp!.name : 'In der Nähe',
+        title: sp?.hasName == true ? sp!.name : (sp != null && sp.categoryLabel.isNotEmpty ? sp.categoryLabel : 'In der Nähe'),
         sub: n == 1 ? m.agoText(store.now) : plural(n, 'Moment', 'Momente'),
         label: '${sp?.name ?? 'Spot'}, $n neue Momente',
       );
@@ -1167,7 +1167,9 @@ class _PeopleStories extends StatelessWidget {
                 onTap: invite,
                 child: SizedBox(
                   width: 70,
-                  child: Column(children: [
+                  height: ch,
+                  // Belal 14.12.: mittig zu den Moment-Kacheln.
+                  child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Container(
                       width: 62,
                       height: 62,
