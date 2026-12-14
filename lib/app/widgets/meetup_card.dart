@@ -192,9 +192,10 @@ class _ActCard extends StatelessWidget {
     final text = meetupText(context, m);
     final fs = wide ? 20.0 : 17.0;
     const ink = Color(0xFF111111);
+    // Belal 14.12.: Karten weiß, Farbe nur noch im Bild-/Symbolfeld.
     return Material(
-      color: activityColor(m.activity),
-      borderRadius: BorderRadius.circular(22),
+      color: LoclColors.pureWhite,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: BorderSide(color: LoclColors.line)),
       child: InkWell(
         borderRadius: BorderRadius.circular(22),
         onTap: () => showMeetup(context, m),
@@ -213,7 +214,12 @@ class _ActCard extends StatelessWidget {
                 Text(mine ? 'Du' : m.host.firstName, style: LoclType.textStrong.copyWith(fontSize: 13, color: ink)),
                 const SizedBox(width: 6),
                 // Belal 13.12.: Symbole statt Text – Art als Icon, Uhr + Zeit, Pin + Ort.
-                Icon(activityIcon(m.activity ?? ''), size: 15, color: ink.withValues(alpha: 0.6)),
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(color: activityColor(m.activity), shape: BoxShape.circle),
+                  child: Icon(activityIcon(m.activity ?? ''), size: 13, color: ink.withValues(alpha: 0.7)),
+                ),
                 const SizedBox(width: 8),
                 Expanded(child: _metaIcons(context, m, showSpot, ink.withValues(alpha: 0.6))),
               ]),
@@ -223,7 +229,7 @@ class _ActCard extends StatelessWidget {
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Text(text.isNotEmpty ? text : 'Wer kommt mit?',
-                      maxLines: wide ? 2 : lines,
+                      maxLines: wide ? 3 : lines,
                       overflow: TextOverflow.ellipsis,
                       style: LoclType.heading.copyWith(fontSize: fs, height: 1.25, fontWeight: FontWeight.w800, letterSpacing: -0.3, color: ink)),
                 ),
@@ -245,7 +251,7 @@ class _ActCard extends StatelessWidget {
               const SizedBox(height: 8),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.65), borderRadius: BorderRadius.circular(999)),
+                decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(999)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(why.contains('dabei') ? Icons.people_alt_rounded : why.startsWith('Aus') ? Icons.groups_rounded : Icons.favorite_rounded,
                       size: 13, color: ink),
@@ -268,7 +274,7 @@ class _ActCard extends StatelessWidget {
                 Text('Voll', style: LoclType.button.copyWith(fontSize: 14, color: ink.withValues(alpha: 0.45)))
               else if (!mine)
                 Material(
-                  color: joined ? ink.withValues(alpha: 0.08) : LoclColors.chip,
+                  color: joined ? ink.withValues(alpha: 0.08) : LoclColors.cream,
                   shape: const StadiumBorder(),
                   child: InkWell(
                     customBorder: const StadiumBorder(),

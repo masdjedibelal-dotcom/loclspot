@@ -1110,19 +1110,27 @@ class ActivityJoinCard extends StatelessWidget {
       if (fr.isNotEmpty) '${fr.first} dabei' else if (m.joiners.isNotEmpty) '${m.joiners.length} dabei',
       if (left != null) left == 1 ? 'noch 1 Platz' : 'noch $left Plätze',
     ].join(' · ');
+    // Belal 14.12.: weiß mit Rand, Farbe nur im Symbol.
     return Material(
-      color: activityColor(m.activity),
-      borderRadius: BorderRadius.circular(18),
+      color: LoclColors.pureWhite,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: BorderSide(color: LoclColors.line)),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: () => showMeetup(context, m),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
           child: Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(color: activityColor(m.activity), borderRadius: BorderRadius.circular(12)),
+              child: Icon(activityIcon(m.activity ?? ''), size: 20, color: const Color(0xB3111111)),
+            ),
+            const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(meetupText(context, m),
-                    maxLines: 2,
+                    maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: LoclType.textStrong.copyWith(fontSize: 16, height: 1.25, color: const Color(0xFF111111))),
                 const SizedBox(height: 4),
@@ -1137,7 +1145,7 @@ class ActivityJoinCard extends StatelessWidget {
                   height: 36,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   alignment: Alignment.center,
-                  decoration: BoxDecoration(color: joined ? const Color(0xFF111111) : Colors.white, borderRadius: BorderRadius.circular(18)),
+                  decoration: BoxDecoration(color: joined ? const Color(0xFF111111) : LoclColors.cream, borderRadius: BorderRadius.circular(18)),
                   child: joinPop(joined, Text(joinLabel(context, m, joined),
                       style: LoclType.textStrong.copyWith(fontSize: 13, color: joined ? Colors.white : const Color(0xFF111111)))),
                 ),
