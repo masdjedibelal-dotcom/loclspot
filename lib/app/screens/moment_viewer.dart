@@ -12,8 +12,12 @@ import '../widgets/report_sheet.dart';
 import 'list_screen.dart' show SlowZoom;
 
 /// Vollbild-Ansicht der Momente (Belal 14.12.): wie das Magazin der Listen
-/// senkrecht zum Durchwischen, jedes Bild mit Parallaxe und langsamem Zoom,
-/// Nummer und Spot groß, rechts Fortschrittspunkte. Tippen = weiter.
+/// waagerecht zum Durchwischen, jedes Bild mit Parallaxe und langsamem Zoom,
+/// Nummer und Spot groß, oben Fortschrittspunkte. Tippen = weiter,
+/// nach unten ziehen = zu. Das Bild fliegt aus der Kachel im Home herein
+/// (Hero 'moment_<spotId>') und beim Schließen dorthin zurück.
+String momentHeroTag(String spotId) => 'moment_$spotId';
+
 class MomentViewer extends StatefulWidget {
   const MomentViewer({super.key, required this.spotIds, this.start = 0});
   final List<String> spotIds;
@@ -30,6 +34,8 @@ class _MomentViewerState extends State<MomentViewer> {
   List<(String, LoclMoment)> _items = [];
   int _k = 0;
   PageController? _pages;
+  // Nach unten ziehen zum Schließen.
+  double _drag = 0;
   VideoPlayerController? _video;
   final Map<String, (Map<String, int>, String?)> _reactions = {};
   final Set<String> _asked = {};
@@ -241,276 +247,299 @@ class _MomentViewerState extends State<MomentViewer> {
     final (spotId, m) = _items[_k.clamp(0, _items.length - 1)];
     final spot = store.spot(spotId);
     if (spot == null) {
-      return Scaffold(backgroundColor: const Color(0xFF111111), body: Center(child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Zurück'))));
+      return Scaffold(
+          backgroundColor: const Color(0xFF111111), body: Center(child: TextButton(onPressed: () => Navigator.pop(context), child: const Text('Zurück'))));
     }
     if (!spot.hasName) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureInfo([spot]));
     final top = MediaQuery.paddingOf(context).top;
-    final h = MediaQuery.sizeOf(context).height;
+    final w = MediaQuery.sizeOf(context).width;
     final n = _items.length;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF111111),
-      body: Stack(fit: StackFit.expand, children: [
-        NotificationListener<OverscrollNotification>(
-          // Am Anfang nach unten ziehen = zu.
-          onNotification: (o) {
-            if (o.overscroll < -12 && _k == 0) Navigator.of(context).maybePop();
-            return false;
-          },
-          child: PageView.builder(
-            controller: _pages,
-            scrollDirection: Axis.vertical,
-            itemCount: n,
-            onPageChanged: _onPage,
-            itemBuilder: (_, i) {
-              final it = _items[i].$2;
-              final sp = store.spot(_items[i].$1);
-              final photo = it.mediaUrl != null && !it.isVideo;
-              return AnimatedBuilder(
-                animation: _pages!,
-                builder: (_, __) {
-                  final page = _pages!.hasClients && _pages!.position.haveDimensions ? (_pages!.page ?? _k.toDouble()) : _k.toDouble();
-                  final o = (page - i).clamp(-1.0, 1.0);
-                  return GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: _next,
-                    onDoubleTap: () => _reactions[it.id]?.$2 == _heart ? _burst(_heart) : _react(it, _heart),
-                    child: ClipRect(
-                      child: Stack(fit: StackFit.expand, children: [
-                        Container(color: it.mediaUrl != null ? const Color(0xFF1B1B1F) : (sp?.mood.color ?? const Color(0xFF1B1B1F))),
-                        // Bild bewegt sich langsamer als die Seite (Parallaxe) und zoomt sanft.
-                        Transform.translate(
-                          offset: Offset(0, o * h * 0.35),
-                          child: SlowZoom(
-                            active: i == _k,
-                            child: photo
-                                ? Image.network(it.mediaUrl!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => const SizedBox())
-                                : (it.isVideo && i == _k && _video?.value.isInitialized == true)
-                                    ? FittedBox(
-                                        fit: BoxFit.cover,
-                                        child: SizedBox(width: _video!.value.size.width, height: _video!.value.size.height, child: VideoPlayer(_video!)))
-                                    : const SizedBox(),
+    final fade = (1 - _drag / 400).clamp(0.0, 1.0);
+    return GestureDetector(
+      onVerticalDragUpdate: (d) => setState(() => _drag = (_drag + d.delta.dy).clamp(0, 2000)),
+      onVerticalDragEnd: (d) {
+        if (_drag > 110 || (d.primaryVelocity ?? 0) > 800) {
+          Navigator.of(context).maybePop();
+        } else {
+          setState(() => _drag = 0);
+        }
+      },
+      child: Scaffold(
+        backgroundColor: Color.fromRGBO(17, 17, 17, fade),
+        body: Transform.translate(
+          offset: Offset(0, _drag),
+          child: Transform.scale(
+            scale: 1 - (_drag / 1600).clamp(0.0, 0.3),
+            child: Stack(fit: StackFit.expand, children: [
+              PageView.builder(
+                controller: _pages,
+                itemCount: n,
+                onPageChanged: _onPage,
+                itemBuilder: (_, i) {
+                  final it = _items[i].$2;
+                  final sp = store.spot(_items[i].$1);
+                  final photo = it.mediaUrl != null && !it.isVideo;
+                  return AnimatedBuilder(
+                    animation: _pages!,
+                    builder: (_, __) {
+                      final page = _pages!.hasClients && _pages!.position.haveDimensions ? (_pages!.page ?? _k.toDouble()) : _k.toDouble();
+                      final o = (page - i).clamp(-1.0, 1.0);
+                      return GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _next,
+                        onDoubleTap: () => _reactions[it.id]?.$2 == _heart ? _burst(_heart) : _react(it, _heart),
+                        child: ClipRect(
+                          child: Stack(fit: StackFit.expand, children: [
+                            _hero(
+                              i,
+                              Stack(fit: StackFit.expand, children: [
+                                Container(color: it.mediaUrl != null ? const Color(0xFF1B1B1F) : (sp?.mood.color ?? const Color(0xFF1B1B1F))),
+                                // Bild bewegt sich langsamer als die Seite (Parallaxe) und zoomt sanft.
+                                Transform.translate(
+                                  offset: Offset(o * w * 0.35, 0),
+                                  child: SlowZoom(
+                                    active: i == _k,
+                                    child: photo
+                                        ? Image.network(it.mediaUrl!, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, __, ___) => const SizedBox())
+                                        : (it.isVideo && i == _k && _video?.value.isInitialized == true)
+                                            ? FittedBox(
+                                                fit: BoxFit.cover,
+                                                child:
+                                                    SizedBox(width: _video!.value.size.width, height: _video!.value.size.height, child: VideoPlayer(_video!)))
+                                            : const SizedBox(),
+                                  ),
+                                ),
+                              ]),
+                            ),
+                            const DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [Color(0x99000000), Color(0x00000000), Color(0x22000000), Color(0xE6000000)],
+                                  stops: [0, 0.22, 0.5, 1],
+                                ),
+                              ),
+                            ),
+                          ]),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+              for (final b in _bursts)
+                Positioned.fill(
+                  key: ValueKey('burst_${b.$1}'),
+                  child: IgnorePointer(
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: 1),
+                      duration: const Duration(milliseconds: 1200),
+                      curve: Curves.easeOutCubic,
+                      builder: (_, t, __) => Align(
+                        alignment: Alignment(b.$3 * 2 - 1, 0.6 - t * 1.1),
+                        child: Opacity(
+                          opacity: t < 0.7 ? 1 : (1 - t) / 0.3,
+                          child: Transform.rotate(
+                            angle: (b.$1.isEven ? 1 : -1) * 0.25 * t,
+                            child: Transform.scale(
+                                scale: 0.6 + 1.4 * Curves.elasticOut.transform(t.clamp(0, 1)),
+                                child: Icon(Icons.favorite_rounded, size: 84, color: LoclColors.pink)),
                           ),
                         ),
-                        const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Color(0x99000000), Color(0x00000000), Color(0x22000000), Color(0xE6000000)],
-                              stops: [0, 0.22, 0.5, 1],
+                      ),
+                    ),
+                  ),
+                ),
+              // Oben: Fortschritt als Punkte (aktueller als langer Strich).
+              Positioned(
+                left: 0,
+                right: 0,
+                top: top + 6,
+                child: IgnorePointer(
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    for (var k = (_k - 6).clamp(0, n); k < n && k < (_k - 6).clamp(0, n) + 14; k++)
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 260),
+                        curve: Curves.easeOut,
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: k == _k ? 22 : 6,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: k == _k ? 1 : 0.45),
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                  ]),
+                ),
+              ),
+              // Wer und wann, Menü, Schließen.
+              Positioned(
+                left: 14,
+                right: 6,
+                top: top + 16,
+                child: Row(children: [
+                  GestureDetector(onTap: () => LoclRoutes.person(context, m.author), child: personAvatarOf(m.author, size: 38)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: () => LoclRoutes.person(context, m.author),
+                      child: Row(children: [
+                        Flexible(
+                            child: Text(m.author.firstName,
+                                maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 15))),
+                        const SizedBox(width: 6),
+                        Text(m.agoText(store.now), style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.8), fontSize: 13)),
+                      ]),
+                    ),
+                  ),
+                  IconButton(tooltip: 'Mehr', onPressed: () => _menu(m), icon: Icon(Icons.more_horiz_rounded, color: LoclColors.pureWhite)),
+                  IconButton(
+                      tooltip: 'Schließen', onPressed: () => Navigator.of(context).maybePop(), icon: Icon(Icons.close_rounded, color: LoclColors.pureWhite)),
+                ]),
+              ),
+              // Text direkt aufs Bild, darunter der Ort zum Hingehen.
+              Positioned(
+                left: 16,
+                right: 16,
+                bottom: MediaQuery.paddingOf(context).bottom + 12,
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  // Wie im Magazin: Nummer, Spot groß.
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 280),
+                    transitionBuilder: (c, a) => FadeTransition(
+                      opacity: a,
+                      child: SlideTransition(position: Tween(begin: const Offset(0.15, 0), end: Offset.zero).animate(a), child: c),
+                    ),
+                    child: Column(
+                      key: ValueKey(m.id),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('${(_k + 1).toString().padLeft(2, '0')} / ${n.toString().padLeft(2, '0')}',
+                            style: LoclType.title.copyWith(fontSize: 15, color: LoclColors.hotPink, letterSpacing: 1.2)),
+                        const SizedBox(height: 6),
+                        GestureDetector(
+                          onTap: () => LoclRoutes.spot(context, spot),
+                          child: Text(spot.hasName ? spot.name : 'Spot',
+                              maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.hero.copyWith(fontSize: 36, color: Colors.white, height: 1.0)),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
+                    ),
+                  ),
+                  if (m.caption != null && m.caption!.trim().isNotEmpty)
+                    Text(m.caption!,
+                        style: LoclType.textStrong.copyWith(
+                          color: LoclColors.pureWhite,
+                          fontSize: 18,
+                          height: 1.3,
+                          shadows: const [Shadow(color: Color(0x99000000), blurRadius: 8)],
+                        )),
+                  // Bildnachweis (CC-Lizenz) nur als kleines "i", Text auf Antippen.
+                  if (m.credit != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: MediaCredit(m.credit!, light: true),
+                    ),
+                  const SizedBox(height: 10),
+                  // Ort mit Weg, Tipp öffnet den Spot.
+                  GestureDetector(
+                    onTap: () => LoclRoutes.spot(context, spot),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      DaleIcon(DaleIcons.place, size: 16, color: LoclColors.pureWhite),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          ['Zum Spot', if (spot.distanceKm != null) reachText(spot.distanceKm)].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: LoclType.textStrong
+                              .copyWith(color: LoclColors.pureWhite, fontSize: 14, shadows: const [Shadow(color: Color(0x99000000), blurRadius: 6)]),
+                        ),
+                      ),
+                      Icon(Icons.chevron_right_rounded, size: 18, color: LoclColors.pureWhite),
+                    ]),
+                  ),
+                  if (m.author.id != store.userId) ...[
+                    const SizedBox(height: 12),
+                    Builder(builder: (_) {
+                      _loadReactions(m.id);
+                      final liked = _reactions[m.id]?.$2 == _heart;
+                      final coming = _coming.contains(m.id);
+                      return Row(children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 44,
+                            child: TextField(
+                              controller: _reply,
+                              style: LoclType.text.copyWith(color: LoclColors.pureWhite, fontSize: 15),
+                              cursorColor: LoclColors.pureWhite,
+                              textInputAction: TextInputAction.send,
+                              onSubmitted: (_) => _sendReply(m, spot.hasName ? spot.name : 'dir'),
+                              decoration: InputDecoration(
+                                hintText: 'Antworten an ${m.author.firstName} …',
+                                hintStyle: LoclType.text.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 15),
+                                contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+                                filled: true,
+                                fillColor: const Color(0x22FFFFFF),
+                                enabledBorder:
+                                    OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: const BorderSide(color: Color(0x99FFFFFF))),
+                                focusedBorder:
+                                    OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: const BorderSide(color: Color(0xFFFFFFFF))),
+                              ),
                             ),
                           ),
                         ),
-                      ]),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
-        ),
-        for (final b in _bursts)
-          Positioned.fill(
-            key: ValueKey('burst_${b.$1}'),
-            child: IgnorePointer(
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(begin: 0, end: 1),
-                duration: const Duration(milliseconds: 1200),
-                curve: Curves.easeOutCubic,
-                builder: (_, t, __) => Align(
-                  alignment: Alignment(b.$3 * 2 - 1, 0.6 - t * 1.1),
-                  child: Opacity(
-                    opacity: t < 0.7 ? 1 : (1 - t) / 0.3,
-                    child: Transform.rotate(
-                      angle: (b.$1.isEven ? 1 : -1) * 0.25 * t,
-                      child: Transform.scale(
-                          scale: 0.6 + 1.4 * Curves.elasticOut.transform(t.clamp(0, 1)), child: Icon(Icons.favorite_rounded, size: 84, color: LoclColors.pink)),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        // Oben: wer und wann, Menü, Schließen.
-        Positioned(
-          left: 14,
-          right: 6,
-          top: top + 8,
-          child: Row(children: [
-            GestureDetector(onTap: () => LoclRoutes.person(context, m.author), child: personAvatarOf(m.author, size: 38)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: GestureDetector(
-                onTap: () => LoclRoutes.person(context, m.author),
-                child: Row(children: [
-                  Flexible(
-                      child: Text(m.author.firstName,
-                          maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 15))),
-                  const SizedBox(width: 6),
-                  Text(m.agoText(store.now), style: LoclType.meta.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.8), fontSize: 13)),
+                        const SizedBox(width: 4),
+                        Semantics(
+                          button: true,
+                          selected: liked,
+                          label: liked ? 'Herz entfernen' : 'Herz geben',
+                          child: IconButton(
+                            onPressed: () => _react(m, _heart),
+                            icon: AnimatedScale(
+                              scale: liked ? 1.15 : 1,
+                              duration: const Duration(milliseconds: 260),
+                              curve: Curves.elasticOut,
+                              child: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                  size: 30, color: liked ? LoclColors.pink : LoclColors.pureWhite),
+                            ),
+                          ),
+                        ),
+                        Semantics(
+                          button: true,
+                          label: coming ? 'Du kommst vorbei' : 'Ich komm vorbei',
+                          child: GestureDetector(
+                            onTap: () => _comeBy(m, spot),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              height: 44,
+                              padding: const EdgeInsets.symmetric(horizontal: 14),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(color: coming ? LoclColors.pink : LoclColors.pureWhite, borderRadius: BorderRadius.circular(999)),
+                              child: joinPop(
+                                coming,
+                                Text(coming ? 'Komme ✓' : 'Ich komm vorbei',
+                                    key: ValueKey(coming),
+                                    style: LoclType.textStrong.copyWith(fontSize: 14, color: coming ? LoclColors.pureWhite : const Color(0xFF111111))),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ]);
+                    }),
+                  ],
                 ]),
               ),
-            ),
-            IconButton(tooltip: 'Mehr', onPressed: () => _menu(m), icon: Icon(Icons.more_horiz_rounded, color: LoclColors.pureWhite)),
-            IconButton(tooltip: 'Schließen', onPressed: () => Navigator.of(context).maybePop(), icon: Icon(Icons.close_rounded, color: LoclColors.pureWhite)),
-          ]),
-        ),
-        // Rechts: Fortschritt als Punkte (aktueller als langer Strich).
-        Positioned(
-          right: 8,
-          top: 0,
-          bottom: 0,
-          child: IgnorePointer(
-            child: Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                for (var k = (_k - 6).clamp(0, n); k < n && k < (_k - 6).clamp(0, n) + 14; k++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 260),
-                    curve: Curves.easeOut,
-                    margin: const EdgeInsets.symmetric(vertical: 3),
-                    width: 4,
-                    height: k == _k ? 22 : 6,
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: k == _k ? 1 : 0.45),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-              ]),
-            ),
+            ]),
           ),
         ),
-        // Text direkt aufs Bild, darunter der Ort zum Hingehen.
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: MediaQuery.paddingOf(context).bottom + 12,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            // Wie im Magazin: Nummer, Spot groß.
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
-              transitionBuilder: (c, a) => FadeTransition(
-                opacity: a,
-                child: SlideTransition(position: Tween(begin: const Offset(0, 0.25), end: Offset.zero).animate(a), child: c),
-              ),
-              child: Column(
-                key: ValueKey(m.id),
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('${(_k + 1).toString().padLeft(2, '0')} / ${n.toString().padLeft(2, '0')}',
-                      style: LoclType.title.copyWith(fontSize: 15, color: LoclColors.hotPink, letterSpacing: 1.2)),
-                  const SizedBox(height: 6),
-                  GestureDetector(
-                    onTap: () => LoclRoutes.spot(context, spot),
-                    child: Text(spot.hasName ? spot.name : 'Spot',
-                        maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.hero.copyWith(fontSize: 36, color: Colors.white, height: 1.0)),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-              ),
-            ),
-            if (m.caption != null && m.caption!.trim().isNotEmpty)
-              Text(m.caption!,
-                  style: LoclType.textStrong.copyWith(
-                    color: LoclColors.pureWhite,
-                    fontSize: 18,
-                    height: 1.3,
-                    shadows: const [Shadow(color: Color(0x99000000), blurRadius: 8)],
-                  )),
-            // Bildnachweis (CC-Lizenz) nur als kleines "i", Text auf Antippen.
-            if (m.credit != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: MediaCredit(m.credit!, light: true),
-              ),
-            const SizedBox(height: 10),
-            // Ort mit Weg, Tipp öffnet den Spot.
-            GestureDetector(
-              onTap: () => LoclRoutes.spot(context, spot),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                DaleIcon(DaleIcons.place, size: 16, color: LoclColors.pureWhite),
-                const SizedBox(width: 5),
-                Flexible(
-                  child: Text(
-                    ['Zum Spot', if (spot.distanceKm != null) reachText(spot.distanceKm)].join(' · '),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: LoclType.textStrong.copyWith(color: LoclColors.pureWhite, fontSize: 14, shadows: const [Shadow(color: Color(0x99000000), blurRadius: 6)]),
-                  ),
-                ),
-                Icon(Icons.chevron_right_rounded, size: 18, color: LoclColors.pureWhite),
-              ]),
-            ),
-            if (m.author.id != store.userId) ...[
-              const SizedBox(height: 12),
-              Builder(builder: (_) {
-                _loadReactions(m.id);
-                final liked = _reactions[m.id]?.$2 == _heart;
-                final coming = _coming.contains(m.id);
-                return Row(children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 44,
-                      child: TextField(
-                        controller: _reply,
-                        style: LoclType.text.copyWith(color: LoclColors.pureWhite, fontSize: 15),
-                        cursorColor: LoclColors.pureWhite,
-                        textInputAction: TextInputAction.send,
-                        onSubmitted: (_) => _sendReply(m, spot.hasName ? spot.name : 'dir'),
-                        decoration: InputDecoration(
-                          hintText: 'Antworten an ${m.author.firstName} …',
-                          hintStyle: LoclType.text.copyWith(color: LoclColors.pureWhite.withValues(alpha: 0.75), fontSize: 15),
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                          filled: true,
-                          fillColor: const Color(0x22FFFFFF),
-                          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: const BorderSide(color: Color(0x99FFFFFF))),
-                          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(999), borderSide: const BorderSide(color: Color(0xFFFFFFFF))),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 4),
-                  Semantics(
-                    button: true,
-                    selected: liked,
-                    label: liked ? 'Herz entfernen' : 'Herz geben',
-                    child: IconButton(
-                      onPressed: () => _react(m, _heart),
-                      icon: AnimatedScale(
-                        scale: liked ? 1.15 : 1,
-                        duration: const Duration(milliseconds: 260),
-                        curve: Curves.elasticOut,
-                        child: Icon(liked ? Icons.favorite_rounded : Icons.favorite_border_rounded, size: 30, color: liked ? LoclColors.pink : LoclColors.pureWhite),
-                      ),
-                    ),
-                  ),
-                  Semantics(
-                    button: true,
-                    label: coming ? 'Du kommst vorbei' : 'Ich komm vorbei',
-                    child: GestureDetector(
-                      onTap: () => _comeBy(m, spot),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        height: 44,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: coming ? LoclColors.pink : LoclColors.pureWhite, borderRadius: BorderRadius.circular(999)),
-                        child: joinPop(
-                          coming,
-                          Text(coming ? 'Komme ✓' : 'Ich komm vorbei',
-                              key: ValueKey(coming),
-                              style: LoclType.textStrong.copyWith(fontSize: 14, color: coming ? LoclColors.pureWhite : const Color(0xFF111111))),
-                        ),
-                      ),
-                    ),
-                  ),
-                ]);
-              }),
-            ],
-          ]),
-        ),
-      ]),
+      ),
     );
   }
+
+  /// Nur die gerade sichtbare Seite trägt das Hero-Tag (sonst doppelt).
+  Widget _hero(int i, Widget child) => i == _k ? Hero(tag: momentHeroTag(_items[i].$1), child: child) : child;
 }

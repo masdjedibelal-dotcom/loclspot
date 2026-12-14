@@ -32,12 +32,19 @@ class LoclRoutes {
   static Future<void> group(BuildContext c, LoclGroup g) => _push(c, GroupScreen(group: g));
   static Future<void> person(BuildContext c, LoclPerson p) => _push(c, PersonScreen(person: p));
   static Future<void> moments(BuildContext c, List<String> spotIds, {int start = 0}) =>
-      _push(c, MomentViewer(spotIds: spotIds, start: start), fullscreen: true);
+      // Durchsichtige Route mit Überblendung: die Kachel wächst per Hero ins
+      // Vollbild, beim Runterziehen sieht man das Home dahinter.
+      Navigator.of(c, rootNavigator: true).push(PageRouteBuilder(
+        opaque: false,
+        transitionDuration: const Duration(milliseconds: 380),
+        reverseTransitionDuration: const Duration(milliseconds: 320),
+        pageBuilder: (_, __, ___) => MomentViewer(spotIds: spotIds, start: start),
+        transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: CurvedAnimation(parent: a, curve: Curves.easeOut), child: child),
+      ));
   static Future<void> postMoment(BuildContext c, {LoclSpot? spot}) => _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
 
   /// Kamera-Knopf in der Mitte der Tab-Leiste.
-  static Future<void> camera(BuildContext c, {LoclSpot? spot}) =>
-      _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
+  static Future<void> camera(BuildContext c, {LoclSpot? spot}) => _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
   static Future<void> search(BuildContext c) => _push(c, const SearchScreen());
 
   /// Karte: im Tab, wenn wir in der Hauptansicht sind, sonst als eigene Seite.
