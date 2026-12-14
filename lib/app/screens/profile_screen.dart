@@ -157,6 +157,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // Eigene und zugesagte Aktivitäten (Belal 13.12.: gehören ins Profil, nicht in die Glocke).
             _heading('Meine Aktivitäten'),
             const MyPlans(),
+            _heading('War hier', action: store.visited.isEmpty ? null : 'Alle ansehen',
+                onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
+            _WhereIWas(store: store),
             _heading('Meine Listen'),
             SizedBox(
               height: 168,
@@ -166,9 +169,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Padding(padding: const EdgeInsets.only(left: 10), child: SizedBox(width: 150, child: ListCard(list: l, mine: true, height: 168))),
               ]),
             ),
-            _heading('War hier', action: store.visited.isEmpty ? null : 'Alle ansehen',
-                onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
-            _WhereIWas(store: store),
           ]),
         ),
       ),

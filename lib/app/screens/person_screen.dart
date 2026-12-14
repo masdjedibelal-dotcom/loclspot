@@ -20,8 +20,9 @@ class _PersonScreenState extends State<PersonScreen> {
   late LoclPerson _p = widget.person;
   List<LoclList> _lists = [];
   List<LoclSpot> _visited = [];
-  String _tab = 'Listen';
+  String _tab = 'War hier'; // Belal 14.12.: War hier zuerst, dann Listen
   int _visitedShown = 12;
+  bool _loading = true;
 
   @override
   void initState() {
@@ -46,7 +47,10 @@ class _PersonScreenState extends State<PersonScreen> {
         _lists = (results[1] as List<LoclList>).where((l) => l.isPublic).toList();
         _visited = spots;
       });
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
   }
 
   Future<void> _follow() async {
@@ -183,7 +187,7 @@ class _PersonScreenState extends State<PersonScreen> {
           // 4) Inhalte als Tabs.
           const SizedBox(height: 18),
           Row(children: [
-            for (final t in const ['Listen', 'War hier'])
+            for (final t in const ['War hier', 'Listen'])
               Expanded(
                 child: InkWell(
                   onTap: () => setState(() => _tab = t),
@@ -199,6 +203,14 @@ class _PersonScreenState extends State<PersonScreen> {
               ),
           ]),
           const SizedBox(height: 12),
+          // Belal 14.12.: beim Nachladen Platzhalter statt "Noch keine …".
+          if (_loading)
+            GridView.count(
+              crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 4, crossAxisSpacing: 4,
+              children: [for (var i = 0; i < 6; i++) const SkeletonBox(radius: 6)],
+            )
+          else ...[
           if (_tab == 'Listen')
             if (_lists.isEmpty)
               const EmptyCenter('Noch keine öffentlichen Listen')
@@ -217,6 +229,7 @@ class _PersonScreenState extends State<PersonScreen> {
                 mainAxisSpacing: 4, crossAxisSpacing: 4,
                 children: [for (final s in _visited.take(_visitedShown)) _SpotTile(spot: s)],
               ),
+          ],
           // Go-live-Liste Punkt 6: Melden/Blockieren sichtbar, nicht nur im Menü.
           if (!me) ...[
             const SizedBox(height: 28),

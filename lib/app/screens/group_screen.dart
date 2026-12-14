@@ -552,6 +552,27 @@ class _GroupScreenState extends State<GroupScreen> {
         ),
       );
 
+  /// Platzhalter für Chat, Aktivitäten und Spots, solange die Gruppe lädt.
+  Widget _loadingBody() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const SkeletonBox(width: 140, height: 20, radius: 8),
+          const SizedBox(height: 12),
+          const SkeletonBox(height: 120, radius: 22),
+          const SizedBox(height: 26),
+          const SkeletonBox(width: 120, height: 20, radius: 8),
+          const SizedBox(height: 12),
+          const Row(children: [
+            Expanded(child: SkeletonBox(height: 150, radius: 20)),
+            SizedBox(width: 10),
+            Expanded(child: SkeletonBox(height: 150, radius: 20)),
+          ]),
+          const SizedBox(height: 26),
+          const SkeletonBox(width: 100, height: 20, radius: 8),
+          const SkeletonList(count: 3, square: true, padding: EdgeInsets.only(top: 12)),
+        ]),
+      );
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -563,6 +584,8 @@ class _GroupScreenState extends State<GroupScreen> {
       body: Stack(children: [
         ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
           _cover(context),
+          // Belal 14.12.: beim Nachladen Platzhalter statt kurz leerer Seite.
+          if (_loading) _loadingBody() else ...[
           // K16: Mitglieder sehen zuerst den Chat, dort passiert die Gruppe.
           if (member) ...[_heading('Chat'), _chatWindow(context)],
           // Aktivitäten (für Nicht-Mitglieder zuerst), mit dem einen Plus.
@@ -664,7 +687,7 @@ class _GroupScreenState extends State<GroupScreen> {
               ),
             ),
           ],
-          if (_loading) const SkeletonList(count: 4),
+          ],
           SizedBox(height: member ? 40 : 120),
         ]),
         // Eingeklappter Kopf beim Scrollen (wie Spot-Seite): Name auf Milchglas.

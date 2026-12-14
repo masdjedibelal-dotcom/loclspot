@@ -25,11 +25,14 @@ class _EventScreenState extends State<EventScreen> {
   LoclSpot? _spot;
   List<LoclPerson> _people = [];
   bool _busy = false;
+  bool _loading = true; // Belal 14.12.: Platzhalter statt kurz leer
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load().catchError((_) {}).whenComplete(() {
+          if (mounted && _loading) setState(() => _loading = false);
+        }));
   }
 
   Future<void> _load() async {
@@ -39,6 +42,7 @@ class _EventScreenState extends State<EventScreen> {
     final fresh = await store.api.event(_event.id).catchError((_) => null);
     if (!mounted) return;
     setState(() {
+      _loading = false;
       _spot = spots.firstOrNull;
       _people = people;
       if (fresh != null) _event = fresh;
@@ -184,6 +188,7 @@ class _EventScreenState extends State<EventScreen> {
               ]),
               Builder(builder: (context) {
                 final gesuche = store.meetups.where((m) => m.eventId == _event.id).toList();
+                if (gesuche.isEmpty && _loading) return const SkeletonList(count: 2, padding: EdgeInsets.zero);
                 if (gesuche.isEmpty) {
                   return const EmptyLine('Noch keine Aktivität zu diesem Event');
                 }

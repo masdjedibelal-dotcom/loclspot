@@ -42,7 +42,9 @@ class _SpotScreenState extends State<SpotScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load().catchError((_) {}).whenComplete(() {
+          if (mounted && _loading) setState(() => _loading = false);
+        }));
     _scroll.addListener(() {
       // Ab hier liegt der große Titel unter der Leiste: kompakte Leiste mit Namen zeigen.
       final limit = MediaQuery.sizeOf(context).height * 0.6 - MediaQuery.paddingOf(context).top - 150;
@@ -56,6 +58,9 @@ class _SpotScreenState extends State<SpotScreen> {
     _scroll.dispose();
     super.dispose();
   }
+
+  /// Belal 14.12.: beim Nachladen Platzhalter statt kurz leerer Abschnitte.
+  bool _loading = true;
 
   Future<void> _load() async {
     final store = context.store;
@@ -77,6 +82,7 @@ class _SpotScreenState extends State<SpotScreen> {
     }
     if (!mounted) return;
     setState(() {
+      _loading = false;
       _groups = groups;
       _full = results[0] as PlaceInfo?;
       _moments = results[2] as List<LoclMoment>;
@@ -407,12 +413,15 @@ class _SpotScreenState extends State<SpotScreen> {
                 scrollDirection: Axis.horizontal,
                 clipBehavior: Clip.none,
                 children: [
+                  if (_loading && moments.isEmpty)
+                    for (var i = 0; i < 3; i++)
+                      const Padding(padding: EdgeInsets.only(right: 8), child: SkeletonBox(width: 130, height: 210, radius: 18)),
                   for (final (i, m) in moments.indexed)
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: _MomentTile(moment: m, now: now, fallback: bg, onTap: () => LoclRoutes.moments(context, [s.id], start: i)),
                     ),
-                  if (moments.isEmpty || _near)
+                  if (!_loading && (moments.isEmpty || _near))
                     Pressable(
                       onTap: () => LoclRoutes.postMoment(context, spot: s),
                       child: Container(
