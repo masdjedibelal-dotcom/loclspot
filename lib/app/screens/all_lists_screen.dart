@@ -21,9 +21,10 @@ class ReachSelect extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = reachLabel(km);
-    final car = label.contains('Auto');
-    final short = label.replaceAll(' zu Fuß', '').replaceAll(' mit dem Auto', '').replaceAll('Min.', 'Min').trim();
+    final opt = options.where((o) => o.$1 == km).firstOrNull;
+    final label = opt?.$2 ?? reachLabel(km);
+    final mode = opt?.$3 ?? (label.contains('Auto') ? 'car' : 'walk');
+    final short = label.replaceAll(' zu Fuß', '').replaceAll(' mit dem Auto', '').replaceAll(' mit dem Rad', '').replaceAll('Min.', 'Min').trim();
     return Builder(
       builder: (b) => Semantics(
         button: true,
@@ -33,7 +34,7 @@ class ReachSelect extends StatelessWidget {
           onTap: () async {
             final v = await showGlassMenu<double>(b, [
               for (final r in options)
-                GlassMenuItem(r.$1, r.$3 == 'walk' ? DaleIcons.walk : DaleIcons.car, r.$2, selected: label == r.$2),
+                GlassMenuItem(r.$1, _modeIcon(r.$3), r.$2, selected: label == r.$2),
             ]);
             if (v != null) onChanged(v);
           },
@@ -42,7 +43,7 @@ class ReachSelect extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(color: const Color(0xFF111111), borderRadius: BorderRadius.circular(999)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(car ? DaleIcons.car : DaleIcons.walk, size: 16, color: Colors.white),
+              Icon(_modeIcon(mode), size: 16, color: Colors.white),
               const SizedBox(width: 4),
               Text(short, style: LoclType.textStrong.copyWith(fontSize: 13, color: Colors.white)),
               const Icon(Icons.expand_more_rounded, size: 18, color: Colors.white),
@@ -53,6 +54,12 @@ class ReachSelect extends StatelessWidget {
     );
   }
 }
+
+IconData _modeIcon(String mode) => switch (mode) {
+      'bike' => Icons.directions_bike_rounded,
+      'car' => DaleIcons.car,
+      _ => DaleIcons.walk,
+    };
 
 final systemLists = <(String, String, String, Color, IconData)>[
   ('Kaffee', 'Top Kaffee', 'cafe', LoclColors.sun, DaleIcons.cafe),

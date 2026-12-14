@@ -140,7 +140,7 @@ class _CityListScreenState extends State<CityListScreen> {
                         // Redaktioneller Satz statt nur Art (Belal 13.12.).
                         Text(editorialLine(spots[i]), style: LoclType.text.copyWith(fontSize: 13, height: 1.35), maxLines: 2, overflow: TextOverflow.ellipsis),
                         const SizedBox(height: 3),
-                        Text(spots[i].distanceText, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        Text(reachTextFor(spots[i].distanceKm, reachMode(topReach(widget.category), _maxKm)), style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
                       ]),
                     ),
                     const Icon(Icons.chevron_right_rounded),

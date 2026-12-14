@@ -17,23 +17,44 @@ const reachOptions = <(double, String, String)>[
   (12.0, '30 Min. mit dem Auto', 'car'),
   (25.0, '1 Std. mit dem Auto', 'car'),
 ];
-/// Top Spots (Belal 13.12.): je Kategorie zwei sinnvolle Entfernungen.
-/// Kaffee/Bars/Essen nah zu Fuß, Parks/Sport/Kultur auch mit dem Auto.
-/// Die zweite Stufe zeigt nur Orte jenseits der ersten (andere Ergebnisse).
+/// Top Spots (Belal 13.12./14.12.): je Kategorie sinnvolle Wege, auch mit
+/// dem Rad. Kaffee/Bars/Essen: zu Fuß oder kurz mit dem Rad; Parks, Sport,
+/// Kultur, Clubs: zu Fuß, Rad oder Auto. Jede weitere Stufe zeigt nur Orte
+/// jenseits der vorigen (andere Ergebnisse).
 List<(double, String, String)> topReach(String category) => switch (category) {
-      'cafe' || 'bar' || 'food' => const [(0.8, '10 Min. zu Fuß', 'walk'), (1.6, '20 Min. zu Fuß', 'walk')],
-      // Clubs gibt es wenige, zu denen fährt man auch (Belal 14.12.: Filter prüfen).
-      'nightlife' => const [(1.6, '20 Min. zu Fuß', 'walk'), (12.0, '30 Min. mit dem Auto', 'car')],
-      // Belal 14.12.: Parks und Seen auch weiter weg, bis 1 Std. mit dem Auto.
-      'outdoor' => const [(1.6, '20 Min. zu Fuß', 'walk'), (25.0, '1 Std. mit dem Auto', 'car')],
-      _ => const [(1.6, '20 Min. zu Fuß', 'walk'), (12.0, '30 Min. mit dem Auto', 'car')],
+      'cafe' || 'bar' || 'food' => const [(0.8, '10 Min. zu Fuß', 'walk'), (1.6, '20 Min. zu Fuß', 'walk'), (3.75, '15 Min. mit dem Rad', 'bike')],
+      'outdoor' => const [(1.6, '20 Min. zu Fuß', 'walk'), (5.0, '20 Min. mit dem Rad', 'bike'), (25.0, '1 Std. mit dem Auto', 'car')],
+      _ => const [(1.6, '20 Min. zu Fuß', 'walk'), (3.75, '15 Min. mit dem Rad', 'bike'), (12.0, '30 Min. mit dem Auto', 'car')],
     };
 
-/// Untergrenze zur gewählten Stufe: 0 für die erste, sonst die erste Stufe.
+/// Untergrenze zur gewählten Stufe: die vorige Stufe (0 für die erste).
 double topMinKm(String category, double km) {
-  final o = topReach(category);
-  return km > o.first.$1 ? o.first.$1 : 0;
+  double prev = 0;
+  for (final o in topReach(category)) {
+    if (o.$1 >= km) return prev;
+    prev = o.$1;
+  }
+  return prev;
 }
+
+/// Weg in Minuten passend zum gewählten Filter (Belal 14.12.: bei "Auto"
+/// nicht "mit dem Rad" anzeigen).
+String reachTextFor(double? km, String mode) {
+  if (km == null) return '';
+  switch (mode) {
+    case 'bike':
+      return '${(km * 4).ceil().clamp(1, 600)} Min. mit dem Rad';
+    case 'car':
+      final car = (km * 2 + 5).ceil();
+      return car >= 90 ? '${(car / 60).round()} Std. mit dem Auto' : '$car Min. mit dem Auto';
+    default:
+      return reachText(km);
+  }
+}
+
+/// Fortbewegung der Stufe, die zu [km] gehört.
+String reachMode(List<(double, String, String)> options, double km) =>
+    options.where((o) => o.$1 == km).firstOrNull?.$3 ?? (km > 2 ? 'car' : 'walk');
 
 /// Zeitraum-Filter für Events (Entdecken, Events-Seite).
 const eventRanges = ['Heute', 'Wochenende', 'Diese Woche', 'Diesen Monat', 'Alle'];

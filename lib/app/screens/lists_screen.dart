@@ -35,6 +35,25 @@ class _ListsScreenState extends State<ListsScreen> {
   double _km = 0.8;
   double get _maxKm => _km;
 
+  // Belal 14.12.: nach einem Filter erst laden, dann einmal zeigen (nicht
+  // erst alte Orte und dann springen).
+  bool _topBusy = false;
+  final Set<String> _topTried = {};
+
+  Future<void> _loadTop(String cat, double km) async {
+    final store = context.store;
+    _topTried.add('$cat:$km');
+    setState(() => _topBusy = true);
+    try {
+      if (km > 2) await store.loadArea(km);
+      await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= km).take(60).toList());
+      await store.loadTopList(cat, km, minKm: topMinKm(cat, km));
+      final best = store.cityList(cat, n: 5, maxKm: km, minKm: topMinKm(cat, km));
+      await store.ensureCovers(best).timeout(const Duration(seconds: 4), onTimeout: () {});
+    } catch (_) {}
+    if (mounted && _mood == cat && _km == km) setState(() => _topBusy = false);
+  }
+
 
   String _coversKey = '';
 
@@ -84,8 +103,10 @@ class _ListsScreenState extends State<ListsScreen> {
     final week = _weekEvents();
     final minKm = topMinKm(_mood, _km);
     final best = store.cityList(_mood, n: 5, maxKm: _maxKm, minKm: minKm);
-    if (best.length < 5 && !store.loading) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => store.loadTopList(_mood, _km, minKm: minKm));
+    if (best.length < 5 && !store.loading && !_topBusy && !_topTried.contains('$_mood:$_km')) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadTop(_mood, _km);
+      });
     }
     final editorial = store.forYouLists.where((l) => l.owner.username == 'dale').toList();
     final community = store.forYouLists.where((l) => l.owner.username != 'dale').toList();
@@ -178,13 +199,9 @@ class _ListsScreenState extends State<ListsScreen> {
                 trailing: ReachSelect(
                     km: _km,
                     options: topReach(_mood),
-                    onChanged: (v) async {
+                    onChanged: (v) {
                       setState(() => _km = v);
-                      final store = context.store;
-                      if (v > 2) await store.loadArea(v);
-                      await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= v).take(60).toList());
-                      await store.loadTopList(_mood, v, minKm: topMinKm(_mood, v));
-                      if (mounted) setState(() {});
+                      _loadTop(_mood, v);
                     })),
             SizedBox(
               height: 38,
@@ -205,15 +222,15 @@ class _ListsScreenState extends State<ListsScreen> {
                               _mood = cat;
                               _km = km;
                             });
-                            context.store.loadTopList(cat, km);
+                            _loadTop(cat, km);
                           }),
                     ),
                 ],
               ),
             ),
             const SizedBox(height: 14),
-            if (best.isEmpty && store.loading)
-              const _RowSkeleton(height: 100, width: 270)
+            if (_topBusy || (best.isEmpty && store.loading))
+              const SkeletonList(count: 3)
             else if (best.isEmpty)
               Padding(padding: pad, child: const EmptyLine('Nichts gefunden', icon: Icons.search_rounded))
             else ...[
@@ -229,7 +246,7 @@ class _ListsScreenState extends State<ListsScreen> {
                             nameLines: 2,
                             width: double.infinity,
                             blurb: editorialLine(s),
-                            reason: s.distanceText,
+                            reason: reachTextFor(s.distanceKm, reachMode(topReach(_mood), _km)),
                             onTap: () => LoclRoutes.spot(context, s))),
                     const SizedBox(width: 8),
                     StartPlusButton(spot: s, size: 36, soft: true),

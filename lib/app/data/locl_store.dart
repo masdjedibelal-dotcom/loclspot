@@ -399,13 +399,16 @@ class LoclStore extends ChangeNotifier {
         .where((s) => s.category == category &&
             (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm &&
             (minKm <= 0 || (s.distanceKm ?? 0) > minKm) &&
-            !s.isVenue && !s.isJunk && s.hasName)
+            !s.isVenue && !s.isJunk && s.hasName &&
+            // Belal 14.12.: bei Draußen nur Größeres (keine Mini-Grünflächen,
+            // Spielplätze): bekannte Orte mit vielen Bewertungen.
+            (category != 'outdoor' || ((s.info?.ratingCount ?? 0) >= 300 && s.info?.type != 'playground')))
         .toList()
       // Umgebung: Nähe zählt stark (jeder km kostet deutlich), Stadt: gar nicht.
       // Belal 13.12.: Anzahl der Bewertungen zählt am meisten, dann Sterne,
       // dazu etwas Leben bei dale. Entfernung nur leicht.
       ..sort((a, b) {
-        final w = maxKm <= 2 ? 0.8 : 0.05;
+        final w = category == 'outdoor' ? 0.05 : (maxKm <= 2 ? 0.8 : 0.05);
         // Reine Anschau-Orte (Kirche, Denkmal) rutschen nach hinten.
         double sc(LoclSpot s) => topScore(s) + daleScore(s) * 0.3 - (s.distanceKm ?? maxKm) * w + math.min(0.0, s.doFit(12));
         return sc(b).compareTo(sc(a));
@@ -424,7 +427,7 @@ class LoclStore extends ChangeNotifier {
   final Set<String> _topAsked = {};
   static const _topQueries = {
     'cafe': ['Café', 'Specialty Coffee'],
-    'outdoor': ['Park', 'Badesee', 'Biergarten'],
+    'outdoor': ['Park', 'See', 'Badesee', 'Ausflugsziel', 'Aussichtspunkt'],
     'sport': ['Bouldern', 'Bowling'],
     'bar': ['Bar', 'Cocktailbar'],
     'food': ['Restaurant', 'Brunch'],
