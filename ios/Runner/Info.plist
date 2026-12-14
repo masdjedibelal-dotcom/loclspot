@@ -60,13 +60,13 @@
 		<key>NSContactsUsageDescription</key>
 		<string>dale zeigt dir deine Kontakte, damit du Freunde per SMS einladen kannst. Die Kontakte bleiben auf deinem iPhone.</string>
 		<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-		<string>Wenn du es erlaubst, fragt dich dale, ob du gerade da bist, sobald du am Ort deiner Aktivität oder bei Freunden ankommst. Dafür überwacht iOS nur wenige Orte; dale verfolgt deinen Weg nicht, und dein Standort verlässt dabei nicht dein Gerät.</string>
+		<string>Wenn du es erlaubst, fragt dich dale, ob du gerade da bist, sobald du am Ort deiner Aktivität oder bei Freunden ankommst. Das prüft nur dein iPhone an wenigen Orten. Dein Weg wird nirgends gespeichert.</string>
 		<key>NSCalendarsWriteOnlyAccessUsageDescription</key>
 		<string>dale trägt deine Pläne auf Wunsch in deinen Kalender ein. dale liest deinen Kalender nie.</string>
 		<key>NSCalendarsUsageDescription</key>
 		<string>dale trägt deine Pläne auf Wunsch in deinen Kalender ein. dale liest deinen Kalender nie.</string>
 		<key>NSLocationWhenInUseUsageDescription</key>
-		<string>dale nutzt deinen Standort nur, während du die App verwendest: für Spots in deiner Nähe und um zu prüfen, ob du beim Posten eines Moments wirklich vor Ort bist. Andere sehen nie, wo du bist.</string>
+		<string>dale nutzt deinen Standort nur, während du die App verwendest: für Spots in deiner Nähe und um zu prüfen, ob du beim Posten eines Moments wirklich vor Ort bist. Deinen genauen Standort sieht niemand.</string>
 		<key>UIApplicationSceneManifest</key>
 		<dict>
 			<key>UIApplicationSupportsMultipleScenes</key>
