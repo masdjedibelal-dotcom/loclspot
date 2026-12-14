@@ -21,7 +21,11 @@ const reachOptions = <(double, String, String)>[
 /// Kaffee/Bars/Essen nah zu Fuß, Parks/Sport/Kultur auch mit dem Auto.
 /// Die zweite Stufe zeigt nur Orte jenseits der ersten (andere Ergebnisse).
 List<(double, String, String)> topReach(String category) => switch (category) {
-      'cafe' || 'bar' || 'food' || 'nightlife' => const [(0.8, '10 Min. zu Fuß', 'walk'), (1.6, '20 Min. zu Fuß', 'walk')],
+      'cafe' || 'bar' || 'food' => const [(0.8, '10 Min. zu Fuß', 'walk'), (1.6, '20 Min. zu Fuß', 'walk')],
+      // Clubs gibt es wenige, zu denen fährt man auch (Belal 14.12.: Filter prüfen).
+      'nightlife' => const [(1.6, '20 Min. zu Fuß', 'walk'), (12.0, '30 Min. mit dem Auto', 'car')],
+      // Belal 14.12.: Parks und Seen auch weiter weg, bis 1 Std. mit dem Auto.
+      'outdoor' => const [(1.6, '20 Min. zu Fuß', 'walk'), (25.0, '1 Std. mit dem Auto', 'car')],
       _ => const [(1.6, '20 Min. zu Fuß', 'walk'), (12.0, '30 Min. mit dem Auto', 'car')],
     };
 

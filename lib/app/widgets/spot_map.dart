@@ -823,7 +823,8 @@ class _SpotMapState extends State<SpotMap> {
     // Belal 13.12. abends: trotzdem 8-12 Sachen sehen. Ruhige Orte füllen auf,
     // aber nur als kleiner Symbol-Punkt ohne Text (Name erst beim Antippen).
     bool hot(LoclSpot s) => live(s) && !(widget.pins[s.id]?.tip ?? false);
-    final rest = inView.where((s) => !hot(s)).toList();
+    // Belal 14.12.: Parks, Plätze & Co. nur mit Leben, nie als ruhiger Füller.
+    final rest = inView.where((s) => !hot(s) && !(s.needsLife && !live(s))).toList();
     // Wechselnde Auswahl: die ruhigen/beliebten Orte rücken pro Takt weiter.
     if (widget.rotate && rest.length > 4) {
       final k = (_rot * 3) % rest.length;

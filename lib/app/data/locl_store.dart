@@ -375,7 +375,7 @@ class LoclStore extends ChangeNotifier {
   final Set<String> _topAsked = {};
   static const _topQueries = {
     'cafe': ['Café', 'Specialty Coffee'],
-    'outdoor': ['Park', 'Biergarten'],
+    'outdoor': ['Park', 'Badesee', 'Biergarten'],
     'sport': ['Bouldern', 'Bowling'],
     'bar': ['Bar', 'Cocktailbar'],
     'food': ['Restaurant', 'Brunch'],

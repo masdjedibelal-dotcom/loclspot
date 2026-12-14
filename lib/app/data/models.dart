@@ -361,6 +361,21 @@ class LoclSpot {
     'night_club', 'brunch_restaurant', 'coffee_shop', 'lake', 'beach', 'hiking_area', 'adventure_sports_center',
     'go_karting_venue', 'trampoline_park', 'yoga_studio',
   };
+  /// Belal 14.12.: Orte, die erst durch Leben interessant werden (Park, Platz,
+  /// Kirche, Spielplatz …). Ohne Leute oder Aktivität tauchen sie weder als
+  /// Füller im Home noch als ruhiger Punkt auf der Karte auf. Orte, zu denen
+  /// man auch leer hingehen kann (Café, Bar, Boulderhalle, Biergarten, See),
+  /// dürfen das.
+  bool get needsLife {
+    final t = info?.type ?? '';
+    if (_lookTypes.contains(t)) return true;
+    if (category == 'other') return true;
+    if (category == 'outdoor') return !_goTypes.contains(t);
+    return false;
+  }
+
+  static const _goTypes = {'beer_garden', 'lake', 'beach', 'hiking_area', 'zoo', 'botanical_garden', 'swimming_pool', 'observation_deck', 'ice_skating_rink'};
+
   static const _lookTypes = {
     'church', 'monument', 'sculpture', 'library', 'historical_landmark', 'historical_place', 'cultural_landmark', 'plaza',
     'playground', 'dog_park', 'bakery', 'cafeteria', 'confectionery', 'food_court', 'tourist_attraction', 'athletic_field',
