@@ -157,7 +157,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ]),
             ),
             // Eigene und zugesagte Aktivitäten (Belal 13.12.: gehören ins Profil, nicht in die Glocke).
-            _heading('Meine Aktivitäten'),
+            // "Demnächst": oben zählen nur erlebte Aktivitäten, sonst wirkte
+            // "0 Aktivitäten" über einer Liste mit Aktivität falsch (Simulator-Test 14.12.).
+            _heading('Demnächst'),
             const MyPlans(),
             _heading('War hier', action: store.visited.isEmpty ? null : 'Alle ansehen',
                 onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
@@ -225,6 +227,13 @@ class _WhereIWasState extends State<_WhereIWas> {
   @override
   Widget build(BuildContext context) {
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    // Leer: eine Zeile statt großer grauer Fläche (Belal-Regel Leer-Zustände, Simulator-Test 14.12.).
+    if (widget.store.visited.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 4),
+        child: EmptyLine('Noch keine Spots besucht', icon: DaleIcons.map),
+      );
+    }
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(

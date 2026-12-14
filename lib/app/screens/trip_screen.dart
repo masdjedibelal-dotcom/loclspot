@@ -197,6 +197,13 @@ class _TripScreenState extends State<TripScreen> {
             ),
           ]),
         ),
+        // Ausgegraut ohne Grund wirkte kaputt (Simulator-Test 14.12.).
+        if (!_ready)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+            child: Text('Wähl oben, worauf du Lust hast, oder schreib einen Wunsch.',
+                textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 13)),
+          ),
         Padding(
           padding: EdgeInsets.fromLTRB(20, 8, 20, bottom + 12),
           child: LoclButton(

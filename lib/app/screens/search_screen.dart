@@ -101,7 +101,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (_kind == _Kind.groups)
         for (final g in groups)
           _Result(icon: DaleIcons.groups, color: g.color, title: g.name,
-              sub: membersText(g.memberCount), onTap: () => LoclRoutes.group(context, g)),
+              sub: groupSizeText(g.memberCount), onTap: () => LoclRoutes.group(context, g)),
     ];
 
     return Scaffold(

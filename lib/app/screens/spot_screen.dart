@@ -129,8 +129,8 @@ class _SpotScreenState extends State<SpotScreen> {
     ];
   }
 
-  /// K11: Punkt + kurze Zeit statt Satz: grün "bis 22", grau "ab 9" /
-  /// "ab Mo 9" / "morgen ab 9" (aus Googles Wochenzeiten).
+  /// K11: Punkt + kurze Zeit: grün "offen bis 22 Uhr", grau "öffnet 9 Uhr" /
+  /// "öffnet Mo 9 Uhr" / "öffnet morgen 9 Uhr" (Simulator-Test 14.12.: "ab 20" war unklar).
   (bool, String)? _openStatus(PlaceInfo? info, List<String> hours) {
     final open = info?.openNow;
     if (open == null) return null;
@@ -148,18 +148,18 @@ class _SpotScreenState extends State<SpotScreen> {
       if (today == null) return (true, 'Offen');
       if (today.toLowerCase().contains('24')) return (true, 'Rund um die Uhr');
       final all = times.allMatches(today).toList();
-      return (true, all.isEmpty ? 'Offen' : 'bis ${short(all.last)}');
+      return (true, all.isEmpty ? 'Offen' : 'offen bis ${short(all.last)} Uhr');
     }
     if (today != null) {
       for (final m in times.allMatches(today)) {
         final t = DateTime(now.year, now.month, now.day, int.parse(m.group(1)!), int.parse(m.group(2)!));
-        if (t.isAfter(now)) return (false, 'ab ${short(m)}');
+        if (t.isAfter(now)) return (false, 'öffnet ${short(m)} Uhr');
       }
     }
     for (var d = 1; d <= 6; d++) {
       final r = range(now.weekday + d);
       final m = r == null ? null : times.firstMatch(r);
-      if (m != null) return (false, d == 1 ? 'morgen ab ${short(m)}' : 'ab ${_weekday(now.weekday + d)} ${short(m)}');
+      if (m != null) return (false, d == 1 ? 'öffnet morgen ${short(m)} Uhr' : 'öffnet ${_weekday(now.weekday + d)} ${short(m)} Uhr');
     }
     return (false, 'Geschlossen');
   }

@@ -159,7 +159,15 @@ class LoclStore extends ChangeNotifier {
   set forYouLists(List<LoclList> v) => _forYouLists = v;
   List<LoclGroup> myGroups = [];
   List<LoclGroup> _publicGroups = [];
-  List<LoclGroup> get publicGroups => demoHidden ? [for (final g in _publicGroups) if (!_demoIds.contains(g.ownerId)) g] : _publicGroups;
+  /// Gruppen "Nur für Frauen" nur zeigen, wenn man Frau angegeben hat
+  /// (sonst kann man ohnehin nicht beitreten; Simulator-Test 14.12.).
+  List<LoclGroup> get publicGroups => [
+        for (final g in _publicGroups)
+          if (!(demoHidden && _demoIds.contains(g.ownerId)) && (!g.womenOnly || gender == 'female')) g
+      ];
+
+  /// Privat, nur für "Nur für Frauen" (user_private.gender).
+  String? gender;
   set publicGroups(List<LoclGroup> v) => _publicGroups = v;
   Set<String> interests = {'Kaffee', 'Picknick & Park', 'Wein & Drinks'};
   TripPlan? lastTrip;
@@ -904,6 +912,9 @@ class LoclStore extends ChangeNotifier {
 
   Future<void> _loadUser() async {
     await _loadAge();
+    try {
+      gender = api.userId == null ? null : await api.myGender();
+    } catch (_) {}
     final uid = api.userId;
     if (uid == null) {
       me = null;

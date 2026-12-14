@@ -23,6 +23,7 @@ import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:mingalive/app/routes.dart';
 import 'package:mingalive/app/screens/chat_screen.dart';
+import 'package:mingalive/app/screens/home_screen.dart';
 import 'package:mingalive/app/screens/meetups_screen.dart';
 import 'package:mingalive/app/screens/shell_screen.dart';
 import 'package:mingalive/app/widgets/meetup_card.dart';
@@ -201,6 +202,8 @@ void main() {
     _t = tester;
     final sw = Stopwatch()..start();
     PushService.skipPrompt = true;
+    // "Bist du gerade hier?" würde die Home-Bilder verdecken.
+    HomeScreen.askHere = false;
     final orig = FlutterError.onError;
     final seen = <String>{};
     FlutterError.onError = (d) {
@@ -276,6 +279,7 @@ void main() {
         final next = find.text('Weiter').evaluate().isNotEmpty ? find.text('Weiter') : find.text("Los geht's");
         await _tap(next, 'Tour weiter');
       }
+      await _shot('09-home-oben', settleMs: 2500);
     });
 
     if (_shell.evaluate().isEmpty) {

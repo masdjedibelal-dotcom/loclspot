@@ -99,7 +99,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   /// "340 Mitglieder · 3 Aktivitäten offen"
   String _meta(LoclGroup g) {
     final n = _open(context, g).length;
-    return [membersText(g.memberCount), if (n > 0) n == 1 ? '1 Aktivität offen' : '$n Aktivitäten offen'].join(' · ');
+    return [groupSizeText(g.memberCount), if (n > 0) n == 1 ? '1 Aktivität offen' : '$n Aktivitäten offen'].join(' · ');
   }
 
   @override
