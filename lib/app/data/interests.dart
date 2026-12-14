@@ -81,7 +81,6 @@ Set<String> meetupInterests(LoclMeetup m) => {
 
 Set<String> spotInterests(LoclSpot s) => _categoryInterests[s.category] ?? const {};
 
-Set<String> listInterests(LoclList l) => interestsInText('${l.title} ${l.description ?? ''}');
 
 /// Passt ein Gesuch zu einer Community?
 bool meetupFitsGroup(LoclMeetup m, LoclGroup g) => m.groupId == g.id || meetupInterests(m).intersection(groupInterests(g)).isNotEmpty;

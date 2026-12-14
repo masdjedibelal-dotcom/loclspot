@@ -1,3 +1,4 @@
+import 'app/data/cached_http.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -16,6 +17,8 @@ void main() async {
     await Supabase.initialize(
       url: supabaseUrl,
       anonKey: supabaseAnonKey,
+      // Kurz merken + doppelte Anfragen bündeln (lib/app/data/cached_http.dart).
+      httpClient: CachedClient(),
     );
     SupabaseGate.enabled = true;
   } else {

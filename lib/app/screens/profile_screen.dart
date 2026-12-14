@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../data/locl_store.dart';
@@ -78,6 +79,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bottom: false,
         child: RefreshIndicator(
           onRefresh: () async {
+        CachedClient.fresh();
             await _loadFriends();
             await store.refreshMyLists();
           },
@@ -247,6 +249,8 @@ class _WhereIWasState extends State<_WhereIWas> {
                     spots: _spots,
                     maxPins: 60,
                     showAll: true,
+                    // Kein Puls-Timer auf der Profil-Karte (spart Neuzeichnen).
+                    animate: false,
                     padding: const EdgeInsets.all(20),
                     onSpotTap: (s) => LoclRoutes.spot(context, s),
                   ),

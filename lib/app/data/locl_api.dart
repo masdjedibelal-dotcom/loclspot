@@ -442,7 +442,8 @@ class SupabaseLoclApi implements LoclApi {
     final data = await _db.from('moments').select(_momentCols)
         .eq('spot_id', spotId)
         .gt('expires_at', DateTime.now().toUtc().toIso8601String())
-        .order('created_at', ascending: false);
+        .order('created_at', ascending: false)
+        .limit(60);
     return [for (final r in _rows(data)) LoclMoment.fromJson(r)];
   }
 
@@ -529,14 +530,14 @@ class SupabaseLoclApi implements LoclApi {
   Future<List<LoclEvent>> eventsForSpot(String spotId) async {
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
     final data = await _db.from('events').select(await _ec()).eq('spot_id', spotId)
-        .or('starts_at.gte.$since,ends_at.gte.${DateTime.now().toUtc().toIso8601String()}').order('starts_at');
+        .or('starts_at.gte.$since,ends_at.gte.${DateTime.now().toUtc().toIso8601String()}').order('starts_at').limit(30);
     return [for (final r in _rows(data)) LoclEvent.fromJson(r)];
   }
 
   @override
   Future<List<LoclEvent>> eventsForGroup(String groupId) async {
     final since = DateTime.now().subtract(const Duration(hours: 4)).toUtc().toIso8601String();
-    final data = await _db.from('events').select(await _ec()).eq('group_id', groupId).gte('starts_at', since).order('starts_at');
+    final data = await _db.from('events').select(await _ec()).eq('group_id', groupId).gte('starts_at', since).order('starts_at').limit(50);
     return [for (final r in _rows(data)) LoclEvent.fromJson(r)];
   }
 
@@ -1064,8 +1065,8 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<int> followerCount(String personId) async {
-    final res = await _db.from('follows').select('follower_id').eq('followee_id', personId).count(CountOption.exact);
-    return res.count;
+    // Nur zählen (HEAD), nicht alle Zeilen laden.
+    return await _db.from('follows').count(CountOption.exact).eq('followee_id', personId);
   }
 
   @override
@@ -1408,7 +1409,7 @@ class SupabaseLoclApi implements LoclApi {
     try {
       final data = await _db.from('friend_locations')
           .select('lat, lng, updated_at, person:profiles!friend_locations_user_id_fkey($_personCols)')
-          .neq('user_id', _uid).gt('expires_at', DateTime.now().toUtc().toIso8601String());
+          .neq('user_id', _uid).gt('expires_at', DateTime.now().toUtc().toIso8601String()).limit(200);
       return [
         for (final r in _rows(data))
           if (r['person'] is Map)

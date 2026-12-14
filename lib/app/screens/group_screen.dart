@@ -622,10 +622,3 @@ class _GroupScreenState extends State<GroupScreen> {
   }
 }
 
-/// Text für die Chat-Vorschau (Fotos und Einladungen lesbar).
-String plainMessageForGroup(String body) {
-  final m = RegExp(r'\n?⟦spot:[^⟧]*⟧').firstMatch(body);
-  if (m == null) return body;
-  final t = body.replaceFirst(m.group(0)!, '').trim();
-  return t.isEmpty ? '📍 Spot' : '📍 $t';
-}

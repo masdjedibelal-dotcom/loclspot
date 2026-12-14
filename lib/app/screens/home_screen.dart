@@ -193,7 +193,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _maybeMore() {
     if (!_scroll.hasClients) return;
     if (_scroll.position.pixels > _scroll.position.maxScrollExtent - 700) {
-      final total = _acts(LiveNow(context.store)).length;
+      final total = _acts(LiveNow.of(context.store)).length;
       if (_actCount < total) setState(() => _actCount += 8);
     }
   }
@@ -427,7 +427,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     return Scaffold(
       backgroundColor: _feed ? LoclColors.cream : LoclColors.white,
       body: _feed ? _buildFeed(live) : _buildMap(live),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
 import '../data/interests.dart';
 import '../data/models.dart';
@@ -145,6 +146,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     final list = RefreshIndicator(
       color: LoclColors.pink,
       onRefresh: () async {
+        CachedClient.fresh();
         await store.signedInChanged();
         await _loadRec();
       },

@@ -1,3 +1,4 @@
+import 'widgets/common.dart' show StoreGate;
 import 'package:flutter/material.dart';
 import 'data/models.dart';
 import 'screens/bell_screen.dart';
@@ -24,7 +25,7 @@ class LoclRoutes {
   LoclRoutes._();
 
   static Future<T?> _push<T>(BuildContext c, Widget page, {bool fullscreen = false}) =>
-      Navigator.of(c, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => page, fullscreenDialog: fullscreen));
+      Navigator.of(c, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => StoreGate(child: page), fullscreenDialog: fullscreen));
 
   static Future<void> spot(BuildContext c, LoclSpot s) => _push(c, SpotScreen(spot: s));
   static Future<void> list(BuildContext c, LoclList l, {bool draft = false}) => _push(c, ListScreen(list: l, draft: draft));
@@ -63,5 +64,4 @@ class LoclRoutes {
   static Future<void> inbox(BuildContext c) => _push(c, const InboxScreen());
   static Future<void> bell(BuildContext c, {bool notifications = false}) => _push(c, BellScreen(notifications: notifications));
   static Future<void> dm(BuildContext c, LoclPerson p) => _push(c, ChatScreen.dm(partner: p));
-  static Future<void> groupChat(BuildContext c, LoclGroup g) => _push(c, ChatScreen.group(group: g));
 }

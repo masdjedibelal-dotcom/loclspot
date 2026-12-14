@@ -575,16 +575,6 @@ String editorialLine(LoclSpot s) {
   return kind.isEmpty ? '$lead$tail$open' : '$lead$kind, $tail$open';
 }
 
-/// Ideen für eine erste Aktivität, passend zur Art des Orts.
-List<String> placeIdeas(String category) => switch (category) {
-      'cafe' => const ['Kaffee trinken', 'Quatschen', 'Zusammen arbeiten'],
-      'bar' || 'nightlife' => const ['Auf einen Drink', 'Feierabend', 'Tanzen gehen'],
-      'food' => const ['Zusammen essen', 'Mittagspause', 'Neues probieren'],
-      'outdoor' => const ['Spazieren', 'Picknick', 'Joggen'],
-      'sport' => const ['Zusammen trainieren', 'Mitspieler finden'],
-      'culture' => const ['Zusammen hingehen', 'Danach was trinken'],
-      _ => const ['Treffen', 'Zusammen hingehen'],
-    };
 
 /// Gesichter an einem Ort: Freunde zuerst, dann andere, die gerade da sind.
 List<LoclPerson> placeFaces(LiveNow live, String spotId) => [
@@ -618,7 +608,7 @@ Future<void> showPlaceSheet(BuildContext context, LoclSpot spot, {required VoidC
   // Belal 14.12.: Blatt nur, wenn es etwas zu zeigen gibt (Leute, Momente,
   // Aktivitäten, Event). Sonst direkt zur Ortsseite.
   final store = context.store;
-  final live = LiveNow(store);
+  final live = LiveNow.of(store);
   final now = store.now;
   final has = placeFaces(live, spot.id).isNotEmpty ||
       (live.friends[spot.id]?.isNotEmpty ?? false) ||
@@ -650,7 +640,7 @@ class PlaceSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     final now = store.now;
     final (_, fg) = placeColors(spot.category);
     final present = live.count(spot.id);

@@ -122,7 +122,7 @@ class _StarterScreenState extends State<StarterScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     final week = store.now.add(const Duration(days: 7));
     final acts = [
       for (final m in store.meetups)

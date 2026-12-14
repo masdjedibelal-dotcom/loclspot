@@ -1,6 +1,5 @@
 import 'dart:math';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/widgets.dart' show Color;
 import '../../design/locl_colors.dart';
 import 'locl_store.dart';
 import 'models.dart';
@@ -107,5 +106,3 @@ class TripPlanner {
   }
 }
 
-/// Farbe für einen Stopp in der Zeitleiste.
-Color tripColor(TripStop s) => s.mood.color;

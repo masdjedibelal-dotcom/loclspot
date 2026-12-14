@@ -53,7 +53,7 @@ class HereService {
         await _ch.invokeMethod('stop');
         return;
       }
-      final friendSpots = LiveNow(store).friends.keys.toList();
+      final friendSpots = LiveNow.of(store).friends.keys.toList();
       final now = store.now;
       // Eigene oder zugesagte Aktivitäten mit Ort, die heute laufen oder bald starten.
       final actIds = <String>{

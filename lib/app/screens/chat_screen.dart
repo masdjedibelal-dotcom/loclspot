@@ -75,7 +75,11 @@ class _ChatScreenState extends State<ChatScreen> {
         if (mounted && p.getBool('chat.hint') != true) setState(() => _showHint = true);
       });
     });
-    _poll = Timer.periodic(const Duration(seconds: 5), (_) => _load());
+    // Nur nachfragen, wenn der Chat zu sehen ist und die App offen ist.
+    _poll = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted || isCovered(context) || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      _load();
+    });
     _text.addListener(() {
       if (_text.text.trim().isNotEmpty && _editing == null) _room?.ping();
     });
@@ -1065,9 +1069,13 @@ class _InboxScreenState extends State<InboxScreen> {
   Future<void> _load() async {
     try {
       final api = context.store.api;
-      final list = await api.inbox();
-      final friends = await api.followingPeople().catchError((_) => <LoclPerson>[]);
-      final prefs = await api.chatPrefs();
+      // Parallel statt nacheinander.
+      final listF = api.inbox();
+      final friendsF = api.followingPeople().catchError((_) => <LoclPerson>[]);
+      final prefsF = api.chatPrefs();
+      final list = await listF;
+      final friends = await friendsF;
+      final prefs = await prefsF;
       if (mounted)
         setState(() {
           _all = list;

@@ -86,6 +86,17 @@ String hm(DateTime t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toStri
 /// ist: Freunde vor Ort (letzte 2 Stunden), Andrang, Bild des letzten
 /// Moments und Uhrzeit des nächsten Events oder Treffens.
 class LiveNow {
+  /// Performance (Belal 14.12.): einmal pro Datenstand rechnen, nicht bei
+  /// jedem Neuzeichnen.
+  static LiveNow? _last;
+  static int _lastVersion = -1;
+  static LiveNow of(LoclStore store) {
+    final l = _last;
+    if (l != null && identical(l.store, store) && _lastVersion == store.version) return l;
+    _lastVersion = store.version;
+    return _last = LiveNow(store);
+  }
+
   LiveNow(this.store) {
     final now = store.now;
     final bySpot = store.momentsBySpot;
@@ -266,14 +277,6 @@ class LiveNow {
     );
   }
 
-  /// Aktivitäten und Events gemischt, nach demselben Ranking.
-  List<Object> mixed(Iterable<LoclMeetup> meetups, Iterable<LoclEvent> events) {
-    final all = <(Object, double)>[
-      for (final m in meetups) (m, rankMeetup(m)),
-      for (final e in events) (e, rankEvent(e)),
-    ]..sort((a, b) => b.$2.compareTo(a.$2));
-    return [for (final x in all) x.$1];
-  }
 
   /// Offene Aktivitäten am Spot (nicht voll, nicht vorbei).
   int openActs(String spotId) {

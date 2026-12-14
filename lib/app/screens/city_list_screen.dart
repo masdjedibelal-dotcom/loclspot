@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../routes.dart';
@@ -66,7 +67,7 @@ class _CityListScreenState extends State<CityListScreen> {
       body: SafeArea(
         child: RefreshIndicator(
           color: LoclColors.pink,
-          onRefresh: _load,
+          onRefresh: freshThen(_load),
           child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
           // Kopf wie die Listen-Kacheln (Belal 13.12.): Foto des besten Orts,
           // Titel weiß darauf, Zurück oben links; darunter der Umschalter.

@@ -3,9 +3,11 @@ import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'home_widget_sync.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'cached_http.dart';
 import 'locl_api.dart';
 import 'interests.dart';
 import 'models.dart';
@@ -23,8 +25,17 @@ Future<(double, double)?> deviceLocation() async {
     var p = await Geolocator.checkPermission();
     if (p == LocationPermission.denied) p = await Geolocator.requestPermission();
     if (p == LocationPermission.denied || p == LocationPermission.deniedForever) return null;
+    // Performance (Belal 14.12.): Ein frischer, gemerkter Standort (< 15 Min.)
+    // reicht für den Start, statt bis zu 8 s auf GPS zu warten. Die laufende
+    // Standort-Verfolgung lädt neu, sobald man sich 400 m bewegt hat.
+    try {
+      final last = await Geolocator.getLastKnownPosition();
+      if (last != null && DateTime.now().difference(last.timestamp).inMinutes < 15 && last.accuracy < 500) {
+        return (last.latitude, last.longitude);
+      }
+    } catch (_) {}
     final pos = await Geolocator.getCurrentPosition(
-      locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 8)),
+      locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium, timeLimit: Duration(seconds: 6)),
     );
     return (pos.latitude, pos.longitude);
   } catch (_) {
@@ -55,6 +66,34 @@ class LoclStore extends ChangeNotifier {
         _clock = clock ?? DateTime.now;
 
   static final LoclStore instance = LoclStore();
+
+  /// Performance (Belal 14.12.): Beim Laden kommen viele Antworten kurz
+  /// hintereinander. Statt bei jeder neu zu zeichnen, höchstens einmal pro Bild.
+  bool _notifyQueued = false;
+
+  /// Zählt jede Änderung: teure Ableitungen (z. B. [LiveNow]) rechnen nur neu,
+  /// wenn sich etwas geändert hat.
+  int version = 0;
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (_disposed || _notifyQueued) return;
+    SchedulerBinding? binding;
+    try {
+      binding = SchedulerBinding.instance;
+    } catch (_) {}
+    if (binding == null) {
+      version++;
+      return super.notifyListeners();
+    }
+    _notifyQueued = true;
+    binding.scheduleFrameCallback((_) {
+      _notifyQueued = false;
+      version++;
+      if (!_disposed) super.notifyListeners();
+    });
+  }
 
   LoclApi? _api;
   LoclApi get api => _api ??= SupabaseLoclApi();
@@ -214,7 +253,6 @@ class LoclStore extends ChangeNotifier {
   }
   List<LoclSpot> get nearby => [for (final id in _nearbyIds) if (_spots[id] != null && !_spots[id]!.isBlocked) _spots[id]!];
   List<LoclSpot> get namedNearby => nearby.where((s) => s.hasName).toList();
-  PlaceInfo? fullInfo(String placeId) => _fullInfo[placeId];
 
   /// Momente gruppiert nach Spot, neueste zuerst.
   Map<String, List<LoclMoment>> get momentsBySpot {
@@ -276,11 +314,9 @@ class LoclStore extends ChangeNotifier {
     SharedPreferences.getInstance().then((p) => p.setStringList(_seenKey, seenMoments.toList()));
     notifyListeners();
   }
-  bool spotSeen(String spotId) => (momentsBySpot[spotId] ?? const <LoclMoment>[]).every((m) => seenMoments.contains(m.id));
   bool isFollowing(String personId) => following.contains(personId);
   bool isMember(String groupId) => myGroups.any((g) => g.id == groupId);
   bool followsList(String listId) => followedLists.any((l) => l.id == listId);
-  bool hasVisited(String spotId) => visited.contains(spotId);
 
   /// Heute schon eingecheckt (in dieser App-Sitzung).
   final Set<String> _checkedInToday = {};
@@ -317,8 +353,6 @@ class LoclStore extends ChangeNotifier {
     return {for (final e in n.entries) if (e.value >= 3) e.key};
   }
 
-  /// Darf der Spot in Feed, Karte und Listen stehen?
-  bool showable(LoclSpot s) => !s.isBlocked && !s.isJunk && !chainLike.contains(s.info?.name.toLowerCase());
 
   /// Lädt Spots rund um einen Kartenausschnitt nach.
   Future<void> exploreArea(double la, double ln) async {
@@ -470,7 +504,6 @@ class LoclStore extends ChangeNotifier {
 
   /// "Leute gesucht" (Belal 14.12.): Gesuche in Gruppen, alle geladenen.
   List<LoclMeetup> get gesuche => [for (final m in _allMeetups) if (m.isGesuch && !(demoHidden && _isBot(m.host))) m];
-  List<LoclMeetup> gesucheForGroup(LoclGroup g) => [for (final m in gesuche) if (m.groupId == g.id) m];
 
   bool requestedMeetup(LoclMeetup m) => m.requested.any((p) => p.id == userId);
   bool declinedMeetup(LoclMeetup m) => m.declined.any((p) => p.id == userId);
@@ -565,7 +598,6 @@ class LoclStore extends ChangeNotifier {
   Future<void> toggleMeetup(LoclMeetup m) =>
       setMeetupStatus(m, m.joiners.any((p) => p.id == userId) || requestedMeetup(m) ? null : 'going');
 
-  Future<void> toggleMeetupInterest(LoclMeetup m) => setMeetupStatus(m, interestedMeetup(m) ? null : 'interested');
 
   /// 'going', 'interested' oder null. Beides schließt sich aus.
   Future<void> setMeetupStatus(LoclMeetup m, String? status) async {
@@ -706,19 +738,21 @@ class LoclStore extends ChangeNotifier {
       _loadedAt = (lat, lng);
       startTracking();
     }
-    try {
-      await refreshNearby();
-    } catch (e) {
-      error = 'Spots konnten nicht geladen werden.';
-      debugPrint('LoclStore.load: $e');
-    }
     _wasSignedIn = signedIn;
-    await _loadUser();
+    // Performance (Belal 14.12.): Spots und eigene Daten gleichzeitig laden.
+    await Future.wait([
+      refreshNearby().catchError((Object e) {
+        error = 'Spots konnten nicht geladen werden.';
+        debugPrint('LoclStore.load: $e');
+      }),
+      _loadUser(),
+    ]);
     loading = false;
     notifyListeners();
   }
 
   Future<void> refreshNearby() async {
+    CachedClient.fresh();
     final spots = await api.spotsNearby(lat, lng, radius: 2000);
     for (final s in spots) {
       s.distanceKm = s.lat == null ? null : distanceKm(lat, lng, s.lat!, s.lng!);
@@ -733,14 +767,16 @@ class LoclStore extends ChangeNotifier {
         notifyListeners();
       });
     }
-    await ensureInfo(spots.take(60).toList());
+    // Performance (Belal 14.12.): alles parallel statt erst Namen, dann den Rest.
     await Future.wait([
+      ensureInfo(spots.take(60).toList()).then(
+            // Titelbilder der nächsten Orte gleich mitladen (kein Nachspringen).
+            (_) => ensureCovers(spots.where((s) => s.hasName).take(12).toList()).timeout(const Duration(seconds: 4), onTimeout: () {}),
+          ),
       _loadMoments(),
       _loadEvents(),
       _loadLive(),
       loadMeetups(),
-      // Titelbilder der nächsten Orte gleich mitladen (kein Nachspringen).
-      ensureCovers(spots.where((s) => s.hasName).take(12).toList()).timeout(const Duration(seconds: 4), onTimeout: () {}),
     ]);
     unawaited(loadCityTop());
     notifyListeners();
@@ -818,15 +854,6 @@ class LoclStore extends ChangeNotifier {
         + (saved.contains(s.id) ? 1 : 0) + google;
   }
 
-  /// Oberes Fünftel der Spots in der Nähe nach dale-Ranking.
-  bool isTopSpot(LoclSpot s) {
-    final list = namedNearby;
-    if (list.length < 5) return false;
-    final scores = list.map(daleScore).toList()..sort((a, b) => b.compareTo(a));
-    final cut = scores[(scores.length / 5).floor()];
-    final mine = daleScore(s);
-    return mine > 0 && mine >= cut;
-  }
 
   List<LoclSpot> get forYou {
     final bySpot = momentsBySpot;
@@ -914,8 +941,10 @@ class LoclStore extends ChangeNotifier {
       }
     }
     try {
-      forYouLists = await api.publicLists();
-      publicGroups = await api.publicGroups();
+      final lists = api.publicLists();
+      final groups = api.publicGroups();
+      forYouLists = await lists;
+      publicGroups = await groups;
     } catch (e) {
       debugPrint('LoclStore: Listen/Gruppen: $e');
     }
@@ -1098,12 +1127,6 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> toggleSaved(String spotId) async {
-    final now = !saved.contains(spotId);
-    now ? saved.add(spotId) : saved.remove(spotId);
-    notifyListeners();
-    await api.setSaved(spotId, now);
-  }
 
   Future<void> toggleVisited(String spotId, {String? quote}) async {
     final now = !visited.contains(spotId);
@@ -1364,6 +1387,7 @@ class LoclStore extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _liveTimer?.cancel();
     _authSub?.cancel();
     _posSub?.cancel();

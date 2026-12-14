@@ -52,8 +52,6 @@ Future<void> changeAvatar(BuildContext context) async {
   }
 }
 
-Future<void> editNameAndUsername(BuildContext context) => editProfile(context);
-Future<void> editBio(BuildContext context) => editProfile(context);
 
 /// Ein Blatt für alles: Foto, Name, Nutzername (live geprüft), Bio, Interessen.
 Future<void> editProfile(BuildContext context) async {

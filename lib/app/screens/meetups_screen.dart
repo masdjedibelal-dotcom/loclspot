@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
@@ -47,7 +48,7 @@ class _MeetupsListState extends State<MeetupsList> {
   @override
   Widget build(BuildContext context) {
     final store = context.store;
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     final max = _areas[_area]!;
     final all = (store.allMeetups.isEmpty ? store.meetups : store.allMeetups).where((m) {
       if (_activity != null && m.activity != _activity) return false;
@@ -63,7 +64,7 @@ class _MeetupsListState extends State<MeetupsList> {
     final acts = {for (final m in store.allMeetups) if (m.activity != null) m.activity!}.toList()..sort();
     return RefreshIndicator(
       color: LoclColors.pink,
-      onRefresh: store.loadMeetups,
+      onRefresh: freshThen(store.loadMeetups),
       child: ListView(padding: widget.padding, children: [
         // Eine Filterzeile: Umkreis als Auswahl-Pille, danach die Aktivitäten.
         SizedBox(

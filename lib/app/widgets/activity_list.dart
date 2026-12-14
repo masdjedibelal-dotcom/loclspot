@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -85,7 +86,7 @@ class _ActivityListState extends State<ActivityList> {
       ]);
     }
     return RefreshIndicator(
-      onRefresh: store.loadActivity,
+      onRefresh: freshThen(store.loadActivity),
       child: ListView.builder(
         padding: const EdgeInsets.only(top: 4, bottom: 24),
         itemCount: items.length,

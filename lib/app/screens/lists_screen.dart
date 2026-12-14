@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -81,7 +82,7 @@ class _ListsScreenState extends State<ListsScreen> {
     final store = context.store;
     final now = store.now;
     bool fits(LoclEvent e) => eventInRange(e, _week, now);
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     return store.events.where(fits).toList()..sort((a, b) => live.rankEvent(b).compareTo(live.rankEvent(a)));
   }
 
@@ -98,7 +99,7 @@ class _ListsScreenState extends State<ListsScreen> {
     });
     final mineIds = store.myLists.map((l) => l.id).toSet();
     final followed = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     final week = _weekEvents();
     final minKm = topMinKm(_mood, _km);
     final best = store.cityList(_mood, n: 5, maxKm: _maxKm, minKm: minKm);
@@ -128,7 +129,7 @@ class _ListsScreenState extends State<ListsScreen> {
         bottom: false,
         child: RefreshIndicator(
           color: LoclColors.pink,
-          onRefresh: store.signedInChanged,
+          onRefresh: freshThen(store.signedInChanged),
           child: ListView(padding: EdgeInsets.fromLTRB(0, 0, 0, tabBarSpace(context)), children: [
             TabHeader(title: widget.pushed ? 'Listen' : 'Entdecken', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               // KI-Modus als kleiner Knopf statt Banner (Belal 13.12.).

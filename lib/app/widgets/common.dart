@@ -7,10 +7,78 @@ import '../data/models.dart';
 import 'spot_map.dart' show categoryIcon;
 
 /// Stellt den [LoclStore] im Baum bereit und baut bei Änderungen neu.
-class StoreScope extends InheritedNotifier<LoclStore> {
-  StoreScope({super.key, required LoclStore store, required super.child}) : super(notifier: store);
+/// [notifier] erlaubt ein Tor (siehe [StoreGate]): verdeckte Seiten hören
+/// dann nicht mehr mit.
+class StoreScope extends InheritedNotifier<Listenable> {
+  StoreScope({super.key, required this.store, Listenable? notifier, required super.child}) : super(notifier: notifier ?? store);
+  final LoclStore store;
 
-  static LoclStore of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<StoreScope>()!.notifier!;
+  static LoclStore of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<StoreScope>()!.store;
+}
+
+/// Performance (Belal 14.12.): Nur sichtbare Seiten bauen bei neuen Daten neu.
+/// Verdeckte Tabs und Seiten unter der aktuellen merken sich nur, dass sich
+/// etwas geändert hat, und zeichnen einmal, sobald sie wieder sichtbar sind.
+/// Animationen pausieren dort ebenfalls.
+class StoreGate extends StatefulWidget {
+  const StoreGate({super.key, this.active, required this.child});
+
+  /// null = sichtbar, solange die eigene Seite oben liegt.
+  final bool? active;
+  final Widget child;
+
+  @override
+  State<StoreGate> createState() => _StoreGateState();
+}
+
+class _GateNotifier extends ChangeNotifier {
+  void fire() => notifyListeners();
+}
+
+class _StoreGateState extends State<StoreGate> {
+  final _gate = _GateNotifier();
+  LoclStore? _store;
+  bool _dirty = false;
+  bool _active = true;
+
+  void _changed() {
+    if (_active) {
+      _gate.fire();
+    } else {
+      _dirty = true;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final s = context.getInheritedWidgetOfExactType<StoreScope>()!.store;
+    if (!identical(s, _store)) {
+      _store?.removeListener(_changed);
+      _store = s..addListener(_changed);
+    }
+  }
+
+  @override
+  void dispose() {
+    _store?.removeListener(_changed);
+    _gate.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = (widget.active ?? true) && (ModalRoute.isCurrentOf(context) ?? true);
+    if (active && !_active && _dirty) {
+      _dirty = false;
+      // Nach diesem Bild einmal nachzeichnen, was verpasst wurde.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _gate.fire();
+      });
+    }
+    _active = active;
+    return TickerMode(enabled: active, child: StoreScope(store: _store!, notifier: _gate, child: widget.child));
+  }
 }
 
 extension StoreContext on BuildContext {

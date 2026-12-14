@@ -41,8 +41,12 @@ class ShellScreenState extends State<ShellScreen> {
 
   int get tab => _tab;
 
+  /// Tabs werden erst beim ersten Öffnen gebaut (und laden erst dann).
+  late final Set<int> _seen = {_tab};
+
   void selectTab(int i) => setState(() {
         _tab = i;
+        _seen.add(i);
         _small = false;
       });
 
@@ -87,7 +91,11 @@ class ShellScreenState extends State<ShellScreen> {
         Positioned.fill(
           child: NotificationListener<ScrollUpdateNotification>(
             onNotification: _onScroll,
-            child: PauseWhenCovered(child: IndexedStack(index: _tab, children: _pages)),
+            child: PauseWhenCovered(
+              child: IndexedStack(index: _tab, children: [
+                for (final (i, p) in _pages.indexed) _seen.contains(i) ? StoreGate(active: i == _tab, child: p) : const SizedBox.shrink(),
+              ]),
+            ),
           ),
         ),
         if (!keyboard)

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/cached_http.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
@@ -35,7 +36,7 @@ class _EventsScreenState extends State<EventsScreen> {
   Widget build(BuildContext context) {
     final store = context.store;
     final now = store.now;
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     final inRange = store.events.where((e) => eventInRange(e, _when, now)).toList();
     // Arten nur anbieten, wenn es dazu Events gibt.
     final kinds = <String, String>{
@@ -87,7 +88,7 @@ class _EventsScreenState extends State<EventsScreen> {
         bottom: false,
         child: RefreshIndicator(
           color: LoclColors.pink,
-          onRefresh: store.refreshNearby,
+          onRefresh: freshThen(store.refreshNearby),
           child: ListView(padding: EdgeInsets.only(bottom: tabBarSpace(context) + 16), children: [
             TabHeader(title: 'Events', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               RoundIconButton(icon: Icons.search_rounded, label: 'Suchen', onPressed: () => LoclRoutes.search(context)),

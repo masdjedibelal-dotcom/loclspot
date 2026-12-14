@@ -189,7 +189,7 @@ class _SpotScreenState extends State<SpotScreen> {
     final info = _full ?? s.info;
     final hours = info?.hours ?? const <String>[];
     final status = _openStatus(info, hours);
-    final live = LiveNow(store);
+    final live = LiveNow.of(store);
     final (bg, fg) = placeColors(s.category);
     final present = live.count(s.id) > _live ? live.count(s.id) : _live;
     final crowd = crowdWord(present, growing: live.growing(s.id));

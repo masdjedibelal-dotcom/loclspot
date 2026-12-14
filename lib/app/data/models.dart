@@ -449,10 +449,6 @@ class LoclMoment {
     return 'vor ${m ~/ 60} Std';
   }
 
-  String leftText(DateTime now) {
-    final h = expiresAt.difference(now).inHours;
-    return h < 1 ? 'läuft bald ab' : 'noch $h Std';
-  }
 
   factory LoclMoment.fromJson(Map<String, dynamic> j) => LoclMoment(
         id: '${j['id']}',
