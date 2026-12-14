@@ -796,7 +796,15 @@ class _ChatScreenState extends State<ChatScreen> {
                     )),
           )),
         ),
-        SafeArea(
+        // Eingabebereich deckend und klar vom Verlauf getrennt (Belal 14.12.,
+        // wie WhatsApp/iMessage): eigene Fläche mit feiner Linie oben, kein
+        // Muster dahinter.
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: LoclColors.white,
+            border: Border(top: BorderSide(color: LoclColors.line, width: 0.5)),
+          ),
+          child: SafeArea(
           top: false,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             if (_replying != null || _editing != null) _composerBar(),
@@ -814,9 +822,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: Container(
                         constraints: const BoxConstraints(minHeight: 46),
                         decoration: BoxDecoration(
-                          color: LoclColors.ink.withValues(alpha: 0.05),
+                          color: LoclColors.cream,
                           borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: LoclColors.ink.withValues(alpha: 0.08)),
+                          border: Border.all(color: LoclColors.line),
                         ),
                         child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                           if (_editing == null)
@@ -886,6 +894,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ]),
         ),
+        ),
       ]),
     );
   }
@@ -942,7 +951,7 @@ class _ChatScreenState extends State<ChatScreen> {
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
       padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
       decoration: BoxDecoration(
-        color: LoclColors.ink.withValues(alpha: 0.04),
+        color: LoclColors.cream,
         borderRadius: BorderRadius.circular(14),
         border: const Border(left: BorderSide(color: LoclColors.pink, width: 3)),
       ),

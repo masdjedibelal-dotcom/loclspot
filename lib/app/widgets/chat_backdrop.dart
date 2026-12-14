@@ -17,7 +17,10 @@ class ChatBackdrop extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ColoredBox(
+    // ClipRect: das Muster darf nicht über den Verlauf hinaus (z. B. hinter
+    // die Eingabeleiste) gezeichnet werden.
+    return ClipRect(
+      child: ColoredBox(
       color: base,
       child: Stack(fit: StackFit.expand, children: [
         Positioned.fill(
@@ -27,6 +30,7 @@ class ChatBackdrop extends StatelessWidget {
         ),
         child,
       ]),
+      ),
     );
   }
 }
