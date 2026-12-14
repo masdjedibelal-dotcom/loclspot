@@ -123,6 +123,20 @@ void main() {
     }
   });
 
+  testWidgets('Eigener Moment steht vorne als "Dein Moment" und öffnet sich', (tester) async {
+    store = makeStore(uid: 'u2'); // u2 = Lena, Autorin von m1
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    expect(find.bySemanticsLabel('Dein Moment ansehen'), findsOneWidget);
+    expect(find.text('Dein Moment'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.bySemanticsLabel('Dein Moment ansehen'));
+    await settle(tester);
+    expect(find.text('Sonne!'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Kamera-Knopf öffnet die Kamera mit Foto und Video', (tester) async {
     store = makeStore(uid: 'u1');
     await phone(tester);

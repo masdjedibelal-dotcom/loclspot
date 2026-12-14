@@ -19,9 +19,12 @@ import 'list_screen.dart' show SlowZoom;
 String momentHeroTag(String spotId) => 'moment_$spotId';
 
 class MomentViewer extends StatefulWidget {
-  const MomentViewer({super.key, required this.spotIds, this.start = 0});
+  const MomentViewer({super.key, required this.spotIds, this.start = 0, this.authorId});
   final List<String> spotIds;
   final int start;
+
+  /// Nur die Momente dieser Person, älteste zuerst (wie "Deine Story").
+  final String? authorId;
 
   @override
   State<MomentViewer> createState() => _MomentViewerState();
@@ -101,10 +104,17 @@ class _MomentViewerState extends State<MomentViewer> {
     super.didChangeDependencies();
     if (_pages == null) {
       final store = context.store;
-      for (final (si, id) in widget.spotIds.indexed) {
-        if (si == _spot) _k = _items.length;
-        for (final m in store.momentsBySpot[id] ?? const <LoclMoment>[]) {
-          _items.add((id, m));
+      if (widget.authorId != null) {
+        // Belal 14.12.: eigene Momente der Reihe nach, wie bei Insta.
+        final mine = [for (final m in store.moments) if (m.author.id == widget.authorId) m]
+          ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+        _items.addAll([for (final m in mine) (m.spotId, m)]);
+      } else {
+        for (final (si, id) in widget.spotIds.indexed) {
+          if (si == _spot) _k = _items.length;
+          for (final m in store.momentsBySpot[id] ?? const <LoclMoment>[]) {
+            _items.add((id, m));
+          }
         }
       }
       _pages = PageController(initialPage: _k);

@@ -1171,6 +1171,117 @@ class _Drift extends StatelessWidget {
       );
 }
 
+/// "Dein Moment": letztes eigenes Bild mit pinkem Ring, unten rechts am
+/// eigenen Profilbild ein kleines Plus zum Weiterposten.
+class _MyMomentTile extends StatelessWidget {
+  const _MyMomentTile({required this.mine, required this.width, required this.height});
+  final List<LoclMoment> mine; // neueste zuerst
+  final double width, height;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final last = mine.first;
+    final sp = store.spot(last.spotId);
+    final (bg, fg) = placeColors(sp?.category ?? 'other');
+    final img = mine.map((m) => m.isVideo ? null : m.mediaUrl).firstWhere((u) => u != null, orElse: () => null) ?? (sp == null ? null : store.coverFor(sp));
+    final spotIds = <String>[];
+    for (final m in mine.reversed) {
+      if (!spotIds.contains(m.spotId)) spotIds.add(m.spotId);
+    }
+    final me = store.me;
+    final n = mine.length;
+    return SizedBox(
+      width: width,
+      height: height,
+      child: Stack(clipBehavior: Clip.none, children: [
+        Semantics(
+          button: true,
+          label: n == 1 ? 'Dein Moment ansehen' : 'Deine $n Momente ansehen',
+          excludeSemantics: true,
+          child: Pressable(
+            onTap: () => LoclRoutes.moments(context, spotIds, authorId: store.userId),
+            child: Container(
+              width: width,
+              height: height,
+              padding: const EdgeInsets.all(2.5),
+              decoration: BoxDecoration(gradient: LoclColors.gradient, borderRadius: BorderRadius.circular(20)),
+              child: Container(
+                padding: const EdgeInsets.all(1.5),
+                decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(17.5)),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Stack(fit: StackFit.expand, children: [
+                    Container(color: bg, alignment: Alignment.center, child: DaleIcon(categoryIcon(sp?.category ?? 'other'), color: fg, size: 40)),
+                    if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x00000000), Color(0x00000000), Color(0xA8000000)],
+                            stops: [0, 0.45, 1]),
+                      ),
+                    ),
+                    Positioned(
+                      left: 7,
+                      right: 3,
+                      bottom: 8,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('Dein Moment',
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 12, color: Colors.white)),
+                        Text(n == 1 ? last.agoText(store.now) : '$n · ${last.agoText(store.now)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: LoclType.meta.copyWith(fontSize: 11, color: Colors.white.withValues(alpha: 0.9))),
+                      ]),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        ),
+        // Eigenes Profilbild mit kleinem Plus: eigener Tipp-Bereich zum Posten.
+        Positioned(
+          left: 8,
+          top: 8,
+          child: Semantics(
+            button: true,
+            label: 'Neuen Moment posten',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => LoclRoutes.camera(context),
+              child: SizedBox(
+                width: 40,
+                height: 40,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  if (me != null)
+                    Container(
+                      padding: const EdgeInsets.all(1.5),
+                      decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                      child: personAvatarOf(me, size: 30),
+                    ),
+                  Positioned(
+                    left: me == null ? 0 : 20,
+                    top: me == null ? 0 : 20,
+                    child: Container(
+                      width: 20,
+                      height: 20,
+                      decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle, border: Border.all(color: Colors.white, width: 2)),
+                      child: const Icon(Icons.add_rounded, size: 14, color: Colors.white),
+                    ),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
 class _PeopleStories extends StatelessWidget {
   const _PeopleStories({required this.live});
   final LiveNow live;
@@ -1213,11 +1324,15 @@ class _PeopleStories extends StatelessWidget {
 
     void invite() => inviteToDale(context);
 
+    // Eigene Momente (Belal 14.12.): vorne als "Dein Moment" wie bei Insta
+    // "Deine Story". Tipp öffnet die eigenen Momente, das Plus postet neu.
+    final mine = [for (final m in ms) if (m.author.id == store.userId) m];
+
     // Hohe Story-Kacheln wie im Entwurf (Belal 13.12.).
     const cw = 104.0, ch = 156.0;
     final me = TourTarget(
       id: 'post',
-      child: Semantics(
+      child: mine.isNotEmpty ? _MyMomentTile(mine: mine, width: cw, height: ch) : Semantics(
         button: true,
         label: 'Moment posten',
         excludeSemantics: true,
@@ -1332,7 +1447,7 @@ class _PeopleStories extends StatelessWidget {
         child: Row(children: [
           me,
           const SizedBox(width: 12),
-          const Expanded(child: EmptyLine('Gerade keine Momente in deiner Nähe', icon: DaleIcons.camera)),
+          Expanded(child: EmptyLine(mine.isEmpty ? 'Gerade keine Momente in deiner Nähe' : 'Sonst gerade keine Momente in deiner Nähe', icon: DaleIcons.camera)),
         ]),
       );
     }

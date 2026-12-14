@@ -32,14 +32,14 @@ class LoclRoutes {
   static Future<void> event(BuildContext c, LoclEvent e) => _push(c, EventScreen(event: e));
   static Future<void> group(BuildContext c, LoclGroup g) => _push(c, GroupScreen(group: g));
   static Future<void> person(BuildContext c, LoclPerson p) => _push(c, PersonScreen(person: p));
-  static Future<void> moments(BuildContext c, List<String> spotIds, {int start = 0}) =>
+  static Future<void> moments(BuildContext c, List<String> spotIds, {int start = 0, String? authorId}) =>
       // Durchsichtige Route mit Überblendung: die Kachel wächst per Hero ins
       // Vollbild, beim Runterziehen sieht man das Home dahinter.
       Navigator.of(c, rootNavigator: true).push(PageRouteBuilder(
         opaque: false,
         transitionDuration: const Duration(milliseconds: 380),
         reverseTransitionDuration: const Duration(milliseconds: 320),
-        pageBuilder: (_, __, ___) => MomentViewer(spotIds: spotIds, start: start),
+        pageBuilder: (_, __, ___) => MomentViewer(spotIds: spotIds, start: start, authorId: authorId),
         transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: CurvedAnimation(parent: a, curve: Curves.easeOut), child: child),
       ));
   static Future<void> postMoment(BuildContext c, {LoclSpot? spot}) => _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
