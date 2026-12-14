@@ -179,7 +179,7 @@ class PeopleListsScreen extends StatefulWidget {
 }
 
 class _PeopleListsScreenState extends State<PeopleListsScreen> {
-  late String _tab = widget.mine ? 'Meine & gemocht' : 'Neu';
+  late String _tab = widget.mine ? 'Deine & gemochte' : 'Neu';
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +198,7 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
             actions: [AddButtonRound(label: 'Neue Liste', onPressed: () => createNewList(context))],
           ),
           Row(children: [
-            for (final t in ['Neu', 'Meine & gemocht'])
+            for (final t in ['Neu', 'Deine & gemochte'])
               Padding(padding: const EdgeInsets.only(right: 8), child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t))),
           ]),
           const SizedBox(height: 14),
