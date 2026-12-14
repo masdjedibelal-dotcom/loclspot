@@ -9,11 +9,15 @@ import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/list_media.dart';
 import '../widgets/add_spots_sheet.dart';
+import '../data/start_areas.dart';
 
 /// Eine Liste mit ihren Spots in Reihenfolge.
 class ListScreen extends StatefulWidget {
   const ListScreen({super.key, required this.list});
   final LoclList list;
+
+  /// Langsamer Zoom im Magazin (in Tests aus).
+  static bool animate = true;
 
   @override
   State<ListScreen> createState() => _ListScreenState();
@@ -169,6 +173,14 @@ class _ListScreenState extends State<ListScreen> {
     }
     title.dispose();
     desc.dispose();
+  }
+
+  /// "Kino · Isarvorstadt · 15 Min. zu Fuß" (Viertel statt "München-…").
+  static String _kicker(LoclSpot s) {
+    var area = districtAt(s.lat, s.lng) ?? s.info?.area ?? '';
+    area = area.replaceFirst(RegExp(r'^München-'), '');
+    if (area.contains('-')) area = area.split('-').first;
+    return [s.categoryLabel, if (area.isNotEmpty && area != 'München') area, s.distanceText].where((e) => e.isNotEmpty).join(' · ');
   }
 
   void _openStory(int start) => Navigator.of(context).push(PageRouteBuilder(
@@ -436,15 +448,52 @@ class _ListScreenState extends State<ListScreen> {
                                 ]),
                               ),
                             ),
-                            // 2. Name und Meta
-                            const SizedBox(height: 10),
-                            Text(_spots[i].name, style: LoclType.card.copyWith(fontSize: 19), maxLines: 2, overflow: TextOverflow.ellipsis),
-                            const SizedBox(height: 2),
-                            Text(_spots[i].meta, style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
-                            // 3. Notiz als normaler Text
+                            // 2. Belal 14.12.: redaktionell wie ein Magazin. Nummer + Rubrik,
+                            // großer Name, Notiz als Zitat mit Strich und Autor.
+                            const SizedBox(height: 14),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                                Text((i + 1).toString().padLeft(2, '0'),
+                                    style: LoclType.title.copyWith(fontSize: 22, color: LoclColors.pink, height: 1)),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(_kicker(_spots[i]).toUpperCase(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: LoclColors.grey)),
+                                ),
+                              ]),
+                            ),
+                            const SizedBox(height: 6),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 4),
+                              child: Text(_spots[i].name, style: LoclType.title.copyWith(fontSize: 26, height: 1.08), maxLines: 2, overflow: TextOverflow.ellipsis),
+                            ),
                             if (_list.entries[_spots[i].id]?.hasNote == true) ...[
-                              const SizedBox(height: 8),
-                              Text(_list.entries[_spots[i].id]!.note!.trim(), style: LoclType.text.copyWith(height: 1.45)),
+                              const SizedBox(height: 12),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: IntrinsicHeight(
+                                  child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                                    Container(width: 3, decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(2))),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                        Text(_list.entries[_spots[i].id]!.note!.trim(),
+                                            style: LoclType.heading.copyWith(fontSize: 19, fontWeight: FontWeight.w600, height: 1.3)),
+                                        const SizedBox(height: 8),
+                                        Row(children: [
+                                          personAvatarOf(_list.owner, size: 20),
+                                          const SizedBox(width: 6),
+                                          Text(mine ? 'Du' : _list.owner.firstName,
+                                              style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+                                        ]),
+                                      ]),
+                                    ),
+                                  ]),
+                                ),
+                              ),
                             ] else if (mine) ...[
                               const SizedBox(height: 6),
                               GestureDetector(
@@ -473,7 +522,9 @@ class _ListScreenState extends State<ListScreen> {
   }
 }
 
-/// Liste wie eine Story: ein Spot pro Seite, antippen rechts/links blättert.
+/// Belal 14.12.: statt Insta-Story ein Magazin zum Durchwischen. Senkrecht
+/// wie ein Reel, jedes Foto mit langsamem Zoom und Parallaxe, große Nummer,
+/// Text gleitet rein, rechts die Fortschrittspunkte.
 class _ListStory extends StatefulWidget {
   const _ListStory({required this.list, required this.spots, required this.start});
   final LoclList list;
@@ -484,42 +535,145 @@ class _ListStory extends StatefulWidget {
 }
 
 class _ListStoryState extends State<_ListStory> {
+  late final PageController _pages = PageController(initialPage: widget.start);
   late int _i = widget.start;
 
-  void _go(int d) {
-    final n = _i + d;
-    if (n < 0) return;
-    if (n >= widget.spots.length) {
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  void _next() {
+    if (_i + 1 >= widget.spots.length) {
       Navigator.of(context).maybePop();
       return;
     }
-    setState(() => _i = n);
+    _pages.nextPage(duration: const Duration(milliseconds: 520), curve: Curves.easeOutCubic);
   }
 
   @override
   Widget build(BuildContext context) {
-    final store = context.store;
-    final s = widget.spots[_i];
-    final entry = widget.list.entries[s.id];
-    final img = store.coverFor(s);
     final top = MediaQuery.paddingOf(context).top;
+    final n = widget.spots.length;
     return Scaffold(
       backgroundColor: Colors.black,
-      body: GestureDetector(
-        onVerticalDragEnd: (d) {
-          if ((d.primaryVelocity ?? 0) > 300) Navigator.of(context).maybePop();
-        },
+      body: Stack(fit: StackFit.expand, children: [
+        NotificationListener<OverscrollNotification>(
+          // Am Anfang nach unten ziehen = zu.
+          onNotification: (o) {
+            if (o.overscroll < -12 && _i == 0) Navigator.of(context).maybePop();
+            return false;
+          },
+          child: PageView.builder(
+            controller: _pages,
+            scrollDirection: Axis.vertical,
+            itemCount: n,
+            onPageChanged: (i) => setState(() => _i = i),
+            itemBuilder: (_, i) => AnimatedBuilder(
+              animation: _pages,
+              builder: (_, __) {
+                final page = _pages.hasClients && _pages.position.haveDimensions ? (_pages.page ?? _i.toDouble()) : _i.toDouble();
+                return _MagPage(
+                  list: widget.list,
+                  spot: widget.spots[i],
+                  index: i,
+                  count: n,
+                  offset: page - i,
+                  active: i == _i,
+                  onTap: _next,
+                );
+              },
+            ),
+          ),
+        ),
+        // Kopf: wer die Liste gemacht hat, schließen.
+        Positioned(
+          left: 16,
+          right: 8,
+          top: top + 6,
+          child: Row(children: [
+            personAvatarOf(widget.list.owner, size: 32),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(widget.list.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(color: Colors.white, fontSize: 16)),
+                Text('von ${widget.list.owner.firstName}', style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.8))),
+              ]),
+            ),
+            IconButton(
+              tooltip: 'Schließen',
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.close_rounded, color: Colors.white),
+            ),
+          ]),
+        ),
+        // Rechts: Fortschritt als Punkte (aktueller als langer Strich).
+        Positioned(
+          right: 10,
+          top: 0,
+          bottom: 0,
+          child: Center(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              for (var k = 0; k < n && k < 14; k++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 260),
+                  curve: Curves.easeOut,
+                  margin: const EdgeInsets.symmetric(vertical: 3),
+                  width: 4,
+                  height: k == _i ? 22 : 6,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: k == _i ? 1 : 0.45),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+            ]),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class _MagPage extends StatelessWidget {
+  const _MagPage(
+      {required this.list, required this.spot, required this.index, required this.count, required this.offset, required this.active, required this.onTap});
+  final LoclList list;
+  final LoclSpot spot;
+  final int index;
+  final int count;
+
+  /// -1..1: wie weit die Seite gerade aus der Mitte geschoben ist.
+  final double offset;
+  final bool active;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final entry = list.entries[spot.id];
+    final img = store.coverFor(spot);
+    final h = MediaQuery.sizeOf(context).height;
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final o = offset.clamp(-1.0, 1.0);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: ClipRect(
         child: Stack(fit: StackFit.expand, children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 280),
-            child: Container(
-              key: ValueKey(s.id),
-              color: spotTileColor,
-              child: entry?.hasMedia == true
-                  ? ListMedia(url: entry!.mediaUrl!, video: entry.isVideo)
-                  : img == null
-                      ? null
-                      : NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+          // Foto bewegt sich langsamer als die Seite (Parallaxe) und zoomt sanft.
+          Transform.translate(
+            offset: Offset(0, o * h * 0.35),
+            child: _SlowZoom(
+              active: active,
+              child: Container(
+                color: spotTileColor,
+                child: entry?.hasMedia == true
+                    ? ListMedia(url: entry!.mediaUrl!, video: entry.isVideo)
+                    : img == null
+                        ? null
+                        : NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+              ),
             ),
           ),
           const DecoratedBox(
@@ -527,81 +681,109 @@ class _ListStoryState extends State<_ListStory> {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0x88000000), Color(0x00000000), Color(0x00000000), Color(0xCC000000)],
-                stops: [0, 0.2, 0.55, 1],
+                colors: [Color(0x99000000), Color(0x00000000), Color(0x22000000), Color(0xE6000000)],
+                stops: [0, 0.22, 0.5, 1],
               ),
             ),
           ),
-          Row(children: [
-            Expanded(flex: 35, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _go(-1))),
-            Expanded(flex: 65, child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () => _go(1))),
-          ]),
+          // Text gleitet mit, etwas schneller als die Seite, und blendet aus.
           Positioned(
-            left: 14,
-            right: 14,
-            top: top + 8,
-            child: Column(children: [
-              Row(children: [
-                for (var k = 0; k < widget.spots.length; k++) ...[
-                  if (k > 0) const SizedBox(width: 4),
-                  Expanded(
-                    child: Container(
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: k <= _i ? 1 : 0.35),
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+            left: 22,
+            right: 40,
+            bottom: bottom + 22,
+            child: Opacity(
+              opacity: (1 - o.abs() * 1.6).clamp(0.0, 1.0),
+              child: Transform.translate(
+                offset: Offset(0, o * -120),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text('${(index + 1).toString().padLeft(2, '0')} / ${count.toString().padLeft(2, '0')}',
+                      style: LoclType.title.copyWith(fontSize: 15, color: LoclColors.hotPink, letterSpacing: 1.2)),
+                  const SizedBox(height: 6),
+                  Text(spot.name, style: LoclType.hero.copyWith(fontSize: 40, color: Colors.white, height: 1.0)),
+                  const SizedBox(height: 8),
+                  Text(_ListScreenState._kicker(spot).toUpperCase(),
+                      style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: Colors.white.withValues(alpha: 0.85))),
+                  if (entry?.hasNote == true) ...[
+                    const SizedBox(height: 14),
+                    IntrinsicHeight(
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Container(width: 3, decoration: BoxDecoration(color: LoclColors.hotPink, borderRadius: BorderRadius.circular(2))),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(entry!.note!.trim(),
+                              maxLines: 5,
+                              overflow: TextOverflow.ellipsis,
+                              style: LoclType.heading.copyWith(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.white, height: 1.3)),
+                        ),
+                      ]),
                     ),
+                  ],
+                  if (entry?.mediaCredit != null) ...[
+                    const SizedBox(height: 6),
+                    MediaCredit(entry!.mediaCredit!),
+                  ],
+                  const SizedBox(height: 18),
+                  LoclButton(
+                    label: 'Zum Spot',
+                    icon: DaleIcons.place,
+                    expand: true,
+                    variant: LoclButtonVariant.dark,
+                    onPressed: () => LoclRoutes.spot(context, spot),
                   ),
-                ],
-              ]),
-              const SizedBox(height: 10),
-              Row(children: [
-                personAvatarOf(widget.list.owner, size: 36),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(widget.list.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(color: Colors.white)),
-                    Text(widget.list.owner.displayName, style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.85))),
-                  ]),
-                ),
-                IconButton(
-                  tooltip: 'Schließen',
-                  onPressed: () => Navigator.of(context).maybePop(),
-                  icon: const Icon(Icons.close_rounded, color: Colors.white),
-                ),
-              ]),
-            ]),
-          ),
-          Positioned(
-            left: 18,
-            right: 18,
-            bottom: MediaQuery.paddingOf(context).bottom + 18,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(s.name, style: LoclType.title.copyWith(fontSize: 34, color: Colors.white, height: 1.02)),
-              const SizedBox(height: 4),
-              Text(s.meta, style: LoclType.meta.copyWith(color: Colors.white.withValues(alpha: 0.9), fontSize: 14)),
-              if (entry?.hasNote == true) ...[
-                const SizedBox(height: 10),
-                Text('„${entry!.note!.trim()}“',
-                    maxLines: 5, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(color: Colors.white, fontSize: 16, height: 1.35)),
-              ],
-              if (entry?.mediaCredit != null) ...[
-                const SizedBox(height: 6),
-                MediaCredit(entry!.mediaCredit!),
-              ],
-              const SizedBox(height: 14),
-              LoclButton(
-                label: 'Zum Spot',
-                icon: DaleIcons.place,
-                expand: true,
-                variant: LoclButtonVariant.dark,
-                onPressed: () => LoclRoutes.spot(context, s),
+                ]),
               ),
-            ]),
+            ),
           ),
+          if (index == 0 && count > 1)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: bottom + 2,
+              child: Opacity(
+                opacity: (1 - o.abs() * 3).clamp(0.0, 1.0),
+                child: Icon(Icons.keyboard_arrow_up_rounded, color: Colors.white.withValues(alpha: 0.7), size: 22),
+              ),
+            ),
         ]),
       ),
     );
   }
+}
+
+/// Langsamer Zoom (Ken Burns), solange die Seite aktiv ist.
+class _SlowZoom extends StatefulWidget {
+  const _SlowZoom({required this.child, required this.active});
+  final Widget child;
+  final bool active;
+  @override
+  State<_SlowZoom> createState() => _SlowZoomState();
+}
+
+class _SlowZoomState extends State<_SlowZoom> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 9));
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.active && ListScreen.animate) _c.forward();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SlowZoom old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active && ListScreen.animate) _c.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        builder: (_, child) => Transform.scale(scale: 1.04 + 0.1 * Curves.easeOut.transform(_c.value), child: child),
+        child: widget.child,
+      );
 }
