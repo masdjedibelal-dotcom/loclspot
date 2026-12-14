@@ -472,17 +472,38 @@ class _GroupScreenState extends State<GroupScreen> {
     );
   }
 
-  Future<void> _allMeetups(List<LoclMeetup> list) => showGlassSheet(
-        context,
-        builder: (c) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Aktivitäten', style: LoclType.pageTitle),
-            const SizedBox(height: 10),
-            for (final m in list) Padding(padding: const EdgeInsets.only(bottom: 10), child: MeetupCard(meetup: m, width: null)),
-          ]),
+  /// Alle Aktivitäten der Gruppe als eigene Seite, Starten oben rechts
+  /// (nur Mitglieder), zwei Karten nebeneinander.
+  Future<void> _allMeetups(List<LoclMeetup> _) => Navigator.of(context).push(MaterialPageRoute(
+        builder: (c) => ListenableBuilder(
+          listenable: c.store,
+          builder: (c, _) {
+            final list = c.store.meetupsForGroup(_group);
+            final member = c.store.isMember(_group.id);
+            return Scaffold(
+              backgroundColor: LoclColors.cream,
+              appBar: loclAppBar('Aktivitäten', background: LoclColors.cream, actions: [
+                if (member) AddButtonRound(label: 'Aktivität starten', onPressed: () => startMeetupAnywhere(context, group: _group)),
+              ]),
+              body: ListView(padding: const EdgeInsets.fromLTRB(14, 4, 14, 24), children: [
+                if (list.isEmpty)
+                  EmptyCard(title: member ? 'Gerade nichts geplant. Starte du was.' : 'Gerade nichts geplant.'),
+                for (var i = 0; i < list.length; i += 2)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: IntrinsicHeight(
+                      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Expanded(child: MeetupTile(meetup: list[i])),
+                        const SizedBox(width: 10),
+                        Expanded(child: i + 1 < list.length ? MeetupTile(meetup: list[i + 1]) : const SizedBox()),
+                      ]),
+                    ),
+                  ),
+              ]),
+            );
+          },
         ),
-      );
+      ));
 
   Future<void> _allPlaces() => showGlassSheet(
         context,
@@ -558,25 +579,8 @@ class _GroupScreenState extends State<GroupScreen> {
                 child: Text(meetups.isEmpty ? 'Aktivitäten' : '${meetups.length} ${meetups.length == 1 ? 'Aktivität' : 'Aktivitäten'} offen',
                     style: LoclType.heading.copyWith(fontSize: 19)),
               ),
-              if (member)
-                Semantics(
-                  button: true,
-                  label: 'Aktivität starten',
-                  excludeSemantics: true,
-                  child: Pressable(
-                    onTap: () => startMeetupAnywhere(context, group: _group),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: LoclColors.pink,
-                        shape: BoxShape.circle,
-                        boxShadow: [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.35), blurRadius: 12, offset: const Offset(0, 4))],
-                      ),
-                      child: const Icon(Icons.add_rounded, color: Colors.white, size: 22),
-                    ),
-                  ),
-                ),
+              // Belal 14.12.: rechts "Alle", Starten erst auf der Alle-Seite.
+              AllLink(onPressed: () => _allMeetups(meetups)),
             ]),
           ),
           if (meetups.isEmpty)
@@ -593,18 +597,6 @@ class _GroupScreenState extends State<GroupScreen> {
           else ...[
             for (final m in meetups.take(4))
               Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 8), child: ActivityJoinCard(m: m)),
-            if (meetups.length > 4)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton(
-                    onPressed: () => _allMeetups(meetups),
-                    style: TextButton.styleFrom(foregroundColor: LoclColors.ink, padding: EdgeInsets.zero),
-                    child: Text('Alle ${meetups.length} Aktivitäten', style: LoclType.textStrong.copyWith(fontSize: 14, decoration: TextDecoration.underline)),
-                  ),
-                ),
-              ),
           ],
           // Chat: für Nicht-Mitglieder angedeutet, nach den Aktivitäten.
           if (!member) ...[_heading('Leute gesucht'), _gesuche(context)],

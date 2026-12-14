@@ -61,10 +61,22 @@ class _EventsScreenState extends State<EventsScreen> {
       });
     }
 
-    Widget card(LoclEvent e) => Padding(
-          padding: const EdgeInsets.only(bottom: 14),
-          child: EventTile(event: e, onAsk: () => _ask(e), width: double.infinity, imageHeight: 170),
-        );
+    Widget card(LoclEvent e) => EventTile(event: e, onAsk: () => _ask(e), width: double.infinity, imageHeight: 110);
+
+    // Belal 14.12.: zwei Events nebeneinander.
+    List<Widget> grid(List<LoclEvent> list) => [
+          for (var i = 0; i < list.length; i += 2)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: card(list[i])),
+                  const SizedBox(width: 10),
+                  Expanded(child: i + 1 < list.length ? card(list[i + 1]) : const SizedBox()),
+                ]),
+              ),
+            ),
+        ];
 
     Widget chip(String label, bool selected, VoidCallback onTap) =>
         Padding(padding: const EdgeInsets.only(right: 6), child: SmallChip(label: label, selected: selected, onTap: onTap));
@@ -106,13 +118,13 @@ class _EventsScreenState extends State<EventsScreen> {
                 if (nowList.isNotEmpty) ...[
                   const LoclSectionLabel('Läuft gerade'),
                   const SizedBox(height: 10),
-                  for (final e in nowList) card(e),
+                  ...grid(nowList),
                 ],
                 if (later.isNotEmpty) ...[
                   const SizedBox(height: 4),
                   const LoclSectionLabel('Demnächst'),
                   const SizedBox(height: 10),
-                  for (final e in later) card(e),
+                  ...grid(later),
                 ],
               ]),
             ),

@@ -5,6 +5,7 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/coach.dart';
 import '../widgets/text_prompt.dart';
 import 'shell_screen.dart';
 import 'package:share_plus/share_plus.dart';
@@ -133,7 +134,12 @@ class _ListsScreenState extends State<ListsScreen> {
           child: ListView(padding: EdgeInsets.fromLTRB(0, 0, 0, tabBarSpace(context)), children: [
             TabHeader(title: widget.pushed ? 'Listen' : 'Entdecken', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               // KI-Modus als kleiner Knopf statt Banner (Belal 13.12.).
-              Semantics(
+              CoachMark(
+                id: 'plan_day',
+                title: 'Plan mir den Tag',
+                text: 'Sag, worauf du Lust hast. dale plant dir einen Tag mit Orten in deiner Nähe.',
+                icon: Icons.auto_awesome_rounded,
+                child: Semantics(
                 button: true,
                 label: 'Tag planen',
                 excludeSemantics: true,
@@ -150,6 +156,7 @@ class _ListsScreenState extends State<ListsScreen> {
                     ]),
                   ),
                 ),
+              ),
               ),
             ]),
             // Suche

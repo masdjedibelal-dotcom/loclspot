@@ -179,7 +179,7 @@ class _GateState extends State<_Gate> {
               setState(() => _step = _Step.starter);
             },
           ),
-        // K18: keine Tour mehr, stattdessen ein Hinweis am Plus (CoachPlus).
+        // K18: keine Tour mehr, stattdessen ein Hinweis am Plus (CoachMark, nur beim ersten Mal).
         _Step.starter => StarterScreen(
             key: const ValueKey('start'),
             onBack: () => setState(() => _step = _Step.interests),

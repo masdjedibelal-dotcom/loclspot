@@ -87,10 +87,8 @@ void main() {
     expect(find.textContaining('los hier in').evaluate().isNotEmpty || find.text('Gerade ruhig hier in').evaluate().isNotEmpty, isTrue);
     // Filter gibt es im Feed nicht mehr, nur auf der großen Karte.
     expect(find.text('Für dich'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Alle Aktivitäten').first, 300, scrollable: find.byType(Scrollable).first);
+    await tester.scrollUntilVisible(find.text('Aktivitäten').first, 300, scrollable: find.byType(Scrollable).first);
     expect(find.text('Was kannst du machen?'), findsNothing);
-    // Starten gibt es erst auf der Aktivitäten-Seite.
-    expect(find.byType(CoachPlus), findsNothing);
     // Kein Events-Abschnitt mehr auf Home.
     expect(find.text('Events'), findsNothing);
     await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));

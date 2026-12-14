@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
+import '../widgets/coach.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
 import '../widgets/common.dart';
-import '../widgets/home_parts.dart';
 import '../widgets/meetup_card.dart';
 
 /// Alle Gesuche ("Leute finden") mit Filtern: Umkreis und Aktivität.
@@ -17,7 +17,14 @@ class MeetupsScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         backgroundColor: LoclColors.cream,
         appBar: loclAppBar(spot == null ? 'Aktivitäten' : 'Aktivitäten hier', background: LoclColors.cream, actions: [
-          CoachPlus(child: AddButtonRound(label: 'Aktivität starten', onPressed: () => spot == null ? startMeetupAnywhere(context) : startMeetup(context, spot))),
+          CoachMark(
+            id: 'start_activity',
+            title: 'Aktivität starten',
+            text: 'Sag, worauf du Lust hast. Leute in der Nähe sehen es und machen mit.',
+            icon: Icons.add_rounded,
+            circle: true,
+            child: AddButtonRound(label: 'Aktivität starten', onPressed: () => spot == null ? startMeetupAnywhere(context) : startMeetup(context, spot)),
+          ),
         ]),
         body: MeetupsList(spot: spot),
       );
@@ -98,7 +105,18 @@ class _MeetupsListState extends State<MeetupsList> {
             action: 'Aktivität starten',
             onAction: () => widget.spot == null ? startMeetupAnywhere(context) : startMeetup(context, widget.spot),
           ),
-        for (final m in all) Padding(padding: const EdgeInsets.only(bottom: 10), child: MeetupCard(meetup: m, width: null)),
+        // Belal 14.12.: zwei Aktivitäten nebeneinander wie im Home.
+        for (var i = 0; i < all.length; i += 2)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: IntrinsicHeight(
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: MeetupTile(meetup: all[i])),
+                const SizedBox(width: 10),
+                Expanded(child: i + 1 < all.length ? MeetupTile(meetup: all[i + 1]) : const SizedBox()),
+              ]),
+            ),
+          ),
       ]),
     );
   }

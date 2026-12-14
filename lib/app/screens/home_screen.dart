@@ -13,6 +13,7 @@ import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/invite.dart';
 import '../widgets/meetup_card.dart';
+import '../widgets/coach.dart';
 import '../widgets/home_parts.dart';
 import '../widgets/spot_map.dart';
 import 'meetups_screen.dart';
@@ -423,7 +424,14 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
           const SizedBox(width: 8),
-          ViewSwitch(feed: _feed, onChanged: _setFeed),
+          CoachMark(
+            id: 'map_switch',
+            order: 1,
+            title: 'Feed oder Karte',
+            text: 'Hier wechselst du zur großen Karte mit allem, was gerade um dich los ist.',
+            icon: Icons.map_rounded,
+            child: ViewSwitch(feed: _feed, onChanged: _setFeed),
+          ),
         ]),
       ),
       Padding(
@@ -987,7 +995,12 @@ class _PeopleStories extends StatelessWidget {
 
     // Hohe Story-Kacheln wie im Entwurf (Belal 13.12.).
     const cw = 104.0, ch = 156.0;
-    final me = Semantics(
+    final me = CoachMark(
+      id: 'post_moment',
+      title: 'Momente posten',
+      text: 'Zeig mit einem Foto, was gerade bei dir los ist. Geht nur vor Ort und bleibt 24 Stunden.',
+      icon: Icons.photo_camera_rounded,
+      child: Semantics(
       button: true,
       label: 'Moment posten',
       excludeSemantics: true,
@@ -1012,6 +1025,7 @@ class _PeopleStories extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
 
     Widget card(
