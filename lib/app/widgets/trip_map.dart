@@ -101,7 +101,7 @@ class _TripMapPreviewState extends State<TripMapPreview> {
     } else {
       map = LayoutBuilder(
         builder: (_, box) => IgnorePointer(
-          child: tripGoogleMap(spots, _icons!, box.biggest, onCreated: _onCreated, live: false),
+          child: tripGoogleMap(spots, _icons!, box.biggest, onCreated: _onCreated, live: false, padding: const EdgeInsets.only(bottom: 22)),
         ),
       );
     }
@@ -297,10 +297,11 @@ class _DrawnTrip extends CustomPainter {
     if (pts.isEmpty) return;
     final s = pts.map((p) => p.$1).reduce(math.min), n = pts.map((p) => p.$1).reduce(math.max);
     final w = pts.map((p) => p.$2).reduce(math.min), e = pts.map((p) => p.$2).reduce(math.max);
-    const m = 30.0;
+    // Unten mehr Rand: dort sitzt der "Karte"-Knopf.
+    const m = 30.0, bottom = 58.0;
     Offset at((double, double) p) => Offset(
           m + (e - w == 0 ? 0.5 : (p.$2 - w) / (e - w)) * (size.width - 2 * m),
-          m + (n - s == 0 ? 0.5 : (n - p.$1) / (n - s)) * (size.height - 2 * m),
+          m + (n - s == 0 ? 0.5 : (n - p.$1) / (n - s)) * (size.height - m - bottom),
         );
     final line = Paint()
       ..color = LoclColors.pink.withValues(alpha: 0.8)
@@ -314,7 +315,7 @@ class _DrawnTrip extends CustomPainter {
       canvas.drawCircle(c, 16, Paint()..color = Colors.white);
       canvas.drawCircle(c, 14, Paint()..color = i == 0 ? LoclColors.pink : const Color(0xFF111111));
       final tp = TextPainter(
-        text: TextSpan(text: '${i + 1}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
+        text: TextSpan(text: '${i + 1}', style: TextStyle(fontFamily: LoclType.body, fontSize: 13, fontWeight: FontWeight.w800, color: Colors.white)),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));

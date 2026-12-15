@@ -32,29 +32,128 @@ class _TripScreenState extends State<TripScreen> {
 
   String _when = 'Jetzt';
   final Set<String> _likes = {};
-  String _with = 'Mit Freunden';
-  double _km = 2;
+  String _with = 'Zu zweit';
 
-  // Belal 14.12.: Umkreis um den eigenen Standort wählen.
-  static const _radii = [('Um die Ecke · 1 km', 1.0, DaleIcons.walk), ('Zu Fuß · 2 km', 2.0, DaleIcons.walk), ('Mit dem Rad · 5 km', 5.0, DaleIcons.route), ('Ganze Stadt · 15 km', 15.0, DaleIcons.car)];
+  /// Zeitraum in Stunden ab Mitternacht (24 = Mitternacht, 26 = 2 Uhr nachts).
+  /// Belal 15.12.: von–bis wählen statt nur "Wann".
+  late RangeValues _range = _defaultRange(_when);
+
+  /// Fortbewegung bestimmt den Umkreis (ersetzt die alte "Wo?"-Zeile).
+  String _mode = 'Zu Fuß';
+
+  /// Genauere Auswahl je Kategorie: 1 = will ich, -1 = lieber nicht.
+  final Map<String, int> _fine = {};
+  final Set<String> _moods = {};
   final Set<int> _swapping = {};
 
   static const _whens = [('Jetzt', DaleIcons.live), ('Heute Abend', DaleIcons.nightlife), ('Morgen', DaleIcons.today), ('Wochenende', DaleIcons.event)];
+  static const _modes = [('Zu Fuß', DaleIcons.walk), ('Rad', DaleIcons.route), ('Auto', DaleIcons.car)];
   static const _likeOptions = [
     ('Kaffee', DaleIcons.cafe),
     ('Brunch', DaleIcons.food),
+    ('Gut essen', DaleIcons.food),
     ('Draußen', DaleIcons.outdoor),
     ('Kultur', DaleIcons.culture),
-    ('Sport', DaleIcons.sport),
-    ('Gut essen', DaleIcons.food),
     ('Drinks', DaleIcons.bar),
     ('Feiern', DaleIcons.nightlife),
     ('Shoppen', DaleIcons.shopping),
-    ('Neue Leute', DaleIcons.friends),
-    ('Entspannt', DaleIcons.walk),
-    ('Günstig', DaleIcons.check),
+    ('Sport', DaleIcons.sport),
   ];
+
+  /// Was genau? Erscheint nur, wenn die Kategorie gewählt ist.
+  static const _fineOptions = {
+    'Gut essen': ['Italienisch', 'Asiatisch', 'Vegetarisch', 'Vegan', 'Burger', 'Bayerisch', 'Sushi', 'Street Food', 'Fine Dining'],
+    'Brunch': ['Süß', 'Herzhaft', 'Vegan', 'Draußen sitzen'],
+    'Kaffee': ['Specialty', 'Mit Kuchen', 'Zum Arbeiten', 'Draußen sitzen'],
+    'Drinks': ['Cocktails', 'Wein', 'Craft-Bier', 'Biergarten', 'Rooftop'],
+    'Feiern': ['Bar', 'Club', 'Techno', 'Live-Musik', 'Rooftop', 'Studentisch'],
+    'Kultur': ['Museum', 'Galerie', 'Theater', 'Kino', 'Konzert'],
+  };
+  static const _moodOptions = ['Entspannt', 'Was los', 'Günstig', 'Neue Leute'];
   static const _withs = [('Allein', DaleIcons.alone), ('Zu zweit', DaleIcons.friends), ('Mit Freunden', DaleIcons.groups)];
+
+  /// Kategorien, die die gewählte Lust in der Spot-Auswahl bevorzugt.
+  static const _likeCats = {
+    'Kaffee': ['cafe'],
+    'Brunch': ['cafe', 'food'],
+    'Gut essen': ['food'],
+    'Draußen': ['outdoor'],
+    'Kultur': ['culture'],
+    'Drinks': ['bar'],
+    'Feiern': ['nightlife', 'bar'],
+    'Sport': ['sport'],
+  };
+
+  // ------------------------------------------------------------ Zeit
+
+  double get _hours => _range.end - _range.start;
+
+  /// Standard-Zeitraum je "Wann": jetzt bis ~5 Std. später, abends 18–23,
+  /// morgen 10–18, Wochenende 11–19.
+  RangeValues _defaultRange(String when) {
+    switch (when) {
+      case 'Heute Abend':
+        final now = context.store.now;
+        final from = now.hour >= 18 ? _nextHalf(now) : 18.0;
+        return RangeValues(from, (from + 5).clamp(from + 1, 26.0));
+      case 'Morgen':
+        return const RangeValues(10, 18);
+      case 'Wochenende':
+        return const RangeValues(11, 19);
+      default:
+        final now = context.store.now;
+        final from = now.hour < 7 ? 10.0 : _nextHalf(now);
+        return RangeValues(from.clamp(7.0, 25.0), (from + 5).clamp(from + 1, 26.0));
+    }
+  }
+
+  static double _nextHalf(DateTime t) => t.hour + (t.minute < 30 ? 0.5 : 1.0);
+
+  static String _hhmm(double h) {
+    final hh = h.floor() % 24, mm = ((h - h.floor()) * 60).round();
+    return '${hh.toString().padLeft(2, '0')}:${mm.toString().padLeft(2, '0')}';
+  }
+
+  static String _dur(double h) => h == h.roundToDouble() ? '${h.round()} Std.' : '${h.toStringAsFixed(1).replaceAll('.', ',')} Std.';
+
+  // ------------------------------------------------------------ Umkreis
+
+  /// Umkreis aus Fortbewegung und Dauer (Belal 15.12.).
+  double get _km => switch (_mode) {
+        'Auto' => 15,
+        'Rad' => 5,
+        _ => _hours <= 2.5 ? 1 : 2,
+      };
+
+  String get _modeHint => switch (_mode) {
+        'Auto' => 'Mit dem Auto: ganze Stadt, Orte bis 15 km.',
+        'Rad' => 'Mit dem Rad: Orte bis 5 km, kurze Fahrten zwischen den Stopps.',
+        _ => 'Zu Fuß: Orte bis ${_km.round()} km, höchstens 15 Min. zwischen zwei Stopps.',
+      };
+
+  // ------------------------------------------------------------ Schlau vorsortieren
+
+  /// Lust-Chips nach Tageszeit und Wetter sortiert: abends Drinks/Essen/
+  /// Feiern zuerst, morgens Kaffee/Brunch, bei Regen Kultur statt Draußen.
+  List<(String, IconData)> get _sortedLikes {
+    final from = _range.start;
+    final w = context.store.weather;
+    double score(String l) {
+      var s = 0.0;
+      if (from < 11.5) s += const {'Kaffee': 3, 'Brunch': 3, 'Draußen': 1}[l] ?? 0;
+      if (from >= 11.5 && from < 17) s += const {'Gut essen': 3, 'Kaffee': 2, 'Draußen': 2, 'Kultur': 1}[l] ?? 0;
+      if (from >= 17) s += const {'Gut essen': 3, 'Drinks': 3, 'Feiern': 2}[l] ?? 0;
+      if (w != null && w.inside) s += const {'Kultur': 2, 'Draußen': -3, 'Shoppen': 1}[l] ?? 0;
+      if (w != null && w.nice) s += const {'Draußen': 2}[l] ?? 0;
+      return s;
+    }
+
+    final list = [..._likeOptions];
+    list.sort((a, b) => score(b.$1).compareTo(score(a.$1)));
+    return list;
+  }
+
+  String get _sortedFor => _range.start < 11.5 ? 'Morgen' : _range.start < 17 ? 'Mittag' : 'Abend';
 
   @override
   void initState() {
@@ -70,42 +169,46 @@ class _TripScreenState extends State<TripScreen> {
 
   bool get _ready => _likes.isNotEmpty || _text.text.trim().isNotEmpty;
 
-  /// Sinnvolle Startzeit: jetzt (nächste halbe Stunde, nachts erst 10 Uhr),
-  /// heute Abend 18 Uhr, morgen 10 Uhr, Wochenende Samstag 11 Uhr.
-  (String, String) _start() {
-    final now = context.store.now;
-    String hhmm(int h, int m) => '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
-    switch (_when) {
-      case 'Heute Abend':
-        return ('heute', now.hour >= 18 ? hhmm(now.hour + (now.minute >= 30 ? 1 : 0), now.minute >= 30 ? 0 : 30) : '18:00');
-      case 'Morgen':
-        return ('morgen', '10:00');
-      case 'Wochenende':
-        return ('am Samstag', '11:00');
-      default:
-        if (now.hour < 7) return ('heute', '10:00');
-        final t = now.add(Duration(minutes: 30 - now.minute % 30));
-        return ('heute', hhmm(t.hour, t.minute));
-    }
-  }
+  String get _day => switch (_when) { 'Morgen' => 'morgen', 'Wochenende' => 'am Samstag', _ => 'heute' };
 
   String _prompt() {
-    final (day, from) = _start();
+    final from = _hhmm(_range.start), to = _hhmm(_range.end);
+    final stops = (_hours / 1.5).round().clamp(2, 6);
+    String fine(String like) {
+      final opts = _fineOptions[like] ?? const [];
+      final yes = [for (final o in opts) if (_fine['$like/$o'] == 1) o];
+      final no = [for (final o in opts) if (_fine['$like/$o'] == -1) o];
+      return [
+        if (yes.isNotEmpty) 'gern: ${yes.join(', ')}',
+        if (no.isNotEmpty) 'lieber nicht: ${no.join(', ')}',
+      ].join('; ');
+    }
+
     return [
-      'Wann: $_when ($day ab $from Uhr).',
-      if (_likes.isNotEmpty) 'Lust auf: ${_likes.join(', ')}.',
+      'Zeitraum: $_day von $from bis $to Uhr (${_dur(_hours)}).',
+      'Unterwegs: $_mode${_mode == 'Zu Fuß' ? ' (kurze Wege, höchstens 15 Min. zwischen Stopps)' : ''}.',
+      if (_likes.isNotEmpty)
+        'Lust auf: ${_likes.map((l) {
+          final f = fine(l);
+          return f.isEmpty ? l : '$l ($f)';
+        }).join(', ')}.',
+      if (_moods.isNotEmpty) 'Stimmung: ${_moods.join(', ')}.',
       'Mit wem: $_with.',
       if (_text.text.trim().isNotEmpty) 'Wunsch: ${_text.text.trim()}.',
-      'Erster Stopp um $from, danach realistische Uhrzeiten in 30-Minuten-Schritten mit Zeit für Wege.',
+      'Etwa $stops Stopps. Erster Stopp um $from, letzter endet spätestens $to, realistische Uhrzeiten in 30-Minuten-Schritten mit Zeit für Wege.',
+      'Genauere Wünsche (gern / lieber nicht) nur an Name und Art des Orts erkennen; passt kein Ort sicher, nimm einen gut bewerteten, der nicht widerspricht.',
     ].join(' ');
   }
+
+  /// Kategorien, die der Plan bevorzugt (aus der gewählten Lust).
+  Set<String> get _focus => {for (final l in _likes) ...?_likeCats[l]};
 
   Future<void> _run() async {
     FocusScope.of(context).unfocus();
     setState(() => _phase = _Phase.loading);
     final prompt = widget.prompt != null && _plan == null && _likes.isEmpty ? widget.prompt!.trim() : _prompt();
     try {
-      final plan = await context.store.planTrip(prompt, km: _km);
+      final plan = await context.store.planTrip(prompt, km: _km, focus: _focus, from: _range.start, to: _range.end);
       if (mounted) {
         setState(() {
           _plan = plan;
@@ -136,9 +239,135 @@ class _TripScreenState extends State<TripScreen> {
 
   // ------------------------------------------------------------ Auswahl
 
-  Widget _section(String title) => Padding(
+  Widget _section(String title, {String? note}) => Padding(
         padding: const EdgeInsets.fromLTRB(0, 22, 0, 10),
-        child: Text(title, style: LoclType.heading.copyWith(fontSize: 18)),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          Expanded(child: Text(title, style: LoclType.heading.copyWith(fontSize: 18))),
+          if (note != null) Text(note, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700)),
+        ]),
+      );
+
+  BoxDecoration get _cardBox =>
+      BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: LoclColors.line));
+
+  /// Von–bis mit Schieber plus Schnellwahl (Belal 15.12.).
+  Widget _timeCard() {
+    final quick = [
+      ('2 Std.', () => RangeValues(_range.start, (_range.start + 2).clamp(0, 26).toDouble())),
+      ('4 Std.', () => RangeValues(_range.start, (_range.start + 4).clamp(0, 26).toDouble())),
+      ('Bis abends', () => RangeValues(_range.start, _range.start < 19 ? 20 : (_range.start + 2).clamp(0, 26).toDouble())),
+      ('Open End', () => RangeValues(_range.start, 26)),
+    ];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: _cardBox,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text('${_hhmm(_range.start)} – ${_range.end >= 26 ? 'open end' : _hhmm(_range.end)}',
+                style: LoclType.heading.copyWith(fontSize: 22)),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+            decoration: BoxDecoration(color: LoclColors.pink.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(999)),
+            child: Text(_dur(_hours), style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w800, color: LoclColors.pink)),
+          ),
+        ]),
+        SliderTheme(
+          data: SliderTheme.of(context).copyWith(
+            activeTrackColor: LoclColors.pink,
+            inactiveTrackColor: LoclColors.lilac,
+            thumbColor: LoclColors.pureWhite,
+            overlayColor: LoclColors.pink.withValues(alpha: 0.12),
+            trackHeight: 5,
+            rangeThumbShape: const RoundRangeSliderThumbShape(enabledThumbRadius: 11, elevation: 2),
+            showValueIndicator: ShowValueIndicator.never,
+          ),
+          child: RangeSlider(
+            values: _range,
+            min: 7,
+            max: 26,
+            divisions: 38,
+            semanticFormatterCallback: (v) => _hhmm(v),
+            onChanged: (v) {
+              if (v.end - v.start < 1) return;
+              setState(() => _range = v);
+            },
+          ),
+        ),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final (l, f) in quick)
+            _Chip(label: l, small: true, selected: _range == f(), onTap: () => setState(() => _range = f())),
+        ]),
+      ]),
+    );
+  }
+
+  Widget _modeBar() => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(16)),
+        child: Row(children: [
+          for (final (l, i) in _modes)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: _mode == l,
+                label: l,
+                excludeSemantics: true,
+                child: Pressable(
+                  onTap: () => setState(() => _mode = l),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: _mode == l ? LoclColors.card : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: _mode == l && !LoclColors.dark ? const [BoxShadow(color: Color(0x14000000), blurRadius: 6, offset: Offset(0, 2))] : null,
+                    ),
+                    child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      DaleIcon(i, size: 18, color: LoclColors.ink),
+                      const SizedBox(width: 6),
+                      Text(l, style: LoclType.textStrong.copyWith(fontSize: 14)),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      );
+
+  /// Was genau? Einmal tippen = will ich, zweimal = lieber nicht, dreimal = egal.
+  Widget _fineCard(String like) => Container(
+        margin: const EdgeInsets.only(top: 10),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+        decoration: _cardBox,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${like.toUpperCase()} · WAS GENAU?',
+              style: LoclType.meta.copyWith(fontSize: 11.5, fontWeight: FontWeight.w800, letterSpacing: 0.4)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 7, runSpacing: 7, children: [
+            for (final o in _fineOptions[like]!)
+              _Chip(
+                label: o,
+                small: true,
+                selected: _fine['$like/$o'] == 1,
+                excluded: _fine['$like/$o'] == -1,
+                onTap: () => setState(() {
+                  final k = '$like/$o';
+                  final v = _fine[k] ?? 0;
+                  if (v == 0) {
+                    _fine[k] = 1;
+                  } else if (v == 1) {
+                    _fine[k] = -1;
+                  } else {
+                    _fine.remove(k);
+                  }
+                }),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          Text('Einmal tippen = will ich · zweimal = lieber nicht', style: LoclType.meta.copyWith(fontSize: 11.5)),
+        ]),
       );
 
   Widget _pick() {
@@ -152,15 +381,25 @@ class _TripScreenState extends State<TripScreen> {
             const SizedBox(height: 14),
             Text('Plan mir den Tag', style: LoclType.title.copyWith(fontSize: 34)),
             const SizedBox(height: 6),
-            Text('Wähl aus, worauf du Lust hast. dale plant dir den Tag mit Spots in deiner Nähe.',
+            Text('Tipp nur an, was du ändern willst. dale plant dir den Tag mit gut bewerteten Spots.',
                 style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.grey)),
             _section('Wann?'),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final (l, i) in _whens) _Chip(label: l, icon: i, selected: _when == l, onTap: () => setState(() => _when = l)),
+              for (final (l, i) in _whens)
+                _Chip(label: l, icon: i, selected: _when == l, onTap: () => setState(() {
+                      _when = l;
+                      _range = _defaultRange(l);
+                    })),
             ]),
-            _section('Worauf hast du Lust?'),
+            const SizedBox(height: 10),
+            _timeCard(),
+            _section('Wie unterwegs?', note: 'bestimmt den Umkreis'),
+            _modeBar(),
+            const SizedBox(height: 8),
+            Text(_modeHint, style: LoclType.meta.copyWith(fontSize: 13)),
+            _section('Worauf hast du Lust?', note: 'vorsortiert für $_sortedFor'),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final (l, i) in _likeOptions)
+              for (final (l, i) in _sortedLikes)
                 _Chip(
                   label: l,
                   icon: i,
@@ -168,9 +407,17 @@ class _TripScreenState extends State<TripScreen> {
                   onTap: () => setState(() => _likes.contains(l) ? _likes.remove(l) : _likes.add(l)),
                 ),
             ]),
-            _section('Wo?'),
+            for (final (l, _) in _sortedLikes)
+              if (_likes.contains(l) && _fineOptions[l] != null) _fineCard(l),
+            _section('Stimmung'),
             Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final (l, km, i) in _radii) _Chip(label: l, icon: i, selected: _km == km, onTap: () => setState(() => _km = km)),
+              for (final m in _moodOptions)
+                _Chip(
+                  label: m,
+                  small: true,
+                  selected: _moods.contains(m),
+                  onTap: () => setState(() => _moods.contains(m) ? _moods.remove(m) : _moods.add(m)),
+                ),
             ]),
             _section('Mit wem?'),
             Wrap(spacing: 8, runSpacing: 8, children: [
@@ -342,7 +589,7 @@ class _TripScreenState extends State<TripScreen> {
             Text(plan.title, style: LoclType.title.copyWith(fontSize: 34, height: 1.05)),
             const SizedBox(height: 8),
             Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final t in [_when, ..._likes, _with, _radii.firstWhere((r) => r.$2 == _km).$1.split(' · ').last])
+              for (final t in ['${_hhmm(_range.start)}–${_range.end >= 26 ? 'open end' : _hhmm(_range.end)}', ..._likes, _mode, _with])
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(999), border: Border.all(color: LoclColors.line)),
@@ -499,39 +746,50 @@ class _TripScreenState extends State<TripScreen> {
   }
 }
 
-/// Auswahl-Chip mit Symbol wie die Filter im Home.
+/// Auswahl-Chip mit Symbol wie die Filter im Home. [excluded]: rot
+/// durchgestrichen für "lieber nicht".
 class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.icon, required this.selected, required this.onTap});
+  const _Chip({required this.label, this.icon, required this.selected, required this.onTap, this.small = false, this.excluded = false});
   final String label;
-  final IconData icon;
+  final IconData? icon;
   final bool selected;
+  final bool excluded;
+  final bool small;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-        button: true,
-        selected: selected,
-        label: label,
-        excludeSemantics: true,
-        child: Pressable(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            height: 42,
-            padding: const EdgeInsets.fromLTRB(10, 0, 14, 0),
-            decoration: BoxDecoration(
-              color: selected ? const Color(0xFF111111) : LoclColors.white,
-              borderRadius: BorderRadius.circular(21),
-              border: Border.all(color: selected ? const Color(0xFF111111) : LoclColors.line),
-            ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              DaleIcon(icon, size: 20, color: selected ? Colors.white : LoclColors.ink),
-              const SizedBox(width: 6),
-              Text(label, style: LoclType.textStrong.copyWith(fontSize: 14, color: selected ? Colors.white : LoclColors.ink)),
-            ]),
+  Widget build(BuildContext context) {
+    final fg = selected ? Colors.white : excluded ? LoclColors.pink : LoclColors.ink;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: excluded ? '$label, lieber nicht' : label,
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          height: small ? 34 : 42,
+          padding: EdgeInsets.fromLTRB(icon == null ? 13 : 10, 0, small ? 12 : 14, 0),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFF111111) : LoclColors.white,
+            borderRadius: BorderRadius.circular(21),
+            border: Border.all(color: selected ? const Color(0xFF111111) : excluded ? LoclColors.pink : LoclColors.line),
           ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (icon != null) ...[DaleIcon(icon!, size: 20, color: fg), const SizedBox(width: 6)],
+            Text(label,
+                style: LoclType.textStrong.copyWith(
+                  fontSize: small ? 13 : 14,
+                  color: fg,
+                  decoration: excluded ? TextDecoration.lineThrough : null,
+                  decorationColor: LoclColors.pink,
+                )),
+          ]),
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// Lade-Bildschirm über alles, bis der ganze Plan da ist.
