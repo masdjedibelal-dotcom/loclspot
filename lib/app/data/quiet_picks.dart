@@ -76,6 +76,22 @@ const _stageTypes = {'comedy_club', 'performing_arts_theater', 'movie_theater', 
 
 bool _isStage(LoclSpot s) => _stageTypes.contains(s.info?.type);
 
+/// Parks, Plätze und Sehenswürdigkeiten (Belal 15.12.: "wir sind kein
+/// Touristenführer"): Essen, Drinks und Aktivitäten sind spannender, vor
+/// allem im Winter (November bis März). Biergärten, Bäder, Eisbahn,
+/// Aussichtsturm, Museen und Bühnen zählen nicht dazu.
+bool isSightseeing(LoclSpot s) {
+  final t = s.info?.type ?? '';
+  if (s.category == 'outdoor') return !const {'beer_garden', 'observation_deck', 'ice_skating_rink', 'swimming_pool', 'zoo', 'botanical_garden'}.contains(t);
+  return const {'tourist_attraction', 'church', 'monument', 'historical_landmark', 'historical_place', 'cultural_landmark', 'plaza', 'castle'}.contains(t);
+}
+
+double sightseeingWeight(LoclSpot s, DateTime now) {
+  if (!isSightseeing(s)) return 0;
+  final winter = now.month >= 11 || now.month <= 3;
+  return winter ? -2 : -0.75;
+}
+
 /// Wie gut eine Art zur Tageszeit passt (-2 … +2). Morgens Kaffee und
 /// Frühstück, mittags Essen und Draußen, nachmittags Kultur und Parks,
 /// abends Bars und Live-Musik.
@@ -175,6 +191,7 @@ bool openFor(LoclSpot s, DateTime now, {int minutes = 60}) => (openMinutesLeft(s
 /// (fame 0 fällt raus). Sonstiges ("other") nie.
 bool isGoodPlace(LoclSpot s) {
   if (s.category == 'other') return false;
+  if (s.isTop) return true;
   final r = s.info?.rating;
   final v = s.info?.ratingCount ?? 0;
   if (r == null || r < 4.3 || v < 100) return false;
@@ -194,7 +211,7 @@ List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now,
     {int max = 10, Set<String> skip = const {}, Weather? weather, double Function(LoclSpot)? base, bool allowLook = false}) {
   final slot = daySlot(now);
   // Tageszeit und Wetter zusammen (Belal 14.12.: nicht nur Zeit, auch Wetter).
-  double fit(LoclSpot s) => slotWeight(s, slot) + weatherWeight(s, weather);
+  double fit(LoclSpot s) => slotWeight(s, slot) + weatherWeight(s, weather) + sightseeingWeight(s, now);
   double score(LoclSpot s) {
     final left = openMinutesLeft(s, now) ?? 0;
     return (base ?? destinationScore)(s) + fit(s) * 2 - (left < 120 ? 3 : 0);
@@ -219,7 +236,9 @@ List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now,
   // Kategorien nach Passung zur Uhrzeit, dann nach ihrem besten Ort.
   double kindFit(String k) => byKind[k]!.isEmpty ? -99 : fit(byKind[k]!.first) * 10 + score(byKind[k]!.first);
   final kinds = byKind.keys.toList()..sort((a, b) => kindFit(b).compareTo(kindFit(a)));
-  final take = {for (final k in kinds) k: fit(byKind[k]!.first) >= 1.5 ? 2 : 1};
+  // Passt eine Art gerade kaum (Park im Winter, Kirche am Abend), bekommt sie
+  // keinen festen Platz und füllt nur noch auf.
+  final take = {for (final k in kinds) k: fit(byKind[k]!.first) >= 1.5 ? 2 : fit(byKind[k]!.first) < -1 ? 0 : 1};
   // Reihum: erst der Beste jeder Kategorie, dann der Zweite der passenden.
   final out = <LoclSpot>[];
   for (var round = 0; round < 2; round++) {

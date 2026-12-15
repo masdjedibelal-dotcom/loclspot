@@ -20,6 +20,8 @@ abstract class LoclApi {
   /// Nur aus unserer Datenbank, ohne Google-Abgleich (schnell, für den Start).
   Future<List<LoclSpot>> spotsInBox(double lat, double lng, {int radius = 1500});
   Future<List<LoclSpot>> spotsByIds(List<String> ids);
+  /// Von Hand gewählte Top Spots: (spot_id, Rang, Kategorie).
+  Future<List<(String, int, String)>> topSpots();
   /// Bekannte Spots aus der eigenen Datenbank im Umkreis (ohne Google-Kosten).
   Future<List<LoclSpot>> spotsInArea(double lat, double lng, double km);
   Future<Map<String, PlaceInfo>> placeCards(List<String> placeIds);
@@ -372,6 +374,12 @@ class SupabaseLoclApi implements LoclApi {
         .order('fame', ascending: false)
         .limit(600);
     return [for (final r in _rows(data)) LoclSpot.fromJson(r)];
+  }
+
+  @override
+  Future<List<(String, int, String)>> topSpots() async {
+    final data = await _db.from('top_spots').select('spot_id, rank, category');
+    return [for (final r in _rows(data)) ('${r['spot_id']}', (r['rank'] as num).toInt(), '${r['category']}')];
   }
 
   @override
