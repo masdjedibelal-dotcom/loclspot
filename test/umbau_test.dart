@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mingalive/app/widgets/today_parts.dart';
+import 'package:mingalive/app/widgets/spot_map.dart';
 import 'package:mingalive/app/data/live_now.dart';
 import 'package:mingalive/app/data/share_links.dart';
 import 'package:mingalive/app/data/locl_store.dart';
@@ -79,27 +81,49 @@ void main() {
     });
   });
 
-  testWidgets('Home: ohne Überschriften, Kopf zeigt Ort; Schalter öffnet Karte', (tester) async {
+  testWidgets('Home: Karte mit Blatt, Lust-Leiste oben, kein Umschalter', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
+    // Belal 15.12.: nur noch Karte und Blatt. Keine Momente-Reihe, kein
+    // Feed/Karte-Schalter, keine Mini-Karte, keine Abschnitts-Blöcke.
+    expect(find.byType(SpotMap), findsOneWidget);
+    expect(find.byType(ViewSwitch), findsNothing);
+    expect(find.byType(PlanDayStrip), findsNothing);
     expect(find.text('Momente'), findsNothing);
-    expect(find.text('Wo ist was los?'), findsNothing);
-    // Wenig los (Testdaten): Kopf "Heute in", Plan mir den Tag als schmale Zeile.
-    expect(find.textContaining('los hier in').evaluate().isNotEmpty || find.text('Heute in').evaluate().isNotEmpty, isTrue);
-    if (find.text('Heute in').evaluate().isNotEmpty) expect(find.byType(PlanDayStrip), findsOneWidget);
-    // Filter gibt es im Feed nicht mehr, nur auf der großen Karte.
-    expect(find.text('Für dich'), findsNothing);
-    await tester.scrollUntilVisible(find.text('Aktivitäten'), 300, scrollable: find.byType(Scrollable).first);
-    expect(find.text('Was kannst du machen?'), findsNothing);
-    // Kein Events-Abschnitt mehr auf Home.
-    expect(find.text('Events'), findsNothing);
-    await tester.drag(find.byType(Scrollable).first, const Offset(0, 4000));
+    expect(find.text('Gerade offen und gut'), findsNothing);
+    // Aktion 1: Lust-Feld und Leiste mit "Tag planen" und Stimmungen.
+    expect(find.text('Worauf hast du Lust?'), findsOneWidget);
+    expect(find.text('Tag planen'), findsOneWidget);
+    expect(find.text('Draußen'), findsOneWidget);
+    // Blatt: Überschrift und mindestens eine Karte mit genau einem Knopf.
+    expect(find.textContaining('Heute in'), findsOneWidget);
+    expect(find.byType(TodayCard), findsWidgets);
+    final first = find.byType(TodayCard).first;
+    final buttons = find.descendant(of: first, matching: find.text('Wer kommt mit?')).evaluate().length +
+        find.descendant(of: first, matching: find.text('Bin dabei')).evaluate().length;
+    expect(buttons, 1);
+    // Hochziehen zeigt die ganze Liste, höchstens 8 Karten.
+    final before = find.byType(TodayCard).evaluate().length;
+    await tester.tap(find.textContaining('Heute in'));
     await settle(tester);
-    await tester.tap(find.bySemanticsLabel('Karte').first);
-    await settle(tester);
-    expect(find.text('Alle Aktivitäten'), findsNothing);
+    expect(find.byType(TodayCard).evaluate().length, greaterThanOrEqualTo(before));
     expect(tester.takeException(), isNull);
+  });
+
+  test('Heute-Liste: Aktivitäten zuerst, jeder Ort einmal, höchstens 8', () {
+    LoclSpot sp(int i) => LoclSpot(id: 's$i', placeId: 'p$i', category: 'cafe', lat: 48.1, lng: 11.5);
+    final spots = [for (var i = 0; i < 12; i++) sp(i)];
+    final now = DateTime(2026, 12, 15, 15);
+    final m = LoclMeetup(id: 'm', host: const LoclPerson(id: 'x', name: 'Max'), spotId: 's0', activity: 'Bouldern', startsAt: now);
+    final e = LoclEvent(id: 'e', spotId: 's1', title: 'Markt', start: now);
+    final list = todayEntries(meetups: [m], events: [(e, spots[1])], spots: spots, spotOf: (id) => spots.firstWhere((s) => s.id == id));
+    expect(list.length, 8);
+    expect(list.first.meetup?.id, 'm');
+    expect(list[1].event?.id, 'e');
+    // s0 (Aktivität) und s1 (Event) tauchen nicht noch mal als Top Spot auf.
+    expect(list.where((x) => x.spot?.id == 's0').length, 1);
+    expect(list.where((x) => x.spot?.id == 's1').length, 1);
   });
 
   testWidgets('Glocke zeigt nur Mitteilungen', (tester) async {
@@ -212,11 +236,11 @@ void main() {
     store.meetups = [
       LoclMeetup(id: 'm', host: const LoclPerson(id: 'x', name: 'Max'), spotId: 'sx', activity: 'Bouldern', note: 'Bouldern für Anfänger', startsAt: store.now.add(const Duration(minutes: 40)))
     ];
-    final ctx = tester.element(find.byType(LiveTicker).first);
+    final ctx = tester.element(find.byType(LustBar).first);
     showPlaceSheet(ctx, s, onOpen: () => opened = true);
     await settle(tester);
     expect(find.text('Boulderwelt'), findsWidgets);
-    expect(find.text('Bin dabei'), findsOneWidget);
+    expect(find.text('Bin dabei'), findsWidgets);
     expect(find.text('Details'), findsOneWidget);
     await tester.tap(find.text('Details'));
     await settle(tester);
@@ -230,7 +254,7 @@ void main() {
     final m = LoclMeetup(id: 'm2', host: const LoclPerson(id: 'x', name: 'Max'), activity: 'Tennis', note: 'Wer spielt Tennis?', spotsNeeded: 3, startsAt: store.now.add(const Duration(hours: 2)));
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    showMeetup(tester.element(find.byType(LiveTicker).first), m);
+    showMeetup(tester.element(find.byType(LustBar).first), m);
     await settle(tester);
     expect(find.text('Wer spielt Tennis?'), findsOneWidget);
     // K10: Symbolzeile statt Wann/Wo/Plätze-Kästen, K9: Chat mit Schloss.
