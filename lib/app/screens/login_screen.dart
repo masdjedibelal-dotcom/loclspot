@@ -40,8 +40,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: _PopWord()),
                 ])),
               ),
-              const SizedBox(height: 12),
-              Text('Sieh, was um dich los ist. Mach mit oder starte was, mit Freunden oder neuen Leuten.',
+              const SizedBox(height: 10),
+              // Belal 15.12.: der Kern von dale, direkt unter dem Motto.
+              Text('Online finden, offline erleben.', style: LoclType.textStrong.copyWith(fontSize: 17)),
+              const SizedBox(height: 6),
+              Text('dale zeigt dir, was um dich herum los ist, und bringt dich mit Leuten zusammen, um es gemeinsam zu erleben.',
                   style: LoclType.text.copyWith(color: LoclColors.grey, height: 1.4)),
               const SizedBox(height: 20),
               LoginOptions(onDone: widget.onDone),

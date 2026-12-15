@@ -1,5 +1,5 @@
 [
-  {"id":"01-home","bg":"#FFD6E4","icon":"place","kicker":"dale","title":"Einfach wieder<br><em>was erleben.</em>","sub":"Sieh, was um dich los ist.","raw":"01-home.png","hint":"Home mit Karte und Aktivitäten"},
+  {"id":"01-home","bg":"#FFD6E4","icon":"place","kicker":"dale","title":"Einfach wieder<br><em>was erleben.</em>","sub":"Online finden, offline erleben.","raw":"01-home.png","hint":"Home mit Karte und Aktivitäten"},
   {"id":"02-aktivitaet","bg":"#FFF0C2","icon":"activity","title":"Mach mit<br>oder <em>starte was.</em>","sub":"Spieleabend, Laufrunde, Biergarten: ein Tipp auf „Bin dabei“.","raw":"02-aktivitaet.png","hint":"Aktivität mit Teilnehmern"},
   {"id":"03-leute","bg":"#D9F7EC","icon":"friends","title":"Mit Freunden<br>oder <em>neuen Leuten.</em>","sub":"Du siehst vorher, wer kommt.","raw":"03-chat.png","hint":"Aktivitäts-Chat"},
   {"id":"04-gruppen","bg":"#E6DEFF","icon":"groups","title":"Gruppen für das,<br><em>was du magst.</em>","sub":"Padel, Brettspiele, Neu in der Stadt und mehr.","raw":"04-gruppe.png","hint":"Eine Gruppe"},

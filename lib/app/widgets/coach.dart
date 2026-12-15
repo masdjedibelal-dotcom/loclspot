@@ -77,10 +77,10 @@ class Tour {
   static bool showInTests = false;
 
   static const steps = [
-    TourStep('map', 'Sieh, was um dich los ist', 'Auf der Karte siehst du, wo gerade was los ist und wo deine Freunde sind.', pill: true),
+    TourStep('map', 'Finde, was um dich los ist', 'Auf der Karte siehst du, wo gerade was los ist und wo deine Freunde sind.', pill: true),
     TourStep('post', 'Zeig, was los ist', 'Ein Foto von da, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.'),
     TourStep('tabs', 'Entdecken', 'Top Spots, Events und „Plan mir den Tag“, wenn du nicht weißt, wohin.', slot: 1, slots: 5),
-    TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine.', slot: 3, slots: 5),
+    TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine, und dann trefft ihr euch draußen.', slot: 3, slots: 5),
   ];
 
   static Rect? _rectOf(TourStep s) {
