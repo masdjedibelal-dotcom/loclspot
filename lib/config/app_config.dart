@@ -6,9 +6,11 @@ class AppConfig {
   static const bool emailCodeLogin = bool.fromEnvironment('EMAIL_CODE_LOGIN');
 
   /// Website mit Datenschutz, Impressum, Nutzungsbedingungen und Community-Regeln.
-  /// Netlify (Belal 13.12.); eigene Domain später per Repo-Variable APP_LINK_DOMAIN.
-  static const String legalBaseUrl = String.fromEnvironment('LEGAL_BASE_URL', defaultValue: 'https://dale-muenchen.netlify.app');
-  static const String supportEmail = String.fromEnvironment('SUPPORT_EMAIL', defaultValue: 'hallo@dale.app');
+  /// Eigene Domain daleapp.de (15.12., Netlify-Projekt dale-muenchen). CI setzt
+  /// LEGAL_BASE_URL aus der Repo-Variable APP_LINK_DOMAIN, das hier ist der Standard.
+  static const String legalBaseUrl = String.fromEnvironment('LEGAL_BASE_URL', defaultValue: 'https://daleapp.de');
+  /// Eingehende Mails landen über Resend im Admin-Dashboard (Postfach).
+  static const String supportEmail = String.fromEnvironment('SUPPORT_EMAIL', defaultValue: 'hallo@daleapp.de');
 
   static const String _oauthRedirectScheme = 'com.masdjedi.loclspots';
   static const String _oauthRedirectHost = 'login-callback';

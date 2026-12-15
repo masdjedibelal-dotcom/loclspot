@@ -4,7 +4,7 @@ import { cpSync, readFileSync, writeFileSync, readdirSync, statSync, rmSync } fr
 import { join } from "node:path";
 
 const site = (process.env.SITE_URL || process.env.URL || "https://dale.example").replace(/\/$/, "");
-const support = process.env.SUPPORT_EMAIL || "hallo@dale.example";
+const support = process.env.SUPPORT_EMAIL || "hallo@daleapp.de";
 const parts = Object.fromEntries(["head", "header", "footer"].map((n) => [n, readFileSync(`partials/${n}.html`, "utf8")]));
 
 rmSync("dist", { recursive: true, force: true });

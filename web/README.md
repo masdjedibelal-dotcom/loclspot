@@ -14,7 +14,7 @@ Landingpage, Teilen-Seiten und Rechtstexte für dale.
 ## Einrichten in Netlify
 1. *Add new site → Import from Git →* Repo `loclspot`, Branch `main`.
 2. **Base directory:** `web` (Rest kommt aus `netlify.toml`).
-3. Optional unter *Environment variables:* `SUPPORT_EMAIL` (sonst `hallo@dale.example`).
+3. Optional unter *Environment variables:* `SUPPORT_EMAIL` (sonst `hallo@daleapp.de`).
    `SUPABASE_URL` / `SUPABASE_ANON_KEY` nur, falls sich das Supabase-Projekt ändert.
 4. Domain kaufen/verbinden. Netlify setzt `URL` automatisch, danach einmal neu deployen.
 5. Forms: *Site configuration → Forms → Enable form detection*, Benachrichtigung per Mail einstellen.
