@@ -22,6 +22,7 @@ void main() {
     }
     store = LoclStore(api: api, locator: () async => (48.1374, 11.5755), clock: () => DateTime(2026, 12, 10, 12));
     await store.load();
+    await store.cityTopRun;
     await store.loadArea(5);
     await store.ensureInfo(store.spotsWithin(99));
   });

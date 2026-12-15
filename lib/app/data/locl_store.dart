@@ -575,6 +575,9 @@ class LoclStore extends ChangeNotifier {
   /// die bei OSM-Orten nur geschätzt sind). Rang 1 bekommt am meisten.
   double _topBoost(LoclSpot s) => s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0;
 
+  /// Letzter Lauf von [loadCityTop] aus [load] (Tests warten darauf).
+  Future<void>? cityTopRun;
+
   Future<void> loadCityTop() async {
     await loadTopSpots();
     try {
@@ -1005,7 +1008,7 @@ class LoclStore extends ChangeNotifier {
       _loadLive(),
       loadMeetups(),
     ]);
-    unawaited(loadCityTop());
+    unawaited(cityTopRun = loadCityTop());
     notifyListeners();
     unawaited(HomeWidgetSync.push(this));
     unawaited(PushService.touch());
