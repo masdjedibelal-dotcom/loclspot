@@ -373,7 +373,7 @@ class LoclStore extends ChangeNotifier {
       }
       // Genug Namen laden, damit die Karte 8-12 Orte zeigen kann.
       spots.sort((a, b) => distanceKm(la, ln, a.lat ?? la, a.lng ?? ln).compareTo(distanceKm(la, ln, b.lat ?? la, b.lng ?? ln)));
-      await ensureInfo(spots.take(60).toList());
+      await ensureInfo(spots.take(20).toList(), prefetch: true);
       notifyListeners();
     } catch (e) {
       debugPrint('LoclStore.exploreArea: $e');
@@ -406,7 +406,7 @@ class LoclStore extends ChangeNotifier {
           };
       double d(LoclSpot s) => distanceKm(la, ln, s.lat!, s.lng!);
       box.sort((a, b) => kind(a) != kind(b) ? kind(a).compareTo(kind(b)) : d(a).compareTo(d(b)));
-      await ensureInfo(box.take(40).toList());
+      await ensureInfo(box.take(24).toList(), max: 24);
       // Titelbilder der besten (die Karte zeigt ruhige Orte nur mit Foto).
       final best = box.where((s) => s.hasName && !s.isJunk && !s.needsLife).toList()
         ..sort((a, b) => destinationScore(b).compareTo(destinationScore(a)));
@@ -465,7 +465,7 @@ class LoclStore extends ChangeNotifier {
           };
       pool.sort((a, b) => (daleScore(b) + season(b)).compareTo(daleScore(a) + season(a)));
       cityTop = pool.take(30).toList();
-      await ensureInfo(cityTop.take(20).toList());
+      await ensureInfo(cityTop.take(12).toList(), prefetch: true);
     } catch (e) {
       debugPrint('LoclStore.loadCityTop: $e');
     }
@@ -836,7 +836,7 @@ class LoclStore extends ChangeNotifier {
     // Google-Kosten (Belal 14.12.): beim Start nur die 30 nächsten Spots, der
     // Rest kommt beim Scrollen oder auf der Karte.
     await Future.wait([
-      ensureInfo(spots.take(30).toList()).then(
+      ensureInfo(spots.take(20).toList(), prefetch: true).then(
             // Titelbilder der nächsten Orte gleich mitladen (kein Nachspringen).
             (_) => ensureCovers(spots.where((s) => s.hasName).take(12).toList()).timeout(const Duration(seconds: 4), onTimeout: () {}),
           ),
@@ -1067,7 +1067,7 @@ class LoclStore extends ChangeNotifier {
       }
     }
     final out = [for (final id in ids) if (_spots[id] != null && !_spots[id]!.isBlocked) _spots[id]!];
-    await ensureInfo(out);
+    await ensureInfo(out, max: 60);
     return out;
   }
 
@@ -1075,25 +1075,42 @@ class LoclStore extends ChangeNotifier {
   /// Jeder Ort wird pro Sitzung nur einmal bei Google abgefragt (13.12.:
   /// wiederholte Abfragen für dieselben Orte rissen das Tageslimit). Nach
   /// einem Fehler 5 Minuten Pause, dann erneut.
+  ///
+  /// Google-Kosten (15.12.: 7.661 Ortsabfragen an einem Tag bei 3 Konten):
+  /// Jede Ortsabfrage kostet ca. 2 Cent, und Google erlaubt nicht, Namen
+  /// oder Bewertungen auf dem Gerät zu speichern (nur place_id und lat/lng).
+  /// Darum: höchstens [max] Orte pro Aufruf, und Vorab-Ladungen ([prefetch],
+  /// also Orte, die gerade niemand sieht) haben pro Sitzung ein festes
+  /// Kontingent. Was auf dem Schirm steht (Pins, Kacheln, geöffnete Seiten),
+  /// lädt weiter immer.
+  static const infoPrefetchBudget = 120;
   final Set<String> _infoAsked = {};
+  int _infoPrefetched = 0;
   DateTime? _infoPauseUntil;
 
-  Future<void> ensureInfo(List<LoclSpot> spots) async {
+  /// Wie viele Orte diese Sitzung schon bei Google abgefragt hat (Debug/Tests).
+  int get infoRequested => _infoAsked.length;
+
+  Future<void> ensureInfo(List<LoclSpot> spots, {int max = 30, bool prefetch = false}) async {
     // Ohne Login liefert place-details 401: dann nichts merken, nicht pausieren.
     if (!signedIn) return;
     if (_infoPauseUntil != null && DateTime.now().isBefore(_infoPauseUntil!)) return;
+    for (final s in spots) {
+      if (s.info == null && _info[s.placeId] != null) s.info = _info[s.placeId];
+    }
+    var take = max;
+    if (prefetch) take = math.min(take, infoPrefetchBudget - _infoPrefetched);
+    if (take <= 0) return;
     final missing = spots
         .where((s) => s.info == null && _info[s.placeId] == null)
         .map((s) => s.placeId)
         .where((id) => !_infoAsked.contains(id))
         .toSet()
-        .take(80)
+        .take(take)
         .toList();
-    for (final s in spots) {
-      if (s.info == null && _info[s.placeId] != null) s.info = _info[s.placeId];
-    }
     if (missing.isEmpty) return;
     _infoAsked.addAll(missing);
+    if (prefetch) _infoPrefetched += missing.length;
     try {
       final cards = await api.placeCards(missing);
       _info.addAll(cards);
@@ -1103,6 +1120,7 @@ class LoclStore extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       _infoAsked.removeAll(missing);
+      if (prefetch) _infoPrefetched -= missing.length;
       _infoPauseUntil = DateTime.now().add(const Duration(minutes: 5));
       debugPrint('LoclStore.ensureInfo: $e');
     }
@@ -1152,7 +1170,8 @@ class LoclStore extends ChangeNotifier {
       final info = await api.placeFull(s.placeId);
       if (info != null) {
         _fullInfo[s.placeId] = info;
-        s.info = info;
+        // OSM-Name und -Art bleiben (Karte/Pins zeigen keine Google-Inhalte).
+        if (s.info?.fromOsm != true) s.info = info;
         notifyListeners();
       }
       return info;

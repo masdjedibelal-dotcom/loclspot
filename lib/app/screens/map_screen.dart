@@ -43,7 +43,7 @@ class _MapScreenState extends State<MapScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final store = context.store;
-      store.ensureInfo(store.nearby.take(40).toList());
+      store.ensureInfo(store.nearby.take(20).toList(), prefetch: true);
     });
   }
 

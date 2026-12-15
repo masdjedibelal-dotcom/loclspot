@@ -246,7 +246,8 @@ class SupabaseLoclApi implements LoclApi {
   SupabaseLoclApi([SupabaseClient? client]) : _db = client ?? Supabase.instance.client;
   final SupabaseClient _db;
 
-  static const _spotCols = 'id, google_place_id, category, lat, lng, hidden';
+  static const _spotCols =
+      'id, google_place_id, category, lat, lng, hidden, name, kind, kind_label, address, district, opening_hours, website, fame, chain';
   static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo, interests, figure';
   static const _eventCols =
       'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(status)';
@@ -338,6 +339,7 @@ class SupabaseLoclApi implements LoclApi {
         .gte('lat', lat - b.dLat).lte('lat', lat + b.dLat)
         .gte('lng', lng - b.dLng).lte('lng', lng + b.dLng)
         .eq('hidden', false)
+        .order('fame', ascending: false)
         .limit(200);
     return [for (final r in _rows(data)) LoclSpot.fromJson(r)];
   }
@@ -348,6 +350,7 @@ class SupabaseLoclApi implements LoclApi {
     final data = await _db.from('spots').select(_spotCols)
         .gte('lat', lat - dLat).lte('lat', lat + dLat)
         .gte('lng', lng - dLng).lte('lng', lng + dLng)
+        .order('fame', ascending: false)
         .limit(600);
     return [for (final r in _rows(data)) LoclSpot.fromJson(r)];
   }

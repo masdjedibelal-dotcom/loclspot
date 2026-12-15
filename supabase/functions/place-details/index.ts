@@ -1,5 +1,10 @@
 // Lädt Spot-Details live aus der Google Places API (New). Nichts davon wird gespeichert.
-// Body: {"ids": ["<google_place_id>", ...], "level": "card" | "full"}
+// Body: {"ids": ["<google_place_id>" | "spot:<spot-uuid>", ...], "level": "card" | "cover" | "full"}
+// Seit 15.12. kommen Namen/Art/Öffnungszeiten aus OpenStreetMap (spots.name usw.).
+// Spots aus OSM haben anfangs keine google_place_id: die App schickt dann
+// "spot:<uuid>", und wir suchen die Google-ID einmalig über die kostenlose
+// Text Search (nur IDs) mit dem OSM-Namen und speichern sie (place_id darf
+// gespeichert werden).
 //  - card: Name, Art, Kurzadresse (Pro-SKU), bis zu 20 IDs pro Aufruf
 //  - full: zusätzlich Bewertung, Öffnungszeiten, Links und bis zu 3 Fotos (1 ID)
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -54,12 +59,39 @@ Deno.serve(async (req) => {
   }
   const photosOff = level !== "ok";
   const ids = (Array.isArray(body.ids) ? body.ids : [])
-    .filter((x): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{10,300}$/.test(x))
+    .filter((x): x is string => typeof x === "string" && /^([A-Za-z0-9_-]{10,300}|spot:[0-9a-f-]{36})$/.test(x))
     .slice(0, full ? 1 : cover ? 12 : 20);
   if (!ids.length) return Response.json({ places: [] }, { headers: cors });
 
+  // OSM-Spots: Google-ID nachschlagen (Text Search, nur IDs = kostenlos).
+  const googleId = new Map<string, string>();
+  const spotIds = ids.filter((x) => x.startsWith("spot:")).map((x) => x.slice(5));
+  if (spotIds.length) {
+    const { data: rows } = await db.from("spots").select("id,google_place_id,name,lat,lng").in("id", spotIds);
+    await Promise.all((rows ?? []).map(async (s) => {
+      let g: string | null = s.google_place_id;
+      if (!g && s.name && s.lat != null) {
+        const r = await fetch("https://places.googleapis.com/v1/places:searchText", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.id" },
+          body: JSON.stringify({
+            textQuery: s.name, pageSize: 1, languageCode: "de", regionCode: "DE",
+            locationBias: { circle: { center: { latitude: s.lat, longitude: s.lng }, radius: 150 } },
+          }),
+        });
+        g = r.ok ? ((await r.json()).places?.[0]?.id ?? null) : null;
+        // Gibt es die Google-ID schon an einem anderen Spot, scheitert das
+        // Speichern (unique): dann nur für diese Antwort nutzen.
+        if (g) await db.from("spots").update({ google_place_id: g }).eq("id", s.id).is("google_place_id", null);
+      }
+      if (g) googleId.set(`spot:${s.id}`, g);
+    }));
+  }
+
   const fetchOne = async (id: string) => {
-    const res = await fetch(`https://places.googleapis.com/v1/places/${id}?languageCode=de&regionCode=DE`, {
+    const gid = id.startsWith("spot:") ? googleId.get(id) : id;
+    if (!gid) return { id, error: 404 };
+    const res = await fetch(`https://places.googleapis.com/v1/places/${gid}?languageCode=de&regionCode=DE`, {
       headers: { "X-Goog-Api-Key": key, "X-Goog-FieldMask": full ? FULL : cover ? "id,photos" : CARD },
     });
     if (!res.ok) return { id, error: res.status };
@@ -118,7 +150,10 @@ Deno.serve(async (req) => {
   const closedIds: string[] = [];
   const places = await Promise.all(ids.map(fetchOne));
   // Geschlossene Orte in der Datenbank ausblenden, damit sie nirgends mehr auftauchen.
-  if (closedIds.length) await db.from("spots").update({ hidden: true }).in("google_place_id", closedIds);
+  if (closedIds.length) {
+    await db.from("spots").update({ hidden: true }).in("google_place_id", closedIds.filter((x) => !x.startsWith("spot:")));
+    await db.from("spots").update({ hidden: true }).in("id", closedIds.filter((x) => x.startsWith("spot:")).map((x) => x.slice(5)));
+  }
   await flush();
   return Response.json(photosOff ? { places, limited: true } : { places }, { headers: cors });
 });

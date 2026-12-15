@@ -59,7 +59,6 @@ class _EventsScreenState extends State<EventsScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         store.ensureInfo(spots);
         store.ensureCovers(spots.take(12).toList());
-        store.ensureCovers(spots.skip(12).toList());
       });
     }
 

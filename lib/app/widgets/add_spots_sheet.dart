@@ -59,7 +59,7 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
     try {
       final visitedIds = store.userId == null ? <String>[] : await store.api.visitedSpotIds(store.userId!);
       final saved = await store.fetchSpots(store.saved.toList());
-      final visited = await store.fetchSpots(visitedIds.take(60).toList());
+      final visited = await store.fetchSpots(visitedIds.take(30).toList());
       final all = [...saved, ...visited];
       await store.ensureInfo(all);
       if (!mounted) return;
@@ -69,7 +69,7 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
         if (_saved.isEmpty && _visited.isNotEmpty) _tab = 'visited';
         _loading = false;
       });
-      unawaited(store.ensureCovers(all.take(30).toList()).then((_) {
+      unawaited(store.ensureCovers(all.take(12).toList()).then((_) {
         if (mounted) setState(() {});
       }));
     } catch (_) {
@@ -96,7 +96,7 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
           _results = r.where((s) => s.hasName).toList();
           _searching = false;
         });
-        unawaited(store.ensureCovers(r.take(20).toList()).then((_) {
+        unawaited(store.ensureCovers(r.take(12).toList()).then((_) {
           if (mounted) setState(() {});
         }));
       } catch (_) {

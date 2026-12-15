@@ -1,5 +1,5 @@
 // This is a generated file; do not edit or check into version control.
-FLUTTER_ROOT=/home/user/flutter
+FLUTTER_ROOT=/tmp/flutter
 FLUTTER_APPLICATION_PATH=/home/user/loclspot
 FLUTTER_FRAMEWORK_SWIFT_PACKAGE_PATH=/home/user/loclspot/ios/Flutter/ephemeral/Packages/.packages/FlutterFramework
 COCOAPODS_PARALLEL_CODE_SIGN=true

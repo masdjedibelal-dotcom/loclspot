@@ -81,7 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final store = context.store;
-      store.ensureInfo(store.nearby.take(30).toList());
+      store.ensureInfo(store.nearby.take(20).toList(), prefetch: true);
       // Wetter für Top Spots und "Passt gerade" (Belal 14.12.).
       unawaited(store.loadWeather());
       final prefs = await SharedPreferences.getInstance();
@@ -298,7 +298,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     final cand = store.located.where((s) => s.info == null && (s.distanceKm ?? 99) <= _radius).toList()
       ..sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
-    await store.ensureInfo(cand.take(60).toList());
+    await store.ensureInfo(cand.take(24).toList(), prefetch: true);
   }
 
   /// Orte für "Was geht gerade?" mit Stufenleiter, damit es nie leer ist:
@@ -915,8 +915,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final ideas = quiet ? activityIdeas(ideaSpots, todayEvents, activityOf: activityForSpot) : const <ActivityIdea>[];
     // Namen und Titelbilder schon laden.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final near = store.located.where((s) => (s.distanceKm ?? 99) <= _radius && !s.hasName).take(30).toList();
-      store.ensureInfo(near);
+      final near = store.located.where((s) => (s.distanceKm ?? 99) <= _radius && !s.hasName).take(12).toList();
+      store.ensureInfo(near, prefetch: true);
       if (store.weather == null && !store.loading) unawaited(store.loadWeather());
     });
     final ticker = _ticker(live);
@@ -1100,7 +1100,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     onAll: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen()))),
               ],
-              const Padding(padding: EdgeInsets.fromLTRB(18, 14, 18, 0), child: GoogleAttribution()),
+              const Padding(padding: EdgeInsets.fromLTRB(18, 14, 18, 0), child: GoogleAttribution(osm: true)),
             ],
           ],
         ),

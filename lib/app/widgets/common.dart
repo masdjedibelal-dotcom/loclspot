@@ -346,10 +346,14 @@ class EmptyCenter extends StatelessWidget {
 }
 
 /// Kleines Hinweisfeld „Daten von Google“ (Pflicht bei Places-Daten ohne Karte).
+/// Quellenhinweis. Mit [osm]: Name/Art/Öffnungszeiten aus OpenStreetMap
+/// (ODbL verlangt "© OpenStreetMap-Mitwirkende"), Bewertung/Fotos von Google.
 class GoogleAttribution extends StatelessWidget {
-  const GoogleAttribution({super.key});
+  const GoogleAttribution({super.key, this.osm = false});
+  final bool osm;
   @override
-  Widget build(BuildContext context) => Text('Google', style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
+  Widget build(BuildContext context) => Text(osm ? 'Ortsdaten © OpenStreetMap-Mitwirkende · Fotos Google' : 'Google',
+      style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
 }
 
 /// Kleines Abzeichen für Test-Profile (Demo-Bots).
