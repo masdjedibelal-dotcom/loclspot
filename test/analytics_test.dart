@@ -60,6 +60,6 @@ void main() {
     Analytics.screen('spot');
     Analytics.screen('spot');
     Analytics.screen('tab_home');
-    expect(Analytics.queued.map((e) => (e['properties'] as Map)['\$screen_name']), ['spot', 'tab_home']);
+    expect(Analytics.queued.map((e) => (e['properties'] as Map)['screen']), ['spot', 'tab_home']);
   });
 }

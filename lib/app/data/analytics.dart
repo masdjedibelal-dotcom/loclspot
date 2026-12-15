@@ -119,7 +119,8 @@ class Analytics {
   static void screen(String name) {
     if (name == _lastScreen) return;
     _lastScreen = name;
-    capture('\$screen', {'\$screen_name': name});
+    // Name mit dem Admin-Dashboard abgestimmt (screen_viewed, properties.screen).
+    capture('screen_viewed', {'screen': name});
   }
 
   /// Fehler und Abstürze für PostHog Error Tracking.

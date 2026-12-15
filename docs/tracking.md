@@ -23,7 +23,7 @@ Jedes Event hat `$os`, `$os_version`, `$app_version`, `$app_build` (CI-Build-Num
 |---|---|---|
 | `app_opened` | `resume` | App-Start und Zurückkehren |
 | `app_backgrounded` | | App geht in den Hintergrund |
-| `$screen` | `$screen_name` | Seite: `tab_home`, `tab_discover`, `tab_community`, `tab_profile`, `spot`, `list`, `event`, `group`, `person`, `post_moment`, `search`, `map`, `day_plan`, `city_list`, `lists`, `events`, `friends`, `settings`, `inbox`, `bell`, `chat`, `moments` |
+| `screen_viewed` | `screen` | Seite: `tab_home`, `tab_discover`, `tab_community`, `tab_profile`, `spot`, `list`, `event`, `group`, `person`, `post_moment`, `search`, `map`, `day_plan`, `city_list`, `lists`, `events`, `friends`, `settings`, `inbox`, `bell`, `chat`, `moments` |
 | `signed_up` / `signed_in` | `method` (apple, google, email) | Login; `signed_up` = Konto < 10 Min alt |
 | `signed_out`, `account_deleted` | | |
 | `age_confirmed` | | Geburtsdatum gesetzt (18+) |
@@ -62,5 +62,6 @@ Jedes Event hat `$os`, `$os_version`, `$app_version`, `$app_build` (CI-Build-Num
 - KI-Nutzung/Kosten: `day_plan_requested` pro Tag.
 - Stabilität: `$exception` pro 100 `app_opened`, nach `$app_build`.
 
-Abfrage serverseitig über `POST https://eu.posthog.com/api/projects/329628/query/` mit HogQL und
-einem Personal API Key (Scope `query:read`), der nur auf dem Server liegt.
+Abfrage serverseitig in der Supabase Edge Function `admin` (Admin-Dashboard, PR 45) über
+`POST https://eu.posthog.com/api/projects/329628/query/` mit HogQL. Beide Funktionen (`admin`, `delete-account`)
+nutzen dasselbe Supabase-Secret `POSTHOG_PERSONAL_API_KEY`; der Key braucht die Scopes `query:read` und `person:write`.
