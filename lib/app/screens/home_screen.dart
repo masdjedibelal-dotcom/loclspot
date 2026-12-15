@@ -50,6 +50,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool? _trackedQuiet;
   bool _feed = true;
   bool _tourAsked = false;
+  // Für die Tour: leere App bekommt eine eigene Fassung (Belal 15.12.).
+  bool _quietNow = false;
   HomeFilter _filter = HomeFilter.forYou;
   bool _newArea = false;
   String? _focus;
@@ -504,7 +506,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     return [
       // Belal 14.12. abends: kleiner statt der großen schwarzen Karte.
-      const Padding(padding: EdgeInsets.fromLTRB(14, 14, 14, 0), child: PlanDayStrip()),
+      const Padding(padding: EdgeInsets.fromLTRB(14, 14, 14, 0), child: TourTarget(id: 'plan', child: PlanDayStrip())),
       if (shown.isNotEmpty) ...[
         _sectionTitle(title, onAll: () => LoclRoutes.events(context)),
         SizedBox(
@@ -917,6 +919,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // Leere App (wenig Momente, Aktivitäten, Leute): Home zeigt, was man
     // heute trotzdem machen kann.
     final quiet = _isQuiet(live, allActs);
+    _quietNow = quiet;
     if (quiet != _trackedQuiet && !store.loading) {
       _trackedQuiet = quiet;
       Analytics.capture('home_shown', {'quiet': quiet, 'activities': allActs.length});
@@ -963,7 +966,8 @@ class _HomeScreenState extends State<HomeScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted)
           Tour.maybeStart(context,
-              ready: () => mounted && _feed && !context.store.loading && (context.findAncestorStateOfType<ShellScreenState>()?.tab ?? 0) == 0);
+              ready: () => mounted && _feed && !context.store.loading && (context.findAncestorStateOfType<ShellScreenState>()?.tab ?? 0) == 0,
+              quiet: () => _quietNow);
       });
     }
     // Belal 14.12.: beim Scrollen nichts unter Uhrzeit und Akku – fester
