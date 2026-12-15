@@ -1,3 +1,4 @@
+import 'app/data/analytics.dart';
 import 'app/data/cached_http.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -9,6 +10,8 @@ import 'services/supabase_gate.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Fehlerberichte und Nutzungsstatistik (PostHog EU), siehe lib/app/data/analytics.dart.
+  await Analytics.init();
 
   final supabaseUrl = AppConfig.supabaseUrl;
   final supabaseAnonKey = AppConfig.supabaseAnonKey;
@@ -21,10 +24,15 @@ void main() async {
       httpClient: CachedClient(),
     );
     SupabaseGate.enabled = true;
+    // Nutzungsstatistik an das Konto hängen (nur Konto-ID, keine Werbe-ID).
+    final auth = Supabase.instance.client.auth;
+    Analytics.identify(auth.currentUser?.id);
+    auth.onAuthStateChange.listen((s) => Analytics.identify(s.session?.user.id), onError: (_) {});
   } else {
     SupabaseGate.enabled = false;
     debugPrint('⚠️ Supabase nicht konfiguriert – läuft im Demo-Modus');
   }
+  Analytics.capture('app_opened');
 
   try {
     final prefs = await SharedPreferences.getInstance();

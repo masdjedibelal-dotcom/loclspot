@@ -1,3 +1,4 @@
+import 'data/analytics.dart';
 import 'data/invite_check.dart';
 import 'dart:async';
 import 'screens/username_screen.dart';
@@ -142,6 +143,7 @@ class _GateState extends State<_Gate> {
   Future<void> _finishIntro() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_introKey, true);
+    Analytics.capture('onboarding_completed');
     if (mounted) setState(() => _step = _Step.app);
     // Eingeladen? Einmal nachfragen (Code aus Link oder Zwischenablage).
     WidgetsBinding.instance.addPostFrameCallback((_) {

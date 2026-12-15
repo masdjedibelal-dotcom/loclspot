@@ -1,5 +1,6 @@
 import 'widgets/common.dart' show StoreGate;
 import 'package:flutter/material.dart';
+import 'data/analytics.dart';
 import 'data/models.dart';
 import 'screens/bell_screen.dart';
 import 'screens/chat_screen.dart';
@@ -24,15 +25,45 @@ import 'screens/trip_screen.dart';
 class LoclRoutes {
   LoclRoutes._();
 
-  static Future<T?> _push<T>(BuildContext c, Widget page, {bool fullscreen = false}) =>
-      Navigator.of(c, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => StoreGate(child: page), fullscreenDialog: fullscreen));
+  static Future<T?> _push<T>(BuildContext c, Widget page, {bool fullscreen = false}) {
+    Analytics.screen(screenName(page));
+    return Navigator.of(c, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => StoreGate(child: page), fullscreenDialog: fullscreen));
+  }
 
-  static Future<void> spot(BuildContext c, LoclSpot s) => _push(c, SpotScreen(spot: s));
+  /// Fester Seitenname für die Statistik (unabhängig von Klassennamen).
+  static String screenName(Widget page) => switch (page) {
+        SpotScreen() => 'spot',
+        ListScreen() => 'list',
+        EventScreen() => 'event',
+        GroupScreen() => 'group',
+        PersonScreen() => 'person',
+        PostMomentScreen() => 'post_moment',
+        SearchScreen() => 'search',
+        MapScreen() => 'map',
+        TripScreen() => 'day_plan',
+        CityListScreen() => 'city_list',
+        ListsScreen() => 'lists',
+        EventsScreen() => 'events',
+        FriendsScreen() => 'friends',
+        SettingsScreen() => 'settings',
+        InboxScreen() => 'inbox',
+        BellScreen() => 'bell',
+        ChatScreen() => 'chat',
+        _ => 'other',
+      };
+
+  static Future<void> spot(BuildContext c, LoclSpot s) {
+    Analytics.capture('spot_opened', {'category': s.category});
+    return _push(c, SpotScreen(spot: s));
+  }
   static Future<void> list(BuildContext c, LoclList l, {bool draft = false}) => _push(c, ListScreen(list: l, draft: draft));
   static Future<void> event(BuildContext c, LoclEvent e) => _push(c, EventScreen(event: e));
   static Future<void> group(BuildContext c, LoclGroup g) => _push(c, GroupScreen(group: g));
   static Future<void> person(BuildContext c, LoclPerson p) => _push(c, PersonScreen(person: p));
-  static Future<void> moments(BuildContext c, List<String> spotIds, {int start = 0, String? authorId}) =>
+  static Future<void> moments(BuildContext c, List<String> spotIds, {int start = 0, String? authorId}) {
+    Analytics.capture('moments_viewed', {'count': spotIds.length});
+    Analytics.screen('moments');
+    return
       // Durchsichtige Route mit Überblendung: die Kachel wächst per Hero ins
       // Vollbild, beim Runterziehen sieht man das Home dahinter.
       Navigator.of(c, rootNavigator: true).push(PageRouteBuilder(
@@ -42,6 +73,7 @@ class LoclRoutes {
         pageBuilder: (_, __, ___) => MomentViewer(spotIds: spotIds, start: start, authorId: authorId),
         transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: CurvedAnimation(parent: a, curve: Curves.easeOut), child: child),
       ));
+  }
   static Future<void> postMoment(BuildContext c, {LoclSpot? spot}) => _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
 
   /// Kamera-Knopf in der Mitte der Tab-Leiste.

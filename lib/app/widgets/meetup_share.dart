@@ -1,3 +1,4 @@
+import '../data/share_track.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -37,18 +38,18 @@ Future<void> shareMeetupCard(BuildContext context, LoclMeetup m) async {
               final ro = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
               final shot = await ro.toImage(pixelRatio: 3);
               final bytes = await shot.toByteData(format: ui.ImageByteFormat.png);
-              await SharePlus.instance.share(ShareParams(
+              await SharePlus.instance.shareAs('activity', ShareParams(
                 text: text,
                 files: [XFile.fromData(bytes!.buffer.asUint8List(), mimeType: 'image/png', name: 'dale-aktivitaet.png')],
               ));
             } catch (_) {
-              await SharePlus.instance.share(ShareParams(text: text));
+              await SharePlus.instance.shareAs('activity', ShareParams(text: text));
             }
           },
         ),
         const SizedBox(height: 6),
         TextButton(
-          onPressed: () => SharePlus.instance.share(ShareParams(text: text)),
+          onPressed: () => SharePlus.instance.shareAs('activity', ShareParams(text: text)),
           child: Text('Nur Link teilen', style: LoclType.textStrong.copyWith(fontSize: 14)),
         ),
       ]),

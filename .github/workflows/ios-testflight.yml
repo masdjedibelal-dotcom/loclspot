@@ -83,6 +83,8 @@ jobs:
           import json, os
           keys = ["GOOGLE_MAPS_API_KEY", "GEMINI_API_KEY", "GOOGLE_IOS_CLIENT_ID"]
           defines = {k: os.environ.get(k, "") for k in keys}
+          # Build-Nummer für Fehlerberichte/Statistik (lib/app/data/analytics.dart).
+          defines["APP_BUILD"] = os.environ.get("GITHUB_RUN_NUMBER", "")
           # Mit eigener Domain zeigen Teilen-Links und Rechtsseiten dorthin.
           if os.environ.get("APP_LINK_DOMAIN"):
               defines["LEGAL_BASE_URL"] = "https://" + os.environ["APP_LINK_DOMAIN"]

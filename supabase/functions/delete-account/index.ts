@@ -29,6 +29,21 @@ Deno.serve(async (req) => {
   for (const b of ["moments", "avatars", "media", "chat"]) {
     try { await wipe(b, uid); } catch (e) { console.error("wipe", b, e); }
   }
+  // Nutzungsstatistik zu diesem Konto in PostHog löschen (Person + Events).
+  // Braucht das Secret POSTHOG_PERSONAL_API_KEY (Scope person:write); fehlt es, überspringen.
+  const phKey = Deno.env.get("POSTHOG_PERSONAL_API_KEY");
+  if (phKey) {
+    try {
+      const host = Deno.env.get("POSTHOG_HOST") ?? "https://eu.posthog.com";
+      const project = Deno.env.get("POSTHOG_PROJECT_ID") ?? "400526";
+      const r = await fetch(`${host}/api/projects/${project}/persons/bulk_delete/`, {
+        method: "POST",
+        headers: { "Authorization": `Bearer ${phKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ distinct_ids: [uid], delete_events: true }),
+      });
+      if (!r.ok) console.error("posthog delete", r.status, await r.text());
+    } catch (e) { console.error("posthog delete", e); }
+  }
   const { error: delErr } = await admin.auth.admin.deleteUser(uid);
   if (delErr) return Response.json({ error: delErr.message }, { status: 500, headers: cors });
   return Response.json({ deleted: true }, { headers: cors });

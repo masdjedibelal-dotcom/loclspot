@@ -1,3 +1,4 @@
+import '../data/share_track.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -37,18 +38,18 @@ Future<void> shareProfile(BuildContext context) async {
               final ro = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
               final img = await ro.toImage(pixelRatio: 3);
               final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
-              await SharePlus.instance.share(ShareParams(
+              await SharePlus.instance.shareAs('profile', ShareParams(
                 text: text,
                 files: [XFile.fromData(bytes!.buffer.asUint8List(), mimeType: 'image/png', name: 'dale-${me.username ?? 'profil'}.png')],
               ));
             } catch (_) {
-              await SharePlus.instance.share(ShareParams(text: text));
+              await SharePlus.instance.shareAs('profile', ShareParams(text: text));
             }
           },
         ),
         const SizedBox(height: 6),
         TextButton(
-          onPressed: () => SharePlus.instance.share(ShareParams(text: 'Folg mir auf dale: ${profileLink(me)}')),
+          onPressed: () => SharePlus.instance.shareAs('profile', ShareParams(text: 'Folg mir auf dale: ${profileLink(me)}')),
           child: Text('Nur Link teilen', style: LoclType.textStrong.copyWith(fontSize: 14)),
         ),
       ]),
