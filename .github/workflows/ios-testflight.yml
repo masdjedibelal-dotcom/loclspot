@@ -145,7 +145,7 @@ jobs:
       - name: Universal Links (nur mit Domain)
         # Teilen-Links {Domain}/a/<id> und {Domain}/@name öffnen die App.
         # Erst aktiv, wenn die Repo-Variable APP_LINK_DOMAIN gesetzt ist
-        # (z. B. dale.app). Die Website liefert dazu
+        # (daleapp.de). Die Website liefert dazu
         # /.well-known/apple-app-site-association.
         if: ${{ vars.APP_LINK_DOMAIN != '' }}
         env:
