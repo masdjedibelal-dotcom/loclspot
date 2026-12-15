@@ -266,7 +266,7 @@ class _StartLoadingState extends State<StartLoading> {
                 ),
               ),
               const SizedBox(height: 28),
-              const DaleWordmark(size: 40, color: Colors.white),
+              const DaleWordmark(size: 40, color: Colors.white, glyph: true),
               const SizedBox(height: 10),
               AnimatedSwitcher(
                 duration: const Duration(milliseconds: 300),
