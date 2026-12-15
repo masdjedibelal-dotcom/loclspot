@@ -150,9 +150,12 @@ class _Quick extends StatelessWidget {
 Future<void> inviteFriends(BuildContext context, LoclSpot spot, {String? what, DateTime? at}) async {
   if (!await ensureSignedIn(context)) return;
   if (!context.mounted) return;
+  // Belal 15.12.: Blatt geht gleich in voller Höhe auf, damit nichts springt
+  // (Pillen, Tastatur). Die Liste füllt den freien Platz.
   await showModalBottomSheet(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
     backgroundColor: LoclColors.white,
     builder: (_) => _InviteSheet(spot: spot, what: what, at: at),
@@ -171,6 +174,8 @@ class _InviteSheet extends StatefulWidget {
 class _InviteSheetState extends State<_InviteSheet> {
   final _text = TextEditingController();
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  final _textFocus = FocusNode();
   List<LoclPerson>? _people;
   final _picked = <String>{};
   final _pickedGroups = <String>{};
@@ -183,6 +188,8 @@ class _InviteSheetState extends State<_InviteSheet> {
   void initState() {
     super.initState();
     _search.addListener(() => setState(() {}));
+    _searchFocus.addListener(() => setState(() {}));
+    _textFocus.addListener(() => setState(() {}));
     WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _load(); });
   }
 
@@ -211,6 +218,8 @@ class _InviteSheetState extends State<_InviteSheet> {
   void dispose() {
     _text.dispose();
     _search.dispose();
+    _searchFocus.dispose();
+    _textFocus.dispose();
     super.dispose();
   }
 
@@ -218,8 +227,11 @@ class _InviteSheetState extends State<_InviteSheet> {
 
   int get _count => _picked.length + _pickedGroups.length;
 
+  void _closeKeyboard() => FocusManager.instance.primaryFocus?.unfocus();
+
   Future<void> _send() async {
     if (_count == 0) return;
+    _closeKeyboard();
     setState(() => _busy = true);
     final at = _at();
     final typed = _text.text.trim();
@@ -259,104 +271,162 @@ class _InviteSheetState extends State<_InviteSheet> {
         .toList();
     final pickedPeople = (people ?? const <LoclPerson>[]).where((p) => _picked.contains(p.id)).toList();
     final pickedGroups = store.myGroups.where((g) => _pickedGroups.contains(g.id)).toList();
-    final maxList = MediaQuery.sizeOf(context).height * 0.34;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final searching = _searchFocus.hasFocus;
+    final writing = _textFocus.hasFocus;
+    final hasList = people != null && !(people.isEmpty && store.myGroups.isEmpty);
 
-    return Padding(
-      padding: EdgeInsets.fromLTRB(20, 0, 20, MediaQuery.viewInsetsOf(context).bottom + 20),
-      child: SafeArea(
-        top: false,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Freunde fragen', style: LoclType.heading),
-          Text('Schick ${widget.what ?? widget.spot.name} als Einladung.', style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
-          const SizedBox(height: 14),
-          Text('Wen?', style: LoclType.textStrong),
-          const SizedBox(height: 8),
-          if (people == null)
-            const SkeletonList(count: 4)
-          else if (people.isEmpty && store.myGroups.isEmpty)
-            Text('Du folgst noch niemandem. Finde Freunde über dein Profil.', style: LoclType.meta)
-          else ...[
-            TextField(
-              controller: _search,
-              inputFormatters: [LengthLimitingTextInputFormatter(40)],
-              textInputAction: TextInputAction.search,
-              decoration: loclInput('Suchen', hint: 'Name oder Gruppe').copyWith(
-                counterText: '',
-                prefixIcon: const Icon(Icons.search_rounded),
-                isDense: true,
-              ),
-            ),
-            if (pickedPeople.isNotEmpty || pickedGroups.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 34,
-                child: ListView(scrollDirection: Axis.horizontal, children: [
-                  for (final g in pickedGroups) _Picked(label: g.name, icon: DaleIcons.groups, onRemove: () => _toggleGroup(g.id)),
-                  for (final p in pickedPeople) _Picked(label: p.firstName, person: p, onRemove: () => _toggle(p.id)),
-                ]),
-              ),
-            ],
-            const SizedBox(height: 8),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: maxList),
-              child: ListView(shrinkWrap: true, padding: EdgeInsets.zero, children: [
-                if (groups.isNotEmpty) ...[
-                  Padding(padding: const EdgeInsets.only(top: 4, bottom: 4), child: Text('Gruppen', style: LoclType.meta)),
-                  for (final g in groups)
-                    _PickRow(
-                      leading: CircleAvatar(radius: 18, backgroundColor: LoclColors.lilac, child: DaleIcon(DaleIcons.groups, size: 18, color: LoclColors.ink)),
-                      title: g.name,
-                      subtitle: 'Ganze Gruppe',
-                      selected: _pickedGroups.contains(g.id),
-                      onTap: () => _toggleGroup(g.id),
-                    ),
-                ],
-                if (shown.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 8, bottom: 4),
-                    child: Text(q.isEmpty ? 'Freunde · zuletzt geschrieben zuerst' : 'Freunde', style: LoclType.meta),
-                  ),
-                for (final p in shown)
-                  _PickRow(
-                    leading: personAvatarOf(p, size: 36),
-                    title: p.name,
-                    subtitle: p.username == null ? null : p.handle,
-                    selected: _picked.contains(p.id),
-                    onTap: () => _toggle(p.id),
-                  ),
-                if (shown.isEmpty && groups.isEmpty)
-                  Padding(padding: const EdgeInsets.all(12), child: Text('Niemand gefunden.', style: LoclType.meta)),
-              ]),
-            ),
-          ],
-          if (widget.at == null) ...[
-          const SizedBox(height: 12),
-          Text('Wann?', style: LoclType.textStrong),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              for (final w in _whens)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
+    // Aufbau (Belal 15.12.): Kopf, Suche und Auswahl oben fest, die Liste
+    // füllt die Mitte, Wann/Nachricht/Knopf unten fest. Bei offener Tastatur
+    // bleibt der Knopf direkt darüber sichtbar; Wischen in der Liste, Tippen
+    // daneben oder "Fertig" schließen die Tastatur.
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height,
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: _closeKeyboard,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(20, 0, 20, keyboard > 0 ? keyboard + 10 : 0),
+          child: SafeArea(
+            top: false,
+            bottom: keyboard == 0,
+            minimum: const EdgeInsets.only(bottom: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Freunde fragen', style: LoclType.heading),
+                    Text('Schick ${widget.what ?? widget.spot.name} als Einladung.', style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ]),
                 ),
+                IconButton(
+                  tooltip: 'Schließen',
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ]),
+              if (!writing) ...[
+                const SizedBox(height: 12),
+                if (people == null)
+                  const Expanded(child: SingleChildScrollView(physics: NeverScrollableScrollPhysics(), child: SkeletonList(count: 4)))
+                else if (!hasList)
+                  Expanded(child: Text('Du folgst noch niemandem. Finde Freunde über dein Profil.', style: LoclType.meta))
+                else ...[
+                  TextField(
+                    controller: _search,
+                    focusNode: _searchFocus,
+                    inputFormatters: [LengthLimitingTextInputFormatter(40)],
+                    textInputAction: TextInputAction.done,
+                    onSubmitted: (_) => _closeKeyboard(),
+                    decoration: loclInput('Wen? Name oder Gruppe suchen').copyWith(
+                      counterText: '',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      suffixIcon: searching || q.isNotEmpty
+                          ? IconButton(
+                              tooltip: 'Suche schließen',
+                              icon: const Icon(Icons.close_rounded, size: 20),
+                              onPressed: () {
+                                _search.clear();
+                                _closeKeyboard();
+                              },
+                            )
+                          : null,
+                      isDense: true,
+                    ),
+                  ),
+                  // Feste Höhe für die Auswahl, damit die Liste beim Antippen nicht springt.
+                  SizedBox(
+                    height: 46,
+                    child: pickedPeople.isEmpty && pickedGroups.isEmpty
+                        ? Align(alignment: Alignment.centerLeft, child: Text('Tipp an, wen du fragen willst.', style: LoclType.meta))
+                        : Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: ListView(scrollDirection: Axis.horizontal, children: [
+                              for (final g in pickedGroups) _Picked(label: g.name, icon: DaleIcons.groups, onRemove: () => _toggleGroup(g.id)),
+                              for (final p in pickedPeople) _Picked(label: p.firstName, person: p, onRemove: () => _toggle(p.id)),
+                            ]),
+                          ),
+                  ),
+                  Expanded(
+                    child: ListView(
+                      padding: EdgeInsets.zero,
+                      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                      children: [
+                        if (groups.isNotEmpty) ...[
+                          Padding(padding: const EdgeInsets.only(top: 4, bottom: 4), child: Text('Gruppen', style: LoclType.meta)),
+                          for (final g in groups)
+                            _PickRow(
+                              leading: CircleAvatar(radius: 18, backgroundColor: LoclColors.lilac, child: DaleIcon(DaleIcons.groups, size: 18, color: LoclColors.ink)),
+                              title: g.name,
+                              subtitle: 'Ganze Gruppe',
+                              selected: _pickedGroups.contains(g.id),
+                              onTap: () => _toggleGroup(g.id),
+                            ),
+                        ],
+                        if (shown.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 8, bottom: 4),
+                            child: Text(q.isEmpty ? 'Freunde · zuletzt geschrieben zuerst' : 'Freunde', style: LoclType.meta),
+                          ),
+                        for (final p in shown)
+                          _PickRow(
+                            leading: personAvatarOf(p, size: 36),
+                            title: p.name,
+                            subtitle: p.username == null ? null : p.handle,
+                            selected: _picked.contains(p.id),
+                            onTap: () => _toggle(p.id),
+                          ),
+                        if (shown.isEmpty && groups.isEmpty)
+                          Padding(padding: const EdgeInsets.all(12), child: Text('Niemand gefunden.', style: LoclType.meta)),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
+                ],
+              ] else
+                const Spacer(),
+              // Unten fest. Beim Suchen nur der Knopf, damit die Liste Platz hat.
+              const Divider(height: 1),
+              if (!searching) ...[
+                if (widget.at == null) ...[
+                  const SizedBox(height: 10),
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(children: [
+                      for (final w in _whens)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: LoclChip(label: w, height: 34, selected: _when == w, onTap: () => setState(() => _when = w)),
+                        ),
+                    ]),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                TextField(
+                  controller: _text, focusNode: _textFocus,
+                  maxLength: 140, minLines: writing ? 3 : 1, maxLines: writing ? 5 : 2,
+                  keyboardType: TextInputType.text,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _closeKeyboard(),
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: loclInput('Nachricht (optional)', hint: 'z. B. Lust auf ein Bier? Ich bin um 7 da.').copyWith(
+                    counterText: writing ? null : '',
+                    suffixIcon: writing
+                        ? IconButton(tooltip: 'Fertig', icon: const Icon(Icons.keyboard_hide_rounded, size: 20), onPressed: _closeKeyboard)
+                        : null,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 10),
+              LoclButton(
+                label: _count == 0 ? 'Wähl jemanden aus' : (_count == 1 ? 'Einladung schicken' : '$_count Einladungen schicken'),
+                expand: true,
+                onPressed: _busy || _count == 0 ? null : _send,
+              ),
             ]),
           ),
-          ],
-          const SizedBox(height: 12),
-          TextField(
-            controller: _text, maxLength: 140, minLines: 4, maxLines: 8,
-            keyboardType: TextInputType.multiline, textCapitalization: TextCapitalization.sentences,
-            decoration: loclInput('Nachricht', hint: 'z. B. Lust auf ein Bier? Ich bin um 7 da.'),
-          ),
-          const SizedBox(height: 6),
-          LoclButton(
-            label: _count == 0 ? 'Wähl jemanden aus' : (_count == 1 ? 'Einladung schicken' : '$_count Einladungen schicken'),
-            expand: true,
-            onPressed: _busy || _count == 0 ? null : _send,
-          ),
-        ]),
+        ),
       ),
     );
   }

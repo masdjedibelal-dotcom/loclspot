@@ -423,7 +423,7 @@ class LiveNow {
 
   /// Richtig gute Orte (viele Bewertungen, hohe Bewertung): auch ohne
   /// Aktivität eine Kachel auf der Karte. Sterne werden nie gezeigt.
-  bool _tip(LoclSpot s) => (s.info?.ratingCount ?? 0) >= 300 && (s.info?.rating ?? 0) >= 4.5 && !s.isVenue;
+  bool _tip(LoclSpot s) => s.isTop || ((s.info?.ratingCount ?? 0) >= 300 && (s.info?.rating ?? 0) >= 4.5 && !s.isVenue);
 
   /// Kurze Zeile am Pin (Umbau 13.12.): Aktivität bald > Event heute >
   /// Andrang. Nur Echtes, sonst nichts.

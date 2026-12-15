@@ -11,7 +11,7 @@ import 'cached_http.dart';
 import 'locl_api.dart';
 import 'interests.dart';
 import 'models.dart';
-import 'quiet_picks.dart' show Weather, isGoodPlace;
+import 'quiet_picks.dart' show Weather, isGoodPlace, sightseeingWeight;
 import 'levels.dart';
 import 'push.dart';
 import 'here.dart';
@@ -534,8 +534,16 @@ class LoclStore extends ChangeNotifier {
   Future<void> _loadTopSpots() async {
     try {
       final rows = await api.topSpots();
-      if (rows.isEmpty) return;
-      _top = {for (final r in rows) r.$1: (r.$2, r.$3)};
+      // Bestenliste je Viertel (monatlich aus Google-Bewertungen). Steht ein
+      // Ort in beiden Listen, zählt der bessere Rang.
+      final local = await api.localTop().catchError((_) => <(String, int, String)>[]);
+      if (rows.isEmpty && local.isEmpty) return;
+      final top = <String, (int, String)>{};
+      for (final r in [...rows, ...local]) {
+        final had = top[r.$1];
+        if (had == null || r.$2 < had.$1) top[r.$1] = (r.$2, r.$3);
+      }
+      _top = top;
       for (final s in _spots.values) {
         final t = _top[s.id];
         if (t != null) {
@@ -545,10 +553,17 @@ class LoclStore extends ChangeNotifier {
       }
       final missing = _top.keys.where((id) => !_spots.containsKey(id)).toList();
       if (missing.isNotEmpty) {
-        for (final s in await api.spotsByIds(missing)) {
-          _remember(s);
+        for (var i = 0; i < missing.length; i += 200) {
+          for (final s in await api.spotsByIds(missing.skip(i).take(200).toList())) {
+            _remember(s);
+          }
         }
       }
+      // Orte aus der Bestenliste ohne eigenen Namen (nur Google-ID): Namen für
+      // die nächsten laden, damit sie im Home auftauchen können.
+      final unnamed = [for (final id in _top.keys) if (_spots[id] case final s? when !s.hasName && (s.distanceKm ?? 99) <= 3) s]
+        ..sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
+      if (unnamed.isNotEmpty) await ensureInfo(unnamed.take(30).toList(), prefetch: true);
       notifyListeners();
     } catch (e) {
       _topRun = null;
@@ -559,6 +574,14 @@ class LoclStore extends ChangeNotifier {
   /// Vorsprung für Top Spots in den Top-Listen (unabhängig von Google-Sternen,
   /// die bei OSM-Orten nur geschätzt sind). Rang 1 bekommt am meisten.
   double _topBoost(LoclSpot s) => s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0;
+
+  /// Dieselbe Auswahl auf der Karte wie in den Listen (Belal 15.12.): Top
+  /// Spots und Bestenliste je Viertel vorne, Parks und Sehenswürdigkeiten
+  /// (vor allem im Winter) hinten.
+  double mapBoost(LoclSpot s) => _topBoost(s) + sightseeingWeight(s, now);
+
+  /// Letzter Lauf von [loadCityTop] aus [load] (Tests warten darauf).
+  Future<void>? cityTopRun;
 
   Future<void> loadCityTop() async {
     await loadTopSpots();
@@ -990,7 +1013,7 @@ class LoclStore extends ChangeNotifier {
       _loadLive(),
       loadMeetups(),
     ]);
-    unawaited(loadCityTop());
+    unawaited(cityTopRun = loadCityTop());
     notifyListeners();
     unawaited(HomeWidgetSync.push(this));
     unawaited(PushService.touch());
@@ -1401,7 +1424,7 @@ class LoclStore extends ChangeNotifier {
       if (cat != null) return s.category == cat || (cat == 'bar' && s.category == 'nightlife');
       return term.length >= 3 && s.name.toLowerCase().contains(term);
     }).toList()
-      ..sort((a, b) => (daleScore(b) - (b.distanceKm ?? 0) * 0.3).compareTo(daleScore(a) - (a.distanceKm ?? 0) * 0.3));
+      ..sort((a, b) => (daleScore(b) + mapBoost(b) - (b.distanceKm ?? 0) * 0.3).compareTo(daleScore(a) + mapBoost(a) - (a.distanceKm ?? 0) * 0.3));
     final seen = <String>{};
     return [...google, ...local].where((s) => !s.isBlocked && seen.add(s.id)).take(40).toList();
   }
