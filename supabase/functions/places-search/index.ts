@@ -1,11 +1,13 @@
 // Suche nach Orten per Text ("Brunch", "Café Frischhut") rund um den Standort.
-// 1) Text Search nur mit IDs (kostenlose Stufe), 2) Details für die Treffer (Name, Art, Adresse, Ort),
-// 3) Treffer als Spots speichern (nur place_id + Koordinaten), damit man Momente/Events/Listen anhängen kann.
+// 1) Ein Text-Search-Aufruf liefert gleich Name, Art, Adresse und Ort (Pro-Stufe, 1 Aufruf
+//    statt früher 1 + bis zu 20 Details-Abfragen, Belal 14.12.: ca. 10x billiger),
+// 2) Treffer als Spots speichern (nur place_id + Koordinaten), damit man Momente/Events/Listen anhängen kann.
 // Body: {"q": "Brunch", "lat": 48.15, "lng": 11.58}
 // Top-Listen (13.12.): optional "radiusKm" = nur Treffer in diesem Umkreis (bis 20 statt 10).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
+import { budget, flush, meter } from "../_shared/budget.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -43,9 +45,17 @@ Deno.serve(async (req) => {
   const blocked = await guard(req, db, cors, { fn: "places-search", userMax: 80, requireUser: true });
   if (blocked) return blocked;
 
+  // Globales Kostenbudget erreicht: leere Trefferliste statt Fehler.
+  meter(db);
+  if ((await budget(db)).google === "hard") return Response.json({ results: [], limited: true }, { headers: cors });
+
   const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": key, "X-Goog-FieldMask": "places.id" },
+    headers: {
+      "Content-Type": "application/json", "X-Goog-Api-Key": key,
+      "X-Goog-FieldMask": "places.id,places.displayName,places.primaryType,places.primaryTypeDisplayName," +
+        "places.shortFormattedAddress,places.location,places.businessStatus",
+    },
     body: JSON.stringify({
       textQuery: q,
       languageCode: "de",
@@ -63,36 +73,24 @@ Deno.serve(async (req) => {
         : { locationBias: { circle: { center: { latitude: lat, longitude: lng }, radius: 20000 } } }),
     }),
   });
+  await flush();
   if (!res.ok) return Response.json({ error: `Google ${res.status}` }, { status: 502, headers: cors });
-  const ids: string[] = ((await res.json()).places ?? []).map((p: { id: string }) => p.id);
+  // deno-lint-ignore no-explicit-any
+  const places: any[] = (await res.json()).places ?? [];
 
-  const closed: string[] = [];
-  const details = await Promise.all(ids.map(async (id) => {
-    const r = await fetch(`https://places.googleapis.com/v1/places/${id}?languageCode=de&regionCode=DE`, {
-      headers: {
-        "X-Goog-Api-Key": key,
-        "X-Goog-FieldMask": "id,displayName,primaryType,primaryTypeDisplayName,shortFormattedAddress,location,businessStatus",
-      },
-    });
-    if (!r.ok) return null;
-    const p = await r.json();
-    // Dauerhaft geschlossene Orte nie anlegen oder zeigen (Belal 13.12.).
-    if (p.businessStatus === "CLOSED_PERMANENTLY") {
-      closed.push(id);
-      return null;
-    }
-    return {
-      placeId: id,
-      name: p.displayName?.text ?? null,
-      type: p.primaryType ?? null,
-      typeLabel: p.primaryTypeDisplayName?.text ?? null,
-      shortAddress: p.shortFormattedAddress ?? null,
-      lat: p.location?.latitude ?? null,
-      lng: p.location?.longitude ?? null,
-    };
+  // Dauerhaft geschlossene Orte nie anlegen oder zeigen (Belal 13.12.).
+  const closed = places.filter((p) => p.businessStatus === "CLOSED_PERMANENTLY").map((p) => p.id as string);
+  const details = places.filter((p) => p.businessStatus !== "CLOSED_PERMANENTLY").map((p) => ({
+    placeId: p.id as string,
+    name: p.displayName?.text ?? null,
+    type: p.primaryType ?? null,
+    typeLabel: p.primaryTypeDisplayName?.text ?? null,
+    shortAddress: p.shortFormattedAddress ?? null,
+    lat: p.location?.latitude ?? null,
+    lng: p.location?.longitude ?? null,
   }));
   if (closed.length) await db.from("spots").update({ hidden: true }).in("google_place_id", closed);
-  const found = details.filter((d): d is NonNullable<typeof d> => d !== null);
+  const found = details;
   if (!found.length) return Response.json({ results: [] }, { headers: cors });
 
   const now = new Date().toISOString();

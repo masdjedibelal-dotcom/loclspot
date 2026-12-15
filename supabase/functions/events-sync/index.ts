@@ -5,6 +5,7 @@
 // {"source": "all"|"destination_one"|"dale"|"ticketmaster", "lat": 48.137, "lng": 11.575, "radiusKm": 15, "days": 30, "dryRun": false}
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { budget, flush, meter } from "../_shared/budget.ts";
 import { CURATED, VENUES, type Curated, type Hours } from "./curated.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
@@ -96,8 +97,12 @@ async function fetchTicketmaster(key: string, lat: number, lng: number, radiusKm
 }
 
 // Veranstaltungsort -> Spot (Google Places). Gibt spot_id oder null zurück.
+let googleLevel = "ok";
+
 async function venueSpot(gkey: string, v: TmVenue, known: Map<string, string>, maxKm = 1.0): Promise<string | null> {
   if (known.has(v.id)) return known.get(v.id)!;
+  // Globales Kostenbudget (Belal 14.12.): ab "soft" keine neuen Orte bei Google suchen.
+  if (googleLevel !== "ok") return null;
   const lat = Number(v.location?.latitude), lng = Number(v.location?.longitude);
   const q = [v.name, v.address?.line1, v.city?.name ?? "München"].filter(Boolean).join(", ");
   const body: Record<string, unknown> = { textQuery: q, languageCode: "de", regionCode: "DE", pageSize: 1 };
@@ -416,6 +421,14 @@ async function syncDale(gkey: string, dryRun: boolean) {
 }
 
 Deno.serve(async (req) => {
+  meter(db);
+  googleLevel = (await budget(db)).google;
+  const res = await handle(req);
+  await flush();
+  return res;
+});
+
+async function handle(req: Request): Promise<Response> {
   const { data: ok } = await db.rpc("push_hook_ok", { s: req.headers.get("x-push-secret") ?? "" });
   if (ok !== true) return new Response("forbidden", { status: 403 });
   const key = Deno.env.get("TICKETMASTER_KEY");
@@ -512,4 +525,4 @@ Deno.serve(async (req) => {
   const res = { destination_one: d1, dale, fetched: raw.length, usable: events.length, saved, noSpot, venues: known.size, cancelled: cancelled.length };
   console.log("events-sync", res);
   return Response.json(res);
-});
+}

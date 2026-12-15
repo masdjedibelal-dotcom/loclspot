@@ -5,6 +5,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
+import { budget, flush, meter } from "../_shared/budget.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -48,6 +49,10 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const blocked = await guard(req, db, cors, { fn: "plan-day", userMax: 15, requireUser: true });
   if (blocked) return blocked;
+  // Globales KI-Budget erreicht: kein Fehler, die App macht dann ihren
+  // Regel-Tagesplan (TripPlanner.ruleBased), weil keine stops kommen.
+  meter(db);
+  if ((await budget(db)).claude === "hard") return Response.json({ limited: true }, { headers: cors });
   let body: any = {};
   try { body = await req.json(); } catch { /* leer */ }
   const prompt = String(body.prompt ?? "").slice(0, 300) || "Ein schöner Tag in der Nähe";
@@ -78,6 +83,7 @@ Deno.serve(async (req) => {
     const plan = JSON.parse(text?.text ?? "{}");
     const ids = new Set(spots.map((s: any) => String(s.id)));
     plan.stops = (plan.stops ?? []).filter((s: any) => ids.has(String(s.spotId)));
+    await flush();
     return Response.json(plan, { headers: cors });
   } catch (e) {
     if (e instanceof Anthropic.RateLimitError) {
