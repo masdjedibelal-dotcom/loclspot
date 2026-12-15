@@ -90,9 +90,7 @@ class MeetupShareCard extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                 decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(999)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Image.asset('assets/brand/dale-glyph-beere.png', width: 16, height: 16, errorBuilder: (_, __, ___) => const SizedBox()),
-                  const SizedBox(width: 4),
-                  Text('dale', style: LoclType.textStrong.copyWith(fontSize: 13, color: const Color(0xFF111111))),
+                  const DaleWordmark(size: 17, color: Color(0xFF111111)),
                 ]),
               ),
             ),

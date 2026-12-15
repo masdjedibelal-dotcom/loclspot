@@ -39,7 +39,7 @@ class _AgeScreenState extends State<AgeScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Row(children: [DaleGlyph(size: 30), SizedBox(width: 6), DaleWordmark(size: 22)]),
+            const DaleWordmark(size: 28),
             const SizedBox(height: 24),
             Text('Wann hast du Geburtstag?', style: LoclType.title),
             const SizedBox(height: 10),

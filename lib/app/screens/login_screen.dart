@@ -25,7 +25,7 @@ class _LoginScreenState extends State<LoginScreen> {
           // Logo oben links, wie die Navigation der Webseite.
           const Padding(
             padding: EdgeInsets.fromLTRB(22, 8, 22, 0),
-            child: Row(children: [DaleGlyph(size: 34), SizedBox(width: 4), DaleWordmark(size: 28)]),
+            child: Row(children: [DaleWordmark(size: 34)]),
           ),
           const Expanded(child: _Stage()),
           Padding(
