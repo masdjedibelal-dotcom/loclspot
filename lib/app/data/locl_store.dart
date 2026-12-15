@@ -1149,7 +1149,8 @@ class LoclStore extends ChangeNotifier {
       final info = await api.placeFull(s.placeId);
       if (info != null) {
         _fullInfo[s.placeId] = info;
-        s.info = info;
+        // OSM-Name und -Art bleiben (Karte/Pins zeigen keine Google-Inhalte).
+        if (s.info?.fromOsm != true) s.info = info;
         notifyListeners();
       }
       return info;

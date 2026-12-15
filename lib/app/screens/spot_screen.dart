@@ -102,7 +102,7 @@ class _SpotScreenState extends State<SpotScreen> {
     final s = widget.spot;
     final uri = _full?.mapsUri != null
         ? Uri.parse(_full!.mapsUri!)
-        : Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(s.name)}&query_place_id=${s.placeId}');
+        : Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(s.name)}${s.placeId.startsWith('spot:') ? '' : '&query_place_id=${s.placeId}'}');
     await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
@@ -145,6 +145,18 @@ class _SpotScreenState extends State<SpotScreen> {
     final open = info?.openNow;
     if (open == null) return null;
     final now = context.store.now;
+    // OSM-Öffnungszeiten (seit 15.12.): nächste Schließ-/Öffnungszeit direkt.
+    if (info!.osmHours != null) {
+      String hm(DateTime t) => t.minute == 0 ? '${t.hour}' : '${t.hour}:${t.minute.toString().padLeft(2, '0')}';
+      if (open) {
+        final c = info.closesAt?.toLocal();
+        return (true, c == null ? 'Rund um die Uhr' : 'offen bis ${hm(c)} Uhr');
+      }
+      final o = info.opensAt?.toLocal();
+      if (o == null) return (false, 'Geschlossen');
+      final days = DateTime(o.year, o.month, o.day).difference(DateTime(now.year, now.month, now.day)).inDays;
+      return (false, days <= 0 ? 'öffnet ${hm(o)} Uhr' : days == 1 ? 'öffnet morgen ${hm(o)} Uhr' : 'öffnet ${_weekday(o.weekday)} ${hm(o)} Uhr');
+    }
     String? range(int weekday) {
       if (hours.length != 7) return null;
       final l = hours[(weekday - 1) % 7];
@@ -415,7 +427,7 @@ class _SpotScreenState extends State<SpotScreen> {
               ),
             ],
             const SizedBox(height: 16),
-            const Center(child: GoogleAttribution()),
+            Center(child: GoogleAttribution(osm: s.info?.fromOsm == true)),
           ]),
         ),
       ]),

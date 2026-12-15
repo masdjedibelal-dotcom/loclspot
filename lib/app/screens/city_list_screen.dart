@@ -148,7 +148,7 @@ class _CityListScreenState extends State<CityListScreen> {
                   ]),
                 ),
               ),
-          const GoogleAttribution(),
+          const GoogleAttribution(osm: true),
         ]),
         ),
       ),

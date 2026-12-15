@@ -599,7 +599,7 @@ class _ListScreenState extends State<ListScreen> {
                         ),
                       ),
                     ),
-              if (_spots.isNotEmpty) const GoogleAttribution(),
+              if (_spots.isNotEmpty) const GoogleAttribution(osm: true),
             ]),
           ),
         ]),

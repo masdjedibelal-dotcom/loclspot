@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/widgets.dart';
 import '../../design/locl_colors.dart';
 import 'interests.dart' show normalizeInterests;
+import 'osm_hours.dart';
 
 /// Farben für Avatare ohne Bild, fest pro Person.
 List<Color> get _avatarColors => [
@@ -80,7 +81,6 @@ class PlaceInfo {
     this.address,
     this.rating,
     this.ratingCount,
-    this.openNow,
     this.hours = const [],
     this.mapsUri,
     this.website,
@@ -92,21 +92,38 @@ class PlaceInfo {
     this.lat,
     this.lng,
     this.closed = false,
-    this.closesAt,
-    this.opensAt,
-    this.hoursKnown = false,
+    DateTime? closesAt,
+    DateTime? opensAt,
+    bool hoursKnown = false,
     this.fetchedAt,
-  });
+    bool? openNow,
+    this.osmHours,
+    this.fromOsm = false,
+  })  : _closesAt = closesAt,
+        _opensAt = opensAt,
+        _hoursKnown = hoursKnown,
+        _openNow = openNow;
 
   final String name;
 
-  /// Nächste Schließ- und Öffnungszeit laut Google (Belal 14.12.: um 22 Uhr
-  /// kein Museum). Absolut, bleiben also auch bei längerer Sitzung richtig.
-  final DateTime? closesAt;
-  final DateTime? opensAt;
+  /// Aus OpenStreetMap (spots.name usw.), nicht von Google (seit 15.12.).
+  final bool fromOsm;
 
-  /// Google hat Öffnungszeiten geliefert (sonst gilt eine Faustregel).
-  final bool hoursKnown;
+  /// Öffnungszeiten aus OSM: offen/zu wird bei jedem Abruf neu berechnet.
+  final OsmHours? osmHours;
+
+  /// Nächste Schließ- und Öffnungszeit laut Google oder OSM (Belal 14.12.:
+  /// um 22 Uhr kein Museum). Absolut, bleiben also auch bei längerer Sitzung richtig.
+  DateTime? get closesAt => osmHours != null ? osmHours!.at(DateTime.now()).closesAt : _closesAt;
+  DateTime? get opensAt => osmHours != null ? osmHours!.at(DateTime.now()).opensAt : _opensAt;
+  bool? get openNow => osmHours != null ? osmHours!.at(DateTime.now()).open : _openNow;
+  final DateTime? _closesAt;
+  final DateTime? _opensAt;
+  final bool? _openNow;
+
+  /// Öffnungszeiten bekannt (sonst gilt eine Faustregel).
+  bool get hoursKnown => osmHours != null || _hoursKnown;
+  final bool _hoursKnown;
 
   /// Wann die Antwort kam (für openNow ohne Zeiten).
   final DateTime? fetchedAt;
@@ -118,9 +135,10 @@ class PlaceInfo {
   final String? typeLabel;
   final String? shortAddress;
   final String? address;
+  /// Bei Google-Orten die Google-Bewertung, bei OSM-Orten eine eigene
+  /// Schätzung aus "fame" (beides nur fürs Ranking, nie angezeigt).
   final double? rating;
   final int? ratingCount;
-  final bool? openNow;
   final List<String> hours;
   final String? mapsUri;
   final String? website;
@@ -169,6 +187,44 @@ class PlaceInfo {
         hoursKnown: j['openNow'] != null && j.containsKey('closesAt'),
         fetchedAt: DateTime.now(),
       );
+}
+
+/// Spot-Infos aus unserer Datenbank (OpenStreetMap-Daten, Belal 15.12.).
+/// [fame] 0-3 ist unsere eigene Schätzung, wie bekannt ein Ort ist
+/// (Wikipedia-Eintrag, Website, Öffnungszeiten); sie ersetzt die
+/// Google-Sterne im Ranking. Ketten bekommen die niedrigste Stufe.
+PlaceInfo? osmPlaceInfo(Map<String, dynamic> j) {
+  final name = j['name'] as String?;
+  if (name == null || name.isEmpty) return null;
+  final fame = (j['fame'] as num?)?.toInt() ?? 0;
+  final chain = j['chain'] == true;
+  final (r, v) = chain
+      ? (3.9, 100)
+      : switch (fame) {
+          3 => (4.6, 5000),
+          2 => (4.5, 800),
+          1 => (4.4, 300),
+          _ => (4.2, 120),
+        };
+  final street = j['address'] as String?;
+  final district = j['district'] as String?;
+  final area = (district != null && district.isNotEmpty) ? district : 'München';
+  final raw = j['opening_hours'] as String?;
+  return PlaceInfo(
+    name: name,
+    type: j['kind'] as String?,
+    typeLabel: j['kind_label'] as String?,
+    shortAddress: street == null ? area : '$street, $area',
+    address: street == null ? null : '$street, München',
+    website: j['website'] as String?,
+    rating: r,
+    ratingCount: v,
+    lat: _d(j['lat']),
+    lng: _d(j['lng']),
+    osmHours: OsmHours.parse(raw),
+    fetchedAt: DateTime.now(),
+    fromOsm: true,
+  );
 }
 
 class PlacePhoto {
@@ -442,13 +498,16 @@ class LoclSpot {
 
   String get meta => [categoryLabel, info?.area ?? '', distanceText].where((e) => e.isNotEmpty).join(' · ');
 
+  /// OSM-Spots ohne Google-ID bekommen "spot:<id>": place-details sucht die
+  /// Google-ID dann beim ersten Öffnen kostenlos nach.
   factory LoclSpot.fromJson(Map<String, dynamic> j) => LoclSpot(
         id: '${j['id']}',
-        placeId: '${j['google_place_id']}',
+        placeId: j['google_place_id'] == null ? 'spot:${j['id']}' : '${j['google_place_id']}',
         category: '${j['category'] ?? 'other'}',
         lat: _d(j['lat']),
         lng: _d(j['lng']),
         hidden: j['hidden'] == true,
+        info: osmPlaceInfo(j),
       );
 }
 
