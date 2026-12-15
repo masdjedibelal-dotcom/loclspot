@@ -653,103 +653,27 @@ async function waitlistPage(el) {
 }
 
 // ---------- Redaktion (dale-Team) ----------
-const TEAMTYPE = { meetup: "Aktivität", group_message: "Gruppen-Nachricht", list: "Liste" };
 async function teamPage(el) {
   const d = await api("team");
   const P = d.people;
-  const feed = h("div", {}, h("p", { class: "muted" }, "Lädt …"));
-  let feedFor = null;
-  const loadFeed = async () => {
-    const f = await api("team_feed", feedFor ? { user_id: feedFor } : {});
-    feed.replaceChildren(f.items.length ? h("table", {},
-      h("thead", {}, h("tr", {}, h("th", {}, "Wann"), h("th", {}, "Wer"), h("th", {}, "Was"), h("th", {}, "Inhalt"), h("th", {}, ""))),
-      h("tbody", {}, f.items.map((x) => h("tr", {},
-        h("td", { class: "nowrap" }, dt(x.at)), h("td", {}, person(f.people[x.who])),
-        h("td", {}, h("span", { class: "badge" }, TEAMTYPE[x.type] ?? x.type)),
-        h("td", {}, h("div", {}, x.text), h("div", { class: "muted small" },
-          x.type === "meetup" ? `${x.sub.split(" · ")[0]} · ${dt(x.starts_at)} · ${num(x.joins)} Zusagen` : x.sub)),
-        h("td", {}, h("button", { class: "sm danger", onclick: async () => {
-          const c = await confirmBox({ title: "Löschen?", ok: "Löschen", danger: true });
-          if (c && await run(() => api("delete", { type: x.type, id: x.id }), "Gelöscht")) loadFeed();
-        } }, "Löschen")))))) : h("div", { class: "empty" }, "Noch nichts gepostet."));
-  };
   const save = async (body, msg) => (await run(() => api("team_save", body), msg)) && route();
-  const rows = d.members.map((m) => {
-    const p = P[m.user_id];
-    return h("tr", {},
-      h("td", {}, person(p)),
-      h("td", {}, h("b", {}, m.focus), h("div", { class: "muted small" }, m.group ?? "")),
-      h("td", {}, h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.active, onchange: (e) => save({ user_id: m.user_id, active: e.target.checked }, e.target.checked ? "Aktiv" : "Pausiert") }), m.active ? "aktiv" : "aus")),
-      h("td", {}, h("select", { onchange: (e) => save({ user_id: m.user_id, per_week: Number(e.target.value) }, "Takt gespeichert") },
-        [0, 1, 2, 3, 4, 5, 7].map((n) => h("option", { value: n, selected: n === m.per_week ? "" : null }, n === 0 ? "nur manuell" : `${n} pro Woche`)))),
-      h("td", { class: "nowrap" }, `${num(m.upcoming)} kommend`, h("div", { class: "muted small" }, `${num(m.made30)} Aktivitäten · ${num(m.msgs30)} Nachrichten (30 T.)`)),
-      h("td", { class: "nowrap muted" }, ago(m.last_post_at)),
-      h("td", { class: "nowrap" },
-        h("button", { class: "sm", onclick: async () => { if (await run(() => api("team_post", { user_id: m.user_id, kind: "auto" }), "Aktivität angelegt")) { route(); } } }, "Jetzt Aktivität"),
-        " ", h("button", { class: "sm", onclick: () => postAs(d, m, route) }, "Als … posten"),
-        " ", h("button", { class: "sm ghost", onclick: () => { feedFor = feedFor === m.user_id ? null : m.user_id; loadFeed(); } }, "Verlauf")));
-  });
+  const here = d.members.filter((m) => m.spot).length;
   el.replaceChildren(
-    head("Redaktion", "Die dale-Team-Profile. Sichtbar als „… von dale“ mit Bio „dale-Redaktion“. Keine Check-ins, keine Schein-Zusagen, Privatnachrichten bekommen einen festen Satz.",
+    head("Redaktion", "Die dale-Team-Profile („… von dale“, Abzeichen „dale Team“). Sie halten sich an den besten Orten in der Nähe echter Nutzer auf und sind fest in den Gruppen. Sie posten nichts.",
       h("button", { class: d.paused ? "primary" : "danger", onclick: () => save({ paused: !d.paused }, d.paused ? "Team läuft wieder" : "Team pausiert") }, d.paused ? "Team fortsetzen" : "Ganzes Team pausieren"),
       h("button", { onclick: route }, "Aktualisieren")),
-    d.paused ? h("p", { class: "err" }, "Pausiert: Es entstehen keine automatischen Aktivitäten. Posten von Hand geht weiter.") : null,
-    d.members.length ? h("table", {}, h("thead", {}, h("tr", {}, ["Person", "Richtung", "Status", "Takt", "Inhalte", "Zuletzt", ""].map((t) => h("th", {}, t)))), h("tbody", {}, rows))
-      : h("div", { class: "empty" }, "Noch keine Team-Profile eingerichtet."),
-    h("h2", { class: "section-title" }, "Was das Team gepostet hat"),
-    h("p", { class: "muted small" }, "Neueste zuerst. „Verlauf“ bei einer Person filtert, nochmal tippen zeigt wieder alle."),
-    feed);
-  await loadFeed();
-}
-
-function postAs(d, m, done) {
-  drawer((box, close) => {
-    let kind = "activity", spot = null;
-    const body = h("div", { class: "stack" });
-    const seg = h("div", { class: "seg" });
-    const draw = () => {
-      seg.replaceChildren(...[["activity", "Aktivität"], ["message", "Gruppen-Nachricht"]].map(([k, l]) => h("button", { class: kind === k ? "on" : null, onclick: () => { kind = k; draw(); } }, l)));
-      if (kind === "activity") {
-        const note = h("textarea", { rows: 3, placeholder: "Text (leer = passender Vorschlag)" });
-        const when = h("input", { type: "datetime-local" });
-        const res = h("ul", { class: "spots" });
-        const chosen = h("p", { class: "muted small" }, spot ? `Ort: ${spot.name}` : "Ort: automatisch passend zur Richtung");
-        let t;
-        const q = h("input", { placeholder: "Ort aus der dale-Datenbank suchen (kostet nichts)", oninput: () => {
-          clearTimeout(t);
-          t = setTimeout(async () => {
-            const r = await run(() => api("team_spots", { q: q.value }));
-            res.replaceChildren(...(r?.rows ?? []).map((s) => h("li", {}, h("span", {}, h("b", {}, s.name), h("div", { class: "muted small" }, [s.kind_label, s.district].filter(Boolean).join(" · "))),
-              h("span", { class: "spacer" }), h("button", { class: "sm", onclick: () => { spot = s; chosen.textContent = `Ort: ${s.name}`; res.replaceChildren(); } }, "Wählen"))));
-          }, 300);
-        } });
-        const announce = h("input", { type: "checkbox", checked: true });
-        body.replaceChildren(
-          h("label", { class: "f" }, h("span", {}, "Ort"), q, res, chosen),
-          h("label", { class: "f" }, h("span", {}, "Wann (leer = nächster passender Termin)"), when),
-          h("label", { class: "f" }, h("span", {}, "Text"), note),
-          h("label", { class: "check" }, announce, `In der Gruppe „${m.group ?? "–"}“ ankündigen`),
-          h("button", { class: "primary", onclick: async () => {
-            const r = await run(() => api("team_post", { user_id: m.user_id, kind: "activity", spot_id: spot?.id, starts_at: fromLocalInput(when.value), note: note.value.trim() || null, announce: announce.checked }), "Aktivität angelegt");
-            if (r) { close(); done(); }
-          } }, "Aktivität anlegen"));
-      } else {
-        const g = h("select", {}, d.groups.map((x) => h("option", { value: x.id, selected: x.name === m.group ? "" : null }, x.name)));
-        const text = h("textarea", { rows: 4, placeholder: "Nachricht" });
-        body.replaceChildren(
-          h("label", { class: "f" }, h("span", {}, "Gruppe"), g),
-          h("label", { class: "f" }, h("span", {}, "Nachricht"), text),
-          h("button", { class: "primary", onclick: async () => {
-            const r = await run(() => api("team_post", { user_id: m.user_id, kind: "message", group_id: g.value, body: text.value }), "Gepostet");
-            if (r) { close(); done(); }
-          } }, "Posten"));
-      }
-    };
-    draw();
-    box.append(h("div", { class: "stack" }, h("h2", {}, `Als ${d.people[m.user_id]?.display_name ?? m.key} posten`),
-      h("p", { class: "muted small" }, `Richtung: ${m.focus}. Listen legst du unter „Listen“ an und wählst dort die Person als Besitzer.`), seg, body,
-      h("button", { class: "ghost", onclick: close }, "Schließen")));
-  });
+    d.paused ? h("p", { class: "err" }, "Pausiert: Niemand vom Team ist gerade irgendwo eingecheckt.") : null,
+    h("div", { class: "grid tiles" },
+      tile("Aktiv", num(d.members.filter((m) => m.active).length), `von ${num(d.members.length)}`),
+      tile("Gerade unterwegs", num(here), "an einem Ort eingecheckt")),
+    d.members.length ? h("table", {}, h("thead", {}, h("tr", {}, ["Person", "Richtung", "An", "Gerade bei", "Gruppen", "Orte (7 T.)"].map((t) => h("th", {}, t)))),
+      h("tbody", {}, d.members.map((m) => h("tr", {},
+        h("td", {}, person(P[m.user_id])),
+        h("td", {}, h("b", {}, m.focus)),
+        h("td", {}, h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.active, onchange: (e) => save({ user_id: m.user_id, active: e.target.checked }, e.target.checked ? "Aktiv" : "Abgeschaltet") }), m.active ? "an" : "aus")),
+        h("td", {}, m.spot ? h("div", {}, h("b", {}, m.spot.name), h("div", { class: "muted small" }, [m.spot.kind_label, m.spot.district, `seit ${ago(m.since).replace("vor ", "")}`].filter(Boolean).join(" · "))) : h("span", { class: "muted" }, "–")),
+        h("td", { class: "small" }, m.groups.join(", ") || "–"),
+        h("td", {}, num(m.places7)))))) : h("div", { class: "empty" }, "Noch keine Team-Profile eingerichtet."));
 }
 
 // ---------- Feedback und Protokoll ----------
@@ -765,8 +689,7 @@ async function feedbackPage(el) {
 const ACT = { hide: "ausgeblendet", unhide: "eingeblendet", resolve: "Meldung erledigt", delete: "gelöscht", ban: "gesperrt", unban: "entsperrt",
   delete_user: "Konto gelöscht", create: "angelegt", update: "bearbeitet", list_spots_add: "Spot hinzugefügt", list_spots_remove: "Spot entfernt",
   list_spots_order: "Reihenfolge geändert", list_spots_note: "Notiz geändert", group_member_remove: "Mitglied entfernt", group_member_role: "Rolle geändert",
-  mail_reply: "Mail beantwortet", team_update: "Team-Person geändert", team_pause: "Team pausiert", team_resume: "Team läuft wieder",
-  team_activity: "Team-Aktivität angelegt", team_message: "Team-Nachricht gepostet", mail_erledigt: "Mail erledigt", mail_neu: "Mail wieder offen", mail_spam: "Mail als Spam" };
+  mail_reply: "Mail beantwortet", team_update: "Team-Person an/aus", team_pause: "Team pausiert", team_resume: "Team läuft wieder", mail_erledigt: "Mail erledigt", mail_neu: "Mail wieder offen", mail_spam: "Mail als Spam" };
 async function logPage(el) {
   const d = await api("log");
   el.replaceChildren(head("Protokoll", "Alles, was im Dashboard geändert wurde."),

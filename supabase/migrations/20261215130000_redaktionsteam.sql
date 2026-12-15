@@ -1,13 +1,14 @@
 -- dale-Redaktionsteam (Belal 15.12.): 20 gekennzeichnete Team-Profile statt 50 Demo-Bots.
 -- Team-Profile behalten profiles.is_demo = true (Statistik zählt sie nicht als Nutzer).
+-- Sie halten sich an guten Orten auf (Check-in) und sind fest in Gruppen. Sie posten nichts.
 -- Steuerung im Admin-Dashboard (Seite "Redaktion"), Cron über Edge Function "team".
 
 create table if not exists public.team_members (
   user_id uuid primary key references public.profiles(id) on delete cascade,
   key text not null unique,            -- z. B. 'lena' (Nutzername dale.lena)
   active boolean not null default true,
-  per_week smallint not null default 2 check (per_week between 0 and 14),
-  last_auto_at timestamptz,
+  spot_id uuid references public.spots(id) on delete set null, -- wo die Person gerade eingecheckt ist
+  since timestamptz,                                           -- seit wann dort
   created_at timestamptz not null default now()
 );
 alter table public.team_members enable row level security; -- nur Service-Rolle

@@ -3,7 +3,7 @@
 // setup: {"action":"setup"} = Probelauf (zählt nur), {"action":"setup","write":true} = ausführen.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
-import { ROSTER, bio, displayName, username, tick } from "../_shared/team.ts";
+import { ROSTER, bio, displayName, groupsFor, username, tick } from "../_shared/team.ts";
 
 const SECRET_SHA256 = "1853170d0c4ff26e7587b9365754339779eab57366234be95fd6238127bcc5fa";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -52,17 +52,14 @@ async function setup(write: boolean) {
   }
   r.groups_delete = botGroups.map((g: any) => g.name); r.members_move = moves.length;
 
-  // 2) Aktivitäten: mit echten Zusagen behalten (Gastgeber -> Team), Rest löschen; Bot-Zusagen überall raus
-  const meetups = await all("meetups", "id,host_id,activity,starts_at", (q) => q.in("host_id", allIds));
-  const joins = await all("meetup_joins", "meetup_id,user_id", (q) => q.in("meetup_id", meetups.map((m: any) => m.id).length ? meetups.map((m: any) => m.id) : ["00000000-0000-0000-0000-000000000000"]));
-  const realJoin = new Set(joins.filter((j: any) => !isBot.has(j.user_id)).map((j: any) => j.meetup_id));
-  const keep = meetups.filter((m: any) => realJoin.has(m.id));
-  const drop = meetups.filter((m: any) => !realJoin.has(m.id));
-  const rehost = keep.filter((m: any) => !teamIds.has(m.host_id)).map((m: any) => {
-    const t = team.find((x) => x.m.activity === m.activity) ?? team.find((x) => x.m.key === "david")!;
-    return { id: m.id, host_id: t.id };
-  });
-  r.meetups_keep = keep.length; r.meetups_rehost = rehost.length; r.meetups_delete = drop.length;
+  // 2) Aktivitäten: alle Bot-Aktivitäten löschen (Belal 15.12.: keine Fake-Aktivitäten), auch mit echten Zusagen
+  const meetups = await all("meetups", "id", (q) => q.in("host_id", allIds));
+  r.meetups_delete = meetups.length;
+  r.meetups_with_real_joins = (await db.from("meetup_joins").select("meetup_id", { count: "exact", head: true })
+    .in("meetup_id", meetups.length ? meetups.map((m: any) => m.id) : ["00000000-0000-0000-0000-000000000000"])
+    .not("user_id", "in", `(${allIds.join(",")})`)).count ?? 0;
+  const teamGroups = team.map((t) => ({ key: t.m.key, groups: groupsFor(t.m, [...daleGroup.keys()]) }));
+  r.team_groups = Object.fromEntries(teamGroups.map((x) => [x.key, x.groups]));
 
   // 3) Zählen, was sonst wegfällt
   const cnt = async (t: string, col: string, ids = allIds) => (await db.from(t).select("*", { count: "exact", head: true }).in(col, ids)).count ?? 0;
@@ -77,8 +74,7 @@ async function setup(write: boolean) {
   // ---------- ausführen ----------
   if (moves.length) await db.from("group_members").upsert(moves, { onConflict: "group_id,user_id", ignoreDuplicates: true });
   for (const g of botGroups) await db.from("groups").delete().eq("id", g.id);
-  for (const x of rehost) await db.from("meetups").update({ host_id: x.host_id }).eq("id", x.id);
-  if (drop.length) for (let i = 0; i < drop.length; i += 100) await db.from("meetups").delete().in("id", drop.slice(i, i + 100).map((m: any) => m.id));
+  for (let i = 0; i < meetups.length; i += 100) await db.from("meetups").delete().in("id", meetups.slice(i, i + 100).map((m: any) => m.id));
   await db.from("meetup_joins").delete().in("user_id", allIds);
   await db.from("group_messages").delete().in("user_id", allIds);
   await db.from("meetup_messages").delete().in("user_id", allIds);
@@ -100,7 +96,12 @@ async function setup(write: boolean) {
     }).eq("id", t.id);
     if (error) throw new Error(`Profil ${t.m.key}: ${error.message}`);
   }
-  await db.from("team_members").upsert(team.map((t) => ({ user_id: t.id, key: t.m.key, active: true, per_week: 2 })), { onConflict: "user_id" });
+  await db.from("team_members").upsert(team.map((t) => ({ user_id: t.id, key: t.m.key, active: true, spot_id: null, since: null })), { onConflict: "user_id" });
+  // Gruppen: alle Bot-Mitgliedschaften raus, dann fest in ihre dale-Gruppen
+  await db.from("group_members").delete().in("user_id", allIds);
+  const gm = teamGroups.flatMap((x) => x.groups.map((g) => ({ group_id: daleGroup.get(g), user_id: team.find((t) => t.m.key === x.key)!.id })));
+  await db.from("group_members").upsert(gm, { onConflict: "group_id,user_id", ignoreDuplicates: true });
+  r.group_memberships = gm.length;
   // Übrige Konten löschen (Rest fällt per Kaskade weg)
   let deleted = 0;
   for (const id of goneIds) { const { error } = await db.auth.admin.deleteUser(id); if (!error) deleted++; else console.error(id, error.message); }
