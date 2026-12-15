@@ -9,7 +9,6 @@ import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:mingalive/app/widgets/home_parts.dart';
 import 'package:mingalive/app/widgets/meetup_card.dart';
-import 'package:mingalive/app/widgets/quiet_parts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_api.dart';
 
@@ -88,8 +87,6 @@ void main() {
     // Belal 15.12.: nur noch Karte und Blatt. Keine Momente-Reihe, kein
     // Feed/Karte-Schalter, keine Mini-Karte, keine Abschnitts-Blöcke.
     expect(find.byType(SpotMap), findsOneWidget);
-    expect(find.byType(ViewSwitch), findsNothing);
-    expect(find.byType(PlanDayStrip), findsNothing);
     expect(find.text('Momente'), findsNothing);
     expect(find.text('Gerade offen und gut'), findsNothing);
     // Aktion 1: Lust-Feld und Leiste mit "Tag planen" und Stimmungen.
@@ -201,12 +198,6 @@ void main() {
     expect(live.rank(b), greaterThan(live.rank(a)), reason: 'Aktivität schlägt Event');
     // Dieselbe Tabelle bei jedem Zugriff: die Karte erkennt daran "nichts Neues".
     expect(identical(live.pins, live.pins), isTrue);
-  });
-
-  testWidgets('Figur zeigt Profilbild-Kopf und Shirt-Farbe', (tester) async {
-    await tester.pumpWidget(const MaterialApp(home: Center(child: PersonFigure(person: LoclPerson(id: 'u', name: 'Lena', figure: 3)))));
-    final paint = tester.widget<CustomPaint>(find.descendant(of: find.byType(PersonFigure), matching: find.byType(CustomPaint)).first);
-    expect((paint.painter! as FigureBodyPainter).color, figureColors[3]);
   });
 
   test('Teilen-Links: Aktivität und Profil, fremde Links nicht', () {

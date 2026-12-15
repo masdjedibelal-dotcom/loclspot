@@ -589,7 +589,7 @@ void _write() {
 
 final _loader = find.byWidgetPredicate((w) {
   final n = w.runtimeType.toString();
-  return w is CircularProgressIndicator || n == 'CupertinoActivityIndicator' || n.contains('Skeleton') || n == '_LoadingRow' || n == 'StartLoading';
+  return w is CircularProgressIndicator || n == 'CupertinoActivityIndicator' || n.contains('Skeleton') || n == 'StartLoading';
 });
 
 /// Wartet, bis keine Ladeanzeige mehr zu sehen ist, und notiert die Zeit.

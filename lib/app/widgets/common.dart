@@ -154,59 +154,6 @@ class BackButtonRound extends StatelessWidget {
       );
 }
 
-/// Große Farbfläche mit Stichwort oder Foto für Hero-Bereiche.
-class SpotHero extends StatelessWidget {
-  SpotHero({super.key, required this.spot, this.imageUrl, this.height = 330, this.wordSize = 132});
-  final LoclSpot spot;
-  final String? imageUrl;
-  final double height;
-  final double wordSize;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      width: double.infinity,
-      color: spotTileColor,
-      child: imageUrl != null ? NetImage(imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _word()) : _word(),
-    );
-  }
-
-  Widget _word() => ClipRect(
-        child: OverflowBox(
-          maxWidth: double.infinity,
-          alignment: Alignment.centerLeft,
-          child: Transform.rotate(
-            angle: -0.12,
-            child: ExcludeSemantics(
-              child: Text(spot.moodWord, style: LoclType.title.copyWith(fontSize: wordSize, letterSpacing: -6, color: LoclColors.ink.withValues(alpha: 0.2))),
-            ),
-          ),
-        ),
-      );
-}
-
-/// Kleine Info-Pille (Bewertung, Öffnungszeit, Entfernung).
-class InfoPill extends StatelessWidget {
-  InfoPill(this.text, {super.key, Color? color}) : color = color ?? LoclColors.lilac;
-  final String text;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(999)),
-        child: Text(text, style: LoclType.meta.copyWith(color: LoclColors.ink, fontWeight: FontWeight.w700, fontSize: 13)),
-      );
-}
-
-LoclAvatar personAvatar(LoclPerson p, {double size = 36, bool ring = false}) => LoclAvatar(
-      initials: p.initials,
-      imageUrl: p.avatarUrl,
-      background: p.color,
-      size: size,
-      storyRing: ring,
-    );
-
 /// Weißer Kasten mit weichem Schatten.
 class SoftCard extends StatelessWidget {
   SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), Color? color, this.onTap, this.radius = 22})
@@ -459,28 +406,6 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
       );
 }
 
-class LivePill extends StatelessWidget {
-  const LivePill({super.key, required this.count, this.compact = false, this.onPhoto = false});
-  final int count;
-  final bool compact;
-
-  /// Auf Fotos: dunkle Pille mit weißer Schrift, damit sie nicht untergeht.
-  final bool onPhoto;
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: EdgeInsets.symmetric(horizontal: compact ? 7 : 10, vertical: compact ? 3 : 5),
-        decoration: BoxDecoration(
-            color: onPhoto ? Colors.black.withValues(alpha: 0.5) : LoclColors.mint.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(999)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          LiveDot(size: onPhoto ? 8 : 7),
-          const SizedBox(width: 6),
-          Text(compact ? '$count' : (count == 1 ? '1 Person gerade hier' : '$count gerade hier'),
-              style: LoclType.meta.copyWith(color: onPhoto ? Colors.white : LoclColors.ink, fontWeight: FontWeight.w800, fontSize: compact ? 11 : 13)),
-        ]),
-      );
-}
-
 /// Wischkarten: eine Karte im Fokus, die Nachbarn schauen klein hervor.
 class SwipeCards extends StatefulWidget {
   const SwipeCards({super.key, required this.count, required this.itemBuilder, this.height = 190, this.fraction = 0.86});
@@ -626,20 +551,6 @@ class AddButtonRound extends StatelessWidget {
   final VoidCallback onPressed;
   @override
   Widget build(BuildContext context) => RoundIconButton(icon: Icons.add_rounded, label: label, onPressed: onPressed);
-}
-
-/// Menüeintrag für Popup-Menüs: Symbol + normale Schrift, Gefährliches rot.
-PopupMenuItem<T> loclMenuItem<T>(T value, IconData icon, String label, {bool destructive = false}) {
-  final color = destructive ? const Color(0xFFE5484D) : LoclColors.ink;
-  return PopupMenuItem<T>(
-    value: value,
-    height: 46,
-    child: Row(children: [
-      Expanded(child: Text(label, style: LoclType.menu.copyWith(color: color))),
-      const SizedBox(width: 16),
-      DaleIcon(icon, size: 20, color: color),
-    ]),
-  );
 }
 
 /// Milchglas wie bei iOS (Liquid Glass): für Menüs, Blätter und Overlays.

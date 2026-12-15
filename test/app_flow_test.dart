@@ -5,7 +5,6 @@ import 'package:mingalive/app/widgets/today_parts.dart';
 import 'package:mingalive/app/data/locl_store.dart';
 import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
-import 'package:mingalive/app/widgets/home_parts.dart' show PlaceCard;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dark_check.dart';
 import 'fake_api.dart';
