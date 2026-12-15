@@ -1,0 +1,45 @@
+name: OSM München laden
+
+# Lädt die OpenStreetMap-Orte für München (Overpass) und legt sie als
+# tool/osm/munich_pois.json in den Branch. Nur für Analyse/Abgleich.
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-9te9d2]
+    paths: [tool/osm/munich_query.overpassql, .github/workflows/osm-munich.yml]
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Overpass abfragen
+        run: |
+          for i in 1 2 3; do
+            curl -sf -m 300 --data-urlencode data@tool/osm/munich_query.overpassql https://overpass-api.de/api/interpreter -o raw.json && break
+            sleep 30
+          done
+          python3 - <<'PY'
+          import json
+          d = json.load(open('raw.json'))
+          out = []
+          for e in d['elements']:
+              t = e.get('tags', {})
+              lat = e.get('lat') or e.get('center', {}).get('lat')
+              lon = e.get('lon') or e.get('center', {}).get('lon')
+              if lat is None: continue
+              out.append({'id': f"{e['type'][0]}{e['id']}", 'lat': round(lat, 6), 'lng': round(lon, 6), 'tags': t})
+          json.dump(out, open('tool/osm/munich_pois.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+          print(len(out), 'Orte')
+          PY
+      - name: Ergebnis in den Branch legen
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add tool/osm/munich_pois.json
+          git commit -m "OSM München: Orte aktualisiert" || exit 0
+          git push
