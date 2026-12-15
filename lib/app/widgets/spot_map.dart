@@ -94,6 +94,8 @@ class SpotMap extends StatefulWidget {
     this.prefer = const [],
     this.showAll = false,
     this.onAreaChanged,
+    this.onUserMoved,
+    this.fit = true,
     this.onLoadArea,
     this.onVisible,
     this.searchButton = false,
@@ -165,6 +167,17 @@ class SpotMap extends StatefulWidget {
   /// (Profil "Wo ich war").
   final bool showAll;
   final void Function(double lat, double lng)? onAreaChanged;
+
+  /// Der Nutzer hat die Karte selbst verschoben oder gezoomt (nicht die
+  /// Karte sich selbst, z. B. beim Einpassen auf [prefer]). Home stellt dann
+  /// das Blatt auf die Orte des neuen Ausschnitts um.
+  final VoidCallback? onUserMoved;
+
+  /// Ausschnitt automatisch auf [prefer] einpassen, wenn sich die Orte
+  /// ändern. Aus, sobald der Nutzer die Karte selbst bewegt hat: sonst fährt
+  /// die Karte auf die Liste, die Liste folgt der Karte, und so weiter
+  /// (Build 83: Home sprang ohne Berührung jede Sekunde hin und her).
+  final bool fit;
 
   /// "Hier schauen" (Belal 14.12.): lädt die Orte im sichtbaren Ausschnitt
   /// (Süd, West, Nord, Ost). Bis das fertig ist, bleiben die alten Pins
@@ -257,7 +270,7 @@ class _SpotMapState extends State<SpotMap> {
       _outside = false;
       _pending = null;
     });
-    _ctrl?.animateCamera(gm.CameraUpdate.newLatLngZoom(gm.LatLng(r.lat, r.lng), 13.5));
+    if (_ctrl != null) _selfMove(_ctrl!, gm.CameraUpdate.newLatLngZoom(gm.LatLng(r.lat, r.lng), 13.5), animate: true);
   }
 
   /// Mindestens so viele belebte Spots, bevor die Heatmap erscheint.
@@ -387,7 +400,9 @@ class _SpotMapState extends State<SpotMap> {
     // passen, sonst blieb die Karte auf der alten Gegend stehen.
     final c = _ctrl;
     // Nur Vorschau-Karten (ohne "Hier schauen"): die große Karte gehört dem Nutzer.
-    if (c != null && !widget.searchButton && widget.focus == null && widget.prefer.isNotEmpty && _preferKey() != _fitKey) {
+    // Nicht einpassen: beim nächsten Einschalten auf jeden Fall neu einpassen.
+    if (!widget.fit) _fitKey = '';
+    if (c != null && widget.fit && !widget.searchButton && widget.focus == null && widget.prefer.isNotEmpty && _preferKey() != _fitKey) {
       _autoFit(c);
     }
     final f = widget.focus;
@@ -406,7 +421,7 @@ class _SpotMapState extends State<SpotMap> {
         _scheduleShot();
         _camTimer?.cancel();
         _camTimer = Timer(const Duration(milliseconds: 260), () {
-          if (mounted && !_userMoving) _ctrl?.animateCamera(gm.CameraUpdate.newLatLng(gm.LatLng(s.lat!, s.lng!)));
+          if (mounted && !_userMoving && _ctrl != null) _selfMove(_ctrl!, gm.CameraUpdate.newLatLng(gm.LatLng(s.lat!, s.lng!)), animate: true);
         });
       }
     }
@@ -1114,9 +1129,21 @@ class _SpotMapState extends State<SpotMap> {
     await Future.wait(jobs);
   }
 
+  /// Kamera fährt, weil die Karte es will (Einpassen, Pin antippen), nicht
+  /// weil jemand wischt. Bis zum nächsten Stillstand gilt die Bewegung nicht
+  /// als "neue Gegend", sonst schaukeln sich Karte und Liste gegenseitig auf.
+  bool _moveBySelf = false;
+
+  void _selfMove(gm.GoogleMapController c, gm.CameraUpdate u, {bool animate = false}) {
+    _moveBySelf = true;
+    animate ? c.animateCamera(u) : c.moveCamera(u);
+  }
+
   Future<void> _idle() async {
     final ctrl = _ctrl;
     if (ctrl == null) return;
+    final bySelf = _moveBySelf;
+    _moveBySelf = false;
     if (DateTime.now().isBefore(_frozenUntil) || _loadingArea) return;
     final b = await ctrl.getVisibleRegion();
     if (!mounted) return;
@@ -1141,8 +1168,12 @@ class _SpotMapState extends State<SpotMap> {
     if (last == null) {
       _lastCenter = c;
       widget.onAreaChanged?.call(c.$1, c.$2);
+    } else if (bySelf) {
+      // Selbst gefahren: neue Mitte merken, aber keine neue Gegend melden.
+      _lastCenter = c;
     } else if ((last.$1 - c.$1).abs() + (last.$2 - c.$2).abs() > 0.006) {
       _lastCenter = c;
+      widget.onUserMoved?.call();
       widget.onAreaChanged?.call(c.$1, c.$2);
     }
   }
@@ -1207,7 +1238,7 @@ class _SpotMapState extends State<SpotMap> {
     r = r.clamp(0.4, 3.0) * 1.1;
     final dLat = r / 111.0;
     final dLng = r / (111.0 * math.cos(ctr.$1 * math.pi / 180));
-    c.moveCamera(gm.CameraUpdate.newLatLngBounds(
+    _selfMove(c, gm.CameraUpdate.newLatLngBounds(
         gm.LatLngBounds(southwest: gm.LatLng(ctr.$1 - dLat, ctr.$2 - dLng), northeast: gm.LatLng(ctr.$1 + dLat, ctr.$2 + dLng)), 24));
   }
 
@@ -1240,7 +1271,7 @@ class _SpotMapState extends State<SpotMap> {
     final scale = 256 * math.pow(2, zoom);
     // Kasten-Mitte liegt (top - bottom) / 2 pt unter der Mitte des freien Bereichs.
     final cy = (yn + ys) / 2 - (top - bottom) / 2 / scale;
-    c.moveCamera(gm.CameraUpdate.newCameraPosition(gm.CameraPosition(target: gm.LatLng(lat(cy), (w + e) / 2), zoom: zoom.toDouble())));
+    _selfMove(c, gm.CameraUpdate.newCameraPosition(gm.CameraPosition(target: gm.LatLng(lat(cy), (w + e) / 2), zoom: zoom.toDouble())));
   }
 
   // Flüssig-Paket 2: Die Auswahl der Pins (filtern, nach Rang sortieren,

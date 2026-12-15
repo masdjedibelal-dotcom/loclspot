@@ -74,6 +74,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _sheet.removeListener(_onSheet);
     _mapStill.dispose();
     _sheet.dispose();
+    _pager.dispose();
     super.dispose();
   }
 
@@ -375,10 +376,18 @@ class _HomeScreenState extends State<HomeScreen> {
       // Ist wenig los, stehen die besten Ziele der Gegend vorne (Sterne mal
       // Bewertungen, Bar/Café/Bühne vor Restaurant), nicht irgendwelche.
       rank: (s) => live.rank(s) + destinationScore(s) * 3,
-      onAreaChanged: (la, ln) {
+      // Belal 15.12. abends (Build 83): Das Blatt folgt der Karte nur, wenn
+      // DU sie verschiebst. Vorher meldete auch das automatische Einpassen
+      // eine "neue Gegend": Liste -> Karte passt sich an -> Liste folgt dem
+      // neuen Ausschnitt -> Karte passt sich wieder an ... jede Sekunde.
+      onUserMoved: () {
         _newArea = true;
-        store.exploreArea(la, ln);
+        if (!_explored) setState(() => _explored = true);
       },
+      // Nach dem Verschieben gehört der Ausschnitt dir: nicht mehr einpassen.
+      // "Zu mir" schaltet das Einpassen wieder ein.
+      fit: !_explored,
+      onAreaChanged: (la, ln) => store.exploreArea(la, ln),
       onLoadArea: (south, west, north, east) {
         _newArea = true;
         return store.loadBox(south, west, north, east);
@@ -408,6 +417,39 @@ class _HomeScreenState extends State<HomeScreen> {
     HapticFeedback.selectionClick();
     setState(() => _focus = s.id);
     _closeSheet();
+  }
+
+  /// Zugeklappt: Karten seitlich wischen, Ort für Ort (Belal 15.12. abends,
+  /// wie früher das Karussell). Die Karte fährt zum jeweiligen Pin.
+  final _pager = PageController(viewportFraction: 0.92);
+  bool _swiping = false;
+
+  void _onPage(List<TodayEntry> entries, int i) {
+    if (_syncingPage || i >= entries.length) return;
+    final id = entries[i].spot?.id;
+    if (id == null || id == _focus) return;
+    HapticFeedback.selectionClick();
+    setState(() => _focus = id);
+  }
+
+  bool _syncingPage = false;
+
+  /// Pin getippt oder Auswahl von außen geändert: Karussell auf diese Karte.
+  void _syncPage(List<TodayEntry> entries, String? selected) {
+    final i = entries.indexWhere((e) => e.spot?.id == selected);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || !_pager.hasClients || _swiping) return;
+      final cur = _pager.page?.round() ?? 0;
+      final target = i < 0 ? 0 : i;
+      if (cur == target) return;
+      _syncingPage = true;
+      if ((cur - target).abs() > 2) {
+        _pager.jumpToPage(target);
+      } else {
+        await _pager.animateToPage(target, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+      }
+      _syncingPage = false;
+    });
   }
 
   void _closeSheet() {
@@ -478,12 +520,12 @@ class _HomeScreenState extends State<HomeScreen> {
         ..sort((a, b) => live.rank(b).compareTo(live.rank(a)));
       list = todayEntries(meetups: acts, events: events, spots: [...withMoment.take(3), ...places], spotOf: store.spot);
     }
-    // Ausgewählter Pin zuerst: seine Karte liegt im zugeklappten Blatt.
+    // Belal 15.12. abends: Reihenfolge bleibt fest, damit man im zugeklappten
+    // Blatt seitlich Ort für Ort weiterwischen kann. Nur ein ausgewählter Pin,
+    // der nicht in der Liste steht, kommt vorne dazu.
     if (_focus != null) {
       final i = list.indexWhere((e) => e.spot?.id == _focus);
-      if (i > 0) {
-        list.insert(0, list.removeAt(i));
-      } else if (i < 0) {
+      if (i < 0) {
         if (store.spot(_focus!) case final s? when s.hasName) list.insert(0, _entryFor(s));
       }
     }
@@ -615,6 +657,38 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
+  Widget _carousel(List<TodayEntry> entries, String? selected, LiveNow live) {
+    _syncPage(entries, selected);
+    return SizedBox(
+      height: TodayCard.height(context) + 10,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n is ScrollStartNotification && n.dragDetails != null) _swiping = true;
+          if (n is ScrollEndNotification) _swiping = false;
+          return false;
+        },
+        child: PageView.builder(
+          controller: _pager,
+          itemCount: entries.length,
+          onPageChanged: (i) => _onPage(entries, i),
+          itemBuilder: (_, i) {
+            final e = entries[i];
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+              child: TodayCard(
+                key: ValueKey(e.key),
+                entry: e,
+                live: live,
+                selected: e.spot != null && e.spot!.id == selected,
+                onShow: e.spot == null ? null : () => _pickSpot(e.spot!),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   /// Das Blatt: zugeklappt die Karte zum ausgewählten Pin, hochgezogen die
   /// ganze Liste. Überschrift antippen klappt auf und zu.
   Widget _todaySheet(LiveNow live, List<TodayEntry> entries, String? selected, String? district, ScrollController scroll) {
@@ -673,11 +747,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
                   child: EmptyCard(title: 'Gerade ruhig hier. Starte was, und ihr trefft euch draußen.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
                 )
+              else if (entries.length == 1)
+                card(entries.first)
               else
-                card(entries.first),
+                _carousel(entries, selected, live),
             ]),
           ),
-          for (final e in entries.skip(1)) card(e),
+          // Aufgeklappt: die ganze Liste darunter (ohne die Karte oben).
+          for (final e in entries) if (e.spot == null || e.spot!.id != (selected ?? entries.first.spot?.id)) card(e),
           if (entries.length > 1)
             Padding(
               padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
