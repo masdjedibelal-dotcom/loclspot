@@ -402,7 +402,9 @@ class _SpotMapState extends State<SpotMap> {
     // Nur Vorschau-Karten (ohne "Hier schauen"): die große Karte gehört dem Nutzer.
     // Nicht einpassen: beim nächsten Einschalten auf jeden Fall neu einpassen.
     if (!widget.fit) _fitKey = '';
-    if (c != null && widget.fit && !widget.searchButton && widget.focus == null && widget.prefer.isNotEmpty && _preferKey() != _fitKey) {
+    // Mit Knopf nur, wenn die Seite Orte vorgibt (Home); die große Karte
+    // ohne [prefer] gehört ganz dem Nutzer.
+    if (c != null && widget.fit && widget.focus == null && widget.prefer.isNotEmpty && _preferKey() != _fitKey) {
       _autoFit(c);
     }
     final f = widget.focus;
@@ -1151,6 +1153,16 @@ class _SpotMapState extends State<SpotMap> {
     final last = _lastCenter;
     // Mit Knopf (große Karte, wie im Entwurf): Verschieben oder Zoomen ändert
     // nichts an Pins und Karussell. Erst "Hier schauen" lädt die neue Gegend.
+    // Selbst gefahren (Einpassen auf die Liste, Pin antippen): neuer
+    // Ausschnitt gilt sofort, kein "In diesem Bereich suchen".
+    if (widget.searchButton && bySelf) {
+      _lastCenter = c;
+      setState(() {
+        _bounds = b;
+        _pending = null;
+      });
+      return;
+    }
     if (widget.searchButton) {
       final out = !Regions.covers(c.$1, c.$2);
       if (out != _outside) setState(() => _outside = out);
@@ -1666,7 +1678,7 @@ class _SpotMapState extends State<SpotMap> {
                 ? const SizedBox.shrink()
                 : Semantics(
                     button: true,
-                    label: 'Hier schauen',
+                    label: 'In diesem Bereich suchen',
                     excludeSemantics: true,
                     child: Pressable(
                       onTap: _searchHere,
@@ -1684,7 +1696,7 @@ class _SpotMapState extends State<SpotMap> {
                           else
                             Icon(Icons.refresh_rounded, size: 18, color: LoclColors.white),
                           const SizedBox(width: 6),
-                          Text('Hier schauen', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.white)),
+                          Text('In diesem Bereich suchen', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.white)),
                         ]),
                       ),
                     ),

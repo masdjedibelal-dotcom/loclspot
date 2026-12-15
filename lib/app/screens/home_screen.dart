@@ -48,7 +48,13 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _newArea = false;
   String? _focus;
 
+  /// Stimmung aus der Lust-Leiste (Draußen, Essen, …) oder null = alles.
+  String? _mood;
+  Set<String>? get _moodCats => _mood == null ? null : LustBar.moodCategories[_mood];
+  bool _moodOk(LoclSpot? s) => _moodCats == null || (s != null && _moodCats!.contains(s.category));
+
   List<String> _homeIds = const [];
+
   /// Spots, die gerade als Pin auf der Karte stehen (Reihenfolge der Karte).
   List<String>? _shown;
 
@@ -130,6 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Passt eine Aktivität zum gewählten Filter?
   bool _meetupOk(LoclMeetup m) {
     final store = context.store;
+    if (_moodCats != null && !_moodOk(m.spotId == null ? null : store.spot(m.spotId!))) return false;
     return switch (_filter) {
       HomeFilter.forYou => true,
       HomeFilter.myGroups => m.groupId != null && store.isMember(m.groupId!),
@@ -142,6 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Passt ein Ort zum Filter? (über Freunde, Aktivitäten und Events dort)
   bool _spotOk(LoclSpot s, LiveNow live) {
+    if (!_moodOk(s)) return false;
     final store = context.store;
     final here = [
       for (final m in store.feedMeetups)
@@ -227,6 +235,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final rank = <String, double>{};
     final pool = <LoclSpot>[];
     for (final cat in const ['cafe', 'food', 'bar', 'nightlife', 'culture', 'sport', 'outdoor']) {
+      if (!(_moodCats?.contains(cat) ?? true)) continue;
       final l = store.cityList(cat, n: 12, maxKm: cat == 'outdoor' ? (km < 5 ? 5 : km) : km);
       for (var i = 0; i < l.length; i++) {
         if (skip.contains(l[i].id)) continue;
@@ -380,11 +389,11 @@ class _HomeScreenState extends State<HomeScreen> {
       // DU sie verschiebst. Vorher meldete auch das automatische Einpassen
       // eine "neue Gegend": Liste -> Karte passt sich an -> Liste folgt dem
       // neuen Ausschnitt -> Karte passt sich wieder an ... jede Sekunde.
-      onUserMoved: () {
-        _newArea = true;
-        if (!_explored) setState(() => _explored = true);
-      },
-      // Nach dem Verschieben gehört der Ausschnitt dir: nicht mehr einpassen.
+      // Belal 15.12. 21:17: beim Verschieben NICHT live aktualisieren. Es
+      // erscheint "In diesem Bereich suchen"; erst der Tipp lädt den
+      // Ausschnitt (onLoadArea) und stellt Pins und Blatt um (onVisible).
+      searchButton: true,
+      // Danach gehört der Ausschnitt dir: nicht mehr einpassen.
       // "Zu mir" schaltet das Einpassen wieder ein.
       fit: !_explored,
       onAreaChanged: (la, ln) => store.exploreArea(la, ln),
@@ -413,6 +422,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Tipp auf einen Pin: Pin hervorheben, Blatt zuklappen, seine Karte
   /// liegt dann oben im Blatt.
+  /// Karte in der offenen Liste angetippt: auswählen, Blatt bleibt offen.
+  void _select(String id) {
+    if (id == _focus) return;
+    HapticFeedback.selectionClick();
+    setState(() => _focus = id);
+  }
+
   void _pickSpot(LoclSpot s) {
     HapticFeedback.selectionClick();
     setState(() => _focus = s.id);
@@ -421,7 +437,28 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Zugeklappt: Karten seitlich wischen, Ort für Ort (Belal 15.12. abends,
   /// wie früher das Karussell). Die Karte fährt zum jeweiligen Pin.
-  final _pager = PageController(viewportFraction: 0.92);
+  // Belal 15.12. abends (Build 85): die nächste Karte muss deutlich
+  // hervorschauen, sonst merkt niemand, dass man seitlich wischen kann.
+  final _pager = PageController(viewportFraction: 0.82);
+
+  /// Einmal pro App-Start wippt das Karussell kurz an (zeigt: hier wischen).
+  static bool _nudged = false;
+
+  void _nudge(int count) {
+    if (_nudged || !HomeScreen.autoplay || count < 2 || context.store.loading) return;
+    _nudged = true;
+    Future.delayed(const Duration(milliseconds: 900), () async {
+      if (!mounted || !_pager.hasClients || _swiping || _mapStill.value) return;
+      final start = _pager.offset;
+      _syncingPage = true;
+      await _pager.animateTo(start + 64, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+      if (mounted && _pager.hasClients && !_swiping) {
+        await _pager.animateTo(start, duration: const Duration(milliseconds: 420), curve: Curves.easeInOutCubic);
+      }
+      _syncingPage = false;
+    });
+  }
+
   bool _swiping = false;
 
   void _onPage(List<TodayEntry> entries, int i) {
@@ -474,6 +511,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _onSheet() {
     if (_sheet.isAttached) _mapStill.value = _sheet.size > _peek + 0.02;
   }
+
   ScrollController? _list;
   double _peek = 0.34;
   static const _sheetMax = 0.74;
@@ -511,7 +549,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final events = [
         for (final e in qEvents.take(10))
           if (eventInRange(e, 'Heute', now))
-            if (store.spot(e.spotId) case final sp? when sp.hasName) (e, sp)
+            if (store.spot(e.spotId) case final sp? when sp.hasName && _moodOk(sp)) (e, sp)
       ];
       final (places, _, _) = _places(live, skip: {for (final e in store.events) e.spotId}, quiet: quiet);
       // Orte mit frischem Moment stehen vor den übrigen Orten (auch bei
@@ -544,7 +582,10 @@ class _HomeScreenState extends State<HomeScreen> {
       Analytics.capture('home_shown', {'quiet': quiet, 'activities': acts.length});
     }
     final entries = store.loading ? const <TodayEntry>[] : _entries(live, acts, quiet);
-    _homeIds = [for (final e in entries) if (e.spot != null) e.spot!.id];
+    _homeIds = [
+      for (final e in entries)
+        if (e.spot != null) e.spot!.id
+    ];
     final selected = _focus ?? _homeIds.firstOrNull;
     final district = districtAt(store.lat, store.lng, nearbyCities: [
       for (final s in store.located)
@@ -564,12 +605,12 @@ class _HomeScreenState extends State<HomeScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted)
           Tour.maybeStart(context,
-              ready: () => mounted && !context.store.loading && (context.findAncestorStateOfType<ShellScreenState>()?.tab ?? 0) == 0,
-              quiet: () => _quietNow);
+              ready: () => mounted && !context.store.loading && (context.findAncestorStateOfType<ShellScreenState>()?.tab ?? 0) == 0, quiet: () => _quietNow);
       });
     }
     // Zugeklappt: Griff, Überschrift und genau eine Karte über der Tab-Leiste.
-    final peekPx = 58 + TodayCard.height(context) + 10 + tabBarSpace(context);
+    // + Punkte unter dem Karussell.
+    final peekPx = 58 + TodayCard.height(context) + 10 + _dotsH + tabBarSpace(context);
     _peek = (peekPx / mq.size.height).clamp(0.2, 0.6);
     final barHeight = top + 6 + 44 + 8 + textScaled(context, 52) + 56;
 
@@ -584,7 +625,11 @@ class _HomeScreenState extends State<HomeScreen> {
         child: IgnorePointer(
           child: DecoratedBox(
             decoration: BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: const [0.3, 1], colors: [LoclColors.cream, LoclColors.cream.withValues(alpha: 0)]),
+              gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: const [0.3, 1],
+                  colors: [LoclColors.cream, LoclColors.cream.withValues(alpha: 0)]),
             ),
           ),
         ),
@@ -604,7 +649,8 @@ class _HomeScreenState extends State<HomeScreen> {
       Positioned(left: 0, right: 0, top: top + 6, child: _topBar()),
       // Eigene Malschicht: Blatt ziehen zeichnet die Karte nicht neu.
       Positioned.fill(
-        child: RepaintBoundary(child: DraggableScrollableSheet(
+        child: RepaintBoundary(
+            child: DraggableScrollableSheet(
           controller: _sheet,
           initialChildSize: _peek,
           minChildSize: _peek,
@@ -653,40 +699,83 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ]),
       ),
-      const TourTarget(id: 'plan', child: LustBar()),
-    ]);
-  }
-
-  Widget _carousel(List<TodayEntry> entries, String? selected, LiveNow live) {
-    _syncPage(entries, selected);
-    return SizedBox(
-      height: TodayCard.height(context) + 10,
-      child: NotificationListener<ScrollNotification>(
-        onNotification: (n) {
-          if (n is ScrollStartNotification && n.dragDetails != null) _swiping = true;
-          if (n is ScrollEndNotification) _swiping = false;
-          return false;
-        },
-        child: PageView.builder(
-          controller: _pager,
-          itemCount: entries.length,
-          onPageChanged: (i) => _onPage(entries, i),
-          itemBuilder: (_, i) {
-            final e = entries[i];
-            return Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-              child: TodayCard(
-                key: ValueKey(e.key),
-                entry: e,
-                live: live,
-                selected: e.spot != null && e.spot!.id == selected,
-                onShow: e.spot == null ? null : () => _pickSpot(e.spot!),
-              ),
-            );
+      TourTarget(
+        id: 'plan',
+        child: LustBar(
+          mood: _mood,
+          onMood: (m) {
+            HapticFeedback.selectionClick();
+            setState(() {
+              _mood = m;
+              // Neue Auswahl: zurück auf die Orte rund um dich, erster Ort gewählt.
+              _focus = null;
+              _explored = false;
+            });
           },
         ),
       ),
-    );
+    ]);
+  }
+
+  static const _dotsH = 16.0;
+
+  Widget _carousel(List<TodayEntry> entries, String? selected, LiveNow live) {
+    _syncPage(entries, selected);
+    _nudge(entries.length);
+    final at = entries.indexWhere((e) => e.spot?.id == selected);
+    final page = at < 0 ? 0 : at;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      SizedBox(
+        height: TodayCard.height(context) + 10,
+        child: NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n is ScrollStartNotification && n.dragDetails != null) _swiping = true;
+            if (n is ScrollEndNotification) _swiping = false;
+            return false;
+          },
+          child: PageView.builder(
+            controller: _pager,
+            // Karte links bündig, rechts schaut die nächste hervor.
+            padEnds: false,
+            itemCount: entries.length,
+            onPageChanged: (i) => _onPage(entries, i),
+            itemBuilder: (_, i) {
+              final e = entries[i];
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 0, 10),
+                child: TodayCard(
+                  key: ValueKey(e.key),
+                  entry: e,
+                  live: live,
+                  selected: e.spot != null && e.spot!.id == selected,
+                  onShow: e.spot == null ? null : () => _pickSpot(e.spot!),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+      // Punkte: wie viele Orte, und wo ich gerade bin.
+      SizedBox(
+        height: _dotsH,
+        child: Semantics(
+          label: 'Ort ${page + 1} von ${entries.length}, seitlich wischen',
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var i = 0; i < entries.length; i++)
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: i == page ? 16 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: i == page ? LoclColors.pink : LoclColors.ink.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+          ]),
+        ),
+      ),
+    ]);
   }
 
   /// Das Blatt: zugeklappt die Karte zum ausgewählten Pin, hochgezogen die
@@ -701,6 +790,9 @@ class _HomeScreenState extends State<HomeScreen> {
             live: live,
             selected: e.spot != null && e.spot!.id == selected && entries.length > 1,
             onShow: e.spot == null ? null : () => _pickSpot(e.spot!),
+            // Belal 15.12. abends: Tipp auf eine Karte der Liste wählt sie
+            // sofort aus (Rahmen und Pin), nicht nur die erste.
+            onSelect: e.spot == null ? null : () => _select(e.spot!.id),
           ),
         );
     final head = Semantics(
@@ -717,7 +809,8 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 9),
             Row(children: [
               Expanded(
-                child: Text('Heute in ${district ?? 'deiner Nähe'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 20, height: 1.3)),
+                child: Text('Heute in ${district ?? 'deiner Nähe'}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 20, height: 1.3)),
               ),
               if (entries.length > 1) Text('Alle ${entries.length}', style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
             ]),
@@ -741,33 +834,60 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               head,
               if (store.loading)
-                Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 10), child: SkeletonBox(width: double.infinity, height: TodayCard.height(context), radius: 20))
+                Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                    child: SkeletonBox(width: double.infinity, height: TodayCard.height(context), radius: 20))
+              else if (entries.isEmpty && _mood != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                  child: EmptyCard(
+                      title: 'Gerade nichts für „$_mood“ in deiner Nähe.',
+                      action: 'Alles zeigen',
+                      onAction: () => setState(() => _mood = null)),
+                )
               else if (entries.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-                  child: EmptyCard(title: 'Gerade ruhig hier. Starte was, und ihr trefft euch draußen.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
+                  child: EmptyCard(
+                      title: 'Gerade ruhig hier. Starte was, und ihr trefft euch draußen.',
+                      action: 'Aktivität starten',
+                      onAction: () => startMeetupAnywhere(context)),
                 )
               else if (entries.length == 1)
                 card(entries.first)
               else
-                _carousel(entries, selected, live),
+                // Zugeklappt das Karussell, aufgeklappt die Liste darunter.
+                ValueListenableBuilder<bool>(
+                  valueListenable: _mapStill,
+                  builder: (_, open, __) => open ? const SizedBox.shrink() : _carousel(entries, selected, live),
+                ),
             ]),
           ),
-          // Aufgeklappt: die ganze Liste darunter (ohne die Karte oben).
-          for (final e in entries) if (e.spot == null || e.spot!.id != (selected ?? entries.first.spot?.id)) card(e),
-          if (entries.length > 1)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
-              child: Center(
-                child: AllLink(label: 'Mehr in Entdecken', onPressed: () => ShellScreen.goTo(context, ShellTab.discover)),
-              ),
-            ),
-          const Padding(padding: EdgeInsets.fromLTRB(18, 10, 18, 0), child: GoogleAttribution(osm: true)),
+          // Aufgeklappt: die ganze Liste in fester Reihenfolge, die gewählte
+          // Karte mit Rahmen. Zugeklappt gar nicht da (Belal 15.12. abends):
+          // sonst lugt die nächste Karte unter der Tab-Leiste hervor und man
+          // scrollt nach unten, statt seitlich zu wischen.
+          ValueListenableBuilder<bool>(
+            valueListenable: _mapStill,
+            builder: (_, open, child) => open || entries.length < 2 ? child! : const SizedBox.shrink(),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (entries.length > 1)
+                for (final e in entries) card(e),
+              if (entries.length > 1)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
+                  child: Center(
+                    child: AllLink(label: 'Mehr in Entdecken', onPressed: () => ShellScreen.goTo(context, ShellTab.discover)),
+                  ),
+                ),
+              // Quellen (OSM, Fotos) stehen in Einstellungen > Quellen &
+              // Bildnachweise (Belal 15.12.); das Google-Logo bleibt auf der Karte.
+            ]),
+          ),
         ],
       ),
     );
   }
-
 }
 
 class _LoadingRow extends StatefulWidget {
@@ -844,7 +964,8 @@ class _HereSheet extends StatelessWidget {
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('BIST DU GERADE HIER?', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: placeTextColor(spot.category), letterSpacing: 0.3)),
+                Text('BIST DU GERADE HIER?',
+                    style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, color: placeTextColor(spot.category), letterSpacing: 0.3)),
                 const SizedBox(height: 2),
                 Text(spot.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 20)),
               ]),

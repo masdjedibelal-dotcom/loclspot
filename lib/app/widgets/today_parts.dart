@@ -17,7 +17,15 @@ import 'spot_map.dart' show categoryIcon;
 /// Aktion 1: großes Feld wie "Wohin?" bei Uber, darunter eine Wischzeile
 /// mit "Tag planen" und Stimmungen. Schwebt über der Karte.
 class LustBar extends StatelessWidget {
-  const LustBar({super.key});
+  const LustBar({super.key, this.mood, this.onMood});
+
+  /// Gewählte Stimmung (Label aus [moods]) oder null.
+  final String? mood;
+
+  /// Belal 15.12. abends: Stimmungen filtern direkt Karte und Blatt (zweiter
+  /// Tipp hebt auf). Nur "Tag planen" öffnet die Planung. Ohne Rückruf
+  /// öffnen die Stimmungen wie früher die Planung.
+  final ValueChanged<String?>? onMood;
 
   static const moods = [
     ('Draußen', 'Plan mir einen Nachmittag draußen'),
@@ -26,26 +34,50 @@ class LustBar extends StatelessWidget {
     ('Kultur', 'Plan mir einen Tag mit Kaffee und Kultur'),
   ];
 
+  /// Welche Ort-Kategorien zu einer Stimmung gehören.
+  static const moodCategories = {
+    'Draußen': {'outdoor', 'sport'},
+    'Essen': {'food', 'cafe'},
+    'Drinks': {'bar', 'nightlife'},
+    'Kultur': {'culture'},
+  };
+
   static List<BoxShadow> get _shadow => [BoxShadow(color: const Color(0xFF111111).withValues(alpha: LoclColors.dark ? 0.4 : 0.14), blurRadius: 18, offset: const Offset(0, 5))];
 
-  Widget _chip(BuildContext context, String label, {String? prompt, bool strong = false}) => Padding(
-        padding: const EdgeInsets.only(right: 8),
-        child: Semantics(
-          button: true,
-          label: strong ? label : 'Vorschlag: $label',
-          excludeSemantics: true,
-          child: Pressable(
-            onTap: () => LoclRoutes.trip(context, prompt: prompt),
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 36),
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              decoration: BoxDecoration(color: strong ? LoclColors.pink : LoclColors.card, borderRadius: BorderRadius.circular(999), boxShadow: _shadow.map((b) => b.scale(0.5)).toList()),
-              child: Text(label, style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700, color: strong ? Colors.white : LoclColors.ink)),
+  Widget _chip(BuildContext context, String label, {String? prompt, bool strong = false}) {
+    final filter = !strong && onMood != null;
+    final on = filter && mood == label;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Semantics(
+        button: true,
+        selected: filter ? on : null,
+        label: strong ? label : (filter ? '$label: Karte filtern' : 'Vorschlag: $label'),
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: filter ? () => onMood!(on ? null : label) : () => LoclRoutes.trip(context, prompt: prompt),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            constraints: const BoxConstraints(minHeight: 36),
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: strong ? LoclColors.pink : (on ? LoclColors.ink : LoclColors.card),
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: _shadow.map((b) => b.scale(0.5)).toList(),
             ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Text(label, style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700, color: strong ? Colors.white : (on ? LoclColors.cream : LoclColors.ink))),
+              if (on) ...[
+                const SizedBox(width: 6),
+                Icon(Icons.close_rounded, size: 15, color: LoclColors.cream),
+              ],
+            ]),
           ),
         ),
-      );
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -141,7 +173,7 @@ List<TodayEntry> todayEntries({
 
 /// Karte der Heute-Liste: Bild links, Art, Name, eine Infozeile, EIN Knopf.
 class TodayCard extends StatelessWidget {
-  const TodayCard({super.key, required this.entry, this.live, this.selected = false, this.onShow});
+  const TodayCard({super.key, required this.entry, this.live, this.selected = false, this.onShow, this.onSelect});
   final TodayEntry entry;
   final LiveNow? live;
 
@@ -151,8 +183,11 @@ class TodayCard extends StatelessWidget {
   /// Tipp aufs Bild: auf der Karte zeigen (ohne Moment).
   final VoidCallback? onShow;
 
+  /// Tipp auf die Karte: zuerst auswählen (Rahmen, Pin), dann öffnen.
+  final VoidCallback? onSelect;
+
   /// Feste Höhe, damit im zugeklappten Blatt genau eine Karte passt.
-  static double height(BuildContext context) => textScaled(context, 140);
+  static double height(BuildContext context) => textScaled(context, 148);
 
   @override
   Widget build(BuildContext context) {
@@ -264,7 +299,10 @@ class TodayCard extends StatelessWidget {
         child: SoftCard(
           padding: const EdgeInsets.all(10),
           radius: 20,
-          onTap: onTap,
+          onTap: () {
+            onSelect?.call();
+            onTap();
+          },
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
             if (onPicture == null)
               picture
