@@ -172,6 +172,18 @@ jobs:
             DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
             CODE_SIGN_STYLE=Automatic
 
+      - name: Mindest-iOS aller Frameworks auf 15.0 (Apple ITMS-90068)
+        run: |
+          APP="$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"
+          for pl in "$APP/Info.plist" "$APP"/Frameworks/*.framework/Info.plist "$APP"/PlugIns/*.appex/Info.plist; do
+            [ -f "$pl" ] || continue
+            v=$(/usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$pl" 2>/dev/null || echo "-")
+            echo "$v  $pl"
+            if [ "$v" != "-" ] && [ "$(printf '%s\n15.0\n' "$v" | sort -V | head -1)" != "15.0" ]; then
+              /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 15.0" "$pl" && echo "  -> 15.0"
+            fi
+          done
+
       - name: Nach TestFlight hochladen
         run: |
           xcodebuild -exportArchive \
