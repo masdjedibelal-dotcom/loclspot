@@ -78,7 +78,7 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final store = context.store;
-      store.ensureInfo(store.nearby.take(30).toList());
+      store.ensureInfo(store.nearby.take(20).toList(), prefetch: true);
       final prefs = await SharedPreferences.getInstance();
       final denied = await PushService.status() == 'denied' && !(prefs.getBool('push_banner_hidden') ?? false);
       if (!mounted) return;
@@ -293,7 +293,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     final cand = store.located.where((s) => s.info == null && (s.distanceKm ?? 99) <= _radius).toList()
       ..sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
-    await store.ensureInfo(cand.take(60).toList());
+    await store.ensureInfo(cand.take(24).toList(), prefetch: true);
   }
 
   /// Orte für "Was geht gerade?" mit Stufenleiter, damit es nie leer ist:
@@ -906,8 +906,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final ideas = quiet ? activityIdeas(ideaSpots, todayEvents, activityOf: activityForSpot) : const <ActivityIdea>[];
     // Namen und Titelbilder schon laden.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final near = store.located.where((s) => (s.distanceKm ?? 99) <= _radius && !s.hasName).take(30).toList();
-      store.ensureInfo(near);
+      final near = store.located.where((s) => (s.distanceKm ?? 99) <= _radius && !s.hasName).take(12).toList();
+      store.ensureInfo(near, prefetch: true);
     });
     final ticker = _ticker(live);
     final district = districtAt(store.lat, store.lng, nearbyCities: [
