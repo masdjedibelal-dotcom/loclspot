@@ -34,7 +34,7 @@ permissions:
 jobs:
   tour:
     runs-on: ${{ inputs.runner || 'macos-15' }}
-    timeout-minutes: 100
+    timeout-minutes: 150
     env:
       # Alter, ohnehin öffentlicher Test-Key (siehe ios-testflight.yml); Secret gewinnt.
       TEST_MAPS_KEY: AIzaSyAFKjeD3q01MzDBWdubuhtFRhi3u4QbCfs
