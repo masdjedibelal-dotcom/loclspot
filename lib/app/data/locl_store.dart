@@ -534,8 +534,16 @@ class LoclStore extends ChangeNotifier {
   Future<void> _loadTopSpots() async {
     try {
       final rows = await api.topSpots();
-      if (rows.isEmpty) return;
-      _top = {for (final r in rows) r.$1: (r.$2, r.$3)};
+      // Bestenliste je Viertel (monatlich aus Google-Bewertungen). Steht ein
+      // Ort in beiden Listen, zählt der bessere Rang.
+      final local = await api.localTop().catchError((_) => <(String, int, String)>[]);
+      if (rows.isEmpty && local.isEmpty) return;
+      final top = <String, (int, String)>{};
+      for (final r in [...rows, ...local]) {
+        final had = top[r.$1];
+        if (had == null || r.$2 < had.$1) top[r.$1] = (r.$2, r.$3);
+      }
+      _top = top;
       for (final s in _spots.values) {
         final t = _top[s.id];
         if (t != null) {
@@ -545,10 +553,17 @@ class LoclStore extends ChangeNotifier {
       }
       final missing = _top.keys.where((id) => !_spots.containsKey(id)).toList();
       if (missing.isNotEmpty) {
-        for (final s in await api.spotsByIds(missing)) {
-          _remember(s);
+        for (var i = 0; i < missing.length; i += 200) {
+          for (final s in await api.spotsByIds(missing.skip(i).take(200).toList())) {
+            _remember(s);
+          }
         }
       }
+      // Orte aus der Bestenliste ohne eigenen Namen (nur Google-ID): Namen für
+      // die nächsten laden, damit sie im Home auftauchen können.
+      final unnamed = [for (final id in _top.keys) if (_spots[id] case final s? when !s.hasName && (s.distanceKm ?? 99) <= 3) s]
+        ..sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
+      if (unnamed.isNotEmpty) await ensureInfo(unnamed.take(30).toList(), prefetch: true);
       notifyListeners();
     } catch (e) {
       _topRun = null;
