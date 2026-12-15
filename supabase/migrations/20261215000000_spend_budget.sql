@@ -73,3 +73,28 @@ create or replace view public.spend_daily with (security_invoker = true) as
   select bucket, day, sum(calls) as calls, round(sum(cents) / 100, 2) as euro
   from public.spend_log group by bucket, day order by day desc, bucket;
 revoke all on public.spend_daily from anon, authenticated;
+
+-- Demo-Bots und Event-Abgleich laufen nur, solange alle Töpfe "ok" sind.
+-- (Live per cron.alter_job: die demo-Crons haben am Ende "where public.spend_all_ok()".)
+create or replace function public.spend_all_ok() returns boolean language sql stable security definer set search_path = public as $$
+  select coalesce((select bool_and(v = 'ok') from jsonb_each_text(public.spend_state()) as t(k, v)), true);
+$$;
+revoke all on function public.spend_all_ok() from public, anon, authenticated;
+select cron.alter_job(jobid, command := regexp_replace(command, ';\s*$', E'\n  where public.spend_all_ok();\n'))
+from cron.job where jobname in ('demo-tick', 'demo-dm', 'demo-life') and command not like '%spend_all_ok%';
+
+create or replace function public.events_sync_cron()
+ returns void language plpgsql security definer set search_path to 'public', 'vault', 'net'
+as $function$
+declare sec text;
+begin
+  -- Globales Kostenbudget: ab "soft" keinen Event-Abgleich (sucht Orte bei Google).
+  if not public.spend_all_ok() then return; end if;
+  select decrypted_secret into sec from vault.decrypted_secrets where name = 'push_hook_secret';
+  perform net.http_post(
+    url := 'https://udawplxnzxhichyrjtii.supabase.co/functions/v1/events-sync',
+    body := '{}'::jsonb,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', sec),
+    timeout_milliseconds := 60000
+  );
+end $function$;
