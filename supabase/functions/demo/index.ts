@@ -12,6 +12,7 @@ import { listMedia } from "./media.ts";
 import { faceCheck, faces } from "./faces.ts";
 import { curated } from "./curated.ts";
 import { category } from "./cats.ts";
+import { budget, flush, meter } from "../_shared/budget.ts";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false },
@@ -526,6 +527,14 @@ Deno.serve(async (req) => {
   }
   let body: any = {};
   try { body = await req.json(); } catch { /* leer */ }
+  // Globales Kostenbudget (Belal 14.12.): Demo-Bots sind das Erste, was pausiert.
+  // Ab "soft" in einem Topf laufen die Cron-Aktionen (tick, dm, life) nicht mehr.
+  meter(db);
+  const cron = !body.action || ["tick", "dm", "life"].includes(body.action);
+  if (cron) {
+    const b = await budget(db);
+    if (b.claude !== "ok" || b.google !== "ok") return Response.json({ skipped: "budget", ...b });
+  }
   try {
     const life = makeLife({ db, resolvePlace, postMoment, createBot });
     const out = body.action === "seed" ? await seed()
@@ -545,8 +554,10 @@ Deno.serve(async (req) => {
       : body.action === "social" ? await social(typeof body.friend === "string" ? body.friend : undefined)
       : body.action === "dm" ? await (async () => { const ids = await botIds(); return { replies: await dmTick(ids), meetups: await meetupTick(ids) }; })()
       : await tick(Math.min(Number(body.count) || 2, 5));
+    await flush();
     return Response.json(out);
   } catch (e) {
+    await flush();
     console.error(e);
     return Response.json({ error: String(e) }, { status: 500 });
   }

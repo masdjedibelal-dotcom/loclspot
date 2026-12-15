@@ -36,8 +36,6 @@ jobs:
     runs-on: ${{ inputs.runner || 'macos-15' }}
     timeout-minutes: 150
     env:
-      # Alter, ohnehin öffentlicher Test-Key (siehe ios-testflight.yml); Secret gewinnt.
-      TEST_MAPS_KEY: AIzaSyAFKjeD3q01MzDBWdubuhtFRhi3u4QbCfs
       BUNDLE_ID: com.masdjedi.locl
     steps:
       - name: Passwort maskieren
@@ -62,7 +60,7 @@ jobs:
 
       - name: Keys bereitstellen
         env:
-          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY || env.TEST_MAPS_KEY }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
           GOOGLE_REVERSED_CLIENT_ID: ${{ secrets.GOOGLE_REVERSED_CLIENT_ID || 'com.googleusercontent.apps.603256969367-3ma639i6dmb3ljhk2nlohr2p0q5hoo0v' }}
         run: |
           printf 'GOOGLE_MAPS_API_KEY = %s\nGOOGLE_REVERSED_CLIENT_ID = %s\n' \

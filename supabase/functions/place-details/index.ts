@@ -5,6 +5,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
+import { budget, flush, meter } from "../_shared/budget.ts";
 
 // rating/userRatingCount nur intern fürs Ranking (nie angezeigt, nicht gespeichert).
 // Öffnungszeiten (Belal 14.12.: bei wenig Leben nur zeigen, was noch 1 Std.
@@ -43,6 +44,15 @@ Deno.serve(async (req) => {
     ? { fn: "place-details-cover", userMax: 400, requireUser: true }
     : { fn: "place-details-card", userMax: 600, requireUser: true });
   if (blocked) return blocked;
+  // Globales Kostenbudget: ab "soft" keine Titelbilder und Spot-Fotos mehr,
+  // bei "hard" gar keine Google-Abfragen. Die App zeigt dann Kacheln ohne
+  // Google-Infos, aber keinen Fehler.
+  meter(db);
+  const level = (await budget(db)).google;
+  if (level === "hard" || (cover && level !== "ok")) {
+    return Response.json({ places: [], limited: true }, { headers: cors });
+  }
+  const photosOff = level !== "ok";
   const ids = (Array.isArray(body.ids) ? body.ids : [])
     .filter((x): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{10,300}$/.test(x))
     .slice(0, full ? 1 : cover ? 12 : 20);
@@ -88,7 +98,7 @@ Deno.serve(async (req) => {
       out.phoneLabel = p.nationalPhoneNumber ?? null;
       out.reservable = p.reservable ?? null;
       out.summary = p.editorialSummary?.text ?? null;
-      const photos: Photo[] = (p.photos ?? []).slice(0, 3);
+      const photos: Photo[] = photosOff ? [] : (p.photos ?? []).slice(0, 3);
       out.photos = (await Promise.all(photos.map(async (ph) => {
         const r = await fetch(
           `https://places.googleapis.com/v1/${ph.name}/media?maxWidthPx=1200&skipHttpRedirect=true&key=${key}`,
@@ -109,5 +119,6 @@ Deno.serve(async (req) => {
   const places = await Promise.all(ids.map(fetchOne));
   // Geschlossene Orte in der Datenbank ausblenden, damit sie nirgends mehr auftauchen.
   if (closedIds.length) await db.from("spots").update({ hidden: true }).in("google_place_id", closedIds);
-  return Response.json({ places }, { headers: cors });
+  await flush();
+  return Response.json(photosOff ? { places, limited: true } : { places }, { headers: cors });
 });
