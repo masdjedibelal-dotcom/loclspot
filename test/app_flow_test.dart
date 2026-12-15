@@ -129,8 +129,10 @@ void main() {
     await tester.tap(find.textContaining('Heute in'));
     await settle(tester);
     // Das Foto mit dem Schild "Moment" öffnet den Moment.
-    expect(find.text('Moment'), findsOneWidget);
-    await tester.tap(find.text('Moment'));
+    // Zugeklappt liegt die Karte im Karussell, die nächste lugt am Rand
+    // hervor; die Liste darunter zeigt sie ein zweites Mal (dort antippen).
+    expect(find.text('Moment'), findsWidgets);
+    await tester.tap(find.text('Moment').last);
     await settle(tester);
     expect(find.text('Sonne!'), findsWidgets);
     expect(tester.takeException(), isNull);
