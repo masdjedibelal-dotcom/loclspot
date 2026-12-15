@@ -93,7 +93,7 @@ export function sameName(a?: string | null, b?: string | null) {
 }
 
 async function byId(id: string) {
-  const res = await fetch(`https://places.googleapis.com/v1/places/${id}`, {
+  const res = await fetch(`https://places.googleapis.com/v1/places/${id}?languageCode=de`, {
     headers: { "X-Goog-Api-Key": Deno.env.get("GOOGLE_PLACES_KEY")!,
       "X-Goog-FieldMask": "id,displayName,formattedAddress,location,primaryType,types,rating,userRatingCount,businessStatus" },
   });
@@ -218,7 +218,7 @@ Deno.serve(async (req) => {
         // hieß "Khana Khazana"). Passt der OSM-Name nicht zum Google-Namen: lösen.
         if (spot?.osm_id && !sameName(spot.name, g.displayName?.text)) {
           await db.from("spots").update({ osm_id: null, name: null, kind: null, kind_label: null, address: null, district: null,
-            opening_hours: null, website: null, fame: null, chain: null, osm_synced_at: null }).eq("id", spot.id);
+            opening_hours: null, website: null, fame: 0, chain: false, osm_synced_at: null }).eq("id", spot.id);
           result.unlinked = [...(result.unlinked ?? []), { osm: spot.name, google: g.displayName?.text }];
         }
         if (spot) entries.push({ list_id: id, spot_id: spot.id, position: pos++, note: r.p.note });
