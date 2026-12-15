@@ -135,38 +135,61 @@ class _FirstHereTile extends StatelessWidget {
   }
 }
 
-/// "Plan mir den Tag" schmal (statt der großen schwarzen Karte): eine
-/// helle Zeile mit Funkel-Symbol und den drei Stimmungen als Chips.
+/// "Plan mir den Tag" im ruhigen Home. Belal 14.12.: kleiner als die große
+/// schwarze Karte. Belal 15.12. (Build 76): die helle Zeile ging unter, jetzt
+/// eine farbige Karte im dale-Verlauf: Titel + Satz + Pfeil (ganzer Kopf
+/// tippbar), darunter die drei Stimmungen als helle Chips.
 class PlanDayStrip extends StatelessWidget {
   const PlanDayStrip({super.key});
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
-        decoration: BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: LoclColors.line)),
-        child: Row(children: [
-          Semantics(
-            button: true,
-            label: 'Plan mir den Tag',
-            excludeSemantics: true,
-            child: Pressable(
-              onTap: () => LoclRoutes.trip(context),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Container(
-                  width: 26,
-                  height: 26,
-                  decoration: const BoxDecoration(gradient: LoclColors.gradient, shape: BoxShape.circle),
-                  child: const Icon(Icons.auto_awesome_rounded, size: 14, color: Colors.white),
-                ),
-                const SizedBox(width: 8),
-                Text('Plan mir\nden Tag', style: LoclType.textStrong.copyWith(fontSize: 13, height: 1.1)),
-              ]),
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LoclColors.gradient,
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.28), blurRadius: 18, offset: const Offset(0, 6))],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Semantics(
+              button: true,
+              label: 'Plan mir den Tag. Kein Plan? dale baut dir einen.',
+              excludeSemantics: true,
+              child: Pressable(
+                onTap: () => LoclRoutes.trip(context),
+                child: Row(children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.22), shape: BoxShape.circle),
+                    child: const Icon(Icons.auto_awesome_rounded, size: 21, color: Colors.white),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Plan mir den Tag', style: LoclType.heading.copyWith(fontSize: 19, height: 1.1, color: Colors.white)),
+                      const SizedBox(height: 3),
+                      Text('Kein Plan? dale baut dir einen.',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: LoclType.meta.copyWith(fontSize: 13, height: 1.2, color: Colors.white.withValues(alpha: 0.92))),
+                    ]),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                    child: const Icon(Icons.arrow_forward_rounded, size: 19, color: LoclColors.pink),
+                  ),
+                ]),
+              ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: SingleChildScrollView(
+            const SizedBox(height: 12),
+            SingleChildScrollView(
               scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
               child: Row(children: [
                 for (final (label, prompt) in PlanDayCard.moods)
                   Padding(
@@ -180,17 +203,17 @@ class PlanDayStrip extends StatelessWidget {
                         child: Container(
                           constraints: const BoxConstraints(minHeight: 34),
                           alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                          decoration: BoxDecoration(color: LoclColors.lilac, borderRadius: BorderRadius.circular(999)),
-                          child: Text(label, style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: LoclColors.ink)),
+                          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
+                          decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(999), border: Border.all(color: Colors.white.withValues(alpha: 0.45))),
+                          child: Text(label, style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
                         ),
                       ),
                     ),
                   ),
               ]),
             ),
-          ),
-        ]),
+          ]),
+        ),
       );
 }
 

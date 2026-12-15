@@ -898,7 +898,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final shownEvents = qEvents.take(10).toList();
     // Belal 14.12. abends: jedes Ding nur einmal. Was in "Heute los" steht,
     // kommt nicht noch mal ins Orts-Karussell.
-    final eventSpots = {for (final e in shownEvents) e.spotId};
+    // Belal 15.12.: im ruhigen Home stehen Events schon oben; unter "Gerade
+    // offen und gut" daher gar keine Event-Orte, nur gute offene Orte.
+    final eventSpots = quiet ? {for (final e in store.events) e.spotId} : {for (final e in shownEvents) e.spotId};
     final (places, note, best) = _places(live, skip: eventSpots);
     // Leere Momente-Reihe und leere Aktivitäten: weitere offene Top Spots,
     // die nicht schon im Karussell stehen.

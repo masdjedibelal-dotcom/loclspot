@@ -145,4 +145,24 @@ void main() {
     expect(ev.any((t) => t.startsWith('Tapas') || t.startsWith('Pho') || t.startsWith('Kneipen')), isTrue);
     expect(ev, isNot(contains('Frühstück vor der Arbeit')));
   });
+
+  test('Belal 15.12.: nur gut bewertete Orte, keine Unterkünfte', () {
+    final noon = DateTime(2026, 12, 14, 12);
+    final late = DateTime(2026, 12, 15, 1);
+    final good = spot('g', 'italian_restaurant', rating: 4.6, count: 900, closes: late);
+    final few = spot('few', 'restaurant', rating: 4.8, count: 40, closes: late);
+    final meh = spot('meh', 'restaurant', rating: 4.1, count: 3000, closes: late);
+    final picks = quietTopSpots([good, few, meh], noon).map((s) => s.id);
+    expect(picks, ['g']);
+    expect(isGoodPlace(spot('x', 'cafe', rating: 4.3, count: 100)), isFalse); // Bayes unter 4,2
+    expect(isGoodPlace(spot('y', 'cafe', rating: 4.5, count: 500)), isTrue);
+    final shelter = LoclSpot(
+        id: 's', placeId: 'p_s', category: 'other', lat: 48.1, lng: 11.5,
+        info: const PlaceInfo(name: 'Haus', typeLabel: 'Unterkunftsheim für Männer', rating: 4.7, ratingCount: 200));
+    expect(shelter.isJunk, isTrue);
+    final hotelBar = LoclSpot(
+        id: 'h', placeId: 'p_h', category: 'bar', lat: 48.1, lng: 11.5,
+        info: const PlaceInfo(name: 'Bar im Hotel', typeLabel: 'Hotelbar', rating: 4.7, ratingCount: 200));
+    expect(hotelBar.isJunk, isFalse);
+  });
 }

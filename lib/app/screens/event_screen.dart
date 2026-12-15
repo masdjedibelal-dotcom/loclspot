@@ -63,6 +63,13 @@ class _EventScreenState extends State<EventScreen> {
       _people = r[1] as List<LoclPerson>;
       if (r[2] case final LoclEvent fresh) _event = fresh;
     });
+    // Belal 15.12.: ohne eigenes Event-Bild das Foto des Ortes zeigen
+    // (wie auf den Event-Kacheln). Titelbild einmal pro Sitzung, meist schon da.
+    final sp = _spot ?? store.spot(_event.spotId);
+    if (_event.imageUrl == null && sp != null && store.coverFor(sp) == null) {
+      await store.ensureCovers([sp]);
+      if (mounted) setState(() {});
+    }
   }
 
   Future<void> _toggle({bool interested = false}) async {
@@ -104,7 +111,8 @@ class _EventScreenState extends State<EventScreen> {
         ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
           DetailCover(
             title: _event.title,
-            image: _event.imageUrl,
+            // Eigenes Event-Bild, sonst das Foto des Ortes (Belal 15.12.).
+            image: _event.imageUrl ?? (spot == null ? null : store.coverFor(spot)),
             color: color,
             badge: _event.isLive(store.now) ? 'Läuft gerade' : null,
             kicker: _event.isOfficial

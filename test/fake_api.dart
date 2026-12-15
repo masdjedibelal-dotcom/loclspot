@@ -56,7 +56,7 @@ class FakeLoclApi implements LoclApi {
   Future<Map<String, String>> placeCovers(List<String> placeIds) async => {};
   @override
   Future<Map<String, PlaceInfo>> placeCards(List<String> placeIds) async =>
-      {for (final p in placeIds) if (names[p] != null) p: PlaceInfo(name: names[p]!, typeLabel: 'Café', shortAddress: 'Altstadt, München')};
+      {for (final p in placeIds) if (names[p] != null) p: PlaceInfo(name: names[p]!, typeLabel: 'Café', shortAddress: 'Altstadt, München', rating: 4.6, ratingCount: 820)};
   @override
   Future<PlaceInfo?> placeFull(String placeId) async =>
       PlaceInfo(name: names[placeId] ?? '?', typeLabel: 'Café', shortAddress: 'Altstadt, München', rating: 4.6, ratingCount: 820, openNow: true);

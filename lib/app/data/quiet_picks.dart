@@ -166,6 +166,21 @@ int? _typicalMinutesLeft(LoclSpot s, DateTime now) {
 /// Offen und bleibt es noch mindestens [minutes] Minuten.
 bool openFor(LoclSpot s, DateTime now, {int minutes = 60}) => (openMinutesLeft(s, now) ?? 0) >= minutes;
 
+/// Nur gute Orte (Belal 15.12.: "wie die Top Spots bei Entdecken, gute
+/// Locations mit hohen Bewertungen"). Mindestens 4,3 Sterne bei 100
+/// Stimmen, dazu ein Bayes-Mittel ab 4,2, damit 4,3 bei 100 Stimmen nicht
+/// reicht, 4,5 bei 500 aber schon. Die Sterne kommen live aus der
+/// Karten-Abfrage, die Home ohnehin macht (keine Extra-Kosten, nichts
+/// gespeichert); bei OSM-Orten aus unserer eigenen Schätzung "fame"
+/// (fame 0 fällt raus). Sonstiges ("other") nie.
+bool isGoodPlace(LoclSpot s) {
+  if (s.category == 'other') return false;
+  final r = s.info?.rating;
+  final v = s.info?.ratingCount ?? 0;
+  if (r == null || r < 4.3 || v < 100) return false;
+  return (v * r + 150 * 4.0) / (v + 150) >= 4.2;
+}
+
 /// Top Spots bei wenig Leben: aus jeder Kategorie die 1–2 besten
 /// (destinationScore), nur was noch mindestens eine Stunde offen hat.
 /// Kategorien, die zur Tageszeit passen, bekommen 2 Plätze und stehen vorne,
@@ -182,7 +197,7 @@ List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now, {int max = 1
 
   final byKind = <String, List<LoclSpot>>{};
   for (final s in pool) {
-    if (skip.contains(s.id) || !s.hasName || s.isJunk || s.isVenue || s.needsLife) continue;
+    if (skip.contains(s.id) || !s.hasName || s.isJunk || s.isVenue || s.needsLife || !isGoodPlace(s)) continue;
     if (!openFor(s, now)) continue;
     final k = quietKind(s);
     if (!quietKinds.contains(k)) continue;
