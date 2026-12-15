@@ -14,14 +14,13 @@ drop policy if exists top_spots_read on public.top_spots;
 create policy top_spots_read on public.top_spots for select using (true);
 grant select on public.top_spots to anon, authenticated;
 
--- Fehlende Orte anlegen (Koordinaten/Wikidata aus OSM; Blitz von Hand).
+-- Fehlende Orte anlegen (Koordinaten/Wikidata aus OSM; ohne Blitz, hat geschlossen).
 insert into public.spots (osm_id, name, category, kind, kind_label, address, opening_hours, website, fame, chain, wikidata, city, lat, lng)
 select v.* from (values
   ('dale:marienplatz', 'Marienplatz', 'culture', 'tourist_attraction', 'Platz', 'Marienplatz', '24/7', null, 3::smallint, false, null, 'München', 48.13724, 11.57549),
   ('dale:viktualienmarkt', 'Viktualienmarkt', 'food', 'food_court', 'Markt', 'Viktualienmarkt', 'Mo-Sa 08:00-20:00', 'https://www.viktualienmarkt-muenchen.de', 3::smallint, false, null, 'München', 48.13513, 11.57620),
   ('a11281615', 'Königsplatz', 'culture', 'tourist_attraction', 'Platz', 'Königsplatz', '24/7', null, 3::smallint, false, 'Q561084', 'München', 48.14591, 11.565307),
-  ('w164084344', 'Olympiaturm', 'outdoor', 'observation_deck', 'Aussichtsturm', 'Spiridon-Louis-Ring 7', 'Mo-Su 09:00-23:00', 'https://www.olympiapark.de', 3::smallint, false, 'Q599148', 'München', 48.174423, 11.553753),
-  ('dale:blitz', 'Blitz', 'nightlife', 'night_club', 'Club', 'Museumsinsel 1', null, 'https://blitz.club', 3::smallint, false, null, 'München', 48.13110, 11.58120)
+  ('w164084344', 'Olympiaturm', 'outdoor', 'observation_deck', 'Aussichtsturm', 'Spiridon-Louis-Ring 7', 'Mo-Su 09:00-23:00', 'https://www.olympiapark.de', 3::smallint, false, 'Q599148', 'München', 48.174423, 11.553753)
 ) as v(osm_id, name, category, kind, kind_label, address, opening_hours, website, fame, chain, wikidata, city, lat, lng)
 where not exists (select 1 from public.spots s where s.osm_id = v.osm_id);
 
@@ -52,7 +51,7 @@ insert into _top values
   ('cafe',5,'Conditorei und Café Kreutzkamm'),('cafe',6,'Man vs Machine'),('cafe',7,'Ruffini'),('cafe',8,'Café Glockenspiel'),
   ('bar',1,'Schumann''s'),('bar',2,'Goldene Bar im Haus der Kunst'),('bar',3,'Zephyr Bar'),('bar',4,'Bar Gabanyi'),('bar',5,'Schelling-Salon'),
   ('bar',6,'Alter Simpl'),('bar',7,'Café Kosmos'),('bar',8,'Pusser''s'),('bar',9,'Trisoux'),('bar',10,'Mahjong Roof Garden'),
-  ('nightlife',1,'P1'),('nightlife',2,'Blitz'),('nightlife',3,'Rote Sonne'),('nightlife',4,'Bahnwärter Thiel'),('nightlife',5,'Jazzclub Unterfahrt'),
+  ('nightlife',1,'P1'),('nightlife',3,'Rote Sonne'),('nightlife',4,'Bahnwärter Thiel'),('nightlife',5,'Jazzclub Unterfahrt'),
   ('nightlife',6,'Pacha'),('nightlife',7,'Backstage'),('nightlife',8,'Milla Club'),('nightlife',9,'Neuraum'),
   ('sport',1,'Müllersches Volksbad'),('sport',2,'Olympia-Schwimmhalle'),('sport',3,'Dantebad – Winter-Warmfreibad und Sauna'),
   ('sport',4,'Prinzregentenbad und Prinzregentenstadion'),('sport',5,'Michaelibad (Hallenbad)'),('sport',6,'Boulderwelt München West');
