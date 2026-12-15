@@ -15,7 +15,7 @@ Per E-Mail-Code an die Adresse des dale-Kontos (keine neuen Konten). In Supabase
 New project → Import from GitHub → `loclspot` → Base directory `admin` (Build-Befehl und Ordner stehen in `admin/netlify.toml`). Keine Umgebungsvariablen nötig.
 
 ## PostHog
-Sobald in Supabase das Secret `POSTHOG_PERSONAL_API_KEY` (Personal API Key, Scope query:read) gesetzt ist, zeigt die Übersicht tägliche Nutzer, Screens, Ereignisse und Fehler. Optional `POSTHOG_PROJECT_ID` (Standard 329628) und `POSTHOG_HOST` (Standard https://eu.posthog.com).
+Sobald in Supabase das Secret `POSTHOG_PERSONAL_API_KEY` (Personal API Key mit den Scopes query:read und person:write; derselbe Key dient auch delete-account zum Löschen der PostHog-Person) gesetzt ist, zeigt die Übersicht tägliche Nutzer, Screens, Ereignisse und Fehler. Optional `POSTHOG_PROJECT_ID` (Standard 329628) und `POSTHOG_HOST` (Standard https://eu.posthog.com).
 
 ## Lokal
 `npm install && npm run dev` → http://localhost:8787
