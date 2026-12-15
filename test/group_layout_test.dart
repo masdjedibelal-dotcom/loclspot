@@ -12,7 +12,7 @@ class _Api extends FakeLoclApi {
   _Api() : super(uid: 'u1');
   final people = [for (var i = 0; i < 27; i++) LoclPerson(id: 'p$i', name: 'Person Nummer $i', username: 'p$i')];
   @override
-  Future<List<LoclPerson>> groupMembers(String groupId) async => people;
+  Future<List<LoclPerson>> groupMembers(String groupId, {int offset = 0, int limit = 50}) async => offset == 0 ? people : const [];
   @override
   Future<List<(String, int)>> groupSpots(String groupId) async => [for (final s in spots.take(3)) (s.id, 18)];
   @override
