@@ -5,9 +5,9 @@
 // Weg je Ort: spots.wikidata (Q-Nummer aus OSM) -> Wikidata-Bild (P18)
 // -> Commons-Datei mit Lizenz und Urheber -> Vorschaubild 960 px -> Bucket.
 // Genommen werden nur Lizenzen, die eine Nutzung in der App erlauben
-// (gemeinfrei, CC0, CC BY, CC BY-SA), nur Fotos (JPEG) im Querformat ab 800 px.
+// (gemeinfrei, CC0, CC BY, CC BY-SA), nur Fotos (JPEG) ab 800 px Breite, kein starkes Hochformat.
 //
-// Aufruf (Cron oder von Hand), geschützt über x-photos-secret:
+// Aufruf von Hand über x-photos-secret, vom Cron über x-push-secret:
 //   {"limit": 20}                 die nächsten 20 Orte ohne Foto
 //   {"limit": 20, "dry": true}    nur zeigen, was gefunden würde
 //   {"ids": ["<spot-uuid>"]}      bestimmte Orte (auch erneut)
@@ -92,10 +92,12 @@ async function commonsInfo(files: string[]): Promise<Map<string, Found | string>
       if (!ii) { out.set(file, "keine Datei"); continue; }
       if (ii.mime !== "image/jpeg") { out.set(file, `kein Foto (${ii.mime})`); continue; }
       if ((ii.width ?? 0) < 800) { out.set(file, "zu klein"); continue; }
-      if ((ii.height ?? 0) > (ii.width ?? 0) * 1.2) { out.set(file, "Hochformat"); continue; }
+      // Leichtes Hochformat geht (Kacheln schneiden mittig zu), Türme und Plakate nicht.
+      if ((ii.height ?? 0) > (ii.width ?? 0) * 1.4) { out.set(file, "Hochformat"); continue; }
       const lic = license(ii.extmetadata ?? {});
       if (!lic) { out.set(file, `Lizenz passt nicht (${strip(ii.extmetadata?.LicenseShortName?.value ?? "unbekannt")})`); continue; }
-      const artist = strip(ii.extmetadata?.Artist?.value ?? "") || strip(ii.extmetadata?.Credit?.value ?? "");
+      const artist = (strip(ii.extmetadata?.Artist?.value ?? "") || strip(ii.extmetadata?.Credit?.value ?? ""))
+        .replace(/\(\s*(Website|talk|Diskussion|Talk)\s*\)/g, "").replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
       const pd = /public domain|^pd|cc0/i.test(lic);
       if (!artist && !pd) { out.set(file, "kein Urheber"); continue; }
       out.set(file, {
@@ -109,7 +111,11 @@ async function commonsInfo(files: string[]): Promise<Map<string, Found | string>
 
 Deno.serve(async (req) => {
   const given = req.headers.get("x-photos-secret") ?? "";
-  if (!given || (await sha256(given)) !== SECRET_SHA256) return Response.json({ error: "nicht erlaubt" }, { status: 401 });
+  let allowed = !!given && (await sha256(given)) === SECRET_SHA256;
+  // Der Cron (spot_photos_cron) weist sich wie bei events-sync über x-push-secret aus.
+  const hook = req.headers.get("x-push-secret") ?? "";
+  if (!allowed && hook) allowed = (await db.rpc("push_hook_ok", { s: hook })).data === true;
+  if (!allowed) return Response.json({ error: "nicht erlaubt" }, { status: 401 });
   let body: { limit?: number; dry?: boolean; ids?: string[] } = {};
   try { body = await req.json(); } catch { /* leer */ }
   const limit = Math.max(1, Math.min(Number(body.limit) || 20, 60));
@@ -117,7 +123,12 @@ Deno.serve(async (req) => {
 
   let q = db.from("spots").select("id,name,wikidata,photo_source").not("wikidata", "is", null);
   if (Array.isArray(body.ids) && body.ids.length) q = q.in("id", body.ids.slice(0, 60));
-  else q = q.is("photo_url", null).eq("hidden", false).order("photo_checked_at", { ascending: true, nullsFirst: true }).limit(limit);
+  else {
+    // Noch nie angesehen oder vor über 30 Tagen (vielleicht gibt es inzwischen ein Bild).
+    const stale = new Date(Date.now() - 30 * 86400_000).toISOString();
+    q = q.is("photo_url", null).eq("hidden", false).or(`photo_checked_at.is.null,photo_checked_at.lt.${stale}`)
+      .order("photo_checked_at", { ascending: true, nullsFirst: true }).limit(limit);
+  }
   const { data: spots, error } = await q;
   if (error) return Response.json({ error: error.message }, { status: 500 });
   const todo = (spots ?? []).filter((s) => s.photo_source !== "dale" && /^Q\d+$/.test(s.wikidata ?? ""));
@@ -160,6 +171,7 @@ Deno.serve(async (req) => {
         result.push({ name: s.name, q: s.wikidata, ok: true, credit: info.credit, license: info.license });
       } catch (e) {
         result.push({ name: s.name, q: s.wikidata, error: String((e as Error).message ?? e) });
+        await db.from("spots").update({ photo_checked_at: now }).eq("id", s.id);
       }
     }
   } catch (e) {

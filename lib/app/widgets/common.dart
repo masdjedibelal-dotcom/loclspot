@@ -345,15 +345,34 @@ class EmptyCenter extends StatelessWidget {
       );
 }
 
-/// Kleines Hinweisfeld „Daten von Google“ (Pflicht bei Places-Daten ohne Karte).
-/// Quellenhinweis. Mit [osm]: Name/Art/Öffnungszeiten aus OpenStreetMap
-/// (ODbL verlangt "© OpenStreetMap-Mitwirkende"), Bewertung/Fotos von Google.
+/// Quellenhinweis unter Orten. Mit [osm]: Name/Art/Öffnungszeiten aus
+/// OpenStreetMap (ODbL verlangt "© OpenStreetMap-Mitwirkende"), Bewertung von
+/// Google. Fotos kommen von Wikimedia Commons, wo es eines gibt, sonst von
+/// Google. Mit [photo] nennt die Zeile Urheber und Lizenz dieses Fotos und
+/// führt per Tipp zur Seite des Fotos (Belal 15.12.: Nachweise hinten).
 class GoogleAttribution extends StatelessWidget {
-  const GoogleAttribution({super.key, this.osm = false});
+  const GoogleAttribution({super.key, this.osm = false, this.photo, this.onPhotoTap});
   final bool osm;
+  final SpotPhoto? photo;
+  final VoidCallback? onPhotoTap;
   @override
-  Widget build(BuildContext context) => Text(osm ? 'Ortsdaten © OpenStreetMap-Mitwirkende · Fotos Google' : 'Google',
-      style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
+  Widget build(BuildContext context) {
+    final style = LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6));
+    if (photo == null) {
+      return Text(osm ? 'Ortsdaten © OpenStreetMap-Mitwirkende · Fotos Google und Wikimedia Commons' : 'Google', style: style);
+    }
+    final line = Text('${osm ? 'Ortsdaten © OpenStreetMap-Mitwirkende\n' : ''}${photo!.line}',
+        textAlign: TextAlign.center, style: style);
+    if (onPhotoTap == null || photo!.page == null) return line;
+    return Semantics(
+      link: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPhotoTap,
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12), child: line),
+      ),
+    );
+  }
 }
 
 /// Abzeichen „dale Team“ für Profile der dale-Redaktion (profiles.is_demo).

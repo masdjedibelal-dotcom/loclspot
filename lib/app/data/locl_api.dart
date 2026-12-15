@@ -265,7 +265,8 @@ class SupabaseLoclApi implements LoclApi {
   final SupabaseClient _db;
 
   static const _spotCols =
-      'id, google_place_id, category, lat, lng, hidden, name, kind, kind_label, address, district, opening_hours, website, fame, chain';
+      'id, google_place_id, category, lat, lng, hidden, name, kind, kind_label, address, district, opening_hours, website, fame, chain, '
+      'photo_url, photo_credit, photo_license, photo_page';
   static const _personCols = 'id, display_name, username, avatar_url, bio, is_creator, is_demo, interests, figure';
   static const _eventCols =
       'id, spot_id, title, description, starts_at, ends_at, capacity, group_id, host:profiles!events_host_id_fkey($_personCols), group:groups(name), event_attendees(status)';

@@ -160,6 +160,44 @@ $$;
 
 revoke all on function public.osm_sync_finish() from public, anon, authenticated;
 
--- Der Cron für spot-photos (monatlich, 50 Orte je Lauf bis alles durch ist)
--- wird direkt in der Datenbank angelegt, weil er das Geheimnis der Funktion
--- im Aufruf trägt (wie team-tick). Siehe supabase/functions/spot-photos.
+-- Wöchentlicher Nachlauf (montags nach dem OSM-Abgleich): holt Fotos für
+-- neu verknüpfte Orte. Kostet nichts (nur Wikimedia). Die Funktion prüft den
+-- Aufruf wie events-sync über x-push-secret (push_hook_ok).
+create or replace function public.spot_photos_cron()
+ returns void language plpgsql security definer set search_path to 'public', 'vault', 'net'
+as $function$
+declare sec text;
+begin
+  select decrypted_secret into sec from vault.decrypted_secrets where name = 'push_hook_secret';
+  perform net.http_post(
+    url := 'https://udawplxnzxhichyrjtii.supabase.co/functions/v1/spot-photos',
+    body := '{"limit": 60}'::jsonb,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-push-secret', sec),
+    timeout_milliseconds := 120000
+  );
+end $function$;
+
+revoke all on function public.spot_photos_cron() from public, anon, authenticated;
+
+select cron.schedule('spot-photos', '30 4 * * 1', 'select public.spot_photos_cron()');
+
+-- Von Hand abgelehnte Fotos (unpassendes Motiv, Hochformat) tragen
+-- photo_checked_at = '2099-01-01' und photo_url = null: der Nachlauf lässt
+-- sie dann in Ruhe.
+
+-- Bildnachweise für die Website (Seite "Quellen & Bildnachweise"): je Foto
+-- Ort, Urheber, Lizenz und Quelle. Öffentlich lesbar, enthält keine Nutzerdaten.
+create or replace function public.spot_photo_credits()
+ returns table (name text, credit text, license text, page text)
+ language sql stable security definer set search_path to 'public'
+as $function$
+  select min(s.name), s.photo_credit, s.photo_license, s.photo_page
+  from spots s
+  where s.photo_url is not null and s.photo_source = 'commons' and s.hidden = false
+  group by s.photo_url, s.photo_credit, s.photo_license, s.photo_page
+  order by 1
+  limit 3000;
+$function$;
+
+revoke all on function public.spot_photo_credits() from public;
+grant execute on function public.spot_photo_credits() to anon, authenticated, service_role;

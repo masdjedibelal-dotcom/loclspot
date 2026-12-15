@@ -366,7 +366,12 @@ class LoclSpot {
     this.info,
     this.distanceKm,
     this.hidden = false,
+    this.photo,
   }) : storedCategory = category;
+
+  /// Eigenes Titelbild (frei lizenziert, bei uns gespeichert). Hat ein Ort
+  /// eines, fragt die App für ihn kein Google-Foto mehr ab.
+  SpotPhoto? photo;
 
   /// In der Datenbank ausgeblendet (spots.hidden).
   final bool hidden;
@@ -526,7 +531,31 @@ class LoclSpot {
         lng: _d(j['lng']),
         hidden: j['hidden'] == true,
         info: osmPlaceInfo(j),
+        photo: SpotPhoto.fromJson(j),
       );
+}
+
+/// Eigenes Ortsfoto mit Quellenangabe (Belal 15.12.): einmal von Wikimedia
+/// Commons geladen und in unserem Speicher abgelegt (spots.photo_url).
+class SpotPhoto {
+  const SpotPhoto({required this.url, this.credit, this.license, this.page});
+  final String url;
+  /// Urheber, z. B. "Max Muster".
+  final String? credit;
+  /// Lizenz-Kurzname, z. B. "CC BY-SA 4.0".
+  final String? license;
+  /// Seite der Datei auf Wikimedia Commons.
+  final String? page;
+
+  /// "Foto: Max Muster, CC BY-SA 4.0, Wikimedia Commons".
+  String get line => ['Foto: ${credit == null || credit!.isEmpty ? 'Wikimedia Commons' : credit}', if (license != null && license!.isNotEmpty) license!, if (credit != null && credit!.isNotEmpty) 'Wikimedia Commons']
+      .join(', ');
+
+  static SpotPhoto? fromJson(Map<String, dynamic> j) {
+    final url = j['photo_url'];
+    if (url is! String || url.isEmpty) return null;
+    return SpotPhoto(url: url, credit: j['photo_credit'] as String?, license: j['photo_license'] as String?, page: j['photo_page'] as String?);
+  }
 }
 
 /// Ein Moment: Foto oder Video, nur vor Ort gepostet, 24 Stunden sichtbar.

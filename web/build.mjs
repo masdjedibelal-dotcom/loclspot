@@ -50,8 +50,34 @@ const creditsHtml = "<ul class=\"credits\">" + credits.map((c) => {
   return `<li><strong>${esc(c.file.replace(/\.[a-z]+$/i, "").replaceAll("_", " "))}</strong> (${esc(c.use)})<br>Foto: ${m.artist || "siehe Quelle"} · ${lic} · <a href="${page}" rel="noopener">Wikimedia Commons</a></li>`;
 }).join("") + "</ul>";
 
+// Fotos von Orten in der App (Wikimedia Commons, in der Datenbank gespeichert):
+// Ort, Urheber, Lizenz und Quelle kommen beim Build aus Supabase. Der Schlüssel
+// ist der öffentliche (derselbe wie in der Teilen-Funktion).
+let spotCreditsHtml = "";
+try {
+  const key = process.env.SUPABASE_ANON_KEY ||
+    readFileSync("netlify/edge-functions/share/index.ts", "utf8").match(/"(eyJ[\w.-]+)"/)?.[1];
+  const r = await fetch("https://udawplxnzxhichyrjtii.supabase.co/rest/v1/rpc/spot_photo_credits", {
+    method: "POST", signal: AbortSignal.timeout(10000), body: "{}",
+    headers: { apikey: key, Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+  });
+  if (!r.ok) throw new Error(String(r.status));
+  const rows = await r.json();
+  const safe = (u) => (/^https:\/\/commons\.wikimedia\.org\//.test(u ?? "") ? esc(u).replaceAll('"', "%22") : null);
+  spotCreditsHtml = "<ul class=\"credits\">" + rows.map((c) => {
+    const page = safe(c.page);
+    const src = page ? `<a href="${page}" rel="noopener">Wikimedia Commons</a>` : "Wikimedia Commons";
+    return `<li><strong>${esc(c.name)}</strong><br>Foto: ${esc(c.credit) || "siehe Quelle"} · ${esc(c.license) || "Lizenz siehe Quelle"} · ${src}</li>`;
+  }).join("") + "</ul>";
+  console.log(`Bildnachweise: ${rows.length} Ortsfotos`);
+} catch (e) {
+  console.warn(`Bildnachweise: Ortsfotos nicht geladen (${e.message})`);
+  spotCreditsHtml = "<p>Die Liste der Ortsfotos ist gerade nicht verfügbar. In der App steht der Nachweis am Ende jeder Ortsseite.</p>";
+}
+
 const fill = (s) => s
   .replaceAll("<!--#credits-->", creditsHtml)
+  .replaceAll("<!--#spot-credits-->", spotCreditsHtml)
   .replaceAll("<!--#head-->", parts.head)
   .replaceAll("<!--#header-->", parts.header)
   .replaceAll("<!--#footer-->", parts.footer)

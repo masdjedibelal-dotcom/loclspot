@@ -6,7 +6,10 @@
 // Text Search (nur IDs) mit dem OSM-Namen und speichern sie (place_id darf
 // gespeichert werden).
 //  - card: Name, Art, Kurzadresse (Pro-SKU), bis zu 20 IDs pro Aufruf
-//  - full: zusätzlich Bewertung, Öffnungszeiten, Links und bis zu 3 Fotos (1 ID)
+//  - cover: nur das Titelbild, bis zu 12 IDs. Orte mit eigenem Foto
+//    (spots.photo_url, Wikimedia Commons) kommen ohne Google zurück.
+//  - full: zusätzlich Bewertung, Öffnungszeiten, Links (1 ID); mit "photos": true
+//    auch bis zu 3 Fotos
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
@@ -34,7 +37,7 @@ Deno.serve(async (req) => {
   const key = Deno.env.get("GOOGLE_PLACES_KEY");
   if (!key) return Response.json({ error: "GOOGLE_PLACES_KEY fehlt" }, { status: 500, headers: cors });
 
-  let body: { ids?: unknown; level?: unknown };
+  let body: { ids?: unknown; level?: unknown; photos?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -53,16 +56,40 @@ Deno.serve(async (req) => {
   // Globales Kostenbudget: ab "soft" keine Titelbilder und Spot-Fotos mehr,
   // bei "hard" gar keine Google-Abfragen. Die App zeigt dann Kacheln ohne
   // Google-Infos, aber keinen Fehler.
-  meter(db);
-  const level = (await budget(db)).google;
-  if (level === "hard" || (cover && level !== "ok")) {
-    return Response.json({ places: [], limited: true }, { headers: cors });
-  }
-  const photosOff = level !== "ok";
   let ids = (Array.isArray(body.ids) ? body.ids : [])
     .filter((x): x is string => typeof x === "string" && /^([A-Za-z0-9_-]{10,300}|spot:[0-9a-f-]{36})$/.test(x))
     .slice(0, full ? 1 : cover ? 12 : 20);
   if (!ids.length) return Response.json({ places: [] }, { headers: cors });
+
+  // Eigene Ortsfotos (Belal 15.12.: einmal laden, behalten): Orte mit
+  // spots.photo_url bekommen ihr gespeichertes Foto von Wikimedia Commons,
+  // ohne Google und auch im Sparmodus. Nur der Rest geht an Google.
+  const own: Record<string, unknown>[] = [];
+  if (cover) {
+    const gids = ids.filter((x) => !x.startsWith("spot:"));
+    const uids = ids.filter((x) => x.startsWith("spot:")).map((x) => x.slice(5));
+    const cols = "id,google_place_id,photo_url,photo_credit,photo_license,photo_page";
+    const rows = [
+      ...(gids.length ? (await db.from("spots").select(cols).in("google_place_id", gids).not("photo_url", "is", null)).data ?? [] : []),
+      ...(uids.length ? (await db.from("spots").select(cols).in("id", uids).not("photo_url", "is", null)).data ?? [] : []),
+    ];
+    const asked = new Set(ids);
+    for (const r of rows) {
+      const id = r.google_place_id && asked.has(r.google_place_id) ? r.google_place_id : `spot:${r.id}`;
+      if (!asked.has(id)) continue;
+      asked.delete(id);
+      own.push({ id, cover: r.photo_url, by: r.photo_credit ?? null, license: r.photo_license ?? null, page: r.photo_page ?? null, own: true });
+    }
+    ids = ids.filter((x) => asked.has(x));
+    if (!ids.length) return Response.json({ places: own }, { headers: cors });
+  }
+
+  meter(db);
+  const level = (await budget(db)).google;
+  if (level === "hard" || (cover && level !== "ok")) {
+    return Response.json({ places: own, limited: true }, { headers: cors });
+  }
+  const photosOff = level !== "ok";
 
   // Belal 15.12.: Spots außerhalb des dale-Gebiets (München) nicht bei Google
   // nachschlagen. Unbekannte IDs (z. B. frische Suchtreffer) bleiben erlaubt.
@@ -80,7 +107,7 @@ Deno.serve(async (req) => {
       away.add(`spot:${s.id}`);
     }
     if (away.size) ids = ids.filter((x) => !away.has(x));
-    if (!ids.length) return Response.json({ places: [], outside: true }, { headers: cors });
+    if (!ids.length) return Response.json({ places: own, outside: true }, { headers: cors });
   }
 
   // OSM-Spots: Google-ID nachschlagen (Text Search, nur IDs = kostenlos).
@@ -150,7 +177,9 @@ Deno.serve(async (req) => {
       out.phoneLabel = p.nationalPhoneNumber ?? null;
       out.reservable = p.reservable ?? null;
       out.summary = p.editorialSummary?.text ?? null;
-      const photos: Photo[] = photosOff ? [] : (p.photos ?? []).slice(0, 3);
+      // Die App zeigt diese Fotos seit dem Umbau der Spot-Seite nicht mehr an:
+      // nur noch auf ausdrücklichen Wunsch laden (3 Foto-Abrufe je Aufruf gespart).
+      const photos: Photo[] = photosOff || body.photos !== true ? [] : (p.photos ?? []).slice(0, 3);
       out.photos = (await Promise.all(photos.map(async (ph) => {
         const r = await fetch(
           `https://places.googleapis.com/v1/${ph.name}/media?maxWidthPx=1200&skipHttpRedirect=true&key=${key}`,
@@ -168,7 +197,7 @@ Deno.serve(async (req) => {
   };
 
   const closedIds: string[] = [];
-  const places = await Promise.all(ids.map(fetchOne));
+  const places = [...own, ...(await Promise.all(ids.map(fetchOne)))];
   // Geschlossene Orte in der Datenbank ausblenden, damit sie nirgends mehr auftauchen.
   if (closedIds.length) {
     await db.from("spots").update({ hidden: true }).in("google_place_id", closedIds.filter((x) => !x.startsWith("spot:")));
