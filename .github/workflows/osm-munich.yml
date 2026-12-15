@@ -14,14 +14,21 @@ permissions:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Geofabrik Oberbayern laden und München ausschneiden
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
-          curl -sfL -o obb.osm.pbf https://download.geofabrik.de/europe/germany/bayern/oberbayern-latest.osm.pbf
-          osmium extract -b 11.360,48.061,11.723,48.248 obb.osm.pbf -o muc.osm.pbf
+          # Erst der kleine München-Auszug von BBBike (~60 MB), sonst Geofabrik Oberbayern.
+          if curl -sfL --max-time 600 -o src.osm.pbf https://download.bbbike.org/osm/bbbike/Muenchen/Muenchen.osm.pbf; then
+            echo "Quelle: BBBike"
+          else
+            curl -sfL --max-time 1200 -o src.osm.pbf https://download.geofabrik.de/europe/germany/bayern/oberbayern-latest.osm.pbf
+            echo "Quelle: Geofabrik"
+          fi
+          ls -la src.osm.pbf
+          osmium extract -b 11.360,48.061,11.723,48.248 src.osm.pbf -o muc.osm.pbf
           osmium tags-filter muc.osm.pbf nwr/amenity nwr/tourism nwr/leisure nwr/shop=bakery,coffee nwr/sport=climbing,bouldering -o poi.osm.pbf
           osmium export poi.osm.pbf -f geojsonseq --add-unique-id=type_id -o muc.geojsonseq
           python3 tool/osm/extract.py muc.geojsonseq tool/osm/munich_pois.json
