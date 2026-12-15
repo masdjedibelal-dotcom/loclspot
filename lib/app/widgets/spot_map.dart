@@ -321,6 +321,13 @@ class _SpotMapState extends State<SpotMap> {
   @override
   void didUpdateWidget(covariant SpotMap old) {
     super.didUpdateWidget(old);
+    // Neue Karten im Home (z. B. nach dem Laden): Ausschnitt neu auf sie
+    // passen, sonst blieb die Karte auf der alten Gegend stehen.
+    final c = _ctrl;
+    // Nur Vorschau-Karten (ohne "Hier schauen"): die große Karte gehört dem Nutzer.
+    if (c != null && !widget.searchButton && widget.focus == null && widget.prefer.isNotEmpty && _preferKey() != _fitKey) {
+      _autoFit(c);
+    }
     final f = widget.focus;
     if (f != null && f != old.focus) {
       final s = widget.spots.where((x) => x.id == f && x.lat != null).firstOrNull;
@@ -842,6 +849,7 @@ class _SpotMapState extends State<SpotMap> {
   /// Zoom passt sich an, was los ist (Belal 13.12.): so weit raus, dass
   /// etwa 10 Orte (zuerst die mit Leben) zu sehen sind, zwischen ~400 m und 3 km.
   void _autoFit(gm.GoogleMapController c) {
+    _fitKey = _preferKey();
     // Belal 14.12.: Karte zeigt zuerst dieselben Orte wie die Karten im Home
     // (prefer). Dann passt der Ausschnitt genau auf sie (und auf dich).
     final prefSpots = [
@@ -874,10 +882,11 @@ class _SpotMapState extends State<SpotMap> {
         w -= m;
         e += m;
       }
-      // Etwas warten, bis die Karte ihre Größe kennt.
-      Future.delayed(const Duration(milliseconds: 300), () {
-        if (mounted) c.moveCamera(gm.CameraUpdate.newLatLngBounds(gm.LatLngBounds(southwest: gm.LatLng(s, w), northeast: gm.LatLng(n, e)), 40));
-      });
+      // Belal 15.12. (Screenshot 11:11): Pins oben ragten aus der Mini-Karte,
+      // der Ort aus dem Karussell war nicht zu sehen. Ausschnitt selbst
+      // rechnen, mit Platz für die Pin-Kachel über dem Punkt, statt
+      // newLatLngBounds (rechnet auf iOS teils mit falscher Kartengröße).
+      _fitBox(c, s, n, w, e);
       return;
     }
     final ctr = widget.center ?? widget.myPosition;
@@ -899,6 +908,38 @@ class _SpotMapState extends State<SpotMap> {
     final dLng = r / (111.0 * math.cos(ctr.$1 * math.pi / 180));
     c.moveCamera(gm.CameraUpdate.newLatLngBounds(
         gm.LatLngBounds(southwest: gm.LatLng(ctr.$1 - dLat, ctr.$2 - dLng), northeast: gm.LatLng(ctr.$1 + dLat, ctr.$2 + dLng)), 24));
+  }
+
+  /// Schlüssel der Orte, auf die der Ausschnitt zuletzt gepasst wurde.
+  String _fitKey = '';
+  String _preferKey() => widget.prefer.take(8).join(',');
+
+  /// Kamera so setzen, dass der Kasten s/n/w/e samt Pin-Kacheln (ragen
+  /// ~[_h] pt über den Punkt) und Abstand zum Rand (Pins am Rand blendet
+  /// [_visible] aus) in den freien Bereich der Karte passt.
+  void _fitBox(gm.GoogleMapController c, double s, double n, double w, double e) {
+    _fitKey = _preferKey();
+    final size = _size;
+    final pad = widget.padding;
+    final viewW = size.width - pad.left - pad.right;
+    final viewH = size.height - pad.top - pad.bottom;
+    const side = 76.0, top = _h + 6, bottom = 18.0;
+    double y(double lat) {
+      final r = math.sin(lat.clamp(-85.0, 85.0) * math.pi / 180);
+      return 0.5 - math.log((1 + r) / (1 - r)) / (4 * math.pi);
+    }
+
+    double lat(double yy) => 90 - 360 * math.atan(math.exp((yy - 0.5) * 2 * math.pi)) / math.pi;
+    final dx = ((e - w) / 360).abs().clamp(1e-7, 1.0);
+    final yn = y(n), ys = y(s);
+    final dy = (ys - yn).abs().clamp(1e-7, 1.0);
+    final fitW = math.max(40.0, viewW - 2 * side), fitH = math.max(40.0, viewH - top - bottom);
+    // Weltbreite in pt bei Zoom z = 256 * 2^z.
+    final zoom = (math.log(math.min(fitW / dx, fitH / dy) / 256) / math.ln2).clamp(3.0, 16.0);
+    final scale = 256 * math.pow(2, zoom);
+    // Kasten-Mitte liegt (top - bottom) / 2 pt unter der Mitte des freien Bereichs.
+    final cy = (yn + ys) / 2 - (top - bottom) / 2 / scale;
+    c.moveCamera(gm.CameraUpdate.newCameraPosition(gm.CameraPosition(target: gm.LatLng(lat(cy), (w + e) / 2), zoom: zoom.toDouble())));
   }
 
   List<LoclSpot> _visible() {
