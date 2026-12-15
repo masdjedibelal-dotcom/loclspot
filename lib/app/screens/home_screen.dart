@@ -58,6 +58,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    _sheet.addListener(_onSheet);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final store = context.store;
       store.ensureInfo(store.nearby.take(20).toList(), prefetch: true);
@@ -70,6 +71,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _sheet.removeListener(_onSheet);
+    _mapStill.dispose();
     _sheet.dispose();
     super.dispose();
   }
@@ -362,6 +365,7 @@ class _HomeScreenState extends State<HomeScreen> {
       myPosition: store.hasLocation ? (store.lat, store.lng) : null,
       focus: _focus,
       highlight: highlight,
+      still: _mapStill,
       padding: padding,
       // Belal 15.12.: aufgeräumt wie die Liste. Höchstens 8 Pins, und zwar
       // zuerst genau die Orte aus dem Blatt.
@@ -419,6 +423,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   final _sheet = DraggableScrollableController();
+
+  // Flüssig-Paket 2 (Belal 15.12.): Wird das Blatt hochgezogen oder ist es
+  // offen, zeigt die Karte ihr Standbild. Über der echten (nativen) Karte
+  // muss iOS jedes Bild abstimmen, über einem Bild läuft das Blatt flüssig.
+  final _mapStill = ValueNotifier<bool>(false);
+
+  void _onSheet() {
+    if (_sheet.isAttached) _mapStill.value = _sheet.size > _peek + 0.02;
+  }
   ScrollController? _list;
   double _peek = 0.34;
   static const _sheetMax = 0.74;

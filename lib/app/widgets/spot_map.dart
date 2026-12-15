@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'common.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import '../../config/app_config.dart';
@@ -107,6 +108,7 @@ class SpotMap extends StatefulWidget {
     this.animate = true,
     this.rotate = false,
     this.preview = false,
+    this.still,
   });
 
   /// Vorschau-Karte (Home, Profil), die man nicht bedient (Belal 15.12.,
@@ -120,6 +122,11 @@ class SpotMap extends StatefulWidget {
   /// Reihe gleicher Besteck-Symbole). Die Karte meldet sie, damit ihr
   /// Titelbild geladen wird; danach erscheinen sie als runder Foto-Punkt.
   final ValueChanged<List<LoclSpot>>? onMissingImages;
+
+  /// Solange true, zeigt die Karte ihr Standbild statt der echten Karte,
+  /// sofern es aktuell ist. Für Blätter, die über der Karte gezogen werden:
+  /// über einem Bild läuft das flüssig, über der nativen Karte nicht.
+  final ValueListenable<bool>? still;
 
   /// Puls-Animation (Timer). Im Kartenausschnitt im Feed aus: sonst baut die
   /// Karte beim Scrollen alle 160 ms neu und das Scrollen ruckelt.
@@ -322,6 +329,7 @@ class _SpotMapState extends State<SpotMap> {
   @override
   void initState() {
     super.initState();
+    widget.still?.addListener(_stillChanged);
     if (SpotMap.useGoogle) GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     if (SpotMap.useGoogle) _buildDots();
     if (SpotMap.useGoogle && widget.rotate) {
@@ -338,6 +346,8 @@ class _SpotMapState extends State<SpotMap> {
       _pulse = Timer.periodic(const Duration(milliseconds: 450), (_) {
         if (!mounted || isCovered(context) || !routeSettled(ModalRoute.of(context))) return;
         if (DateTime.now().isBefore(_frozenUntil)) return;
+        // Unter dem Standbild sieht den Puls niemand.
+        if (!_liveNow) return;
         // Senior-Check 14.12.: Jeder Takt schickt alle Kreise neu an die
         // Google-Karte. Nur takten, wenn wirklich etwas pulsiert und
         // niemand gerade die Karte bewegt.
@@ -352,6 +362,10 @@ class _SpotMapState extends State<SpotMap> {
   @override
   void didUpdateWidget(covariant SpotMap old) {
     super.didUpdateWidget(old);
+    if (!identical(widget.still, old.still)) {
+      old.still?.removeListener(_stillChanged);
+      widget.still?.addListener(_stillChanged);
+    }
     // Flüssig-Paket 2: Beim Blättern im Karussell ändert sich nur der
     // hervorgehobene Ort. Dann gilt die Pin-Auswahl weiter (nicht neu
     // filtern und sortieren), solange der neue Ort schon dabei ist.
@@ -429,6 +443,18 @@ class _SpotMapState extends State<SpotMap> {
   int _fingers = 0;
   DateTime _lastTouch = DateTime(2000);
 
+  void _stillChanged() {
+    if (!mounted) return;
+    // Meldet sich das Blatt mitten im Aufbau, erst nach diesem Bild umschalten.
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
+  }
+
   void _onPointer(PointerEvent e) {
     if (e is PointerDownEvent) {
       _fingers++;
@@ -441,7 +467,11 @@ class _SpotMapState extends State<SpotMap> {
   }
 
   /// Finger auf dem Bildschirm oder gerade erst losgelassen (Liste rollt aus).
-  bool get _touching => _fingers > 0 || DateTime.now().difference(_lastTouch) < const Duration(milliseconds: 500);
+  /// Ein Finger, der 10 s nichts tut, zählt nicht mehr (verpasstes Loslassen).
+  bool get _touching {
+    final since = DateTime.now().difference(_lastTouch);
+    return since < const Duration(milliseconds: 500) || (_fingers > 0 && since < const Duration(seconds: 10));
+  }
   late final _motion = RouteMotionWatcher(() {
     if (mounted) setState(() {});
   });
@@ -472,13 +502,13 @@ class _SpotMapState extends State<SpotMap> {
       _scheduleShot();
       return;
     }
-    if (!_liveNow || _userMoving || _camBusy || _touching || _iconFlush != null || (_camTimer?.isActive ?? false)) {
-      _scheduleShot(const Duration(milliseconds: 350));
-      return;
-    }
     // Nichts hat sich seit dem letzten Standbild geändert: nicht noch eins.
     if (_shot != null && !_shotStale && !_movedSinceShot) {
       if (widget.preview && _awake) setState(() => _awake = false);
+      return;
+    }
+    if (!_liveNow || _userMoving || _camBusy || _touching || _iconFlush != null || (_camTimer?.isActive ?? false)) {
+      _scheduleShot(const Duration(milliseconds: 350));
       return;
     }
     final scene = _sceneKey;
@@ -507,6 +537,8 @@ class _SpotMapState extends State<SpotMap> {
     // Veraltetes Standbild (gerade erst Ort gewechselt): lieber die echte
     // Karte unter dem Seitenwechsel als kurz der alte Ort.
     if (!front || !routeSettled(route)) return !widget.preview && (_shotStale || _movedSinceShot);
+    // Ein Blatt wird über der Karte gezogen: Standbild, wenn es stimmt.
+    if ((widget.still?.value ?? false) && !_shotStale && !_movedSinceShot) return false;
     return !widget.preview || _awake;
   }
 
@@ -547,6 +579,7 @@ class _SpotMapState extends State<SpotMap> {
 
   @override
   void dispose() {
+    widget.still?.removeListener(_stillChanged);
     if (SpotMap.useGoogle) GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _camTimer?.cancel();
     _shotTimer?.cancel();
