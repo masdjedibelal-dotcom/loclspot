@@ -40,7 +40,7 @@ class HomeScreen extends StatefulWidget {
 /// true, solange Home die Karte zeigt (die Tab-Leiste wird dann klein).
 final homeMapOpen = ValueNotifier<bool>(false);
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// Ruhig-Modus nur beim Wechsel melden (Statistik).
   bool? _trackedQuiet;
   bool _tourAsked = false;
@@ -67,6 +67,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _sheet.addListener(_onSheet);
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final store = context.store;
       store.ensureInfo(store.nearby.take(20).toList(), prefetch: true);
@@ -79,11 +80,34 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sheet.removeListener(_onSheet);
     _mapStill.dispose();
     _sheet.dispose();
     _pager.dispose();
+    _dot.dispose();
     super.dispose();
+  }
+
+  /// Belal 15.12. nachts (Build 87): Nach dem Schließen einer Browser-Ansicht
+  /// bzw. Zurückkehren in die App stand das Blatt von selbst halb offen und
+  /// die Karte reagierte komisch (Standbild statt Karte). Ursache: die
+  /// Bildschirmhöhe ändert sich kurz, damit auch die Ruhehöhe [_peek] als
+  /// Anteil, das Blatt bleibt aber beim alten Anteil stehen. Jetzt: wer das
+  /// Blatt nicht ganz offen hatte, bekommt es wieder zugeklappt.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _resettleSheet();
+  }
+
+  double? _lastPeek;
+
+  void _resettleSheet() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_sheet.isAttached) return;
+      if (_sheet.size < _sheetMax - 0.05 && (_sheet.size - _peek).abs() > 0.001) _sheet.jumpTo(_peek);
+      _onSheet();
+    });
   }
 
   /// Spots, zu denen wir schon gefragt haben ("Bist du gerade hier?").
@@ -497,6 +521,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   bool _swiping = false;
 
+  /// Aktueller Punkt unter dem Karussell (ändert sich schon beim Wischen).
+  final _dot = ValueNotifier<int>(0);
+
   void _onPage(List<TodayEntry> entries, int i) {
     if (_syncingPage || i >= entries.length) return;
     final id = entries[i].spot?.id;
@@ -678,6 +705,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _peek = (peekPx / mq.size.height).clamp(0.2, 0.6);
     final barHeight = top + 6 + 44 + 8 + 56;
     _sheetMax = ((mq.size.height - barHeight) / mq.size.height).clamp(_peek + 0.05, 0.92);
+    // Ruhehöhe hat sich geändert (Höhe des Bildschirms, Schriftgröße):
+    // zugeklapptes Blatt auf die neue Höhe setzen.
+    if (_lastPeek != null && (_lastPeek! - _peek).abs() > 0.001) _resettleSheet();
+    _lastPeek = _peek;
 
     return Stack(children: [
       Positioned.fill(child: _map(live, padding: EdgeInsets.only(top: barHeight, bottom: peekPx), highlight: selected)),
@@ -758,7 +789,10 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Row(children: [
           const DaleWordmark(size: 28),
           const SizedBox(width: 12),
-          const Expanded(child: LustField()),
+          // Tour Schritt 1 ("Worauf hast du Lust?") zeigt auf das Feld, nicht
+          // auf die Filter darunter (Belal 15.12. nachts: dort stand "Tag
+          // planen" als Filter im Licht, der Text meinte aber das Feld).
+          const Expanded(child: TourTarget(id: 'plan', child: LustField())),
           const SizedBox(width: 10),
           _iconBadge(
             icon: DaleIcons.bell,
@@ -784,9 +818,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ]),
       ),
-      TourTarget(
-        id: 'plan',
-        child: LustBar(
+      LustBar(
           showField: false,
           mood: _mood,
           onMood: (m) {
@@ -800,7 +832,6 @@ class _HomeScreenState extends State<HomeScreen> {
             });
           },
         ),
-      ),
     ]);
   }
 
@@ -811,13 +842,22 @@ class _HomeScreenState extends State<HomeScreen> {
     _nudge(entries.length);
     final at = entries.indexWhere((e) => e.spot?.id == selected);
     final page = at < 0 ? 0 : at;
+    // Punkte nach außen gesetzter Auswahl (Pin-Tipp) nachziehen.
+    if (!_swiping && _dot.value != page) WidgetsBinding.instance.addPostFrameCallback((_) => _dot.value = page);
     return Column(mainAxisSize: MainAxisSize.min, children: [
       SizedBox(
         height: TodayCard.height(context) + 10,
         child: NotificationListener<ScrollNotification>(
           onNotification: (n) {
             if (n is ScrollStartNotification && n.dragDetails != null) _swiping = true;
-            if (n is ScrollEndNotification) _swiping = false;
+            if (n is ScrollEndNotification) {
+              _swiping = false;
+              // Belal 15.12. nachts (Build 87): Das Karussell hing beim
+              // Wischen. Vorher baute schon die Seitenmitte (onPageChanged)
+              // das ganze Home samt Karte neu, mitten in der Bewegung. Jetzt
+              // erst, wenn die Karte steht.
+              if (_pager.hasClients) _onPage(entries, _pager.page?.round() ?? 0);
+            }
             return false;
           },
           child: PageView.builder(
@@ -825,17 +865,21 @@ class _HomeScreenState extends State<HomeScreen> {
             // Karte links bündig, rechts schaut die nächste hervor.
             padEnds: false,
             itemCount: entries.length,
-            onPageChanged: (i) => _onPage(entries, i),
+            // Punkte folgen sofort, ohne das Home neu zu bauen.
+            onPageChanged: (i) => _dot.value = i,
             itemBuilder: (_, i) {
               final e = entries[i];
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 0, 10),
-                child: TodayCard(
-                  key: ValueKey(e.key),
-                  entry: e,
-                  live: live,
-                  selected: e.spot != null && e.spot!.id == selected,
-                  onShow: e.spot == null ? null : () => _pickSpot(e.spot!),
+              // Eigene Malschicht je Karte: beim Wischen wird nur verschoben.
+              return RepaintBoundary(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 0, 10),
+                  child: TodayCard(
+                    key: ValueKey(e.key),
+                    entry: e,
+                    live: live,
+                    selected: e.spot != null && e.spot!.id == selected,
+                    onShow: e.spot == null ? null : () => _pickSpot(e.spot!),
+                  ),
                 ),
               );
             },
@@ -845,21 +889,24 @@ class _HomeScreenState extends State<HomeScreen> {
       // Punkte: wie viele Orte, und wo ich gerade bin.
       SizedBox(
         height: _dotsH,
-        child: Semantics(
-          label: 'Ort ${page + 1} von ${entries.length}, seitlich wischen',
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            for (var i = 0; i < entries.length; i++)
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: i == page ? 16 : 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: i == page ? LoclColors.pink : LoclColors.ink.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(3),
+        child: ValueListenableBuilder<int>(
+          valueListenable: _dot,
+          builder: (_, page, __) => Semantics(
+            label: 'Ort ${page + 1} von ${entries.length}, seitlich wischen',
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              for (var i = 0; i < entries.length; i++)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  margin: const EdgeInsets.symmetric(horizontal: 3),
+                  width: i == page ? 16 : 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: i == page ? LoclColors.pink : LoclColors.ink.withValues(alpha: 0.18),
+                    borderRadius: BorderRadius.circular(3),
+                  ),
                 ),
-              ),
-          ]),
+            ]),
+          ),
         ),
       ),
     ]);

@@ -32,7 +32,17 @@ class SpotPinData {
       this.trending = false,
       this.moments = 0,
       this.joins = 0,
+      this.dot = false,
       this.tip = false});
+
+  /// Kein Platz für Pille/Kachel (Belal 15.12. nachts: Titel nie
+  /// übereinander): nur der kleine runde Punkt, Name im Blatt.
+  final bool dot;
+
+  /// Dieselben Daten als kleiner Punkt.
+  SpotPinData get asDot => SpotPinData(
+      image: image, friends: friends, people: people, count: count, badge: badge, badgeLive: badgeLive, title: title,
+      live: live, acts: acts, trending: trending, moments: moments, joins: joins, dot: true, tip: tip);
 
   /// Wird gerade beliebter (LiveNow.trending): wärmerer, schnellerer Atem-Hof
   /// und ein Pfeil im Zähler.
@@ -70,7 +80,7 @@ class SpotPinData {
   final String? badge;
   final bool badgeLive;
   bool get notable => (live ?? moment || friends.isNotEmpty || people.isNotEmpty || count > 0 || badge != null || acts > 0) || tip;
-  String get key => '$tip|${image ?? ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|$acts|${line ?? ''}|$trending';
+  String get key => '$tip|${image ?? ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|$acts|${line ?? ''}|$trending|$dot';
 
   /// Wie stark der Pin pulsiert: Freunde > Aktivitäten > Leute.
   int get pulse => (count + acts * 2 + friends.length * 3).clamp(0, 15);
@@ -415,7 +425,9 @@ class _SpotMapState extends State<SpotMap> {
         widget.myPosition == old.myPosition &&
         listEquals(widget.prefer, old.prefer) &&
         listEquals(widget.spots, old.spots) &&
-        (widget._hl == old._hl || (widget._hl != null && vis.any((s) => s.id == widget._hl)))) {
+        // Neuer ausgewählter Ort: nur weiter so, wenn alle Pins voll stehen
+        // (keine Punkte). Sonst neu legen, damit er groß und vorne ist.
+        (widget._hl == old._hl || (widget._hl != null && _asDot.isEmpty && vis.any((s) => s.id == widget._hl)))) {
       _visWidget = widget;
     }
     // Neue Karten im Home (z. B. nach dem Laden): Ausschnitt neu auf sie
@@ -581,9 +593,25 @@ class _SpotMapState extends State<SpotMap> {
     return !widget.preview || _awake;
   }
 
+  /// Zurück auf Home (Tab oder Seite geschlossen): iOS hängt die native
+  /// Karte erst wieder ein und malt die Pins neu. So lange liegt das
+  /// Standbild (mit Pins) obendrauf, damit die Pins nicht verzögert
+  /// auftauchen (Belal 15.12. nachts, Build 87).
+  bool _wasCovered = false;
+  DateTime _revealUntil = DateTime(2000);
+
   Widget _withShot(BuildContext context, Widget map) {
     final live = _shouldBeLive(context);
     _liveNow = live;
+    final covered = isCovered(context);
+    if (_wasCovered && !covered && _shot != null && !_shotStale && !_movedSinceShot) {
+      _revealUntil = DateTime.now().add(const Duration(milliseconds: 450));
+      Future.delayed(const Duration(milliseconds: 470), () {
+        if (mounted) setState(() {});
+      });
+    }
+    _wasCovered = covered;
+    final reveal = live && DateTime.now().isBefore(_revealUntil);
     // Zurück auf der Karte mit altem Standbild: in Ruhe ein neues machen.
     if (live && _shot != null && _shotStale && _ctrl != null && !(_shotTimer?.isActive ?? false) && !isCovered(context)) _scheduleShot();
     return Stack(fit: StackFit.expand, children: [
@@ -593,6 +621,12 @@ class _SpotMapState extends State<SpotMap> {
         child: _shot == null ? const SizedBox.shrink() : Image.memory(_shot!, fit: BoxFit.cover, gaplessPlayback: true, filterQuality: FilterQuality.medium),
       ),
       Positioned.fill(key: const ValueKey('live'), child: Offstage(offstage: !live, child: map)),
+      Positioned.fill(
+        key: const ValueKey('reveal'),
+        child: IgnorePointer(
+          child: reveal ? Image.memory(_shot!, fit: BoxFit.cover, gaplessPlayback: true, filterQuality: FilterQuality.medium) : const SizedBox.shrink(),
+        ),
+      ),
     ]);
   }
 
@@ -603,7 +637,9 @@ class _SpotMapState extends State<SpotMap> {
   /// die kurz danach zum Foto werden. Bleibt es ohne Bild, kommt der
   /// Kategorie-Pin nach 1,5 s.
   bool _readyToShow(LoclSpot s) {
-    if ((widget.pins[s.id]?.image) != null) {
+    // Text-Pillen brauchen kein Foto (Symbol im Kreis): sofort zeigen.
+    // Vorher warteten auch sie 1,5 s (Belal 15.12.: Pins kommen verzögert).
+    if ((widget.pins[s.id]?.image) != null || _isPill(_pd(s.id))) {
       _noImgSince.remove(s.id);
       return true;
     }
@@ -681,7 +717,7 @@ class _SpotMapState extends State<SpotMap> {
   static const _h = 10 + _tileH + 12 + _stem;
 
   /// Belal 14.12.: groß (Bild-Kachel) nur, wenn es dort aktuelle Momente gibt.
-  static bool _isPhoto(SpotPinData d) => d.moment && d.image != null;
+  static bool _isPhoto(SpotPinData d) => !d.dot && d.moment && d.image != null;
 
   /// Eigener Puls-Takt pro Pin: voller = schneller (bis 2,2x), versetzt je Ort.
   bool get _hasMotion {
@@ -706,6 +742,7 @@ class _SpotMapState extends State<SpotMap> {
   /// Event, Andrang, sonst Zahl der Aktivitäten, ab 3 Leuten "N Leute da".
   /// Sonst keine Zeile (kein "1 da"); Freunde stehen als Figur daneben.
   static String? _pinText(LoclSpot? s, SpotPinData d) {
+    if (d.dot) return null;
     if (d.line != null) return d.line!;
     if (d.acts > 0) return d.acts == 1 ? '1 Aktivität' : '${d.acts} Aktivitäten';
     // Nur echte Leute (count ohne dale-Team), nicht die Gesichter am Pin.
@@ -843,7 +880,7 @@ class _SpotMapState extends State<SpotMap> {
 
   /// Text des Zählers am Pin, sonst null.
   static String? _hereText(SpotPinData d, String? line) {
-    if (d.count < 2) return null;
+    if (d.count < 2 || d.dot) return null;
     if (line != null && line.endsWith('Leute da')) return null;
     return '${d.count} hier';
   }
@@ -956,6 +993,15 @@ class _SpotMapState extends State<SpotMap> {
 
   static String _fk(LoclPerson p) => '${p.id}|${p.avatarUrl}|${p.figure}';
 
+  /// Pin-Daten wie gezeigt: ohne Platz als Punkt (siehe [_visible]).
+  SpotPinData _pd(String id) {
+    final d = widget.pins[id] ?? const SpotPinData();
+    return _asDot.contains(id) ? d.asDot : d;
+  }
+
+  /// Orte, die gerade nur als Punkt Platz haben.
+  Set<String> _asDot = const {};
+
   /// Freunde an einem Ort stehen als Figur neben dem Pin (Entwurf), max. 2.
   List<LoclPerson> _spotFriends(LoclSpot s) => (widget.pins[s.id]?.friends ?? const <LoclPerson>[]).take(2).toList();
 
@@ -993,7 +1039,7 @@ class _SpotMapState extends State<SpotMap> {
       return;
     }
     for (final s in list) {
-      final d = widget.pins[s.id] ?? const SpotPinData();
+      final d = _pd(s.id);
       for (final f in const [true, false]) {
         final k = '${s.id}|${s.name}|${d.key}|$f';
         if (!_pinAsked.add(k)) continue;
@@ -1077,7 +1123,7 @@ class _SpotMapState extends State<SpotMap> {
       });
     }
     for (final s in shown) {
-      final d = widget.pins[s.id] ?? const SpotPinData();
+      final d = _pd(s.id);
       final f = s.id == widget._hl;
       final k = '${s.id}|${s.name}|${d.key}|$f';
       if (_pinAsked.add(k)) {
@@ -1276,7 +1322,7 @@ class _SpotMapState extends State<SpotMap> {
   Future<void> _prepareIcons(List<LoclSpot> shown) async {
     final jobs = <Future<void>>[];
     for (final s in shown) {
-      final d = widget.pins[s.id] ?? const SpotPinData();
+      final d = _pd(s.id);
       for (final f in [false, true]) {
         final k = '${s.id}|${s.name}|${d.key}|$f';
         if (_pinIcons.containsKey(k) || !_pinAsked.add(k)) continue;
@@ -1456,6 +1502,80 @@ class _SpotMapState extends State<SpotMap> {
   int _visRot = -1;
   Size? _visSize;
 
+  /// Kasten eines Pins in Bildschirm-Punkten (Spitze bei [p]).
+  Rect _pinBox(LoclSpot s, SpotPinData d, Offset p) {
+    double w, h;
+    if (_isPhoto(d)) {
+      final t = _pinText(s, d);
+      w = math.max(_tileW, t == null ? 0 : math.min(_pillW(t) - 30, _w - 8));
+      h = _h - 2;
+    } else if (_isPill(d)) {
+      w = _pillW(_pinText(s, d)!);
+      h = _stem + _pillH;
+    } else {
+      w = 34;
+      h = _stem + 34;
+    }
+    if (_hereText(d, _pinText(s, d)) != null) h += 12;
+    // Freunde-Figuren links/rechts neben dem Pin.
+    final fr = _spotFriends(s).length;
+    if (fr > 0) w += (_isPill(d) ? 80 : 44) * 2 * (fr >= 2 ? 1 : 0.5) + 24;
+    return Rect.fromLTWH(p.dx - w / 2, p.dy - h, w, h);
+  }
+
+  void _placeBoxes(gm.LatLngBounds b, Size size, List<LoclSpot> ordered, List<LoclSpot> out, Set<String> dots,
+      {required int limit, required bool Function(LoclSpot) noPhoto, required Set<LoclSpot> pref}) {
+    double my(double lat) {
+      final r = math.sin(lat.clamp(-85.0, 85.0) * math.pi / 180);
+      return math.log((1 + r) / (1 - r)) / 2;
+    }
+
+    final yN = my(b.northeast.latitude), yS = my(b.southwest.latitude);
+    final west = b.southwest.longitude, lngSpan = (b.northeast.longitude - west).abs();
+    Offset at(double lat, double lng) => Offset((lng - west) / lngSpan * size.width, (yN - my(lat)) / (yN - yS) * size.height);
+    const gap = 4.0;
+    final taken = <Rect>[];
+    final me = widget.myPosition;
+    if (me != null) {
+      final p = at(me.$1, me.$2);
+      // Figur: Kopf ~56 pt über dem Punkt, Namensschild darunter.
+      taken.add(Rect.fromLTRB(p.dx - 26, p.dy - 38, p.dx + 26, p.dy + 28));
+    }
+    bool free(Rect r) => !taken.any((t) => t.inflate(gap).overlaps(r));
+    final hl = widget._hl;
+    final first = [
+      ...ordered.where((x) => x.id == hl),
+      ...ordered.where((x) => x.id != hl),
+    ];
+    if (hl != null && !first.any((x) => x.id == hl)) {
+      final h = widget.spots.where((x) => x.id == hl && x.lat != null && b.contains(gm.LatLng(x.lat!, x.lng!))).firstOrNull;
+      if (h != null) first.insert(0, h);
+    }
+    for (final s in first) {
+      if (out.length >= limit) break;
+      final isHl = s.id == hl;
+      if (!isHl && noPhoto(s)) continue;
+      final d = widget.pins[s.id] ?? const SpotPinData();
+      final p = at(s.lat!, s.lng!);
+      final full = _pinBox(s, d, p);
+      // Der ausgewählte Ort steht immer da, mit voller Pille, und ganz vorne.
+      if (isHl || free(full)) {
+        out.add(s);
+        taken.add(full);
+        continue;
+      }
+      // Orte aus dem Blatt: lieber als Punkt als gar nicht.
+      if (pref.contains(s) || (widget.pins[s.id]?.notable ?? false)) {
+        final small = _pinBox(s, d.asDot, p);
+        if (free(small)) {
+          out.add(s);
+          dots.add(s.id);
+          taken.add(small);
+        }
+      }
+    }
+  }
+
   List<LoclSpot> _visibleCached() {
     final c = _visCache;
     if (c != null && identical(_visWidget, widget) && _visBounds == _bounds && _visRot == _rot && _visSize == _viewSize) return c;
@@ -1537,46 +1657,60 @@ class _SpotMapState extends State<SpotMap> {
       return true;
     }
 
-    for (final s in ordered) {
-      if (out.length >= limit) break;
-      if (noPhoto(s)) continue;
-      // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich
-      // Kacheln in keiner Zoomstufe (Kachel ~50x60 pt auf ~400 pt Karte).
-      // Punkt-Pins sind klein (~36 pt): brauchen weniger Abstand als Text-Pillen.
-      bool big(LoclSpot x) => widget.pins[x.id] != null && (_isPhoto(widget.pins[x.id]!) || _isPill(widget.pins[x.id]));
-      // Breite: Text-Pille ~170 pt, Kachel mit Zeile ~100 pt, Punkt ~40 pt;
-      // Freunde-Figuren daneben machen den Pin breiter.
-      double fx(LoclSpot x) {
-        if (!big(x)) return 0.3;
-        final w = _isPill(widget.pins[x.id]) ? 1.0 : 0.6;
-        return _spotFriends(x).isEmpty ? w : w + 0.5;
-      }
-
-      double fy(LoclSpot x) => big(x) ? 1.0 : 0.6;
-      // Orte aus dem Home stehen drauf, aber nie übereinander (Belal 14.12.):
-      // liegt einer fast auf einem schon gesetzten Pin, fällt er weg.
-      if (pref.contains(s)) {
-        final onTop = out.any((o) =>
-            (o.lat! - s.lat!).abs() < dLat * 0.7 * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * 0.7 * math.max(fx(o), fx(s)));
-        if (!onTop) out.add(s);
-        continue;
-      }
-      final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * math.max(fx(o), fx(s))) ||
-          // Nie über der eigenen Figur ("Du").
-          (me != null && (me.$1 - s.lat!).abs() < dLat * fy(s) && (me.$2 - s.lng!).abs() < dLng * 0.5 * math.max(fx(s), 0.4));
-      if (!clash) out.add(s);
-    }
-    // Belal 13.12.: immer 8-12 Sachen. Reicht es nicht, rücken ruhige
-    // Punkte enger zusammen (sie sind klein und überdecken kaum etwas).
-    if (out.length < math.min(8, limit)) {
+    if (b != null) {
+      // Belal 15.12. nachts (Build 87): Titel dürfen sich NIE überlagern, der
+      // ausgewählte Pin liegt vorne, und es sollen mehr als 3 Pins sein.
+      // Darum echte Kästen in Bildschirm-Punkten statt grober Abstände:
+      // ausgewählter Ort zuerst, dann die Orte aus dem Blatt. Passt die
+      // Pille nicht, kommt der Ort als kleiner Punkt; passt auch der nicht,
+      // fällt er weg. Die eigene Figur ("Du") ist immer ein Hindernis.
+      final dots = <String>{};
+      _placeBoxes(b, size, ordered, out, dots, limit: limit, noPhoto: noPhoto, pref: pref.toSet());
+      _asDot = dots;
+    } else {
+      _asDot = const {};
       for (final s in ordered) {
-        if (out.length >= math.min(10, limit)) break;
-        if (out.contains(s) || live(s) || missing.contains(s) || noPhoto(s)) continue;
-        final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat * 0.45 && (o.lng! - s.lng!).abs() < dLng * 0.22) ||
-            (me != null && (me.$1 - s.lat!).abs() < dLat * 0.6 && (me.$2 - s.lng!).abs() < dLng * 0.2);
+        if (out.length >= limit) break;
+        if (noPhoto(s)) continue;
+        // Abstand in Bildschirmanteilen statt fester Meter: so überlappen sich
+        // Kacheln in keiner Zoomstufe (Kachel ~50x60 pt auf ~400 pt Karte).
+        // Punkt-Pins sind klein (~36 pt): brauchen weniger Abstand als Text-Pillen.
+        bool big(LoclSpot x) => widget.pins[x.id] != null && (_isPhoto(widget.pins[x.id]!) || _isPill(widget.pins[x.id]));
+        // Breite: Text-Pille ~170 pt, Kachel mit Zeile ~100 pt, Punkt ~40 pt;
+        // Freunde-Figuren daneben machen den Pin breiter.
+        double fx(LoclSpot x) {
+          if (!big(x)) return 0.3;
+          final w = _isPill(widget.pins[x.id]) ? 1.0 : 0.6;
+          return _spotFriends(x).isEmpty ? w : w + 0.5;
+        }
+
+        double fy(LoclSpot x) => big(x) ? 1.0 : 0.6;
+        // Orte aus dem Home stehen drauf, aber nie übereinander (Belal 14.12.):
+        // liegt einer fast auf einem schon gesetzten Pin, fällt er weg.
+        if (pref.contains(s)) {
+          final onTop = out.any((o) =>
+              (o.lat! - s.lat!).abs() < dLat * 0.7 * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * 0.7 * math.max(fx(o), fx(s)));
+          if (!onTop) out.add(s);
+          continue;
+        }
+        final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat * math.max(fy(o), fy(s)) && (o.lng! - s.lng!).abs() < dLng * math.max(fx(o), fx(s))) ||
+            // Nie über der eigenen Figur ("Du").
+            (me != null && (me.$1 - s.lat!).abs() < dLat * fy(s) && (me.$2 - s.lng!).abs() < dLng * 0.5 * math.max(fx(s), 0.4));
         if (!clash) out.add(s);
       }
+      // Belal 13.12.: immer 8-12 Sachen. Reicht es nicht, rücken ruhige
+      // Punkte enger zusammen (sie sind klein und überdecken kaum etwas).
+      if (out.length < math.min(8, limit)) {
+        for (final s in ordered) {
+          if (out.length >= math.min(10, limit)) break;
+          if (out.contains(s) || live(s) || missing.contains(s) || noPhoto(s)) continue;
+          final clash = out.any((o) => (o.lat! - s.lat!).abs() < dLat * 0.45 && (o.lng! - s.lng!).abs() < dLng * 0.22) ||
+              (me != null && (me.$1 - s.lat!).abs() < dLat * 0.6 && (me.$2 - s.lng!).abs() < dLng * 0.2);
+          if (!clash) out.add(s);
+        }
+      }
     }
+
     final mk = missing.map((x) => x.id).join(',');
     if (mk.isNotEmpty && mk != _missingKey && widget.onMissingImages != null) {
       _missingKey = mk;
@@ -1586,7 +1720,7 @@ class _SpotMapState extends State<SpotMap> {
     }
     // Der hervorgehobene Spot ist immer zu sehen, auch wenn er sonst wegfiele.
     final hl = widget._hl;
-    if (hl != null && !out.any((o) => o.id == hl)) {
+    if (b == null && hl != null && !out.any((o) => o.id == hl)) {
       final h = located.where((x) => x.id == hl).firstOrNull;
       // Belal 14.12.: nur, wenn er im Ausschnitt liegt. Sonst rutschte nach
       // "Hier schauen" ein Ort aus der alten Gegend mit ins Karussell.
@@ -1718,7 +1852,7 @@ class _SpotMapState extends State<SpotMap> {
         // (orange) und etwas schneller. Zwei Kreise ohne Rand wirken wie ein
         // Verlauf. Kleine Ausschläge, damit der 450-ms-Takt nicht springt.
         for (final s in shown)
-          if ((widget.pins[s.id]?.pulse ?? 0) > 0) ..._glow(s, widget.pins[s.id]!),
+          if ((widget.pins[s.id]?.pulse ?? 0) > 0) ..._glow(s, _pd(s.id)),
       },
       // Heatmap als weiche Fläche (wie eine Wärmekarte über der Stadt):
       // alle Spots mit Aktivität, nicht nur die mit Pin.
@@ -1745,8 +1879,8 @@ class _SpotMapState extends State<SpotMap> {
         for (final s in shown)
           if (_readyToShow(s))
             // Fehlt das Symbol im neuen Zustand noch, das alte zeigen (kein Aufblitzen).
-            if (_pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id == widget._hl}'] ??
-                    _pinIcons['${s.id}|${s.name}|${(widget.pins[s.id] ?? const SpotPinData()).key}|${s.id != widget._hl}']
+            if (_pinIcons['${s.id}|${s.name}|${_pd(s.id).key}|${s.id == widget._hl}'] ??
+                    _pinIcons['${s.id}|${s.name}|${_pd(s.id).key}|${s.id != widget._hl}']
                 case final icon?)
               gm.Marker(
                 markerId: gm.MarkerId(s.id),
@@ -1755,7 +1889,7 @@ class _SpotMapState extends State<SpotMap> {
                 alpha: _alpha(s.id),
                 anchor: const Offset(0.5, 1),
                 zIndexInt:
-                    s.id == widget._hl ? 9 : 2 + ((widget.pins[s.id]?.friends.isNotEmpty ?? false) ? 2 : 0) + ((widget.pins[s.id]?.count ?? 0) > 0 ? 1 : 0),
+                    s.id == widget._hl ? 11 : 2 + ((widget.pins[s.id]?.friends.isNotEmpty ?? false) ? 2 : 0) + ((widget.pins[s.id]?.count ?? 0) > 0 ? 1 : 0),
                 onTap: () => widget.onSpotTap(s),
               ),
         // Neu-Schild über dem Pin, 3 s lang.
@@ -1764,10 +1898,10 @@ class _SpotMapState extends State<SpotMap> {
             if (_popIcons[_popText[s.id] ?? ''] case final icon?)
               gm.Marker(
                 markerId: gm.MarkerId('new_${s.id}'),
-                position: gm.LatLng(s.lat! + _mPerPx(s.lat!) * (_topUp(widget.pins[s.id] ?? const SpotPinData()) + 6) / 111320, s.lng!),
+                position: gm.LatLng(s.lat! + _mPerPx(s.lat!) * (_topUp(_pd(s.id)) + 6) / 111320, s.lng!),
                 icon: icon,
                 anchor: const Offset(0.5, 1),
-                zIndexInt: 10,
+                zIndexInt: 12,
                 consumeTapEvents: true,
                 onTap: () => widget.onSpotTap(s),
               ),
@@ -1789,7 +1923,7 @@ class _SpotMapState extends State<SpotMap> {
                 gm.Marker(
                   markerId: gm.MarkerId('sf_${s.id}_${p.id}'),
                   position: gm.LatLng(s.lat!,
-                      s.lng! + (i == 0 ? -1 : 1) * _mPerPx(s.lat!) * (_isPill(widget.pins[s.id]) ? 80 : 44) / (111320 * math.cos(s.lat! * math.pi / 180))),
+                      s.lng! + (i == 0 ? -1 : 1) * _mPerPx(s.lat!) * (_isPill(_pd(s.id)) ? 80 : 44) / (111320 * math.cos(s.lat! * math.pi / 180))),
                   icon: icon,
                   alpha: _alpha(s.id),
                   anchor: const Offset(0.5, 1),
