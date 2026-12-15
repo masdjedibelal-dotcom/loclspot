@@ -94,6 +94,9 @@ def row(p):
         'osm_id': p['id'], 'lat': p['lat'], 'lng': p['lng'], 'name': t['name'][:120], 'category': cat, 'kind': typ,
         'kind_label': label, 'address': addr, 'district': t.get('addr:suburb'), 'opening_hours': (t.get('opening_hours') or None),
         'website': website, 'fame': fame, 'chain': chain,
+        # Wikidata-Eintrag des Ortes selbst (nicht der Kette): darüber findet
+        # "spot-photos" ein freies Foto auf Wikimedia Commons.
+        'wikidata': (t.get('wikidata') or None) if not chain else None,
     }
 
 

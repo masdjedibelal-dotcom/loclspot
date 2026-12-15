@@ -178,6 +178,29 @@ class LiveNow {
   }
 
   final LoclStore store;
+
+  // Flüssig-Paket 2 (Belal 15.12.): Events und Aktivitäten je Ort einmal
+  // sortieren. Vorher lief jede Frage ("Event heute?", "Aktivitäten hier?")
+  // für jeden Ort über alle Events, beim Sortieren der Karte tausendfach.
+  late final Map<String, List<LoclEvent>> _eventsAt = () {
+    final m = <String, List<LoclEvent>>{};
+    for (final e in store.events) {
+      (m[e.spotId] ??= []).add(e);
+    }
+    return m;
+  }();
+  late final Map<String, List<LoclMeetup>> _meetupsAt = () {
+    final m = <String, List<LoclMeetup>>{};
+    for (final x in store.feedMeetups) {
+      final sid = x.spotId;
+      if (sid != null) (m[sid] ??= []).add(x);
+    }
+    return m;
+  }();
+  List<LoclEvent> _events(String spotId) => _eventsAt[spotId] ?? const [];
+  List<LoclMeetup> _meetups(String spotId) => _meetupsAt[spotId] ?? const [];
+  final Map<String, double> _rankMemo = {};
+
   final Map<String, List<LoclPerson>> friends = {};
 
   /// Wer dort gerade Momente hat (Freunde zuerst), ohne mich.
@@ -236,12 +259,12 @@ class LiveNow {
       };
     }
     final now = store.now;
-    for (final e in store.events.where((e) => e.spotId == s.id)) {
+    for (final e in _events(s.id)) {
       if (e.isLive(now)) return 'Event läuft gerade';
       if (e.isMultiDay && e.runsOn(now)) return '${e.title} · ${e.untilText}';
       if (!e.timeUnknown && e.start.isAfter(now) && e.start.difference(now).inHours < 12) return 'Event um ${hm(e.start)}';
     }
-    final ms = [for (final m in store.feedMeetups) if (m.spotId == s.id) m];
+    final ms = _meetups(s.id);
     if (ms.isNotEmpty) {
       final m = ms.first;
       final t = m.startsAt;
@@ -286,21 +309,24 @@ class LiveNow {
   /// Offene Aktivitäten am Spot (nicht voll, nicht vorbei).
   int openActs(String spotId) {
     final now = store.now;
-    return store.feedMeetups
-        .where((m) => m.spotId == spotId && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1)))))
-        .length;
+    final ms = _meetups(spotId);
+    if (ms.isEmpty) return 0;
+    final from = now.subtract(const Duration(hours: 1));
+    return ms.where((m) => !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(from))).length;
   }
 
   /// Läuft heute ein Event am Spot (oder in den nächsten 12 Stunden)?
   bool eventToday(String spotId) {
     final now = store.now;
-    return store.events.any((e) => e.spotId == spotId && (e.isLive(now) || (e.isMultiDay && e.runsOn(now)) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12)));
+    return _events(spotId).any((e) => e.isLive(now) || (e.isMultiDay && e.runsOn(now)) || (e.start.isAfter(now) && e.start.difference(now).inHours < 12));
   }
 
   /// EIN Ranking für Feed, Karte, Storys (Umbau 13.12., Belal):
   /// Freunde dort > offene Aktivitäten > Event heute > Leute dort (Menge)
   /// > Qualität; Entfernung zieht ab.
-  double rank(LoclSpot s) {
+  double rank(LoclSpot s) => _rankMemo[s.id] ??= _rank(s);
+
+  double _rank(LoclSpot s) {
     final now = store.now;
     final last = latest[s.id];
     final freshMin = last == null ? null : now.difference(last.createdAt).inMinutes;
@@ -374,7 +400,8 @@ class LiveNow {
     return [for (final x in scored.take(5)) x.$1];
   }
 
-  Map<String, SpotPinData> get pins => {
+  /// Einmal pro Datenstand (vorher bei jedem Aufbau der Karte neu, zweimal je Bild).
+  late final Map<String, SpotPinData> pins = {
         for (final s in store.located)
           s.id: SpotPinData(
             // Ruhige Spots bleiben kleine Punkte, damit die Karte nicht zu voll wird.
@@ -404,8 +431,8 @@ class LiveNow {
     // Freunde stehen als Figur mit Namen neben dem Pin (Entwurf), nicht als Text.
     final now = store.now;
     final soon = [
-      for (final m in store.feedMeetups)
-        if (m.spotId == s.id && !m.isFull && m.startsAt != null && m.startsAt!.difference(now).inMinutes.abs() <= 180) m
+      for (final m in _meetups(s.id))
+        if (!m.isFull && m.startsAt != null && m.startsAt!.difference(now).inMinutes.abs() <= 180) m
     ]..sort((a, b) => a.startsAt!.compareTo(b.startsAt!));
     if (soon.isNotEmpty) {
       final m = soon.first;
@@ -413,7 +440,7 @@ class LiveNow {
       final a = m.activity ?? 'Aktivität';
       return mins <= 0 ? '$a jetzt' : mins < 60 ? '$a in $mins Min.' : '$a ${hm(m.startsAt!)}';
     }
-    for (final e in store.events.where((e) => e.spotId == s.id)) {
+    for (final e in _events(s.id)) {
       if (e.isLive(now) || (e.isMultiDay && e.runsOn(now))) return '★ ${e.title}';
       if (!e.timeUnknown && e.start.isAfter(now) && e.start.difference(now).inHours < 12) {
         final t = e.title.length > 14 ? '${e.title.substring(0, 13)}…' : e.title;

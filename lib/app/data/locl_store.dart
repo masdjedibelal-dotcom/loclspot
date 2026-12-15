@@ -1164,6 +1164,7 @@ class LoclStore extends ChangeNotifier {
     if (known != null) {
       s.info ??= known.info;
       s.distanceKm ??= known.distanceKm;
+      s.photo ??= known.photo;
     }
     s.info ??= _info[s.placeId];
     if (s.distanceKm == null && s.lat != null) s.distanceKm = distanceKm(lat, lng, s.lat!, s.lng!);
@@ -1266,7 +1267,9 @@ class LoclStore extends ChangeNotifier {
   final Set<String> _coverAsked = {};
   final Set<String> _coverPending = {};
   final Map<String, LoclSpot> _coverQueue = {};
-  String? coverFor(LoclSpot s) => _covers[s.placeId];
+  /// Titelbild eines Ortes: zuerst unser eigenes Foto (gespeichert, kostet
+  /// nichts), sonst das Google-Foto dieser Sitzung.
+  String? coverFor(LoclSpot s) => s.photo?.url ?? _covers[s.placeId];
 
   /// Titelbild ist angefragt, aber noch nicht da: Kachel zeigt den
   /// Lade-Schimmer statt der Ersatzfläche (Belal 15.12.).
@@ -1276,7 +1279,7 @@ class LoclStore extends ChangeNotifier {
   /// werden gesammelt und in einem Aufruf geholt (je Ort einmal pro Sitzung).
   /// Nur für gebaute, also sichtbare Kacheln: keine Massenabfragen.
   void wantCover(LoclSpot s) {
-    if (!signedIn || _covers.containsKey(s.placeId) || _coverAsked.contains(s.placeId) || _coverQueue.containsKey(s.placeId)) return;
+    if (!signedIn || s.photo != null || _covers.containsKey(s.placeId) || _coverAsked.contains(s.placeId) || _coverQueue.containsKey(s.placeId)) return;
     final first = _coverQueue.isEmpty;
     _coverQueue[s.placeId] = s;
     if (!first) return;
@@ -1294,7 +1297,8 @@ class LoclStore extends ChangeNotifier {
   /// Lädt Titelbilder nur für sichtbare Kacheln, einmal pro Sitzung.
   Future<void> ensureCovers(List<LoclSpot> spots) async {
     if (!signedIn) return;
-    final ids = spots.map((s) => s.placeId).where((id) => !_coverAsked.contains(id)).take(12).toList();
+    // Orte mit eigenem Foto brauchen Google nicht.
+    final ids = spots.where((s) => s.photo == null).map((s) => s.placeId).where((id) => !_coverAsked.contains(id)).take(12).toList();
     if (ids.isEmpty) return;
     _coverAsked.addAll(ids);
     _coverPending.addAll(ids);

@@ -177,6 +177,32 @@ void main() {
     expect(live.openActs('sx'), 1);
   });
 
+  testWidgets('Karte: Events und Aktivitäten je Ort, Rang und Pins einmal pro Datenstand', (tester) async {
+    await store.signedInChanged();
+    final a = LoclSpot(id: 'sa', placeId: 'pa', category: 'bar', lat: 48.1, lng: 11.5);
+    final b = LoclSpot(id: 'sb', placeId: 'pb', category: 'bar', lat: 48.1, lng: 11.5);
+    store.events = [
+      LoclEvent(id: 'e1', spotId: 'sa', title: 'Konzert', start: store.now.add(const Duration(hours: 3))),
+      LoclEvent(id: 'e2', spotId: 'sb', title: 'Später', start: store.now.add(const Duration(days: 3))),
+    ];
+    store.meetups = [
+      LoclMeetup(id: 'm1', host: const LoclPerson(id: 'x', name: 'Max'), spotId: 'sb', activity: 'Kickern', startsAt: store.now.add(const Duration(hours: 2))),
+      LoclMeetup(id: 'm2', host: const LoclPerson(id: 'y', name: 'Ida'), spotId: 'sb', activity: 'Alt', startsAt: store.now.subtract(const Duration(hours: 2))),
+    ];
+    final live = LiveNow(store);
+    expect(live.eventToday('sa'), isTrue);
+    expect(live.eventToday('sb'), isFalse);
+    expect(live.eventToday('nix'), isFalse);
+    expect(live.openActs('sa'), 0);
+    expect(live.openActs('sb'), 1);
+    expect(live.pinLine(a), startsWith('★ Konzert'));
+    expect(live.rank(a), greaterThan(0));
+    expect(live.rank(a), live.rank(a));
+    expect(live.rank(b), greaterThan(live.rank(a)), reason: 'Aktivität schlägt Event');
+    // Dieselbe Tabelle bei jedem Zugriff: die Karte erkennt daran "nichts Neues".
+    expect(identical(live.pins, live.pins), isTrue);
+  });
+
   testWidgets('Figur zeigt Profilbild-Kopf und Shirt-Farbe', (tester) async {
     await tester.pumpWidget(const MaterialApp(home: Center(child: PersonFigure(person: LoclPerson(id: 'u', name: 'Lena', figure: 3)))));
     final paint = tester.widget<CustomPaint>(find.descendant(of: find.byType(PersonFigure), matching: find.byType(CustomPaint)).first);

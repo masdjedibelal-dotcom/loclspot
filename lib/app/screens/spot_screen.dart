@@ -450,7 +450,17 @@ class _SpotScreenState extends State<SpotScreen> {
               ),
             ],
             const SizedBox(height: 16),
-            Center(child: GoogleAttribution(osm: s.info?.fromOsm == true)),
+            Center(
+              child: GoogleAttribution(
+                osm: s.info?.fromOsm == true || s.photo != null,
+                // Nur nennen, wenn das Titelbild wirklich das eigene Foto ist.
+                photo: cover != null && cover == s.photo?.url ? s.photo : null,
+                onPhotoTap: () {
+                  final uri = Uri.tryParse(s.photo?.page ?? '');
+                  if (uri != null && uri.scheme == 'https') launchUrl(uri, mode: LaunchMode.externalApplication);
+                },
+              ),
+            ),
           ]),
         ),
       ]),

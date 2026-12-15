@@ -3,7 +3,9 @@ import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'common.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import '../../config/app_config.dart';
@@ -106,6 +108,7 @@ class SpotMap extends StatefulWidget {
     this.animate = true,
     this.rotate = false,
     this.preview = false,
+    this.still,
   });
 
   /// Vorschau-Karte (Home, Profil), die man nicht bedient (Belal 15.12.,
@@ -119,6 +122,11 @@ class SpotMap extends StatefulWidget {
   /// Reihe gleicher Besteck-Symbole). Die Karte meldet sie, damit ihr
   /// Titelbild geladen wird; danach erscheinen sie als runder Foto-Punkt.
   final ValueChanged<List<LoclSpot>>? onMissingImages;
+
+  /// Solange true, zeigt die Karte ihr Standbild statt der echten Karte,
+  /// sofern es aktuell ist. Für Blätter, die über der Karte gezogen werden:
+  /// über einem Bild läuft das flüssig, über der nativen Karte nicht.
+  final ValueListenable<bool>? still;
 
   /// Puls-Animation (Timer). Im Kartenausschnitt im Feed aus: sonst baut die
   /// Karte beim Scrollen alle 160 ms neu und das Scrollen ruckelt.
@@ -321,10 +329,13 @@ class _SpotMapState extends State<SpotMap> {
   @override
   void initState() {
     super.initState();
+    widget.still?.addListener(_stillChanged);
+    if (SpotMap.useGoogle) GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     if (SpotMap.useGoogle) _buildDots();
     if (SpotMap.useGoogle && widget.rotate) {
       _rotTimer = Timer.periodic(const Duration(seconds: 7), (_) {
-        if (mounted && !isCovered(context)) setState(() => _rot++);
+        // Nie mitten im Wischen umsortieren.
+        if (mounted && !isCovered(context) && !_touching) setState(() => _rot++);
       });
     }
     if (SpotMap.useGoogle && widget.animate) {
@@ -335,6 +346,8 @@ class _SpotMapState extends State<SpotMap> {
       _pulse = Timer.periodic(const Duration(milliseconds: 450), (_) {
         if (!mounted || isCovered(context) || !routeSettled(ModalRoute.of(context))) return;
         if (DateTime.now().isBefore(_frozenUntil)) return;
+        // Unter dem Standbild sieht den Puls niemand.
+        if (!_liveNow) return;
         // Senior-Check 14.12.: Jeder Takt schickt alle Kreise neu an die
         // Google-Karte. Nur takten, wenn wirklich etwas pulsiert und
         // niemand gerade die Karte bewegt.
@@ -349,6 +362,27 @@ class _SpotMapState extends State<SpotMap> {
   @override
   void didUpdateWidget(covariant SpotMap old) {
     super.didUpdateWidget(old);
+    if (!identical(widget.still, old.still)) {
+      old.still?.removeListener(_stillChanged);
+      widget.still?.addListener(_stillChanged);
+    }
+    // Flüssig-Paket 2: Beim Blättern im Karussell ändert sich nur der
+    // hervorgehobene Ort. Dann gilt die Pin-Auswahl weiter (nicht neu
+    // filtern und sortieren), solange der neue Ort schon dabei ist.
+    final vis = _visCache;
+    if (vis != null &&
+        identical(_visWidget, old) &&
+        identical(widget.pins, old.pins) &&
+        widget.maxPins == old.maxPins &&
+        widget.showAll == old.showAll &&
+        widget.rotate == old.rotate &&
+        widget.padding == old.padding &&
+        widget.myPosition == old.myPosition &&
+        listEquals(widget.prefer, old.prefer) &&
+        listEquals(widget.spots, old.spots) &&
+        (widget._hl == old._hl || (widget._hl != null && vis.any((s) => s.id == widget._hl)))) {
+      _visWidget = widget;
+    }
     // Neue Karten im Home (z. B. nach dem Laden): Ausschnitt neu auf sie
     // passen, sonst blieb die Karte auf der alten Gegend stehen.
     final c = _ctrl;
@@ -388,11 +422,56 @@ class _SpotMapState extends State<SpotMap> {
   // - Jede Karte zeigt während Seitenwechseln und unter Blättern ihr
   //   Standbild. Die echte Karte bleibt erhalten (kein Neuladen), wird aber
   //   nicht gezeichnet (Offstage).
+  //
+  // Flüssig-Paket 2 (Belal 15.12.: hängt noch beim Wechsel zur Karte und
+  // zwischen Orten): Ein Standbild ist teuer. iOS rendert die ganze Karte
+  // und kodiert sie als PNG auf dem Hauptthread, in der Zeit steht die App.
+  // Die große Karte machte das ~1-2 s nach jedem Ortswechsel, oft genau beim
+  // nächsten Wischen. Jetzt gilt:
+  // - nie mit Finger auf dem Bildschirm und nie kurz nach einer Berührung,
+  // - große Karte erst, wenn Kamera und Pins wirklich ruhen,
+  // - ist das Standbild veraltet (Ort gewechselt, Karte verschoben), bleibt
+  //   bei einem Seitenwechsel die echte Karte stehen statt eines falschen Bilds.
   Uint8List? _shot;
   Timer? _shotTimer;
   bool _awake = true;
   bool _movedSinceShot = false;
   String _sceneKey = '';
+
+  /// Das Standbild zeigt nicht mehr, was die Karte gerade zeigt.
+  bool _shotStale = false;
+  int _fingers = 0;
+  DateTime _lastTouch = DateTime(2000);
+
+  void _stillChanged() {
+    if (!mounted) return;
+    // Meldet sich das Blatt mitten im Aufbau, erst nach diesem Bild umschalten.
+    if (SchedulerBinding.instance.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
+  }
+
+  void _onPointer(PointerEvent e) {
+    if (e is PointerDownEvent) {
+      _fingers++;
+    } else if (e is PointerUpEvent || e is PointerCancelEvent) {
+      if (_fingers > 0) _fingers--;
+    } else if (e is! PointerMoveEvent) {
+      return;
+    }
+    _lastTouch = DateTime.now();
+  }
+
+  /// Finger auf dem Bildschirm oder gerade erst losgelassen (Liste rollt aus).
+  /// Ein Finger, der 10 s nichts tut, zählt nicht mehr (verpasstes Loslassen).
+  bool get _touching {
+    final since = DateTime.now().difference(_lastTouch);
+    return since < const Duration(milliseconds: 500) || (_fingers > 0 && since < const Duration(seconds: 10));
+  }
   late final _motion = RouteMotionWatcher(() {
     if (mounted) setState(() {});
   });
@@ -403,9 +482,11 @@ class _SpotMapState extends State<SpotMap> {
     _motion.attach(ModalRoute.of(context));
   }
 
-  void _scheduleShot([Duration after = const Duration(milliseconds: 900)]) {
+  void _scheduleShot([Duration? after]) {
     _shotTimer?.cancel();
-    _shotTimer = Timer(after, _takeShot);
+    // Vorschau-Karte: klein und ohne Gesten, darf früher. Große Karte: erst
+    // nach etwas Ruhe, damit schnelles Blättern nie ein Standbild auslöst.
+    _shotTimer = Timer(after ?? Duration(milliseconds: widget.preview ? 900 : 700), _takeShot);
   }
 
   Future<void> _takeShot() async {
@@ -421,18 +502,28 @@ class _SpotMapState extends State<SpotMap> {
       _scheduleShot();
       return;
     }
-    if (!_liveNow || _userMoving || DateTime.now().isBefore(_frozenUntil)) {
-      _scheduleShot(const Duration(milliseconds: 700));
+    // Nichts hat sich seit dem letzten Standbild geändert: nicht noch eins.
+    if (_shot != null && !_shotStale && !_movedSinceShot) {
+      if (widget.preview && _awake) setState(() => _awake = false);
       return;
     }
+    if (!_liveNow || _userMoving || _camBusy || _touching || _iconFlush != null || (_camTimer?.isActive ?? false)) {
+      _scheduleShot(const Duration(milliseconds: 350));
+      return;
+    }
+    final scene = _sceneKey;
+    _shotStale = true;
+    _movedSinceShot = false;
     try {
       final bytes = await c.takeSnapshot();
       if (!mounted || bytes == null || bytes.isEmpty || _ctrl != c) return;
       setState(() {
         _shot = bytes;
-        _movedSinceShot = false;
+        // Hat sich währenddessen etwas getan, ist das Bild schon wieder alt.
+        _shotStale = scene != _sceneKey || _movedSinceShot;
         if (widget.preview) _awake = false;
       });
+      if (_shotStale) _scheduleShot();
     } catch (_) {}
   }
 
@@ -443,13 +534,19 @@ class _SpotMapState extends State<SpotMap> {
     if (_shot == null) return true;
     final route = ModalRoute.of(context);
     final front = ModalRoute.isCurrentOf(context) ?? true;
-    if (!front || !routeSettled(route)) return false;
+    // Veraltetes Standbild (gerade erst Ort gewechselt): lieber die echte
+    // Karte unter dem Seitenwechsel als kurz der alte Ort.
+    if (!front || !routeSettled(route)) return !widget.preview && (_shotStale || _movedSinceShot);
+    // Ein Blatt wird über der Karte gezogen: Standbild, wenn es stimmt.
+    if ((widget.still?.value ?? false) && !_shotStale && !_movedSinceShot) return false;
     return !widget.preview || _awake;
   }
 
   Widget _withShot(BuildContext context, Widget map) {
     final live = _shouldBeLive(context);
     _liveNow = live;
+    // Zurück auf der Karte mit altem Standbild: in Ruhe ein neues machen.
+    if (live && _shot != null && _shotStale && _ctrl != null && !(_shotTimer?.isActive ?? false) && !isCovered(context)) _scheduleShot();
     return Stack(fit: StackFit.expand, children: [
       // Immer dieselben zwei Plätze, damit die Karte nie neu erzeugt wird.
       Positioned.fill(
@@ -482,8 +579,12 @@ class _SpotMapState extends State<SpotMap> {
 
   @override
   void dispose() {
+    widget.still?.removeListener(_stillChanged);
+    if (SpotMap.useGoogle) GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _camTimer?.cancel();
     _shotTimer?.cancel();
+    _iconFlush?.cancel();
+    _warmTimer?.cancel();
     _motion.detach();
     _pulse?.cancel();
     _rotTimer?.cancel();
@@ -766,19 +867,88 @@ class _SpotMapState extends State<SpotMap> {
   /// Freunde an einem Ort stehen als Figur neben dem Pin (Entwurf), max. 2.
   List<LoclPerson> _spotFriends(LoclSpot s) => (widget.pins[s.id]?.friends ?? const <LoclPerson>[]).take(2).toList();
 
+  // Flüssig-Paket 2: Fertige Symbole kommen einzeln an (Bild laden, zeichnen).
+  // Früher baute jedes die Karte neu und schickte die Marker einzeln an iOS.
+  // Jetzt sammeln wir kurz und übernehmen alle auf einmal.
+  Timer? _iconFlush;
+  int _iconGen = 0;
+
+  void _iconsChanged() {
+    _iconFlush ??= Timer(const Duration(milliseconds: 60), () {
+      _iconFlush = null;
+      if (!mounted) return;
+      setState(() => _iconGen++);
+    });
+  }
+
+  // Vorausschauen: die hervorgehobene (und die normale) Variante jedes
+  // sichtbaren Pins schon zeichnen, solange nichts los ist. Beim Wechsel im
+  // Karussell liegt das Symbol dann bereit, statt erst gezeichnet zu werden.
+  Timer? _warmTimer;
+  List<LoclSpot> _warmFor = const [];
+
+  void _scheduleWarm(List<LoclSpot> shown) {
+    _warmFor = shown;
+    _warmTimer?.cancel();
+    _warmTimer = Timer(const Duration(milliseconds: 450), _warm);
+  }
+
+  Future<void> _warm() async {
+    if (!mounted) return;
+    final list = _warmFor;
+    if (_touching || _userMoving || _camBusy) {
+      _scheduleWarm(list);
+      return;
+    }
+    for (final s in list) {
+      final d = widget.pins[s.id] ?? const SpotPinData();
+      for (final f in const [true, false]) {
+        final k = '${s.id}|${s.name}|${d.key}|$f';
+        if (!_pinAsked.add(k)) continue;
+        final icon = await _spotIcon(s, d, focused: f);
+        if (!mounted) return;
+        _pinIcons[k] = icon;
+        // Wird genau diese Variante gerade gebraucht, gleich zeigen.
+        if ((s.id == widget._hl) == f) _iconsChanged();
+        // Neue Pins inzwischen: der neue Lauf übernimmt.
+        if (!identical(list, _warmFor)) return;
+        // Eins nach dem anderen, und sofort Platz machen, wenn jemand wischt.
+        if (_touching || _userMoving || _camBusy) {
+          _scheduleWarm(list);
+          return;
+        }
+      }
+    }
+    _trimIcons();
+  }
+
+  /// Alte Pin-Symbole wegräumen (jede Gegend und jeder Zustand zeichnet neue).
+  void _trimIcons() {
+    if (_pinIcons.length <= 260) return;
+    final keep = {for (final s in _warmFor) s.id};
+    for (final k in _pinIcons.keys.toList()) {
+      if (_pinIcons.length <= 180) break;
+      if (keep.contains(k.substring(0, k.indexOf('|')))) continue;
+      _pinIcons.remove(k);
+      _pinAsked.remove(k);
+    }
+  }
+
   void _ensureIcons(List<LoclSpot> shown) {
     for (final p in [for (final f in widget.friends) f.person, for (final s in shown) ..._spotFriends(s)]) {
       final k = _fk(p);
       if (_friendAsked.add(k)) {
         _buildFriend(p).then((i) {
-          if (mounted) setState(() => _friendIcons[k] = i);
+          _friendIcons[k] = i;
+          _iconsChanged();
         });
       }
     }
     for (final b in widget.bubbles) {
       if (_bubbleAsked.add(b.label)) {
         _bubbleIcon(b.label).then((i) {
-          if (mounted) setState(() => _bubbleIcons[b.label] = i);
+          _bubbleIcons[b.label] = i;
+          _iconsChanged();
         });
       }
     }
@@ -794,7 +964,8 @@ class _SpotMapState extends State<SpotMap> {
       final k = '${s.id}|${s.name}|${d.key}|$f';
       if (_pinAsked.add(k)) {
         _spotIcon(s, d, focused: f).then((i) {
-          if (mounted) setState(() => _pinIcons[k] = i);
+          _pinIcons[k] = i;
+          _iconsChanged();
         });
       }
     }
@@ -802,7 +973,8 @@ class _SpotMapState extends State<SpotMap> {
     if (_meKey != mk) {
       _meKey = mk;
       _buildMe(widget.me).then((i) {
-        if (mounted) setState(() => _meIcon = i);
+        _meIcon = i;
+        _iconsChanged();
       });
     }
   }
@@ -836,6 +1008,11 @@ class _SpotMapState extends State<SpotMap> {
   String _shownKey = '';
   DateTime _frozenUntil = DateTime(2000);
   bool _userMoving = false;
+
+  /// Die Kamera fährt gerade (von Hand oder vom Karussell). Höchstens 4 s,
+  /// falls iOS das Ende einer Fahrt einmal nicht meldet.
+  DateTime? _camSince;
+  bool get _camBusy => _camSince != null && DateTime.now().difference(_camSince!) < const Duration(seconds: 4);
   double _zoom = 14.5;
 
   /// Meter pro Bildschirmpunkt beim aktuellen Zoom.
@@ -1066,6 +1243,28 @@ class _SpotMapState extends State<SpotMap> {
     c.moveCamera(gm.CameraUpdate.newCameraPosition(gm.CameraPosition(target: gm.LatLng(lat(cy), (w + e) / 2), zoom: zoom.toDouble())));
   }
 
+  // Flüssig-Paket 2: Die Auswahl der Pins (filtern, nach Rang sortieren,
+  // Abstände prüfen) lief bei jedem Aufbau neu, auch beim Puls alle 450 ms
+  // und für jedes fertige Symbol. Sie ändert sich aber nur, wenn die Seite
+  // neue Daten gibt, der Ausschnitt wechselt oder die Auswahl rotiert.
+  List<LoclSpot>? _visCache;
+  SpotMap? _visWidget;
+  gm.LatLngBounds? _visBounds;
+  int _visRot = -1;
+  Size? _visSize;
+
+  List<LoclSpot> _visibleCached() {
+    final c = _visCache;
+    if (c != null && identical(_visWidget, widget) && _visBounds == _bounds && _visRot == _rot && _visSize == _viewSize) return c;
+    final out = _visible();
+    _visCache = out;
+    _visWidget = widget;
+    _visBounds = _bounds;
+    _visRot = _rot;
+    _visSize = _viewSize;
+    return out;
+  }
+
   List<LoclSpot> _visible() {
     final located = widget.spots.where((s) => s.lat != null && s.lng != null);
     if (widget.showAll) return located.take(widget.maxPins).toList();
@@ -1090,7 +1289,11 @@ class _SpotMapState extends State<SpotMap> {
       inView = located.where((s) => b.contains(gm.LatLng(s.lat!, s.lng!)) && s.lat! <= north && s.lat! >= south && s.lng! >= west && s.lng! <= east).toList();
     }
     final rank = widget.rank;
-    if (rank != null) inView.sort((x, y) => rank(y).compareTo(rank(x)));
+    if (rank != null) {
+      // Rang je Ort einmal ausrechnen, nicht bei jedem Vergleich.
+      final r = {for (final s in inView) s.id: rank(s)};
+      inView.sort((x, y) => r[y.id]!.compareTo(r[x.id]!));
+    }
     // Nie zwei Pins übereinander: liegt ein Spot fast auf einem besser
     // platzierten (z. B. Halle im Park), zeigt die Karte nur den wichtigeren.
     // Lieber weniger, aber gezielt: nur Spots mit Leben (Freunde, Andrang,
@@ -1209,7 +1412,7 @@ class _SpotMapState extends State<SpotMap> {
     if (!SpotMap.useGoogle) {
       return _DrawnMap(spots: located.isEmpty ? widget.spots : located, onSpotTap: widget.onSpotTap);
     }
-    final shown = _held ?? _visible();
+    final shown = _held ?? _visibleCached();
     // Wer die sichtbaren Pins kennt (Karussell unten), erfährt jede Änderung.
     final shownKey = shown.map((x) => x.id).join(',');
     if (_held == null && shownKey != _shownKey && _bounds != null) {
@@ -1220,10 +1423,13 @@ class _SpotMapState extends State<SpotMap> {
     }
     final center = widget.center;
     _ensureIcons(shown);
+    if (!identical(shown, _warmFor)) _scheduleWarm(shown);
+    final heat = _heatData(located);
     // Neue Pins, Auswahl, Stil oder Pin-Bilder: kurz aufwachen, neu festhalten.
-    final scene = '$shownKey|${widget._hl}|${LoclTheme.dark.value}|${_pinIcons.length}|${widget.bubbles.length}|${widget.friends.length}|${_fadeIds.length}';
+    final scene = '$shownKey|${widget._hl}|${LoclTheme.dark.value}|$_iconGen|${widget.bubbles.length}|${widget.friends.length}|${_fadeIds.length}';
     if (scene != _sceneKey) {
       _sceneKey = scene;
+      _shotStale = true;
       if (_ctrl != null) {
         if (widget.preview) _awake = true;
         _scheduleShot();
@@ -1256,11 +1462,17 @@ class _SpotMapState extends State<SpotMap> {
         _zoom = p.zoom;
         _movedSinceShot = true;
       },
-      onCameraMoveStarted: () => _userMoving = DateTime.now().isAfter(_frozenUntil),
+      onCameraMoveStarted: () {
+        _camSince = DateTime.now();
+        _userMoving = DateTime.now().isAfter(_frozenUntil);
+      },
       onCameraIdle: () {
+        _camSince = null;
         _userMoving = false;
         _idle();
-        if (_movedSinceShot || _shot == null) _scheduleShot();
+        // Große Karte: gleich nach der Fahrt festhalten (wenn niemand tippt),
+        // dann ist das Standbild da, bevor jemand den Ort öffnet.
+        if (_movedSinceShot || _shot == null) _scheduleShot(widget.preview ? null : const Duration(milliseconds: 250));
       },
       circles: {
         // Aktivitäten ohne Ort: weiche, pulsierende Fläche in ihrer Gegend.
@@ -1321,10 +1533,10 @@ class _SpotMapState extends State<SpotMap> {
       // Heatmap als weiche Fläche (wie eine Wärmekarte über der Stadt):
       // alle Spots mit Aktivität, nicht nur die mit Pin.
       heatmaps: {
-        if (_heatData(located).isNotEmpty)
+        if (heat.isNotEmpty)
           gm.Heatmap(
             heatmapId: const gm.HeatmapId('heat'),
-            data: _heatData(located),
+            data: heat,
             // iOS erlaubt größere Radien (Android max. 50): weicher, flächiger.
             radius: gm.HeatmapRadius.fromPixels(defaultTargetPlatform == TargetPlatform.iOS ? 80 : 50),
             opacity: 0.7,
