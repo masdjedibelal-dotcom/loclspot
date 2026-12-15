@@ -1,0 +1,722 @@
+{
+ "lists": [
+  {
+   "title": "Die besten Döner der Stadt",
+   "emoji": "🥙",
+   "description": "Die Döner, die in ganz München am besten ankommen: viele Bewertungen, fast nur Bestnoten.",
+   "places": [
+    {
+     "id": "ChIJGc4BMbXYnUcRdE5rPvowcbo",
+     "q": "Best Döner Kebap",
+     "name": "Best Döner Kebap",
+     "note": "An der Plinganserstraße."
+    },
+    {
+     "id": "ChIJc4c9dQDZnUcR7rCDTW7Ol6s",
+     "q": "TÜRKITCH Köfte & Kebap",
+     "name": "TÜRKITCH Köfte & Kebap",
+     "note": "Köfte und Kebap an der Boschetsrieder Straße."
+    },
+    {
+     "id": "ChIJI_2IhRLfnUcR4Xzc50UJ6o8",
+     "q": "Almas Döner",
+     "name": "Almas Döner",
+     "note": "An der Tegernseer Landstraße."
+    },
+    {
+     "id": "ChIJC2PuR6DfnUcRtlpC0_a4f40",
+     "q": "Nostalji Döner",
+     "name": "Nostalji Döner",
+     "note": "Nahe Ostbahnhof und Werksviertel."
+    },
+    {
+     "id": "ChIJlysMJf13nkcRvUc2uHI2ZCk",
+     "q": "Hallo Bitteschön Döner",
+     "name": "Hallo Bitteschön Döner",
+     "note": "An der Leonrodstraße."
+    },
+    {
+     "id": "ChIJgROb2GnfnUcRmovoUUzYioo",
+     "q": "Murat Kebap",
+     "name": "Murat Kebap",
+     "note": "An der Humboldtstraße."
+    },
+    {
+     "id": "ChIJ9wZaLinZnUcRB673TZwpqlA",
+     "q": "Sendling's Spezial Kebap House",
+     "name": "Sendling's Spezial Kebap House",
+     "note": "Einer der meistbewerteten Döner der Stadt."
+    },
+    {
+     "id": "ChIJtS6CYXp1nkcRgoWU7riM1fc",
+     "q": "BLN Döner",
+     "name": "BLN Döner",
+     "note": "Am Sendlinger Tor, gut für unterwegs."
+    }
+   ],
+   "renamedFrom": "Döner & Essen auf die Hand"
+  },
+  {
+   "title": "Pho, Ramen & Co., wenn's kalt ist",
+   "emoji": "🍜",
+   "description": "Heiße Brühe für graue Tage: die bestbewerteten Pho- und Ramen-Läden in ganz München.",
+   "places": [
+    {
+     "id": "ChIJ9zbYAn13nkcRH4iFfDIdZWA",
+     "q": "Anh Tien",
+     "name": "Anh Tien",
+     "note": "Vietnamesische Küche an der Riesenfeldstraße."
+    },
+    {
+     "id": "ChIJK1uEpSHfnUcRycXoB2DZLro",
+     "q": "Hako Ramen",
+     "name": "Hako Ramen",
+     "note": "Ramen am Oberanger, der meistbewertete Laden der Liste."
+    },
+    {
+     "id": "ChIJgZ4ZFqzfnUcRAaWJdRcWqWg",
+     "q": "Tam Tia To",
+     "name": "Tam Tia To",
+     "note": "Vietnamesisch an der Sommerstraße."
+    },
+    {
+     "id": "ChIJHwDK1pjZnUcR-3Wfd-bVuXI",
+     "q": "Ha - Vietnamese Cuisine",
+     "name": "Ha - Vietnamese Cuisine",
+     "note": "An der Gollierstraße."
+    },
+    {
+     "id": "ChIJ60NnMgB2nkcRMJH0Q03yRWU",
+     "q": "Ben Thanh",
+     "name": "Ben Thanh",
+     "note": "Vietnamesisch an der Westendstraße."
+    },
+    {
+     "id": "ChIJy9AXEHB1nkcRaKobGGYcQDo",
+     "q": "Shimai",
+     "name": "Shimai",
+     "note": "An der Theresienstraße."
+    },
+    {
+     "id": "ChIJLx1ZArR1nkcR3oINzPpqvLg",
+     "q": "Twenty Pho",
+     "name": "Twenty Pho",
+     "note": "Vietnamesisches Streetfood an der Augustenstraße."
+    },
+    {
+     "id": "ChIJT3Q-OQDfnUcRP1GQ29ySmJ4",
+     "q": "Pho SuSu",
+     "name": "Pho SuSu",
+     "note": "Am Isartor."
+    }
+   ]
+  },
+  {
+   "title": "Tapas & kleine Teller",
+   "emoji": "🫒",
+   "description": "Viele kleine Teller zum Teilen, von Tapas bis Meze. Die bestbewerteten in ganz München.",
+   "places": [
+    {
+     "id": "ChIJf8tHXGffnUcRy6R6Gxzo90o",
+     "q": "Cordo Bar",
+     "name": "Cordo Bar",
+     "note": "Tapas-Bar an der Ickstattstraße."
+    },
+    {
+     "id": "ChIJH-T7gX_fnUcRX42warwlncI",
+     "q": "Nana – Meze & Wine",
+     "name": "Nana – Meze & Wine",
+     "note": "Meze und Wein an der Metzstraße."
+    },
+    {
+     "id": "ChIJZXIF26l1nkcR4GCneL3WScI",
+     "q": "Souxe Meze",
+     "name": "Souxe Meze",
+     "note": "Griechische Meze an der Feilitzschstraße."
+    },
+    {
+     "id": "ChIJL5eRy1t1nkcRuICl20em5oA",
+     "q": "Levante",
+     "name": "Levante",
+     "note": "Mezze-Bar an der Franz-Joseph-Straße."
+    },
+    {
+     "id": "ChIJ6aoTObh1nkcRca0pGaO0njA",
+     "q": "COCO Tapas & Bar",
+     "name": "COCO Tapas & Bar",
+     "note": "An der Barer Straße."
+    },
+    {
+     "id": "ChIJv0r50KfYnUcRDCOk6OG4w4s",
+     "q": "EATapaS",
+     "name": "EATapaS",
+     "note": "Tapas an der Trappentreustraße."
+    },
+    {
+     "id": "ChIJbx4ijOLZnUcRRD4Jl2LjvI0",
+     "q": "Ibero Tapas",
+     "name": "Ibero Tapas",
+     "note": "Spanisch an der Guldeinstraße."
+    },
+    {
+     "id": "ChIJG4lKzX93nkcR1cHGStDtev4",
+     "q": "Pia y Pablo",
+     "name": "Pia y Pablo",
+     "note": "Spanisches Restaurant mit Tapas-Bar."
+    }
+   ]
+  },
+  {
+   "title": "Pizza & Pasta",
+   "emoji": "🍕",
+   "description": "Neapolitanische Pizza, Pinsa und Trattoria-Pasta: die bestbewerteten Italiener in ganz München.",
+   "places": [
+    {
+     "id": "ChIJ3Rj6LCl1nkcRMTf2cI0_B2Y",
+     "q": "Calvello's",
+     "name": "Calvello's",
+     "note": "Neapolitanische Pizzeria an der Heßstraße."
+    },
+    {
+     "id": "ChIJPbEfGDF3nkcRL0ldUAdFuQs",
+     "q": "Due Fratelli",
+     "name": "Due Fratelli",
+     "note": "Pizzeria an der Landsberger Straße."
+    },
+    {
+     "id": "ChIJW8D_Sft7nkcRqWuSuQ5VJwI",
+     "q": "Morelli La Pinsa",
+     "name": "Morelli La Pinsa",
+     "note": "Pinsa an der Wirtstraße."
+    },
+    {
+     "id": "ChIJCdjuntjZnUcRyYxbpP5M75U",
+     "q": "ArteBianca",
+     "name": "ArteBianca",
+     "note": "Pizza in pala an der Elsenheimerstraße."
+    },
+    {
+     "id": "ChIJMwokZAB1nkcR2gUb96DWJSY",
+     "q": "Ciao Napoli",
+     "name": "Ciao Napoli",
+     "note": "An der Ledererstraße, nah am Marienplatz."
+    },
+    {
+     "id": "ChIJ6fmiWC7fnUcRpF9KiJQAGmM",
+     "q": "Mozzamo",
+     "name": "Mozzamo",
+     "note": "Am Pullacher Platz."
+    },
+    {
+     "id": "ChIJJZQsFYl1nkcRoURoemQNjTY",
+     "q": "Tavernetta",
+     "name": "Tavernetta",
+     "note": "An der Hildegardstraße."
+    },
+    {
+     "id": "ChIJfQv8uIjfnUcRH0y8fHMZ3jk",
+     "q": "Giorgia Trattoria",
+     "name": "Giorgia Trattoria",
+     "note": "Am Weißenburger Platz, mit Abstand die meisten Bewertungen."
+    }
+   ],
+   "renamedFrom": "Pizza, Pasta, Ramen"
+  },
+  {
+   "title": "Frühstück vor der Arbeit",
+   "emoji": "🥐",
+   "description": "Cafés, in denen das Frühstück schnell kommt und richtig gut ist. Die bestbewerteten in ganz München.",
+   "places": [
+    {
+     "id": "ChIJRYh5IarYnUcRoS4TvbWH4Ew",
+     "q": "Tulbäckeria",
+     "name": "Tulbäckeria",
+     "note": "Frühstücks- und Tagescafé an der Tulbeckstraße."
+    },
+    {
+     "id": "ChIJTef1awB1nkcR4Wlv_El9JoY",
+     "q": "Café Buur",
+     "name": "Café Buur",
+     "note": "An der Feilitzschstraße."
+    },
+    {
+     "id": "ChIJATtA6brfnUcRgLbdWG06qSc",
+     "q": "A Small Café & Bar",
+     "name": "A Small Café & Bar",
+     "note": "An der Müllerstraße."
+    },
+    {
+     "id": "ChIJUWXf0NffnUcROvJKb1mTXPI",
+     "q": "Café la Maison",
+     "name": "Café la Maison",
+     "note": "An der Weißenburger Straße."
+    },
+    {
+     "id": "ChIJXRtZltHfnUcRDusCHrYwBic",
+     "q": "Sorry Johnny",
+     "name": "Sorry Johnny",
+     "note": "Kaffeebar an der Preysingstraße."
+    },
+    {
+     "id": "ChIJSxQXB7HfnUcReScgjfDmi8E",
+     "q": "Om Nom Nom Café",
+     "name": "Om Nom Nom Café",
+     "note": "An der Volkartstraße."
+    },
+    {
+     "id": "ChIJXYkxVAvfnUcRPVsqCK2u0fg",
+     "q": "Barista Sistar",
+     "name": "Barista Sistar",
+     "note": "Kaffee, Frühstück und Mittagessen."
+    },
+    {
+     "id": "ChIJXfPurn7fnUcRpxcAuEZ4jbA",
+     "q": "Café Va Bene",
+     "name": "Café Va Bene",
+     "note": "An der Schleibingerstraße."
+    }
+   ]
+  },
+  {
+   "title": "Kaffee und Kuchen",
+   "emoji": "🍰",
+   "description": "Konditoreien und Cafés mit Kuchen, für die sich der Weg lohnt. Die bestbewerteten in ganz München.",
+   "places": [
+    {
+     "id": "ChIJAXkyU3p1nkcRbEV9H83USqc",
+     "q": "Konditorei Chocolatte",
+     "name": "Konditorei Chocolatte",
+     "note": "Konditorei und Bäckerei an der Prinzregentenstraße."
+    },
+    {
+     "id": "ChIJV5Z4DMnD04oRpDxF5ebKFtk",
+     "q": "Life is Sweet",
+     "name": "Life is Sweet",
+     "note": "Cheesecakes und Torten an der Pestalozzistraße."
+    },
+    {
+     "id": "ChIJFz28E9UDCUERhH9SBw1IanA",
+     "q": "Cafe Aubinger Herzl",
+     "name": "Cafe Aubinger Herzl",
+     "note": "An der Altostraße."
+    },
+    {
+     "id": "ChIJoZIGxebfnUcRnx6aroH3GFg",
+     "q": "May Cake",
+     "name": "May Cake",
+     "note": "Tortenmanufaktur an der Naupliastraße."
+    },
+    {
+     "id": "ChIJo5Phi4XYnUcRVc2lVfCHlYE",
+     "q": "Konditorei Schmidhofer",
+     "name": "Konditorei Schmidhofer",
+     "note": "An der Fürstenrieder Straße."
+    },
+    {
+     "id": "ChIJEYsn_PIBCUERCn2AcCc7DtM",
+     "q": "Die Kuchenmeisterei",
+     "name": "Die Kuchenmeisterei",
+     "note": "An der Agnes-Bernauer-Straße."
+    },
+    {
+     "id": "ChIJKcTd8kXfnUcRHqcEDThihTQ",
+     "q": "Café Lozzi",
+     "name": "Café Lozzi",
+     "note": "An der Pestalozzistraße."
+    },
+    {
+     "id": "ChIJawBadop1nkcRjWT1uFTzH8Y",
+     "q": "Café Fräulein",
+     "name": "Café Fräulein",
+     "note": "An der Frauenstraße, nah am Viktualienmarkt."
+    }
+   ]
+  },
+  {
+   "title": "Brunch, für den sich Anstehen lohnt",
+   "emoji": "🍳",
+   "description": "Die Brunch-Lokale mit den besten Bewertungen in ganz München. Am Wochenende früh kommen.",
+   "places": [
+    {
+     "id": "ChIJsb_ojM_fnUcRUP99y-Sueh4",
+     "q": "Botanista Café Club",
+     "name": "Botanista Café Club",
+     "note": "An der Pestalozzistraße."
+    },
+    {
+     "id": "ChIJa784sft1nkcRUnsfjSLuyK8",
+     "q": "California Bean",
+     "name": "California Bean",
+     "note": "An der Dachauer Straße."
+    },
+    {
+     "id": "ChIJz2jo69_fnUcRno0YXF428eA",
+     "q": "Madam Anna Ekke",
+     "name": "Madam Anna Ekke",
+     "note": "Brunch und Dinner an der Kolosseumstraße."
+    },
+    {
+     "id": "ChIJWYpEg-l1nkcR2NAsRDBAPzM",
+     "q": "Nebenan Brunch & Bar",
+     "name": "Nebenan Brunch & Bar",
+     "note": "An der Barer Straße."
+    },
+    {
+     "id": "ChIJpQrSBH3fnUcRKK9lMc7nOGo",
+     "q": "Das Rosi",
+     "name": "Das Rosi",
+     "note": "An der Rosenheimer Straße."
+    },
+    {
+     "id": "ChIJ5yB36WbfnUcR6Q8TEb5Pw1M",
+     "q": "Hungriges Herz",
+     "name": "Hungriges Herz",
+     "note": "An der Fraunhoferstraße."
+    },
+    {
+     "id": "ChIJS0Crz17fnUcRVkfsgsMFDNs",
+     "q": "Vollaths",
+     "name": "Vollaths",
+     "note": "An der Thalkirchner Straße."
+    },
+    {
+     "id": "ChIJQQnzlfV1nkcRuPk1q4uJd9k",
+     "q": "Anne's",
+     "name": "Anne's",
+     "note": "An der Hotterstraße."
+    }
+   ]
+  },
+  {
+   "title": "Richtig guter Kaffee",
+   "emoji": "☕",
+   "description": "Specialty Coffee mit den besten Bewertungen in ganz München.",
+   "places": [
+    {
+     "id": "ChIJCcQgyubZnUcRFFJLgv8D3ag",
+     "q": "Southbank Specialty Coffee",
+     "name": "Southbank Specialty Coffee",
+     "note": "An der Guldeinstraße."
+    },
+    {
+     "id": "ChIJu8rtL6h1nkcR4EhxOW81hBc",
+     "q": "Kanso Coffee Lab",
+     "name": "Kanso Coffee Lab",
+     "note": "Im Innenhof der Residenzpassage."
+    },
+    {
+     "id": "ChIJSWVqzJh1nkcRmEfdmKJ75ig",
+     "q": "roca junior",
+     "name": "roca junior",
+     "note": "An der Kreittmayrstraße."
+    },
+    {
+     "id": "ChIJ5fxeDMTfnUcRQKpT5XQiEyY",
+     "q": "COFX 4",
+     "name": "COFX 4",
+     "note": "An der Lohstraße."
+    },
+    {
+     "id": "ChIJOcGzj5B1nkcRaPSRsxY-DCA",
+     "q": "humpback whale",
+     "name": "humpback whale",
+     "note": "An der Türkenstraße."
+    },
+    {
+     "id": "ChIJAQCQp0bfnUcRSO7vYUxVu98",
+     "q": "Coffee Twins",
+     "name": "Coffee Twins",
+     "note": "An der Ehrengutstraße."
+    },
+    {
+     "id": "ChIJd-BHny7fnUcRgGTegbH0HQY",
+     "q": "Calima Specialty Coffee",
+     "name": "Calima Specialty Coffee",
+     "note": "An der Nestroystraße."
+    },
+    {
+     "id": "ChIJPXoczR51nkcRHlatgZZ11Ek",
+     "q": "sweet spot kaffee",
+     "name": "sweet spot kaffee",
+     "note": "Am Viktualienmarkt."
+    }
+   ]
+  },
+  {
+   "title": "Vegetarisch und vegan, ohne Verzicht",
+   "emoji": "🥗",
+   "description": "Pflanzlich essen, ohne dass etwas fehlt. Die bestbewerteten Lokale in ganz München.",
+   "places": [
+    {
+     "id": "ChIJK3IYI4p1nkcRxP2FD0W9vso",
+     "q": "Sesam Falafel",
+     "name": "Sesam Falafel",
+     "note": "Falafel im Tal."
+    },
+    {
+     "id": "ChIJkXRm_m7fnUcRaCLFpeOwtqs",
+     "q": "Ha Veggie",
+     "name": "Ha Veggie",
+     "note": "Vegetarisch-vietnamesisch an der Dreimühlenstraße."
+    },
+    {
+     "id": "ChIJlahqO7p3nkcRJMoqvPoHvrg",
+     "q": "Vincent",
+     "name": "Vincent",
+     "note": "Vegan am Pasinger Bahnhofsplatz."
+    },
+    {
+     "id": "ChIJQXovlYp1nkcRmJSejq0kFyA",
+     "q": "Soy Vegan",
+     "name": "Soy Vegan",
+     "note": "An der Theresienstraße."
+    },
+    {
+     "id": "ChIJI6aArrDfnUcRMC48c_g7PFE",
+     "q": "Padme Hum",
+     "name": "Padme Hum",
+     "note": "Vegan an der Adlzreiterstraße."
+    },
+    {
+     "id": "ChIJy_W7n1fZnUcRAKLyHCT-wgk",
+     "q": "etisch.",
+     "name": "etisch.",
+     "note": "Vegan an der Kazmairstraße."
+    },
+    {
+     "id": "ChIJRUKrDxrfnUcR2Mj4Ni6fHHQ",
+     "q": "Ahimsa",
+     "name": "Ahimsa",
+     "note": "An der Sommerstraße."
+    },
+    {
+     "id": "ChIJQVGlQ991nkcRPWaDB1DNJQU",
+     "q": "Siggis",
+     "name": "Siggis",
+     "note": "Vegane Burger an der Augustenstraße."
+    }
+   ]
+  },
+  {
+   "title": "Kneipen, in denen man hängen bleibt",
+   "emoji": "🍺",
+   "description": "Echte Kneipen und Boazn mit den besten Bewertungen in ganz München.",
+   "places": [
+    {
+     "id": "ChIJ6SvJ2eB1nkcRUcz4J7Ot2Zo",
+     "q": "Stadion an der Schleißheimer Straße",
+     "name": "Stadion an der Schleißheimer Straße",
+     "note": "Fußballkneipe."
+    },
+    {
+     "id": "ChIJ6Tg0ULXfnUcRE_ZBx7y2xBs",
+     "q": "Boazn",
+     "name": "Boazn",
+     "note": "Öffentliche Bedürfnisanstalt am Karl-Müller-Weg."
+    },
+    {
+     "id": "ChIJB2eM0ot1nkcRBFo1dAAvxmg",
+     "q": "Landhaus",
+     "name": "Landhaus",
+     "note": "An der Marienstraße."
+    },
+    {
+     "id": "ChIJU-OPNETfnUcRysSdKWczAE4",
+     "q": "Frisches Bier",
+     "name": "Frisches Bier",
+     "note": "An der Thalkirchner Straße."
+    },
+    {
+     "id": "ChIJG61VZoB1nkcRzb94cpbT-P4",
+     "q": "Johannis Café",
+     "name": "Johannis Café",
+     "note": "Am Johannisplatz."
+    },
+    {
+     "id": "ChIJv99SGEPfnUcRCzt5rwIu0uk",
+     "q": "Geyerwally",
+     "name": "Geyerwally",
+     "note": "An der Geyerstraße."
+    },
+    {
+     "id": "ChIJ-WEkS751nkcRrUdBKUydI1Y",
+     "q": "The Old Irish",
+     "name": "The Old Irish",
+     "note": "Irish Folk Pub an der Giselastraße."
+    },
+    {
+     "id": "ChIJ7zouyWp1nkcRiSi5n-2n1CM",
+     "q": "Giesinger Stehausschank",
+     "name": "Giesinger Stehausschank",
+     "note": "Am Viktualienmarkt."
+    }
+   ]
+  },
+  {
+   "title": "Weinbars zum Hängenbleiben",
+   "emoji": "🍷",
+   "description": "Die bestbewerteten Weinbars in ganz München.",
+   "places": [
+    {
+     "id": "ChIJB6c94Zx1nkcR_sZwnugKDa4",
+     "q": "Max & Moritz Weinbar",
+     "name": "Max & Moritz Weinbar",
+     "note": "Am Viktualienmarkt."
+    },
+    {
+     "id": "ChIJhU750td1nkcR_H5ZX-te6bk",
+     "q": "Das Weinheim",
+     "name": "Das Weinheim",
+     "note": "An der Bauerstraße."
+    },
+    {
+     "id": "ChIJ3UnmOQDZnUcRt4ACHt6eySo",
+     "q": "Mokum",
+     "name": "Mokum",
+     "note": "Am Alten Messeplatz."
+    },
+    {
+     "id": "ChIJG2R4egDfnUcRn6EdgXhYkvs",
+     "q": "Künstler's Weinbar",
+     "name": "Künstler's Weinbar",
+     "note": "Weinbar und Weinhandel am Johannisplatz."
+    },
+    {
+     "id": "ChIJf7OL1snfnUcRAoYhQ2ZzAic",
+     "q": "aromage",
+     "name": "aromage",
+     "note": "Wein und Gin an der Tegernseer Landstraße."
+    },
+    {
+     "id": "ChIJHfDg8g51nkcRGgQTUlinpkI",
+     "q": "Weinbar Griabig",
+     "name": "Weinbar Griabig",
+     "note": "An der Bräuhausstraße."
+    },
+    {
+     "id": "ChIJe08mdTLfnUcR9SJO4W0pFaU",
+     "q": "franz.",
+     "name": "franz.",
+     "note": "An der Valleystraße."
+    },
+    {
+     "id": "ChIJ89zTKoffnUcREugs3A5-d9U",
+     "q": "Monchalant",
+     "name": "Monchalant",
+     "note": "Bar, Vinothek und Küche an der Pariser Straße."
+    }
+   ],
+   "fresh": true
+  },
+  {
+   "title": "Sonne tanken",
+   "emoji": "☀️",
+   "description": "Die beliebtesten Parks und Wiesen in München, wenn die Sonne rauskommt.",
+   "places": [
+    {
+     "id": "ChIJayv4lZd1nkcR0e_vfGLfm8k",
+     "q": "Englischer Garten",
+     "name": "Englischer Garten",
+     "note": "Monopteros, Eisbach und viel Wiese."
+    },
+    {
+     "id": "ChIJM7U-OGN2nkcRS91BCoGkObE",
+     "q": "Olympiapark",
+     "name": "Olympiapark",
+     "note": "Olympiaberg mit Blick über die Stadt."
+    },
+    {
+     "id": "ChIJ78jp3Mp3nkcR3dl2Bf1BKh4",
+     "q": "Schlosspark Nymphenburg",
+     "name": "Schlosspark Nymphenburg",
+     "note": "Schlosspark mit Kanälen."
+    },
+    {
+     "id": "ChIJMxhd_ZTYnUcRhgW7Il3JiCk",
+     "q": "Westpark",
+     "name": "Westpark",
+     "note": "Seen, Hügel und Gärten."
+    },
+    {
+     "id": "ChIJRcTt5y52nkcR6svrsrSTxTs",
+     "q": "Hirschgarten",
+     "name": "Hirschgarten",
+     "note": "Wiese und großer Biergarten."
+    },
+    {
+     "id": "ChIJySIbSo11nkcR6g3VmgfXU40",
+     "q": "Hofgarten",
+     "name": "Hofgarten",
+     "note": "Mitten in der Stadt, am Dianatempel."
+    },
+    {
+     "id": "ChIJq2ptKj3fnUcRQDaV-KQlHQ8",
+     "q": "Flaucher",
+     "name": "Flaucher",
+     "note": "Kiesbänke an der Isar."
+    },
+    {
+     "id": "ChIJb-P-HdR1nkcRWHOx1Q3VXdk",
+     "q": "Luitpoldpark",
+     "name": "Luitpoldpark",
+     "note": "Ruhiger Park mit Hügel."
+    }
+   ]
+  },
+  {
+   "title": "Bouldern für Anfänger",
+   "emoji": "🧗",
+   "description": "Die beliebtesten Boulderhallen in ganz München, plus eine Boulderwand unter freiem Himmel.",
+   "places": [
+    {
+     "id": "ChIJzWdOC-nXnUcRR_7RaZRpyb8",
+     "q": "Boulderwelt München West",
+     "name": "Boulderwelt München West",
+     "note": "Große Halle mit Café."
+    },
+    {
+     "id": "ChIJX4daR4bfnUcRu6Tpwgz4uB8",
+     "q": "Boulderwelt München Ost",
+     "name": "Boulderwelt München Ost",
+     "note": "Am Werksviertel."
+    },
+    {
+     "id": "ChIJi9mLDyB2nkcR21ET5Jeq-S0",
+     "q": "Einstein Boulderhalle",
+     "name": "Einstein Boulderhalle",
+     "note": "An der Landsberger Straße."
+    },
+    {
+     "id": "ChIJ79r4-GjZnUcRw6wWABvVsfw",
+     "q": "Element Boulders",
+     "name": "Element Boulders",
+     "note": "An der Zielstattstraße."
+    },
+    {
+     "id": "ChIJlYpSNXh0nkcRHVVf8cjFLjI",
+     "q": "DAV Zentrum München-Nord",
+     "name": "DAV Zentrum München-Nord",
+     "note": "Kletter- und Boulderzentrum."
+    },
+    {
+     "id": "ChIJ2z66LC7fnUcRBSwI-zGNxNE",
+     "q": "DAV Zentrum München-Süd",
+     "name": "DAV Zentrum München-Süd",
+     "note": "Kletter- und Boulderzentrum."
+    },
+    {
+     "id": "ChIJOSg_x4XfnUcREZrWQJf97s0",
+     "q": "Heavens Gate",
+     "name": "Heavens Gate",
+     "note": "Klettern und Bouldern im Werksviertel."
+    },
+    {
+     "id": "ChIJBxrMw4TfnUcR15hfkZEuXM0",
+     "q": "Riesige Rosi",
+     "name": "Riesige Rosi",
+     "note": "Öffentliche Boulderwand unter freiem Himmel."
+    }
+   ]
+  }
+ ]
+}

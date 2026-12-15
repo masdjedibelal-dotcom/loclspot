@@ -424,12 +424,52 @@ class TabHeader extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(leading == null ? 20 : 12, 8, 16, 8),
         child: Row(children: [
           if (leading != null) Padding(padding: const EdgeInsets.only(right: 10), child: leading),
-          Expanded(child: Semantics(header: true, child: Text(title, style: LoclType.title.copyWith(fontSize: 38)))),
+          // Mit Zurück-Knopf ist weniger Platz: kleinere Schrift, und nie
+          // mitten im Wort umbrechen (Belal 15.12.: "Empfehlung-en").
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: WordSafeText(title, style: LoclType.title.copyWith(fontSize: leading == null ? 38 : 30), minFontSize: 20, maxLines: 3),
+            ),
+          ),
           for (final a in actions) Padding(padding: const EdgeInsets.only(left: 8), child: a),
         ]),
       );
 }
 
+
+/// Text, der nie mitten im Wort umbricht: Die Schrift wird so weit
+/// verkleinert (bis [minFontSize]), dass das längste Wort in eine Zeile
+/// passt und der Text höchstens [maxLines] Zeilen braucht.
+class WordSafeText extends StatelessWidget {
+  const WordSafeText(this.text, {super.key, required this.style, this.minFontSize = 12, this.maxLines = 3});
+  final String text;
+  final TextStyle style;
+  final double minFontSize;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final dir = Directionality.of(context);
+        final words = text.split(RegExp(r'\s+'));
+        bool fits(double size) {
+          final st = style.copyWith(fontSize: size);
+          for (final w in words) {
+            final tp = TextPainter(text: TextSpan(text: w, style: st), textDirection: dir, textScaler: scaler, maxLines: 1)..layout();
+            if (tp.width > c.maxWidth) return false;
+          }
+          final all = TextPainter(text: TextSpan(text: text, style: st), textDirection: dir, textScaler: scaler, maxLines: maxLines)..layout(maxWidth: c.maxWidth);
+          return !all.didExceedMaxLines;
+        }
+
+        var size = style.fontSize ?? 20;
+        while (size > minFontSize && !fits(size)) {
+          size -= 1;
+        }
+        return Text(text, maxLines: maxLines, overflow: TextOverflow.ellipsis, style: style.copyWith(fontSize: size));
+      });
+}
 
 /// Level-Abzeichen neben dem Namen (Belal 14.12.): jeder hat eins ab
 /// Level 1, statt eines Hakens. [compact] zeigt nur die Zahl.
