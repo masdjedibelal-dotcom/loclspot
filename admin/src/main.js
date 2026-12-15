@@ -95,13 +95,15 @@ async function start() {
 const NAV = [
   ["uebersicht", "Übersicht"], ["moderation", "Moderation"], ["nutzer", "Nutzer"],
   ["aktivitaeten", "Aktivitäten"], ["gruppen", "Gruppen"], ["listen", "Listen"], ["events", "Events"],
-  ["feedback", "Feedback"], ["protokoll", "Protokoll"],
+  ["postfach", "Postfach"], ["feedback", "Feedback"], ["protokoll", "Protokoll"],
 ];
 let openReports = null;
+let inboxNew = null;
 function shell(active, content) {
   const nav = h("nav", { class: "nav" }, NAV.map(([k, label]) =>
     h("a", { href: `#/${k}`, class: k === active ? "on" : null }, label,
-      k === "moderation" && openReports ? h("span", { class: "badge beere" }, openReports) : null)));
+      k === "moderation" && openReports ? h("span", { class: "badge beere" }, openReports) : null,
+      k === "postfach" && inboxNew ? h("span", { class: "badge beere" }, inboxNew) : null)));
   app.replaceChildren(h("div", { class: "shell" },
     h("aside", { class: "side" },
       h("div", { class: "brand" }, h("div", { class: "logo" }, "d"), h("b", {}, "dale Admin")),
@@ -121,7 +123,7 @@ async function route() {
   shell(page || "uebersicht", content);
   const views = { uebersicht: overview, moderation, nutzer: id ? userPage : usersPage, gruppen: (el) => entityPage("groups", el),
     listen: (el) => entityPage("lists", el), events: (el) => entityPage("events", el), aktivitaeten: (el) => entityPage("meetups", el),
-    feedback: feedbackPage, protokoll: logPage };
+    postfach: inboxPage, feedback: feedbackPage, protokoll: logPage };
   try {
     await (views[page] || overview)(content, id);
   } catch (e) {
@@ -136,6 +138,7 @@ function tile(k, v, sub, alarm) {
 async function overview(el) {
   const st = await api("stats");
   openReports = st.moderation.open_reports;
+  inboxNew = st.moderation.inbox_new;
   const u = st.users, c = st.content, m = st.moderation;
   const oldestH = m.oldest_open ? (Date.now() - Date.parse(m.oldest_open)) / 3600000 : 0;
   const sum = (a) => a.reduce((x, y) => x + y, 0);
@@ -166,7 +169,8 @@ async function overview(el) {
       tile("Gruppen", num(c.groups)),
       tile("Listen", num(c.lists), `${num(c.dale_lists)} von dale`),
       tile("Events kommend", num(c.upcoming_events), `${num(c.events)} insgesamt`),
-      tile("Feedback", num(m.feedback))),
+      tile("Feedback", num(m.feedback)),
+      tile("Postfach neu", num(m.inbox_new), "Mails an @daleapp.de", m.inbox_new > 0)),
     h("h2", { class: "section-title" }, "Verlauf"),
     h("div", { class: "grid charts" },
       chart("signups", "neue Nutzer", "Neue Nutzer pro Tag"),
@@ -205,7 +209,7 @@ async function overview(el) {
 
 // ---------- Moderation ----------
 const TYPE = { moment: "Moment", group_message: "Gruppen-Nachricht", meetup_message: "Aktivitäts-Chat", direct_message: "Direktnachricht",
-  meetup: "Aktivität", event: "Event", group: "Gruppe", list: "Liste", question: "Frage", answer: "Antwort", profile: "Profil" };
+  meetup: "Aktivität", event: "Event", group: "Gruppe", list: "Liste", question: "Frage", answer: "Antwort", profile: "Profil", mail: "Mail" };
 function deadline(first) {
   const hLeft = 24 - (Date.now() - Date.parse(first)) / 3600000;
   if (hLeft <= 0) return h("span", { class: "badge bad" }, `24-h-Frist überschritten`);
@@ -559,6 +563,68 @@ function groupMembersBlock(groupId, members, people) {
       h("button", { class: "sm danger", onclick: async (e) => { const c = await confirmBox({ title: "Aus der Gruppe entfernen?", ok: "Entfernen", danger: true }); if (c && await run(() => api("group_member", { op: "remove", group_id: groupId, user_id: m.user_id }), "Entfernt")) e.target.closest("li").remove(); } }, "Entfernen")))));
 }
 
+// ---------- Postfach (Mails an @daleapp.de) ----------
+const MAIL_ST = { neu: "Neu", erledigt: "Erledigt", spam: "Spam" };
+let inboxTab = "neu";
+function mailText(m) {
+  if (m.body_text?.trim()) return m.body_text;
+  if (!m.body_html) return "";
+  // HTML nur als Text anzeigen: DOMParser führt keine Skripte aus und lädt keine Bilder.
+  const doc = new DOMParser().parseFromString(m.body_html, "text/html");
+  doc.querySelectorAll("style,script,head").forEach((n) => n.remove());
+  doc.querySelectorAll("br").forEach((n) => n.replaceWith("\n"));
+  doc.querySelectorAll("p,div,li,tr,h1,h2,h3").forEach((n) => n.append("\n"));
+  return (doc.body?.textContent ?? "").replace(/\n{3,}/g, "\n\n").trim();
+}
+async function inboxPage(el) {
+  const d = await api("inbox", { status: inboxTab });
+  inboxNew = d.counts.neu;
+  document.querySelector('.nav a[href="#/postfach"] .badge')?.replaceChildren(String(inboxNew || ""));
+  const replies = {};
+  for (const r of d.replies) (replies[r.target_id] ??= []).push(r);
+  const setStatus = async (m, status, msg) => { if (await run(() => api("inbox_status", { id: m.id, status }), msg)) route(); };
+  const card = (m) => {
+    const box = h("textarea", { placeholder: `Antwort an ${m.from_addr} …`, rows: 5 });
+    const replyArea = h("div", { class: "stack", hidden: true }, box,
+      h("div", { class: "row" },
+        h("span", { class: "muted small" }, "Geht von hallo@daleapp.de raus. Die Mail wird danach als erledigt markiert."),
+        h("span", { class: "spacer" }),
+        h("button", { onclick: () => { replyArea.hidden = true; } }, "Abbrechen"),
+        h("button", { class: "primary", onclick: async (e) => {
+          if (!box.value.trim()) return toast("Antwort ist leer", true);
+          e.target.disabled = true;
+          if (await run(() => api("inbox_reply", { id: m.id, text: box.value }), "Antwort gesendet")) route();
+          else e.target.disabled = false;
+        } }, "Senden")));
+    const att = Array.isArray(m.attachments) ? m.attachments : [];
+    return h("div", { class: "card stack mail" },
+      h("div", { class: "row" },
+        h("b", {}, m.subject || "(ohne Betreff)"), h("span", { class: "spacer" }),
+        h("span", { class: "muted small", title: dt(m.received_at) }, ago(m.received_at))),
+      h("div", { class: "muted small" }, `Von ${m.from_addr} · an ${(m.to_addrs || []).join(", ")}${m.cc_addrs?.length ? ` · cc ${m.cc_addrs.join(", ")}` : ""}`),
+      h("div", { class: "text" }, mailText(m) || "(kein Text)"),
+      att.length ? h("div", { class: "muted small" }, `Anhänge: ${att.map((a) => a.filename || a.name || "Datei").join(", ")} (nur in Resend abrufbar)`) : null,
+      ...(replies[m.id] ?? []).map((r) => h("div", { class: "reply" },
+        h("div", { class: "muted small" }, `Antwort von ${d.people[r.admin_id]?.display_name || "Admin"} · ${dt(r.created_at)}`),
+        h("div", { style: { whiteSpace: "pre-wrap", marginTop: "6px" } }, r.detail?.text ?? ""))),
+      m.status !== "neu" && m.handled_at ? h("div", { class: "muted small" }, `${MAIL_ST[m.status]} von ${d.people[m.handled_by]?.display_name || "Admin"} · ${dt(m.handled_at)}`) : null,
+      replyArea,
+      h("div", { class: "row" },
+        h("button", { class: "primary", onclick: () => { replyArea.hidden = false; box.focus(); } }, "Antworten"),
+        m.status === "neu"
+          ? h("button", { onclick: () => setStatus(m, "erledigt", "Erledigt") }, "Erledigt")
+          : h("button", { onclick: () => setStatus(m, "neu", "Wieder offen") }, "Wieder öffnen"),
+        m.status !== "spam" ? h("button", { onclick: () => setStatus(m, "spam", "Als Spam markiert") }, "Spam") : null));
+  };
+  el.replaceChildren(
+    head("Postfach", "Mails an hallo@ und alle anderen Adressen @daleapp.de.",
+      h("div", { class: "seg" }, Object.entries(MAIL_ST).map(([k, label]) =>
+        h("button", { class: k === inboxTab ? "on" : null, onclick: () => { inboxTab = k; route(); } }, `${label} (${num(d.counts[k])})`))),
+      h("button", { onclick: route }, "Aktualisieren")),
+    d.rows.length ? h("div", { class: "stack" }, d.rows.map(card))
+      : h("div", { class: "empty" }, inboxTab === "neu" ? "Keine neuen Mails." : "Nichts hier."));
+}
+
 // ---------- Feedback und Protokoll ----------
 const TOPIC = { bug: ["Fehler", "bad"], idea: ["Idee", "ok"], content: ["Inhalt", "warn"], other: ["Sonstiges", ""] };
 async function feedbackPage(el) {
@@ -571,7 +637,8 @@ async function feedbackPage(el) {
 }
 const ACT = { hide: "ausgeblendet", unhide: "eingeblendet", resolve: "Meldung erledigt", delete: "gelöscht", ban: "gesperrt", unban: "entsperrt",
   delete_user: "Konto gelöscht", create: "angelegt", update: "bearbeitet", list_spots_add: "Spot hinzugefügt", list_spots_remove: "Spot entfernt",
-  list_spots_order: "Reihenfolge geändert", list_spots_note: "Notiz geändert", group_member_remove: "Mitglied entfernt", group_member_role: "Rolle geändert" };
+  list_spots_order: "Reihenfolge geändert", list_spots_note: "Notiz geändert", group_member_remove: "Mitglied entfernt", group_member_role: "Rolle geändert",
+  mail_reply: "Mail beantwortet", mail_erledigt: "Mail erledigt", mail_neu: "Mail wieder offen", mail_spam: "Mail als Spam" };
 async function logPage(el) {
   const d = await api("log");
   el.replaceChildren(head("Protokoll", "Alles, was im Dashboard geändert wurde."),
