@@ -1078,7 +1078,24 @@ class LoclStore extends ChangeNotifier {
       ? {for (final e in _liveFaces.entries) e.key: [for (final p in e.value) if (!p.isDemo) p]}
       : _liveFaces;
 
+  /// Echte Leute gerade da: Check-ins ohne dale-Team-Profile (Belal 15.12.:
+  /// Zähler und Live-Effekte auf der Karte nur mit echten Signalen). Die
+  /// Team-Profile kennen wir über ihre Gesichter (max. 5 pro Ort), das reicht,
+  /// weil das Team pro Ort höchstens 1-2 Leute schickt.
+  int realLive(String spotId) {
+    final n = live[spotId] ?? 0;
+    if (n == 0) return 0;
+    final team = _liveFaces[spotId]?.where((p) => p.isDemo).length ?? 0;
+    return n > team ? n - team : 0;
+  }
+
+  /// Check-ins (ohne Team) der letzten 30 Min. und der 90 Min. davor, vom
+  /// Server. Grundlage für "wird gerade beliebter" gleich beim App-Start,
+  /// auch ohne Verlauf in dieser Sitzung. Leer, solange die Funktion fehlt.
+  Map<String, (int, int)> liveTrend = {};
+
   /// Frühere Check-in-Zahlen (Zeit, Zahlen) dieser Sitzung, für "Wird voll".
+  /// Seit 15.12. ohne dale-Team (siehe [realLive]).
   final List<(DateTime, Map<String, int>)> _liveHistory = [];
   Timer? _liveTimer;
 
@@ -1097,9 +1114,6 @@ class LoclStore extends ChangeNotifier {
     final ids = _nearbyIds.take(100).toList();
     try {
       live = await api.liveCounts(ids);
-      _liveHistory
-        ..add((now, Map.of(_live)))
-        ..removeWhere((e) => now.difference(e.$1).inMinutes > 50);
     } catch (e) {
       debugPrint('LoclStore: Live: $e');
     }
@@ -1107,6 +1121,15 @@ class LoclStore extends ChangeNotifier {
       _liveFaces = await api.liveFaces(ids);
     } catch (e) {
       debugPrint('LoclStore: Gesichter: $e');
+    }
+    // Verlauf erst nach den Gesichtern: er merkt sich echte Leute ohne Team.
+    _liveHistory
+      ..add((now, {for (final id in _live.keys) id: realLive(id)}))
+      ..removeWhere((e) => now.difference(e.$1).inMinutes > 50);
+    try {
+      liveTrend = await api.liveTrend(ids);
+    } catch (e) {
+      debugPrint('LoclStore: Trend: $e');
     }
   }
 

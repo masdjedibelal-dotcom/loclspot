@@ -192,8 +192,9 @@ class _HomeScreenState extends State<HomeScreen> {
     // die gerade offen sind und zur Tageszeit passen. Keine Kneipe am
     // Vormittag, nur weil dort ein Moment hängt, und keine Events.
     if (quiet) {
-      final top = _quietTop10(skip, 1.6);
-      final list = top.length >= 3 ? top : _quietTop10(skip, 3.75);
+      // Belal 15.12. abends: im Karussell standen spätabends nur 2 Orte.
+      // Jetzt immer 5-7: erst nah, dann weiter weg auffüllen.
+      final list = _fillTo(_quietTop10(skip, 1.6), skip, 7);
       return (list, null, {for (final s in list) s.id});
     }
     final pool = _pool(live).where((s) => !skip.contains(s.id)).toList();
@@ -229,8 +230,25 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       list = [...list, ...extra];
       if (list.length == best.length && list.isNotEmpty) note = 'Gerade ruhig, aber diese Spots haben offen.';
+      if (list.length < 7) {
+        final more = _fillTo(list, skip, 7);
+        best.addAll(more.skip(list.length).map((s) => s.id));
+        list = more;
+      }
     }
     return (list.take(12).toList(), note, best);
+  }
+
+  /// Füllt [list] mit den besten offenen Orten auf [n] auf, Umkreis wächst
+  /// von 3,75 auf 6 km (spätabends hat in der Nähe oft wenig offen).
+  List<LoclSpot> _fillTo(List<LoclSpot> list, Set<String> skip, int n) {
+    var out = list;
+    for (final km in const [3.75, 6.0]) {
+      if (out.length >= n) break;
+      final have = {...skip, for (final s in out) s.id};
+      out = [...out, ..._quietTop10(have, km).take(n - out.length)];
+    }
+    return out;
   }
 
   /// Top Spots je Kategorie wie in Entdecken (store.cityList, ohne neue
