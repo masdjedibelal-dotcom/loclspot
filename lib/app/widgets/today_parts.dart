@@ -141,7 +141,7 @@ List<TodayEntry> todayEntries({
 
 /// Karte der Heute-Liste: Bild links, Art, Name, eine Infozeile, EIN Knopf.
 class TodayCard extends StatelessWidget {
-  const TodayCard({super.key, required this.entry, this.live, this.selected = false, this.onShow});
+  const TodayCard({super.key, required this.entry, this.live, this.selected = false, this.onShow, this.onSelect});
   final TodayEntry entry;
   final LiveNow? live;
 
@@ -151,8 +151,11 @@ class TodayCard extends StatelessWidget {
   /// Tipp aufs Bild: auf der Karte zeigen (ohne Moment).
   final VoidCallback? onShow;
 
+  /// Tipp auf die Karte: zuerst auswählen (Rahmen, Pin), dann öffnen.
+  final VoidCallback? onSelect;
+
   /// Feste Höhe, damit im zugeklappten Blatt genau eine Karte passt.
-  static double height(BuildContext context) => textScaled(context, 140);
+  static double height(BuildContext context) => textScaled(context, 148);
 
   @override
   Widget build(BuildContext context) {
@@ -264,7 +267,10 @@ class TodayCard extends StatelessWidget {
         child: SoftCard(
           padding: const EdgeInsets.all(10),
           radius: 20,
-          onTap: onTap,
+          onTap: () {
+            onSelect?.call();
+            onTap();
+          },
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
             if (onPicture == null)
               picture
