@@ -16,6 +16,7 @@ import 'levels.dart';
 import 'push.dart';
 import 'here.dart';
 import 'trip_planner.dart';
+import 'regions.dart';
 
 typedef Locator = Future<(double, double)?> Function();
 
@@ -107,6 +108,86 @@ class LoclStore extends ChangeNotifier {
   double lat = fallback.$1;
   double lng = fallback.$2;
   bool hasLocation = false;
+
+  // ---------------------------------------------------- Gebiet (Belal 15.12.)
+  // dale startet nur in München. Wer woanders ist, sieht die Warteliste und
+  // es laufen keine Google-Abfragen. "München ansehen" schaltet die Vorschau
+  // ein: dann tut die App so, als stünde man am Marienplatz.
+
+  /// Echter Standort laut GPS (auch außerhalb des Gebiets).
+  (double, double)? device;
+
+  /// Vorschau "München ansehen" ist an (gemerkt über Neustarts).
+  bool previewOn = false;
+  static const _previewKey = 'dale_region_preview';
+
+  /// Standort bekannt und außerhalb jedes Gebiets.
+  bool get awayFromRegion => device != null && !Regions.covers(device!.$1, device!.$2);
+
+  /// Außerhalb und keine Vorschau: Warteliste statt App, nichts laden.
+  bool get outsideRegion => awayFromRegion && !previewOn;
+
+  /// Außerhalb, aber mit Vorschau unterwegs (Banner oben).
+  bool get inPreview => awayFromRegion && previewOn;
+
+  /// Liegt der Punkt in einem Gebiet? (Karte "Hier schauen", Suche)
+  bool regionCovers(double la, double ln) => Regions.covers(la, ln);
+
+  /// Neuen GPS-Punkt übernehmen. Außerhalb zeigt die App (in der Vorschau)
+  /// auf die Mitte des Gebiets, sonst auf den echten Standort.
+  void _setDevice(double la, double ln) {
+    device = (la, ln);
+    hasLocation = true;
+    if (awayFromRegion && previewOn) {
+      lat = Regions.preview.lat;
+      lng = Regions.preview.lng;
+    } else {
+      lat = la;
+      lng = ln;
+    }
+  }
+
+  Future<void> setPreview(bool on) async {
+    previewOn = on;
+    try {
+      (await SharedPreferences.getInstance()).setBool(_previewKey, on);
+    } catch (_) {}
+    final d = device;
+    if (d != null) _setDevice(d.$1, d.$2);
+    for (final s in _spots.values) {
+      if (s.lat != null) s.distanceKm = distanceKm(lat, lng, s.lat!, s.lng!);
+    }
+    _loadedAt = (lat, lng);
+    notifyListeners();
+    if (on) {
+      try {
+        await refreshNearby();
+      } catch (_) {}
+      notifyListeners();
+    }
+  }
+
+  /// Gebiete vom Server (still im Hintergrund). Ändert sich etwas, wird neu
+  /// geprüft, ob man drin ist.
+  Future<void> _refreshRegions() async {
+    try {
+      final wasOutside = outsideRegion;
+      if (await Regions.apply(await api.regions())) {
+        final d = device;
+        if (d != null) _setDevice(d.$1, d.$2);
+        if (wasOutside && !outsideRegion) unawaited(refreshNearby().catchError((_) {}));
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> joinWaitlist({required String city, String? email, bool push = false}) => api.joinWaitlist(
+        city: city,
+        email: email,
+        push: push,
+        lat: device?.$1,
+        lng: device?.$2,
+      );
 
   bool loading = false;
   String? error;
@@ -365,6 +446,7 @@ class LoclStore extends ChangeNotifier {
 
   /// Lädt Spots rund um einen Kartenausschnitt nach.
   Future<void> exploreArea(double la, double ln) async {
+    if (!regionCovers(la, ln)) return;
     try {
       final spots = await api.spotsNearby(la, ln, radius: 1500);
       for (final s in spots) {
@@ -387,6 +469,8 @@ class LoclStore extends ChangeNotifier {
   /// die Karte alle Pins auf einmal zeigen kann.
   Future<void> loadBox(double south, double west, double north, double east) async {
     final la = (south + north) / 2, ln = (west + east) / 2;
+    // Außerhalb des Gebiets nichts laden (keine Google-Kosten).
+    if (!regionCovers(la, ln)) return;
     bool inBox(LoclSpot s) => s.lat != null && s.lat! >= south && s.lat! <= north && s.lng! >= west && s.lng! <= east;
     try {
       // Halbe Diagonale = Kreis, der den Ausschnitt gerade abdeckt.
@@ -714,9 +798,16 @@ class LoclStore extends ChangeNotifier {
   }
 
   void _onPosition(Position p) {
-    lat = p.latitude;
-    lng = p.longitude;
-    hasLocation = true;
+    final wasOutside = outsideRegion;
+    final wasPreview = inPreview;
+    _setDevice(p.latitude, p.longitude);
+    // Jetzt im Gebiet angekommen: Vorschau aus, ab hier echter Standort.
+    if (wasPreview && !awayFromRegion) unawaited(setPreview(false));
+    if (outsideRegion || inPreview) {
+      if (wasOutside != outsideRegion) notifyListeners();
+      return;
+    }
+    if (wasOutside || wasPreview) _loadedAt = null;
     for (final s in _spots.values) {
       if (s.lat != null) s.distanceKm = distanceKm(lat, lng, s.lat!, s.lng!);
     }
@@ -734,14 +825,16 @@ class LoclStore extends ChangeNotifier {
   Future<bool> relocate() async {
     deferLocation = false;
     final loc = await _locator();
-    if (loc == null) return false;
-    lat = loc.$1;
-    lng = loc.$2;
-    hasLocation = true;
-    _loadedAt = (lat, lng);
+    if (loc != null) {
+      _setDevice(loc.$1, loc.$2);
+      _loadedAt = (lat, lng);
+    }
+    notifyListeners();
+    // Ohne Standort wie bisher München zeigen; außerhalb lädt nichts.
     try {
       await refreshNearby();
     } catch (_) {}
+    if (loc == null) return false;
     startTracking();
     notifyListeners();
     return true;
@@ -773,6 +866,8 @@ class LoclStore extends ChangeNotifier {
     error = null;
     notifyListeners();
     await _restorePrefs();
+    await Regions.restore();
+    unawaited(_refreshRegions());
     await _loadDemoSwitch();
     await loadSeen();
     // Vor dem Abo setzen: sonst lädt das erste Anmelde-Ereignis alles doppelt.
@@ -780,9 +875,7 @@ class LoclStore extends ChangeNotifier {
     _authSub ??= api.authChanges.listen((_) => _onAuthChanged());
     final loc = deferLocation ? null : await _locator();
     if (loc != null) {
-      lat = loc.$1;
-      lng = loc.$2;
-      hasLocation = true;
+      _setDevice(loc.$1, loc.$2);
       _loadedAt = (lat, lng);
       startTracking();
     }
@@ -807,6 +900,10 @@ class LoclStore extends ChangeNotifier {
   Future<void> _refreshNearby() async {
     // Ohne Anmeldung lehnt der Server ab (401): gar nicht erst fragen.
     if (!signedIn) return;
+    // Belal 15.12.: außerhalb von München nichts laden (Warteliste, keine
+    // Google-Kosten). Im Einstieg vor der Standortfrage ebenfalls warten:
+    // relocate() lädt danach.
+    if (outsideRegion || deferLocation) return;
     CachedClient.fresh();
     // Schnell zuerst: Spots direkt aus unserer Datenbank (ca. 0,3 s). Der
     // Abgleich mit Google über die Edge Function (1–2 s) läuft danach still
@@ -1227,9 +1324,9 @@ class LoclStore extends ChangeNotifier {
   Future<List<LoclSpot>> spotsHere() async {
     final loc = await _locator();
     if (loc == null) return [];
-    lat = loc.$1;
-    lng = loc.$2;
-    hasLocation = true;
+    _setDevice(loc.$1, loc.$2);
+    // Posten geht nur vor Ort, und vor Ort heißt im Gebiet.
+    if (awayFromRegion) return [];
     final spots = await api.spotsNearby(lat, lng, radius: 300);
     final here = <LoclSpot>[];
     for (final s in spots) {
@@ -1428,6 +1525,7 @@ class LoclStore extends ChangeNotifier {
       final i = prefs.getStringList('locl_interests');
       if (i != null) interests = normalizeInterests(i);
       sharingLocation = prefs.getBool('share.loc') ?? false;
+      previewOn = prefs.getBool(_previewKey) ?? false;
     } catch (_) {}
   }
 

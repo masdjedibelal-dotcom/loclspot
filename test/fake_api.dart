@@ -130,6 +130,11 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> sendFeedback(String topic, String body, {String? appVersion, String? device}) async {}
   @override
+  Future<List<DaleRegion>> regions() async => [];
+  final List<String> waitlist = [];
+  @override
+  Future<void> joinWaitlist({required String city, String? email, bool push = false, double? lat, double? lng}) async => waitlist.add(city);
+  @override
   Future<void> savePushDevice(String token, double lat, double lng) async {}
   @override
   Future<void> setMeetupJoined(String meetupId, bool joined) async {}

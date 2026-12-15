@@ -9,6 +9,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
+import '../data/regions.dart';
 import 'home_parts.dart';
 
 /// Was ein Spot-Pin zeigt: Bild des letzten Moments, Freunde dort,
@@ -225,6 +226,19 @@ const _darkStyle = '[{"elementType":"geometry","stylers":[{"color":"#1b1b1d"}]},
 
 class _SpotMapState extends State<SpotMap> {
   gm.GoogleMapController? _ctrl;
+
+  /// Belal 15.12.: Ausschnitt liegt außerhalb des dale-Gebiets (München).
+  /// Dann gibt es kein "Hier schauen", sondern einen Hinweis.
+  bool _outside = false;
+
+  void _backToRegion() {
+    final r = Regions.preview;
+    setState(() {
+      _outside = false;
+      _pending = null;
+    });
+    _ctrl?.animateCamera(gm.CameraUpdate.newLatLngZoom(gm.LatLng(r.lat, r.lng), 13.5));
+  }
 
   /// Mindestens so viele belebte Spots, bevor die Heatmap erscheint.
   static const minHeatSpots = 4;
@@ -739,7 +753,7 @@ class _SpotMapState extends State<SpotMap> {
 
   Future<void> _searchHere() async {
     final p = _pending;
-    if (p == null || _loadingArea) return;
+    if (p == null || _loadingArea || _outside) return;
     final c = ((p.northeast.latitude + p.southwest.latitude) / 2, (p.northeast.longitude + p.southwest.longitude) / 2);
     _lastCenter = c;
     final load = widget.onLoadArea;
@@ -827,6 +841,10 @@ class _SpotMapState extends State<SpotMap> {
     final last = _lastCenter;
     // Mit Knopf (große Karte, wie im Entwurf): Verschieben oder Zoomen ändert
     // nichts an Pins und Karussell. Erst "Hier schauen" lädt die neue Gegend.
+    if (widget.searchButton) {
+      final out = !Regions.covers(c.$1, c.$2);
+      if (out != _outside) setState(() => _outside = out);
+    }
     if (widget.searchButton && _bounds != null && last != null) {
       final cur = _bounds!;
       final span = (cur.northeast.latitude - cur.southwest.latitude).abs();
@@ -1277,7 +1295,9 @@ class _SpotMapState extends State<SpotMap> {
         child: Center(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
-            child: _pending == null
+            child: _outside
+                ? _OutsideHint(onBack: _backToRegion)
+                : _pending == null
                 ? const SizedBox.shrink()
                 : Semantics(
                     button: true,
@@ -1309,6 +1329,34 @@ class _SpotMapState extends State<SpotMap> {
       ),
     ]);
   }
+}
+
+/// "Hier ist dale noch nicht" auf der großen Karte (Belal 15.12.).
+class _OutsideHint extends StatelessWidget {
+  const _OutsideHint({required this.onBack});
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        decoration: BoxDecoration(
+          color: LoclColors.card,
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: const [BoxShadow(color: Color(0x26111111), blurRadius: 24, offset: Offset(0, 10))],
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Hier ist dale noch nicht.', textAlign: TextAlign.center, style: LoclType.heading.copyWith(fontSize: 19)),
+          const SizedBox(height: 6),
+          Text(
+            'Bisher nur in und um ${Regions.preview.name}. Hier laden wir nichts, bis wir starten.',
+            textAlign: TextAlign.center,
+            style: LoclType.meta.copyWith(color: LoclColors.grey, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          LoclButton(label: 'Zurück nach ${Regions.preview.name}', expand: true, height: 44, onPressed: onBack),
+        ]),
+      );
 }
 
 class _DrawnMap extends StatelessWidget {

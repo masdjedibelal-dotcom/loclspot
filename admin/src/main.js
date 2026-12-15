@@ -95,7 +95,7 @@ async function start() {
 const NAV = [
   ["uebersicht", "Übersicht"], ["moderation", "Moderation"], ["nutzer", "Nutzer"],
   ["aktivitaeten", "Aktivitäten"], ["gruppen", "Gruppen"], ["listen", "Listen"], ["events", "Events"],
-  ["postfach", "Postfach"], ["feedback", "Feedback"], ["protokoll", "Protokoll"],
+  ["postfach", "Postfach"], ["warteliste", "Warteliste"], ["feedback", "Feedback"], ["protokoll", "Protokoll"],
 ];
 let openReports = null;
 let inboxNew = null;
@@ -123,7 +123,7 @@ async function route() {
   shell(page || "uebersicht", content);
   const views = { uebersicht: overview, moderation, nutzer: id ? userPage : usersPage, gruppen: (el) => entityPage("groups", el),
     listen: (el) => entityPage("lists", el), events: (el) => entityPage("events", el), aktivitaeten: (el) => entityPage("meetups", el),
-    postfach: inboxPage, feedback: feedbackPage, protokoll: logPage };
+    postfach: inboxPage, warteliste: waitlistPage, feedback: feedbackPage, protokoll: logPage };
   try {
     await (views[page] || overview)(content, id);
   } catch (e) {
@@ -623,6 +623,33 @@ async function inboxPage(el) {
       h("button", { onclick: route }, "Aktualisieren")),
     d.rows.length ? h("div", { class: "stack" }, d.rows.map(card))
       : h("div", { class: "empty" }, inboxTab === "neu" ? "Keine neuen Mails." : "Nichts hier."));
+}
+
+// ---------- Warteliste (Belal 15.12.: Start nur in München) ----------
+async function waitlistPage(el) {
+  const d = await api("waitlist");
+  const total = d.cities.reduce((x, c) => x + c.total, 0);
+  const max = Math.max(1, ...d.cities.map((c) => c.total));
+  const live = d.regions.filter((r) => r.live).map((r) => `${r.name} (${r.radius_km} km)`).join(", ") || "München (25 km, Standard)";
+  el.replaceChildren(
+    head("Warteliste", `Leute außerhalb des dale-Gebiets, die Bescheid wollen. Live: ${live}.`, h("button", { onclick: route }, "Aktualisieren")),
+    h("div", { class: "grid tiles" },
+      tile("Einträge", num(total), `${num(d.cities.length)} Städte`),
+      tile("Neu 7 Tage", num(d.cities.reduce((x, c) => x + c.last7, 0))),
+      tile("Mit Mitteilung", num(d.cities.reduce((x, c) => x + c.push, 0)), "aus der App"),
+      tile("Mit E-Mail", num(d.cities.reduce((x, c) => x + c.email, 0)), "App und Website")),
+    h("h2", { class: "section-title" }, "Nach Stadt"),
+    d.cities.length ? h("div", { class: "card stack" }, d.cities.map((c) => h("div", { class: "step" },
+      h("span", {}, c.city),
+      h("div", { class: "barbg" }, h("div", { class: "barfill", style: { width: `${Math.max(1, (c.total / max) * 100)}%` } })),
+      h("b", {}, `${num(c.total)} `, h("span", { class: "muted small" }, `${num(c.push)} Push · ${num(c.email)} Mail · zuletzt ${ago(c.last_at)}`)))))
+      : h("div", { class: "empty" }, "Noch niemand auf der Warteliste."),
+    h("h2", { class: "section-title" }, "Neueste Einträge"),
+    d.rows.length ? h("table", {}, h("thead", {}, h("tr", {}, h("th", {}, "Wann"), h("th", {}, "Stadt"), h("th", {}, "Wer"), h("th", {}, "E-Mail"), h("th", {}, "Push"), h("th", {}, "Quelle"))),
+      h("tbody", {}, d.rows.map((r) => h("tr", {}, h("td", { class: "nowrap" }, dt(r.created_at)), h("td", {}, r.city),
+        h("td", {}, r.user_id ? person(d.people[r.user_id]) : "–"), h("td", {}, r.email || "–"),
+        h("td", {}, r.push ? "ja" : "–"), h("td", {}, r.source === "web" ? "Website" : "App")))))
+      : null);
 }
 
 // ---------- Feedback und Protokoll ----------

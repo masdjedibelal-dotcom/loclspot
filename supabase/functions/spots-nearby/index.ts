@@ -8,6 +8,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
 import { budget, flush, meter } from "../_shared/budget.ts";
+import { inRegion } from "../_shared/region.ts";
 
 const TYPE_TO_CATEGORY: Record<string, string> = {
   cafe: "cafe", coffee_shop: "cafe", bakery: "cafe", brunch_restaurant: "cafe",
@@ -51,6 +52,11 @@ Deno.serve(async (req) => {
   // Nur angemeldet (auch die reine Datenbank-Abfrage).
   const denied = await guard(req, db, cors, { fn: "spots-nearby", userMax: 1000, requireUser: true });
   if (denied) return denied;
+
+  // Belal 15.12.: dale läuft nur in freigeschalteten Gebieten (München).
+  // Außerhalb nichts liefern und vor allem nichts bei Google abfragen, auch
+  // für ältere App-Versionen ohne Warteliste.
+  if (!(await inRegion(db, lat, lng))) return json({ spots: [], fromGoogle: 0, outside: true });
 
   const cell = `${lat.toFixed(2)},${lng.toFixed(2)}`; // ca. 1 x 0,7 km
   const monthAgo = new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString();

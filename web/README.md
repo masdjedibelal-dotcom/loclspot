@@ -4,7 +4,8 @@ Landingpage, Teilen-Seiten und Rechtstexte für dale.
 
 | Pfad | Was |
 |---|---|
-| `/` | Landingpage mit Warteliste (Netlify Forms, Formular `warteliste`) |
+| `/` | Landingpage, Hinweis „Startet in München“ und Warteliste für andere Städte (Abschnitt `#nicht-muenchen`) |
+| `/api/warteliste` | Edge Function `waitlist`: Formular -> Supabase RPC `join_waitlist` (Migration `20261215120000_regions_waitlist.sql`) |
 | `/a/{id}` | Teilen-Seite einer Aktivität mit Vorschau (Edge Function `share`, liest RPC `share_meetup`) |
 | `/@{username}` | Profil-Link, Hinweis + App laden |
 | `/app` | Weiterleitung in den App Store |
@@ -17,7 +18,7 @@ Landingpage, Teilen-Seiten und Rechtstexte für dale.
 3. Optional unter *Environment variables:* `SUPPORT_EMAIL` (sonst `hallo@daleapp.de`).
    `SUPABASE_URL` / `SUPABASE_ANON_KEY` nur, falls sich das Supabase-Projekt ändert.
 4. Domain kaufen/verbinden. Netlify setzt `URL` automatisch, danach einmal neu deployen.
-5. Forms: *Site configuration → Forms → Enable form detection*, Benachrichtigung per Mail einstellen.
+5. Warteliste: braucht keine Netlify Forms mehr, sie landet in Supabase (Tabelle `waitlist`, Dashboard „Warteliste“).
 
 ## Lokal ansehen
 ```

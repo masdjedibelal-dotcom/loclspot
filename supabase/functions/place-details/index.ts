@@ -11,6 +11,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
 import { budget, flush, meter } from "../_shared/budget.ts";
+import { inRegion } from "../_shared/region.ts";
 
 // rating/userRatingCount nur intern fürs Ranking (nie angezeigt, nicht gespeichert).
 // Öffnungszeiten (Belal 14.12.: bei wenig Leben nur zeigen, was noch 1 Std.
@@ -58,10 +59,29 @@ Deno.serve(async (req) => {
     return Response.json({ places: [], limited: true }, { headers: cors });
   }
   const photosOff = level !== "ok";
-  const ids = (Array.isArray(body.ids) ? body.ids : [])
+  let ids = (Array.isArray(body.ids) ? body.ids : [])
     .filter((x): x is string => typeof x === "string" && /^([A-Za-z0-9_-]{10,300}|spot:[0-9a-f-]{36})$/.test(x))
     .slice(0, full ? 1 : cover ? 12 : 20);
   if (!ids.length) return Response.json({ places: [] }, { headers: cors });
+
+  // Belal 15.12.: Spots außerhalb des dale-Gebiets (München) nicht bei Google
+  // nachschlagen. Unbekannte IDs (z. B. frische Suchtreffer) bleiben erlaubt.
+  if (!full) {
+    const gids = ids.filter((x) => !x.startsWith("spot:"));
+    const uids = ids.filter((x) => x.startsWith("spot:")).map((x) => x.slice(5));
+    const known = [
+      ...(gids.length ? (await db.from("spots").select("id,google_place_id,lat,lng").in("google_place_id", gids)).data ?? [] : []),
+      ...(uids.length ? (await db.from("spots").select("id,google_place_id,lat,lng").in("id", uids)).data ?? [] : []),
+    ];
+    const away = new Set<string>();
+    for (const s of known) {
+      if (s.lat == null || s.lng == null || (await inRegion(db, s.lat, s.lng))) continue;
+      if (s.google_place_id) away.add(s.google_place_id);
+      away.add(`spot:${s.id}`);
+    }
+    if (away.size) ids = ids.filter((x) => !away.has(x));
+    if (!ids.length) return Response.json({ places: [], outside: true }, { headers: cors });
+  }
 
   // OSM-Spots: Google-ID nachschlagen (Text Search, nur IDs = kostenlos).
   const googleId = new Map<string, string>();

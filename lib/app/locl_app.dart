@@ -12,6 +12,7 @@ import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/onboarding_start.dart';
 import 'screens/shell_screen.dart';
+import 'screens/waitlist_screen.dart';
 import 'widgets/common.dart';
 
 /// Die neue locl-App: Login → Interessen → Tabs.
@@ -168,6 +169,10 @@ class _GateState extends State<_Gate> {
               // Anmeldung ist Pflicht (Belal 12.12.): ohne Konto immer Login.
               : _step == _Step.app && !store.signedIn && !widget.skipIntro
                   ? LoginScreen(key: const ValueKey('relogin'), onDone: () => setState(() {}))
+              // Belal 15.12.: außerhalb von München Warteliste statt App
+              // (nach Login und Interessen, damit man ein Konto hat).
+              : (_step == _Step.starter || _step == _Step.app) && store.outsideRegion
+                  ? const WaitlistScreen(key: ValueKey('waitlist'))
               : switch (_step) {
         _Step.loading => Scaffold(key: ValueKey('l'), backgroundColor: LoclColors.cream),
         _Step.login => LoginScreen(key: const ValueKey('login'), onDone: () => setState(() => _step = _Step.interests)),
@@ -188,7 +193,13 @@ class _GateState extends State<_Gate> {
             onDone: _finishIntro,
           ),
         _Step.app => Stack(key: const ValueKey('app'), children: [
-            const ShellScreen(),
+            if (store.inPreview)
+              Column(children: [
+                const RegionPreviewBanner(),
+                Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: const ShellScreen())),
+              ])
+            else
+              const ShellScreen(),
             IgnorePointer(
               ignoring: !_splash,
               child: AnimatedSwitcher(
