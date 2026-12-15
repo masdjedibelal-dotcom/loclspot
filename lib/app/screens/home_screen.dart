@@ -664,9 +664,9 @@ class _HomeScreenState extends State<HomeScreen> {
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
         child: Row(children: [
-          const DaleGlyph(size: 28),
-          const SizedBox(width: 4),
-          const Expanded(child: DaleWordmark(size: 26)),
+          // Belal 15.12.: echtes Markenlogo „¡dale“ statt Text.
+          const DaleWordmark(size: 30),
+          const Spacer(),
           _iconBadge(
             icon: DaleIcons.bell,
             label: 'Mitteilungen',
@@ -853,7 +853,7 @@ class _HomeScreenState extends State<HomeScreen> {
               // Belal 14.12.: Logo schwebt frei, ohne Glas-Hintergrund.
               const Padding(
                 padding: EdgeInsets.fromLTRB(4, 4, 12, 4),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [DaleGlyph(size: 24), SizedBox(width: 3), DaleWordmark(size: 22)]),
+                child: DaleWordmark(size: 26),
               ),
               const Spacer(),
               ViewSwitch(feed: false, onChanged: _setFeed),

@@ -75,9 +75,7 @@ class _ShareCard extends StatelessWidget {
       ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Row(children: [
-          Image.asset('assets/brand/dale-glyph-beere.png', width: 26, height: 26, errorBuilder: (_, __, ___) => const SizedBox()),
-          const SizedBox(width: 6),
-          Text('dale', style: LoclType.heading.copyWith(color: Colors.white, fontSize: 18)),
+          const DaleWordmark(size: 26, color: Colors.white, glyphColor: LoclColors.pink),
           const Spacer(),
           Text(places == 1 ? '1 Spot' : '$places Spots', style: LoclType.meta.copyWith(color: Colors.white70)),
         ]),

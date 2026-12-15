@@ -92,9 +92,7 @@ class StoryCard extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
-                Image.asset('assets/brand/dale-glyph-beere.png', width: 22, height: 22, errorBuilder: (_, __, ___) => const SizedBox()),
-                const SizedBox(width: 5),
-                Text('dale', style: LoclType.heading.copyWith(color: Colors.white, fontSize: 16)),
+                const DaleWordmark(size: 22, color: Colors.white, glyphColor: LoclColors.pink),
               ]),
               const Spacer(),
               Text(kicker.toUpperCase(), style: LoclType.label.copyWith(color: Colors.white70, letterSpacing: 1.2, fontSize: 11)),
