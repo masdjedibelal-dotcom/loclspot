@@ -48,6 +48,11 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _newArea = false;
   String? _focus;
 
+  /// Stimmung aus der Lust-Leiste (Draußen, Essen, …) oder null = alles.
+  String? _mood;
+  Set<String>? get _moodCats => _mood == null ? null : LustBar.moodCategories[_mood];
+  bool _moodOk(LoclSpot? s) => _moodCats == null || (s != null && _moodCats!.contains(s.category));
+
   List<String> _homeIds = const [];
 
   /// Spots, die gerade als Pin auf der Karte stehen (Reihenfolge der Karte).
@@ -131,6 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Passt eine Aktivität zum gewählten Filter?
   bool _meetupOk(LoclMeetup m) {
     final store = context.store;
+    if (_moodCats != null && !_moodOk(m.spotId == null ? null : store.spot(m.spotId!))) return false;
     return switch (_filter) {
       HomeFilter.forYou => true,
       HomeFilter.myGroups => m.groupId != null && store.isMember(m.groupId!),
@@ -143,6 +149,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// Passt ein Ort zum Filter? (über Freunde, Aktivitäten und Events dort)
   bool _spotOk(LoclSpot s, LiveNow live) {
+    if (!_moodOk(s)) return false;
     final store = context.store;
     final here = [
       for (final m in store.feedMeetups)
@@ -228,6 +235,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final rank = <String, double>{};
     final pool = <LoclSpot>[];
     for (final cat in const ['cafe', 'food', 'bar', 'nightlife', 'culture', 'sport', 'outdoor']) {
+      if (!(_moodCats?.contains(cat) ?? true)) continue;
       final l = store.cityList(cat, n: 12, maxKm: cat == 'outdoor' ? (km < 5 ? 5 : km) : km);
       for (var i = 0; i < l.length; i++) {
         if (skip.contains(l[i].id)) continue;
@@ -541,7 +549,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final events = [
         for (final e in qEvents.take(10))
           if (eventInRange(e, 'Heute', now))
-            if (store.spot(e.spotId) case final sp? when sp.hasName) (e, sp)
+            if (store.spot(e.spotId) case final sp? when sp.hasName && _moodOk(sp)) (e, sp)
       ];
       final (places, _, _) = _places(live, skip: {for (final e in store.events) e.spotId}, quiet: quiet);
       // Orte mit frischem Moment stehen vor den übrigen Orten (auch bei
@@ -691,7 +699,21 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ]),
       ),
-      const TourTarget(id: 'plan', child: LustBar()),
+      TourTarget(
+        id: 'plan',
+        child: LustBar(
+          mood: _mood,
+          onMood: (m) {
+            HapticFeedback.selectionClick();
+            setState(() {
+              _mood = m;
+              // Neue Auswahl: zurück auf die Orte rund um dich, erster Ort gewählt.
+              _focus = null;
+              _explored = false;
+            });
+          },
+        ),
+      ),
     ]);
   }
 
@@ -815,6 +837,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 Padding(
                     padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
                     child: SkeletonBox(width: double.infinity, height: TodayCard.height(context), radius: 20))
+              else if (entries.isEmpty && _mood != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                  child: EmptyCard(
+                      title: 'Gerade nichts für „$_mood“ in deiner Nähe.',
+                      action: 'Alles zeigen',
+                      onAction: () => setState(() => _mood = null)),
+                )
               else if (entries.isEmpty)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
@@ -850,7 +880,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: AllLink(label: 'Mehr in Entdecken', onPressed: () => ShellScreen.goTo(context, ShellTab.discover)),
                   ),
                 ),
-              const Padding(padding: EdgeInsets.fromLTRB(18, 10, 18, 0), child: GoogleAttribution(osm: true)),
+              // Quellen (OSM, Fotos) stehen in Einstellungen > Quellen &
+              // Bildnachweise (Belal 15.12.); das Google-Logo bleibt auf der Karte.
             ]),
           ),
         ],
