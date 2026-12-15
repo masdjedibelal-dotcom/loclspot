@@ -250,6 +250,31 @@ class _GroupScreenState extends State<GroupScreen> {
     about.dispose();
   }
 
+  /// 15.12.: Mitglieder seitenweise (je 50) statt fest 200.
+  bool _membersBusy = false;
+  bool _membersEnd = false;
+  bool get _membersMore => !_membersEnd && _members.isNotEmpty && _members.length < _group.memberCount;
+
+  void _moreMembers(void Function(void Function()) set) {
+    if (_membersBusy || !_membersMore) return;
+    _membersBusy = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final page = await context.store.api.groupMembers(_group.id, offset: _members.length);
+        if (!mounted) return;
+        if (page.length < 50) _membersEnd = true;
+        final have = {for (final p in _members) p.id};
+        final add = [for (final p in page) if (!have.contains(p.id)) p];
+        if (add.isEmpty) return;
+        set(() => _members.addAll(add));
+        setState(() {});
+      } catch (_) {
+      } finally {
+        _membersBusy = false;
+      }
+    });
+  }
+
   Future<void> _manageMembers() async {
     await showGlassSheet(
       context,
@@ -259,12 +284,15 @@ class _GroupScreenState extends State<GroupScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('Mitglieder · ${_members.length}', style: LoclType.pageTitle),
+              Text('Mitglieder · ${_group.memberCount > _members.length ? _group.memberCount : _members.length}', style: LoclType.pageTitle),
               const SizedBox(height: 8),
               Expanded(
-                child: ListView(children: [
-                  for (final p in _members)
-                    ListTile(
+                child: ListView.builder(
+                  itemCount: _members.length,
+                  itemBuilder: (_, i) {
+                    if (i >= _members.length - 5) _moreMembers(set);
+                    final p = _members[i];
+                    return ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: personAvatarOf(p, size: 40),
                       title: Text(p.id == context.store.userId ? '${p.name} (du)' : p.name, style: LoclType.textStrong),
@@ -313,8 +341,9 @@ class _GroupScreenState extends State<GroupScreen> {
                                 },
                               ),
                             ),
-                    ),
-                ]),
+                    );
+                  },
+                ),
               ),
             ]),
           ),
@@ -405,7 +434,8 @@ class _GroupScreenState extends State<GroupScreen> {
                         ? Text(groupSizeText(_group.memberCount), key: const ValueKey('n'), style: LoclType.meta.copyWith(color: Colors.white))
                         : GestureDetector(
                             key: const ValueKey('m'),
-                            onTap: () => showPeopleSheet(context, title: 'Mitglieder', people: _members),
+                            onTap: () => showPeopleSheet(context, title: 'Mitglieder', people: _members,
+                                more: (offset) => context.store.api.groupMembers(_group.id, offset: offset)),
                             child: Row(mainAxisSize: MainAxisSize.min, children: [
                               AvatarStack(people: _members, total: _group.memberCount > _members.length ? _group.memberCount : _members.length, size: 30, max: 5),
                               const SizedBox(width: 8),

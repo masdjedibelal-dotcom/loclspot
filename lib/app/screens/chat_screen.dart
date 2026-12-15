@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_slidable/flutter_slidable.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../design/locl_design.dart';
-import '../data/locl_api.dart' show TypingRoom;
+import '../data/locl_api.dart' show TypingRoom, chatPage, chatOlderPage, inboxPage;
 import '../data/locl_store.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -65,6 +65,10 @@ class _ChatScreenState extends State<ChatScreen> {
   void initState() {
     super.initState();
     _focus.addListener(_stickToEnd);
+    // 15.12.: oben angekommen -> ältere Nachrichten nachladen.
+    _scroll.addListener(() {
+      if (_scroll.hasClients && _scroll.position.pixels < 300) _loadOlder();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (widget.partner != null) {
         _hiddenBefore = (await context.store.api.chatPrefs())[widget.partner!.id]?.hiddenBefore;
@@ -148,16 +152,16 @@ class _ChatScreenState extends State<ChatScreen> {
     final api = context.store.api;
     try {
       final h = _hiddenBefore;
+      final raw = await _fetch();
+      final latest = [for (final m in raw) if (h == null || m.createdAt.isAfter(h)) m];
+      // Schon nachgeladene ältere Nachrichten bleiben vor den neuesten stehen.
       final list = [
-        for (final m in widget.partner != null
-            ? await api.conversation(widget.partner!.id)
-            : widget.meetup != null
-                ? await api.meetupMessages(widget.meetup!.id)
-                : await api.groupMessages(widget.group!.id))
-          if (h == null || m.createdAt.isAfter(h)) m
+        for (final o in _older) if (latest.isEmpty || o.createdAt.isBefore(latest.first.createdAt)) o,
+        ...latest,
       ];
       if (!mounted) return;
-      final grew = list.length != _messages.length;
+      if (_loading) _olderMore = raw.length >= chatPage && latest.length == raw.length;
+      final grew = list.length != _messages.length || (list.isNotEmpty && list.last.id != _messages.last.id);
       // Gelesen nur melden, wenn es etwas Neues gibt (nicht alle 5 s).
       if (_loading || grew) {
         if (widget.partner != null) unawaited(api.markRead(widget.partner!.id).catchError((_) {}));
@@ -179,6 +183,49 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     } finally {
       _busy = false;
+    }
+  }
+
+  Future<List<ChatMessage>> _fetch({DateTime? before}) {
+    final api = context.store.api;
+    if (widget.partner != null) return api.conversation(widget.partner!.id, before: before);
+    if (widget.meetup != null) return api.meetupMessages(widget.meetup!.id, before: before);
+    return api.groupMessages(widget.group!.id, before: before);
+  }
+
+  /// Ältere Nachrichten (seitenweise, je [chatOlderPage]); die Position im
+  /// Verlauf bleibt dabei stehen.
+  List<ChatMessage> _older = [];
+  bool _olderMore = false;
+  bool _olderBusy = false;
+
+  Future<void> _loadOlder() async {
+    if (!_olderMore || _olderBusy || _loading || _messages.isEmpty) return;
+    _olderBusy = true;
+    setState(() {});
+    try {
+      final h = _hiddenBefore;
+      final raw = await _fetch(before: _messages.first.createdAt);
+      if (!mounted) return;
+      final page = [for (final m in raw) if (h == null || m.createdAt.isAfter(h)) m];
+      final have = {for (final m in _messages) m.id};
+      final add = [for (final m in page) if (!have.contains(m.id)) m];
+      final oldMax = _scroll.hasClients ? _scroll.position.maxScrollExtent : 0.0;
+      setState(() {
+        _older = [...add, ..._older];
+        _messages = [...add, ..._messages];
+        _olderMore = raw.length >= chatOlderPage && page.length == raw.length;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_scroll.hasClients) return;
+        final grow = _scroll.position.maxScrollExtent - oldMax;
+        if (grow > 0) _scroll.jumpTo(_scroll.position.pixels + grow);
+      });
+    } catch (_) {
+      // Netz weg: beim nächsten Hochscrollen nochmal.
+    } finally {
+      _olderBusy = false;
+      if (mounted) setState(() {});
     }
   }
 
@@ -480,16 +527,24 @@ class _ChatScreenState extends State<ChatScreen> {
       builder: (c) => SafeArea(
         child: SizedBox(
           height: MediaQuery.sizeOf(c).height * 0.6,
-          child: FutureBuilder<List<LoclPerson>>(
-            future: store.api.groupMembers(g.id),
-            builder: (c, snap) {
-              if (!snap.hasData) return const SingleChildScrollView(child: SkeletonList(count: 8));
-              final people = [...snap.data!]..sort((a, b) => (store.following.contains(b.id) ? 1 : 0) - (store.following.contains(a.id) ? 1 : 0));
-              return ListView(padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
-                Text(membersText(people.length), style: LoclType.heading),
-                const SizedBox(height: 8),
-                for (final p in people)
-                  ListTile(
+          // 15.12.: seitenweise (je 50), Rest beim Scrollen; Zahl aus der Gruppe.
+          child: _PagedMembers(
+            load: (offset) => store.api.groupMembers(g.id, offset: offset),
+            builder: (c, people, more) {
+              people = [...people]..sort((a, b) => (store.following.contains(b.id) ? 1 : 0) - (store.following.contains(a.id) ? 1 : 0));
+              return ListView.builder(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                itemCount: people.length + 1,
+                itemBuilder: (_, j) {
+                if (j == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(membersText(g.memberCount > people.length ? g.memberCount : people.length), style: LoclType.heading),
+                  );
+                }
+                final p = people[j - 1];
+                if (j >= people.length - 5) more();
+                return ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: personAvatarOf(p, size: 42),
                     title: Text(p.name, style: LoclType.textStrong),
@@ -516,8 +571,9 @@ class _ChatScreenState extends State<ChatScreen> {
                       Navigator.pop(c);
                       LoclRoutes.person(context, p);
                     },
-                  ),
-              ]);
+                  );
+                },
+              );
             },
           ),
         ),
@@ -1132,6 +1188,7 @@ class _InboxScreenState extends State<InboxScreen> {
       if (mounted)
         setState(() {
           _all = list;
+          _inboxMore = list.length >= inboxPage;
           _friends = friends;
           _prefs = prefs;
           _loading = false;
@@ -1139,6 +1196,30 @@ class _InboxScreenState extends State<InboxScreen> {
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  /// 15.12.: Postfach seitenweise (je [inboxPage] Unterhaltungen), Rest beim Scrollen.
+  bool _inboxMore = false;
+  bool _inboxBusy = false;
+
+  void _maybeMoreInbox(int i) {
+    if (!_inboxMore || _inboxBusy || i < _items.length - 5) return;
+    _inboxBusy = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final more = await context.store.api.inbox(offset: _all.length);
+        if (!mounted) return;
+        final have = {for (final c in _all) c.partner.id};
+        setState(() {
+          _all = [..._all, for (final c in more) if (!have.contains(c.partner.id)) c];
+          _inboxMore = more.length >= inboxPage;
+        });
+      } catch (_) {
+        // Beim nächsten Scrollen nochmal.
+      } finally {
+        _inboxBusy = false;
+      }
+    });
   }
 
   Widget _requestToggle() => TextButton(
@@ -1328,6 +1409,7 @@ class _InboxScreenState extends State<InboxScreen> {
                       separatorBuilder: (_, __) => Divider(
                           height: 1, color: LoclColors.line, indent: 72),
                       itemBuilder: (_, i) {
+                        _maybeMoreInbox(i);
                         final c = _items[i];
                         final p = _pref(c);
                         final unread = _unread(c);
@@ -1446,5 +1528,55 @@ class _ChatSkeleton extends StatelessWidget {
           ),
       ]),
     );
+  }
+}
+
+
+/// Lädt Personen seitenweise (je [page]) und reicht "mehr laden" an die Liste.
+class _PagedMembers extends StatefulWidget {
+  const _PagedMembers({required this.load, required this.builder});
+  final Future<List<LoclPerson>> Function(int offset) load;
+  final Widget Function(BuildContext context, List<LoclPerson> people, VoidCallback more) builder;
+  static const page = 50;
+
+  @override
+  State<_PagedMembers> createState() => _PagedMembersState();
+}
+
+class _PagedMembersState extends State<_PagedMembers> {
+  List<LoclPerson>? _people;
+  bool _busy = false, _end = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _more();
+  }
+
+  void _more() {
+    if (_busy || _end) return;
+    _busy = true;
+    Future(() async {
+      try {
+        final got = await widget.load(_people?.length ?? 0);
+        if (!mounted) return;
+        final have = {for (final p in _people ?? const <LoclPerson>[]) p.id};
+        setState(() {
+          _people = [...?_people, for (final p in got) if (!have.contains(p.id)) p];
+          _end = got.length < _PagedMembers.page;
+        });
+      } catch (_) {
+        if (mounted && _people == null) setState(() => _people = const []);
+      } finally {
+        _busy = false;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final people = _people;
+    if (people == null) return const SingleChildScrollView(child: SkeletonList(count: 8));
+    return widget.builder(context, people, _more);
   }
 }

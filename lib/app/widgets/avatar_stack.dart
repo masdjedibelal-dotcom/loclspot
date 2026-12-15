@@ -73,26 +73,52 @@ class AvatarStack extends StatelessWidget {
 }
 
 /// Alle Teilnehmer als scrollbare Liste mit Suche.
-Future<void> showPeopleSheet(BuildContext context, {required String title, required List<LoclPerson> people}) =>
-    showGlassSheet(context, builder: (_) => _PeopleSheet(title: title, people: people));
+/// [more]: lädt die nächste Seite ab offset (15.12.: lange Listen nicht auf einmal).
+Future<void> showPeopleSheet(BuildContext context,
+        {required String title, required List<LoclPerson> people, Future<List<LoclPerson>> Function(int offset)? more, int pageSize = 50}) =>
+    showGlassSheet(context, builder: (_) => _PeopleSheet(title: title, people: people, more: more, pageSize: pageSize));
 
 class _PeopleSheet extends StatefulWidget {
-  const _PeopleSheet({required this.title, required this.people});
+  const _PeopleSheet({required this.title, required this.people, this.more, this.pageSize = 50});
   final String title;
   final List<LoclPerson> people;
+  final Future<List<LoclPerson>> Function(int offset)? more;
+  final int pageSize;
   @override
   State<_PeopleSheet> createState() => _PeopleSheetState();
 }
 
 class _PeopleSheetState extends State<_PeopleSheet> {
   String _q = '';
+  late List<LoclPerson> _people = [...widget.people];
+  late bool _hasMore = widget.more != null && widget.people.length >= widget.pageSize;
+  bool _busy = false;
+
+  void _maybeMore(int i, int shown) {
+    if (!_hasMore || _busy || i < shown - 5) return;
+    _busy = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        final page = await widget.more!(_people.length);
+        if (!mounted) return;
+        final have = {for (final p in _people) p.id};
+        setState(() {
+          _people = [..._people, for (final p in page) if (!have.contains(p.id)) p];
+          _hasMore = page.length >= widget.pageSize;
+        });
+      } catch (_) {
+      } finally {
+        _busy = false;
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final q = _q.toLowerCase();
     final list = [
-      for (final p in widget.people)
+      for (final p in _people)
         if (q.isEmpty || p.name.toLowerCase().contains(q) || (p.username ?? '').toLowerCase().contains(q)) p
     ]..sort((a, b) => (store.isFollowing(b.id) ? 1 : 0) - (store.isFollowing(a.id) ? 1 : 0));
     return SizedBox(
@@ -102,7 +128,7 @@ class _PeopleSheetState extends State<_PeopleSheet> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(widget.title, style: LoclType.pageTitle),
           const SizedBox(height: 10),
-          if (widget.people.length > 8)
+          if (_people.length > 8)
             TextField(
               onChanged: (v) => setState(() => _q = v.trim()),
               decoration: loclInput('Suchen').copyWith(prefixIcon: const Icon(Icons.search_rounded)),
@@ -111,6 +137,7 @@ class _PeopleSheetState extends State<_PeopleSheet> {
             child: ListView.builder(
               itemCount: list.length,
               itemBuilder: (_, i) {
+                if (q.isEmpty) _maybeMore(i, list.length);
                 final p = list[i];
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
