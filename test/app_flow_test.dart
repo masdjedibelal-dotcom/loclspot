@@ -52,9 +52,9 @@ void main() {
     expect(find.text('Worauf hast du Lust?'), findsOneWidget);
     await tester.tap(find.text('Laufen'));
     await tester.pump();
-    expect(find.text('4 ausgewählt'), findsOneWidget);
+    expect(find.text('Weiter · 4 gewählt'), findsOneWidget);
 
-    await tester.tap(find.text('Weiter'));
+    await tester.tap(find.text('Weiter · 4 gewählt'));
     await settle(tester);
     // K17: keine Erlaubnis-Seite, gleich etwas zum Mitmachen.
     expect(find.text('Standort'), findsNothing);

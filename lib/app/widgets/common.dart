@@ -1119,3 +1119,34 @@ class StatusBarBlur extends StatelessWidget {
     );
   }
 }
+
+/// Scrollbereich über einem festen Knopf (Onboarding, Belal 15.12.): der
+/// Inhalt läuft oben und unten weich in die Hintergrundfarbe aus, statt
+/// hart am Knopf abgeschnitten zu werden. [child] sollte unten mindestens
+/// [bottom] Innenabstand haben, damit das Letzte frei über dem Verlauf steht.
+class ScrollFade extends StatelessWidget {
+  const ScrollFade({super.key, required this.child, required this.color, this.top = 14, this.bottom = 36});
+  final Widget child;
+  final Color color;
+  final double top;
+  final double bottom;
+
+  Widget _fade(bool down) => IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: down ? Alignment.topCenter : Alignment.bottomCenter,
+              end: down ? Alignment.bottomCenter : Alignment.topCenter,
+              colors: [color.withValues(alpha: 0), color],
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        Positioned.fill(child: child),
+        if (top > 0) Positioned(left: 0, right: 0, top: 0, height: top, child: _fade(false)),
+        Positioned(left: 0, right: 0, bottom: 0, height: bottom, child: _fade(true)),
+      ]);
+}
