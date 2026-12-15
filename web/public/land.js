@@ -108,3 +108,31 @@
     btn.addEventListener("focus", burst);
   });
 })();
+
+// Warteliste für andere Städte (Belal 15.12.): ohne Neuladen absenden.
+// Ohne JavaScript geht das Formular normal an /api/warteliste und kommt mit
+// ?warteliste=ok|fehler zurück.
+(() => {
+  const form = document.querySelector("form[data-waitlist]");
+  if (!form) return;
+  const msg = form.querySelector(".wl-msg");
+  const show = (ok, text) => { msg.textContent = text; msg.className = "wl-msg " + (ok ? "ok" : "err"); };
+  const back = new URLSearchParams(location.search).get("warteliste");
+  if (back === "ok") show(true, "Danke! Du stehst auf der Liste.");
+  if (back === "fehler") show(false, "Hat nicht geklappt. Versuch es bitte nochmal.");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const btn = form.querySelector("button");
+    btn.disabled = true;
+    try {
+      const r = await fetch(form.action, { method: "POST", body: new FormData(form), headers: { Accept: "application/json" } });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Fehler");
+      show(true, `Danke! Wir sagen dir Bescheid, sobald dale in ${form.city.value.trim()} startet.`);
+      form.reset();
+    } catch (err) {
+      show(false, err.message && err.message !== "Fehler" ? err.message : "Hat nicht geklappt. Versuch es bitte nochmal.");
+    }
+    btn.disabled = false;
+  });
+})();

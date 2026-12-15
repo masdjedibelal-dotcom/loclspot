@@ -58,6 +58,9 @@ String reachMode(List<(double, String, String)> options, double km) =>
 
 /// Zeitraum-Filter für Events (Entdecken, Events-Seite).
 const eventRanges = ['Heute', 'Wochenende', 'Diese Woche', 'Diesen Monat', 'Alle'];
+
+/// Zeit-Auswahl der Events-Seite (Belal 15.12.: als Menü wie überall).
+const eventWhenFilters = ['Jederzeit', 'Heute', 'Morgen', 'Wochenende', 'Diese Woche', 'Diesen Monat'];
 bool eventInRange(LoclEvent e, String range, DateTime now) {
   final today = DateTime(now.year, now.month, now.day);
   final running = e.isLive(now) || (e.isMultiDay && e.runsOn(now));
@@ -65,6 +68,8 @@ bool eventInRange(LoclEvent e, String range, DateTime now) {
   final d = running ? 0 : DateTime(e.start.year, e.start.month, e.start.day).difference(today).inDays;
   return switch (range) {
     'Heute' => d <= 0,
+    // Mehrtägige zählen, wenn sie morgen noch laufen ("Täglich bis …").
+    'Morgen' => d == 1 || (e.isMultiDay && e.runsOn(today.add(const Duration(days: 1)))),
     'Wochenende' => (running && now.weekday >= DateTime.friday) || (e.start.weekday >= DateTime.friday && d <= 6) || (e.isMultiDay && d <= 6),
     'Diese Woche' => d <= 7,
     'Diesen Monat' => d <= 31,

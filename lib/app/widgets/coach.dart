@@ -46,8 +46,12 @@ class _TourTargetState extends State<TourTarget> {
 }
 
 class TourStep {
-  const TourStep(this.target, this.title, this.text, {this.slot, this.slots = 1, this.pill = false});
+  const TourStep(this.target, this.title, this.text, {required this.preview, this.slot, this.slots = 1, this.pill = false});
   final String target;
+
+  /// Welche Mini-Vorschau die Karte zeigt (map, post, discover, community,
+  /// none = nur Text, z. B. wenn der Ausschnitt schon alles zeigt).
+  final String preview;
   final String title;
   final String text;
   final int? slot;
@@ -76,12 +80,36 @@ class Tour {
   @visibleForTesting
   static bool showInTests = false;
 
+  /// Volle App: Karte, Posten, Entdecken, Community.
   static const steps = [
-    TourStep('map', 'Sieh, was um dich los ist', 'Auf der Karte siehst du, wo gerade was los ist und wo deine Freunde sind.', pill: true),
-    TourStep('post', 'Zeig, was los ist', 'Ein Foto von da, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.'),
-    TourStep('tabs', 'Entdecken', 'Top Spots, Events und „Plan mir den Tag“, wenn du nicht weißt, wohin.', slot: 1, slots: 5),
-    TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine.', slot: 3, slots: 5),
+    TourStep('map', 'Finde, was um dich los ist', 'Auf der Karte siehst du, wo gerade was los ist und was offen hat.', preview: 'map', pill: true),
+    TourStep('post', 'Zeig, was los ist', 'Ein Foto von da, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.', preview: 'post'),
+    _discover,
+    _community,
   ];
+
+  /// Leere App (Ruhig-Modus, Belal 15.12.): "Plan mir den Tag" direkt im
+  /// Home zuerst, dann Posten als "Sei der Erste", Karte ohne Freunde,
+  /// Community mit den dale-Gruppen. Keine Versprechen, die es noch nicht gibt.
+  static const quietSteps = [
+    TourStep('plan', 'Plan mir den Tag', 'Keine Idee? Sag, worauf du Lust hast, und dale plant dir den Tag.', preview: 'none'),
+    TourStep('post', 'Sei der Erste hier', 'Zeig mit einem Foto, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.', preview: 'post'),
+    TourStep('map', 'Offen und gut', 'Auf der Karte siehst du, was gerade offen hat und sich lohnt.', preview: 'none', pill: true),
+    _quietCommunity,
+  ];
+
+  /// Ruhig, aber "Plan mir den Tag" passt nicht auf den ersten Bildschirm
+  /// (kleine iPhones, große Schrift): Entdecken-Tab statt Streifen.
+  static const quietStepsSmall = [
+    TourStep('post', 'Sei der Erste hier', 'Zeig mit einem Foto, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.', preview: 'post'),
+    TourStep('map', 'Offen und gut', 'Auf der Karte siehst du, was gerade offen hat und sich lohnt.', preview: 'none', pill: true),
+    _discover,
+    _quietCommunity,
+  ];
+
+  static const _discover = TourStep('tabs', 'Entdecken', 'Top Spots, Events und „Plan mir den Tag“, wenn du nicht weißt, wohin.', preview: 'discover', slot: 1, slots: 5);
+  static const _community = TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine, und dann trefft ihr euch draußen.', preview: 'community', slot: 3, slots: 5);
+  static const _quietCommunity = TourStep('tabs', 'Community', 'Gruppen von dale zu dem, was du magst. Starte dort eine Aktivität, und andere machen mit.', preview: 'community', slot: 3, slots: 5);
 
   static Rect? _rectOf(TourStep s) {
     final box = _targets[s.target]?.currentContext?.findRenderObject() as RenderBox?;
@@ -98,12 +126,15 @@ class Tour {
 
   /// Vom Home aufrufen, wenn es fertig geladen ist. Prüft selbst, ob die
   /// Tour schon lief und ob gerade nichts darüber liegt.
-  static Future<void> maybeStart(BuildContext context, {required bool Function() ready}) async {
+  /// [quiet]: Home ist gerade im Ruhig-Modus (leere App), dann die
+  /// passende Fassung ([quietSteps]).
+  static Future<void> maybeStart(BuildContext context, {required bool Function() ready, bool Function()? quiet}) async {
     if (off || _running) return;
     final p = await SharedPreferences.getInstance();
     _done = p.getBool('tour_done') ?? false;
     if (_done!) return;
     _running = true;
+    var chosen = steps;
     // Warten, bis alles steht (Ladebildschirm weg, Übergänge fertig).
     for (var i = 0; i < 40; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 600));
@@ -116,7 +147,12 @@ class Tour {
         final r = _rectOf(s);
         return r != null && r.top >= 0 && r.bottom <= h;
       }
-      if (ready() && ModalRoute.isCurrentOf(context) != false && steps.every(seen)) break;
+      final options = quiet?.call() == true ? [quietSteps, quietStepsSmall] : [steps];
+      final fits = options.where((o) => o.every(seen)).firstOrNull;
+      if (fits != null && ready() && ModalRoute.isCurrentOf(context) != false) {
+        chosen = fits;
+        break;
+      }
       if (i == 39) {
         _running = false;
         _done = true; // diesmal nicht geklappt, andere Blätter nicht blockieren
@@ -135,7 +171,7 @@ class Tour {
     final overlay = Overlay.of(context, rootOverlay: true);
     late OverlayEntry entry;
     final store = context.store;
-    entry = OverlayEntry(builder: (_) => _TourOverlay(store: store, onDone: () {
+    entry = OverlayEntry(builder: (_) => _TourOverlay(store: store, steps: chosen, onDone: () {
           entry.remove();
           _running = false;
           endedAt = DateTime.now();
@@ -145,8 +181,9 @@ class Tour {
 }
 
 class _TourOverlay extends StatefulWidget {
-  const _TourOverlay({required this.store, required this.onDone});
+  const _TourOverlay({required this.store, required this.steps, required this.onDone});
   final LoclStore store;
+  final List<TourStep> steps;
   final VoidCallback onDone;
   @override
   State<_TourOverlay> createState() => _TourOverlayState();
@@ -164,11 +201,16 @@ class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixi
   double _fromR = 20, _toR = 20;
   bool _closing = false;
   late final List<Widget?> _previews = [
-    _mapPreview(widget.store),
-    _postPreview(widget.store),
-    _discoverPreview(widget.store),
-    _communityPreview(widget.store),
+    for (final s in widget.steps)
+      switch (s.preview) {
+        'map' => _mapPreview(widget.store),
+        'post' => _postPreview(widget.store),
+        'discover' => _discoverPreview(widget.store),
+        'community' => _communityPreview(widget.store),
+        _ => null,
+      },
   ];
+  List<TourStep> get _steps => widget.steps;
 
   @override
   void initState() {
@@ -180,8 +222,8 @@ class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixi
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_to == Rect.zero) {
-      _to = _from = _holeFor(Tour.steps[0]) ?? Rect.zero;
-      _toR = _fromR = _radiusFor(Tour.steps[0], _to);
+      _to = _from = _holeFor(_steps[0]) ?? Rect.zero;
+      _toR = _fromR = _radiusFor(_steps[0], _to);
     }
   }
 
@@ -211,8 +253,8 @@ class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixi
   Future<void> _next() async {
     if (_closing) return;
     HapticFeedback.selectionClick();
-    if (_i + 1 >= Tour.steps.length) return _close();
-    final step = Tour.steps[_i + 1];
+    if (_i + 1 >= _steps.length) return _close();
+    final step = _steps[_i + 1];
     final r = _holeFor(step);
     if (r == null) return _close();
     setState(() {
@@ -236,8 +278,8 @@ class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixi
   Widget build(BuildContext context) {
     final mq = MediaQuery.of(context);
     final size = mq.size;
-    final step = Tour.steps[_i];
-    final last = _i == Tour.steps.length - 1;
+    final step = _steps[_i];
+    final last = _i == _steps.length - 1;
     final below = _to.center.dy < size.height * 0.5;
     // Wenig Platz (kleine iPhones): Vorschau weglassen statt abschneiden.
     final room = below ? size.height - mq.padding.bottom - _to.bottom - 14 : _to.top - mq.padding.top - 14;
@@ -320,7 +362,7 @@ class _TourOverlayState extends State<_TourOverlay> with TickerProviderStateMixi
           const SizedBox(height: 10),
           Row(children: [
             const SizedBox(width: 4),
-            for (var k = 0; k < Tour.steps.length; k++)
+            for (var k = 0; k < _steps.length; k++)
               AnimatedContainer(
                 duration: const Duration(milliseconds: 250),
                 margin: const EdgeInsets.only(right: 5),

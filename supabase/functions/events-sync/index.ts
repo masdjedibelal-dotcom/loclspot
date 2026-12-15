@@ -15,6 +15,9 @@ type TmVenue = {
   id: string; name?: string;
   address?: { line1?: string }; city?: { name?: string }; postalCode?: string;
   location?: { latitude?: string; longitude?: string };
+  /// destination.one ohne Ortsnamen, nur Straße: Google liefert dann oft
+  /// irgendein Haus an der Adresse (Belal 15.12.: "Unterkunftsheim für Männer").
+  addressOnly?: boolean;
 };
 type TmEvent = {
   id: string; name: string; url?: string; info?: string;
@@ -99,6 +102,12 @@ async function fetchTicketmaster(key: string, lat: number, lng: number, radiusKm
 // Veranstaltungsort -> Spot (Google Places). Gibt spot_id oder null zurück.
 let googleLevel = "ok";
 
+// Google-Treffer, die nie Veranstaltungsort eines öffentlichen Events sind
+// (Belal 15.12.: Markt landete an einem Männerwohnheim).
+const BAD_VENUE = /lodging|hotel|hostel|motel|guest_house|bed_and_breakfast|inn$|apartment|condominium|housing|dormitory|shelter|social_service|hospital|doctor|dentist|clinic|medical|physiotherap|pharmacy|police|government|city_hall|courthouse|post_office|insurance|real_estate|lawyer|storage|funeral|cemetery|school|kindergarten|preschool|corporate_office|consultant|accounting|bank|atm|parking|car_|gas_station|supermarket|grocery/;
+// Nur-Adresse: Google muss einen öffentlichen Ort treffen, sonst lieber kein Spot.
+const PUBLIC_VENUE = /plaza|square|market|tourist_attraction|park|garden|event_venue|cultural|community_center|church|museum|gallery|theater|theatre|concert|music|night_club|(^|_)bar(_|$)|(^|_)pub(_|$)|beer|restaurant|cafe|coffee|bakery|food_court|stadium|arena|sports|landmark|historical|monument|castle|palace|zoo|amusement|visitor_center|convention|exhibition|fairground|library|(^|_)art(_|$)|winery|brewery/;
+
 async function venueSpot(gkey: string, v: TmVenue, known: Map<string, string>, maxKm = 1.0): Promise<string | null> {
   if (known.has(v.id)) return known.get(v.id)!;
   // Globales Kostenbudget (Belal 14.12.): ab "soft" keine neuen Orte bei Google suchen.
@@ -117,6 +126,11 @@ async function venueSpot(gkey: string, v: TmVenue, known: Map<string, string>, m
   if (!r.ok) { console.error("places", r.status, q); return null; }
   const p = (await r.json()).places?.[0];
   if (!p?.id) return null;
+  const type = String(p.primaryType ?? "");
+  if (BAD_VENUE.test(type) || (v.addressOnly && !PUBLIC_VENUE.test(type))) {
+    console.warn("venue unpassend", q, type || "(ohne Typ)");
+    return null;
+  }
   // Treffer muss in der Nähe der Ticketmaster-Koordinaten liegen (sonst falscher Ort).
   if (Number.isFinite(lat) && lat !== 0 && p.location) {
     const dLat = (p.location.latitude - lat) * 111, dLng = (p.location.longitude - lng) * 74;
@@ -323,6 +337,7 @@ async function syncDestinationOne(gkey: string, lat: number, lng: number, radius
       id: `do:${(it.name || it.street || "").toLowerCase()}|${g.latitude!.toFixed(4)},${g.longitude!.toFixed(4)}`,
       name: it.name || it.street, address: { line1: it.street }, city: { name: it.city },
       location: { latitude: String(g.latitude), longitude: String(g.longitude) },
+      addressOnly: !it.name,
     };
     if (!nextOccurrence(it, days)) continue;
     const spotId = await venueSpot(gkey, v, known);

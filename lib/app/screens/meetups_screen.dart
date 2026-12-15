@@ -65,7 +65,25 @@ class _MeetupsListState extends State<MeetupsList> {
     return RefreshIndicator(
       color: LoclColors.pink,
       onRefresh: freshThen(store.loadMeetups),
-      child: ListView(padding: widget.padding, children: [
+      // 15.12.: Karten erst bauen, wenn sie ins Bild kommen (bis 80 Aktivitäten).
+      child: ListView.builder(
+        padding: widget.padding,
+        itemCount: 1 + (all.length + 1) ~/ 2,
+        itemBuilder: (context, row) {
+          if (row > 0) {
+            final i = (row - 1) * 2;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: MeetupTile(meetup: all[i])),
+                  const SizedBox(width: 10),
+                  Expanded(child: i + 1 < all.length ? MeetupTile(meetup: all[i + 1]) : const SizedBox()),
+                ]),
+              ),
+            );
+          }
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         // Eine Filterzeile: Umkreis als Auswahl-Pille, danach die Aktivitäten.
         SizedBox(
           height: 36,
@@ -98,19 +116,10 @@ class _MeetupsListState extends State<MeetupsList> {
             action: 'Aktivität starten',
             onAction: () => widget.spot == null ? startMeetupAnywhere(context) : startMeetup(context, widget.spot),
           ),
-        // Belal 14.12.: zwei Aktivitäten nebeneinander wie im Home.
-        for (var i = 0; i < all.length; i += 2)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: IntrinsicHeight(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Expanded(child: MeetupTile(meetup: all[i])),
-                const SizedBox(width: 10),
-                Expanded(child: i + 1 < all.length ? MeetupTile(meetup: all[i + 1]) : const SizedBox()),
-              ]),
-            ),
-          ),
-      ]),
+        // Belal 14.12.: zwei Aktivitäten nebeneinander wie im Home (Zeilen oben im Builder).
+          ]);
+        },
+      ),
     );
   }
 }

@@ -21,6 +21,16 @@ class _VisitedScreenState extends State<VisitedScreen> {
   String _cat = 'Alle';
   bool _loading = true;
 
+  /// 15.12.: bis 500 Orte. Vorher wurden Infos für alle angefragt (ensureInfo
+  /// nimmt aber nur 30), der Rest fiel ohne Namen raus. Jetzt in 30er-Schritten
+  /// beim Scrollen.
+  static const _step = 30;
+  List<(String, DateTime)> _rows = [];
+  Map<String, LoclSpot> _byId = {};
+  int _done = 0;
+  bool _stepBusy = false;
+  int _run = 0;
+
   @override
   void initState() {
     super.initState();
@@ -28,21 +38,49 @@ class _VisitedScreenState extends State<VisitedScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    final run = ++_run;
+    setState(() {
+      _loading = true;
+      _items = [];
+      _done = 0;
+    });
     final store = context.store;
     try {
       final rows = _saved ? await store.api.mySaves() : await store.api.myVisits();
       final spots = await store.fetchSpots([for (final r in rows) r.$1]);
-      await store.ensureInfo(spots);
-      final byId = {for (final s in spots) s.id: s};
-      final items = [for (final r in rows) if (byId[r.$1]?.hasName == true) (byId[r.$1]!, r.$2)];
-      if (mounted) setState(() => _items = items);
-      await store.ensureCovers(spots);
-      if (mounted) setState(() {});
+      if (!mounted || run != _run) return;
+      _rows = rows;
+      _byId = {for (final s in spots) s.id: s};
+      await _nextStep(run);
     } catch (_) {
       if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && run == _run) setState(() => _loading = false);
+    }
+  }
+
+  bool get _hasMore => _done < _rows.length;
+
+  Future<void> _nextStep([int? run]) async {
+    run ??= _run;
+    if (_stepBusy || !_hasMore) return;
+    _stepBusy = true;
+    final store = context.store;
+    try {
+      final slice = _rows.sublist(_done, (_done + _step).clamp(0, _rows.length));
+      final spots = [for (final r in slice) if (_byId[r.$1] case final s?) s];
+      await store.ensureInfo(spots, max: _step);
+      if (!mounted || run != _run) return;
+      setState(() {
+        _done += slice.length;
+        _items = [..._items, for (final r in slice) if (_byId[r.$1]?.hasName == true) (_byId[r.$1]!, r.$2)];
+      });
+      await store.ensureCovers(spots);
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Beim nächsten Scrollen nochmal.
+    } finally {
+      _stepBusy = false;
     }
   }
 
@@ -58,52 +96,75 @@ class _VisitedScreenState extends State<VisitedScreen> {
       final key = d.year == DateTime.now().year ? _months[d.month - 1] : '${_months[d.month - 1]} ${d.year}';
       (groups[key] ??= []).add(it);
     }
+    // Flach für den Builder: Monats-Kopf (Name, Anzahl) oder Ort.
+    final entries = <(String?, int, (LoclSpot, DateTime)?)>[
+      for (final g in groups.entries) ...[
+        (g.key, g.value.length, null),
+        for (final it in g.value) (null, 0, it),
+      ],
+    ];
     return Scaffold(
       backgroundColor: LoclColors.white,
       appBar: loclAppBar('Meine Spots'),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 40), children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(children: [
-            LoclChip(label: 'Besucht', height: 36, selected: !_saved, onTap: () {
-              if (_saved) {
-                setState(() { _saved = false; _cat = 'Alle'; });
-                _load();
-              }
-            }),
-            const SizedBox(width: 6),
-            LoclChip(label: 'Gespeichert', height: 36, selected: _saved, onTap: () {
-              if (!_saved) {
-                setState(() { _saved = true; _cat = 'Alle'; });
-                _load();
-              }
-            }),
-            if (cats.length > 1) ...[
-              Container(width: 1, height: 22, margin: const EdgeInsets.symmetric(horizontal: 10), color: LoclColors.line),
-              for (final c in ['Alle', ...cats])
-                Padding(
-                  padding: const EdgeInsets.only(right: 6),
-                  child: LoclChip(label: c, height: 36, selected: _cat == c, color: LoclColors.ink, onTap: () => setState(() => _cat = c)),
-                ),
-            ],
-          ]),
-        ),
-        const SizedBox(height: 10),
-        if (_loading && _items.isEmpty)
-          const SkeletonList(square: true)
-        else if (shown.isEmpty)
-          EmptyCenter(_saved ? 'Noch nichts gespeichert' : 'Noch keine Spots besucht'),
-        for (final g in groups.entries) ...[
-          Padding(
+      // 15.12.: Zeilen erst bauen, wenn sie ins Bild kommen; am Ende die nächsten 30.
+      body: ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 40),
+        itemCount: 1 + entries.length + (_hasMore && !_loading ? 1 : 0),
+        itemBuilder: (context, k) {
+          if (k == 0) {
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(children: [
+                  LoclChip(label: 'Besucht', height: 36, selected: !_saved, onTap: () {
+                    if (_saved) {
+                      setState(() { _saved = false; _cat = 'Alle'; });
+                      _load();
+                    }
+                  }),
+                  const SizedBox(width: 6),
+                  LoclChip(label: 'Gespeichert', height: 36, selected: _saved, onTap: () {
+                    if (!_saved) {
+                      setState(() { _saved = true; _cat = 'Alle'; });
+                      _load();
+                    }
+                  }),
+                  if (cats.length > 1) ...[
+                    Container(width: 1, height: 22, margin: const EdgeInsets.symmetric(horizontal: 10), color: LoclColors.line),
+                    for (final c in ['Alle', ...cats])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: LoclChip(label: c, height: 36, selected: _cat == c, color: LoclColors.ink, onTap: () => setState(() => _cat = c)),
+                      ),
+                  ],
+                ]),
+              ),
+              const SizedBox(height: 10),
+              if (_loading && _items.isEmpty)
+                const SkeletonList(square: true)
+              else if (shown.isEmpty)
+                EmptyCenter(_saved ? 'Noch nichts gespeichert' : 'Noch keine Spots besucht'),
+            ]);
+          }
+          if (k > entries.length) {
+            WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _nextStep(); });
+            return const Padding(padding: EdgeInsets.all(20), child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))));
+          }
+          final e = entries[k - 1];
+          if (k > entries.length - 8) WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _nextStep(); });
+          if (e.$1 != null) {
+            final g = (key: e.$1!, n: e.$2);
+            return Padding(
             padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
             child: Row(children: [
               Text(g.key, style: LoclType.heading.copyWith(fontSize: 18)),
               const SizedBox(width: 8),
-              Text('${g.value.length}', style: LoclType.meta),
+              Text('${g.n}', style: LoclType.meta),
             ]),
-          ),
-          for (final (s, d) in g.value)
-            IntrinsicHeight(
+          );
+          }
+          final (s, d) = e.$3!;
+          return IntrinsicHeight(
               child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 // Zeitachse
                 SizedBox(
@@ -137,9 +198,9 @@ class _VisitedScreenState extends State<VisitedScreen> {
                   ),
                 ),
               ]),
-            ),
-        ],
-      ]),
+            );
+        },
+      ),
     );
   }
 }

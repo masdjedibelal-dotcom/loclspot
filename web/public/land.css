@@ -215,3 +215,28 @@
 .store-btn span { display: flex; flex-direction: column; align-items: flex-start; }
 .store-btn small { font-size: 11px; font-weight: 500; opacity: .8; margin-bottom: 3px; }
 .cta2 .store-btn { background: #fff; color: #111; }
+
+/* Warteliste für andere Städte (Belal 15.12.: Start nur in München) */
+.waitlist { padding: 40px 0 70px; }
+.wl-card { display: grid; grid-template-columns: 1.1fr 1fr; gap: 40px; align-items: center; background: var(--cream); border-radius: 40px; padding: 48px; }
+.wl-pin { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 22px; background: #fff; transform: rotate(-8deg); box-shadow: 0 12px 30px -12px rgba(200,70,110,.45); margin-bottom: 18px; }
+.wl-pin img { width: 38px; height: 38px; }
+.wl-copy h2 { margin: 0 0 12px; }
+.wl-copy p { color: var(--grey); font-size: 18px; line-height: 1.5; margin: 0; }
+.wl-form { display: grid; gap: 12px; }
+.wl-form label span { display: block; font-weight: 700; font-size: 13px; color: var(--grey); margin: 0 0 6px 4px; }
+.wl-form input { width: 100%; box-sizing: border-box; font: 600 16px "Jakarta", sans-serif; padding: 16px 18px; border-radius: 18px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); }
+.wl-form input:focus { outline: none; border-color: var(--beere); }
+.wl-form .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.wl-btn { margin-top: 4px; height: 56px; border: 0; border-radius: 999px; background: var(--beere); color: #fff; font: 700 17px "Jakarta", sans-serif; cursor: pointer; transition: transform .15s; }
+.wl-btn:hover { transform: translateY(-1px); }
+.wl-btn[disabled] { opacity: .6; cursor: default; }
+.wl-note { color: var(--grey); font-size: 13px; margin: 2px 4px 0; }
+.wl-note a { color: inherit; }
+.wl-msg { margin: 0 4px; font-weight: 700; min-height: 1.2em; }
+.wl-msg.ok { color: #2f8f6f; }
+.wl-msg.err { color: var(--beere); }
+@media (max-width: 820px) {
+  .wl-card { grid-template-columns: 1fr; padding: 30px 22px; border-radius: 30px; gap: 24px; }
+}
+@media (max-width: 600px) { .kicker .k-more { display: none; } }

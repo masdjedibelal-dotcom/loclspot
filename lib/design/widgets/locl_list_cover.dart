@@ -77,20 +77,29 @@ class LoclListCover extends StatelessWidget {
                       background: owner.background,
                       imageUrl: owner.imageUrl,
                       size: 30),
-                  Column(
+                  // Titel ganz lesbar (Belal 15.12.): bis 3 Zeilen, etwas
+                  // kleinere Schrift statt "Kneipen, in denen man h…".
+                  Flexible(
+                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(title,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: LoclType.card
-                              .copyWith(fontSize: 20, color: fg, height: 1.05)),
+                      Flexible(
+                        child: Text(title,
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                            style: LoclType.card
+                                .copyWith(fontSize: 17, color: fg, height: 1.1)),
+                      ),
                       const SizedBox(height: 4),
                       Text(subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: LoclType.meta.copyWith(
                               color: fg.withValues(alpha: 0.85),
                               fontWeight: FontWeight.w700)),
                     ],
+                   ),
                   ),
                 ],
               ),

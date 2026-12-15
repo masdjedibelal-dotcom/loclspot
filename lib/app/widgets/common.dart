@@ -969,10 +969,13 @@ class SelectPill extends StatelessWidget {
 
 /// Kleiner Filter-Chip rechts neben der [SelectPill].
 class SmallChip extends StatelessWidget {
-  const SmallChip({super.key, required this.label, required this.selected, required this.onTap});
+  const SmallChip({super.key, required this.label, required this.selected, required this.onTap, this.leading});
   final String label;
   final bool selected;
   final VoidCallback onTap;
+
+  /// Kleines Bild vor dem Text (z. B. Event-Art), Belal 15.12.
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -984,14 +987,17 @@ class SmallChip extends StatelessWidget {
           onTap: onTap,
           child: Container(
             height: 32,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: EdgeInsets.fromLTRB(leading != null ? 4 : 12, 0, 12, 0),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected ? LoclColors.ink : LoclColors.white,
               borderRadius: BorderRadius.circular(16),
               border: Border.all(color: selected ? LoclColors.ink : LoclColors.line),
             ),
-            child: Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: selected ? LoclColors.white : LoclColors.ink)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (leading != null) ...[leading!, const SizedBox(width: 6)],
+              Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: selected ? LoclColors.white : LoclColors.ink)),
+            ]),
           ),
         ),
       );

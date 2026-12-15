@@ -9,6 +9,7 @@ import 'package:google_maps_flutter/google_maps_flutter.dart' as gm;
 import '../../config/app_config.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
+import '../data/regions.dart';
 import 'home_parts.dart';
 
 /// Was ein Spot-Pin zeigt: Bild des letzten Moments, Freunde dort,
@@ -207,6 +208,10 @@ const _mapStyle = '[{"elementType":"geometry","stylers":[{"color":"#f1ecff"}]},'
 
 // Gleiche Regeln wie hell (keine Straßennamen, POIs, ÖPNV; nur Viertel),
 // nur dunkle Farben. Vorher zeigte die dunkle Karte Straßennamen (Simulator-Test 14.12.).
+/// Der dale-Kartenstil (hell oder dunkel) für andere Karten, z. B. die
+/// Tagesplan-Karte.
+String get daleMapStyle => LoclTheme.dark.value ? _darkStyle : _mapStyle;
+
 const _darkStyle = '[{"elementType":"geometry","stylers":[{"color":"#1b1b1d"}]},'
     '{"elementType":"labels","stylers":[{"visibility":"off"}]},'
     '{"featureType":"administrative","elementType":"geometry","stylers":[{"visibility":"off"}]},'
@@ -225,6 +230,19 @@ const _darkStyle = '[{"elementType":"geometry","stylers":[{"color":"#1b1b1d"}]},
 
 class _SpotMapState extends State<SpotMap> {
   gm.GoogleMapController? _ctrl;
+
+  /// Belal 15.12.: Ausschnitt liegt außerhalb des dale-Gebiets (München).
+  /// Dann gibt es kein "Hier schauen", sondern einen Hinweis.
+  bool _outside = false;
+
+  void _backToRegion() {
+    final r = Regions.preview;
+    setState(() {
+      _outside = false;
+      _pending = null;
+    });
+    _ctrl?.animateCamera(gm.CameraUpdate.newLatLngZoom(gm.LatLng(r.lat, r.lng), 13.5));
+  }
 
   /// Mindestens so viele belebte Spots, bevor die Heatmap erscheint.
   static const minHeatSpots = 4;
@@ -321,6 +339,13 @@ class _SpotMapState extends State<SpotMap> {
   @override
   void didUpdateWidget(covariant SpotMap old) {
     super.didUpdateWidget(old);
+    // Neue Karten im Home (z. B. nach dem Laden): Ausschnitt neu auf sie
+    // passen, sonst blieb die Karte auf der alten Gegend stehen.
+    final c = _ctrl;
+    // Nur Vorschau-Karten (ohne "Hier schauen"): die große Karte gehört dem Nutzer.
+    if (c != null && !widget.searchButton && widget.focus == null && widget.prefer.isNotEmpty && _preferKey() != _fitKey) {
+      _autoFit(c);
+    }
     final f = widget.focus;
     if (f != null && f != old.focus) {
       final s = widget.spots.where((x) => x.id == f && x.lat != null).firstOrNull;
@@ -732,7 +757,7 @@ class _SpotMapState extends State<SpotMap> {
 
   Future<void> _searchHere() async {
     final p = _pending;
-    if (p == null || _loadingArea) return;
+    if (p == null || _loadingArea || _outside) return;
     final c = ((p.northeast.latitude + p.southwest.latitude) / 2, (p.northeast.longitude + p.southwest.longitude) / 2);
     _lastCenter = c;
     final load = widget.onLoadArea;
@@ -820,6 +845,10 @@ class _SpotMapState extends State<SpotMap> {
     final last = _lastCenter;
     // Mit Knopf (große Karte, wie im Entwurf): Verschieben oder Zoomen ändert
     // nichts an Pins und Karussell. Erst "Hier schauen" lädt die neue Gegend.
+    if (widget.searchButton) {
+      final out = !Regions.covers(c.$1, c.$2);
+      if (out != _outside) setState(() => _outside = out);
+    }
     if (widget.searchButton && _bounds != null && last != null) {
       final cur = _bounds!;
       final span = (cur.northeast.latitude - cur.southwest.latitude).abs();
@@ -842,6 +871,7 @@ class _SpotMapState extends State<SpotMap> {
   /// Zoom passt sich an, was los ist (Belal 13.12.): so weit raus, dass
   /// etwa 10 Orte (zuerst die mit Leben) zu sehen sind, zwischen ~400 m und 3 km.
   void _autoFit(gm.GoogleMapController c) {
+    _fitKey = _preferKey();
     // Belal 14.12.: Karte zeigt zuerst dieselben Orte wie die Karten im Home
     // (prefer). Dann passt der Ausschnitt genau auf sie (und auf dich).
     final prefSpots = [
@@ -874,10 +904,11 @@ class _SpotMapState extends State<SpotMap> {
         w -= m;
         e += m;
       }
-      // Etwas warten, bis die Karte ihre Größe kennt.
-      Future.delayed(const Duration(milliseconds: 300), () {
-        if (mounted) c.moveCamera(gm.CameraUpdate.newLatLngBounds(gm.LatLngBounds(southwest: gm.LatLng(s, w), northeast: gm.LatLng(n, e)), 40));
-      });
+      // Belal 15.12. (Screenshot 11:11): Pins oben ragten aus der Mini-Karte,
+      // der Ort aus dem Karussell war nicht zu sehen. Ausschnitt selbst
+      // rechnen, mit Platz für die Pin-Kachel über dem Punkt, statt
+      // newLatLngBounds (rechnet auf iOS teils mit falscher Kartengröße).
+      _fitBox(c, s, n, w, e);
       return;
     }
     final ctr = widget.center ?? widget.myPosition;
@@ -899,6 +930,38 @@ class _SpotMapState extends State<SpotMap> {
     final dLng = r / (111.0 * math.cos(ctr.$1 * math.pi / 180));
     c.moveCamera(gm.CameraUpdate.newLatLngBounds(
         gm.LatLngBounds(southwest: gm.LatLng(ctr.$1 - dLat, ctr.$2 - dLng), northeast: gm.LatLng(ctr.$1 + dLat, ctr.$2 + dLng)), 24));
+  }
+
+  /// Schlüssel der Orte, auf die der Ausschnitt zuletzt gepasst wurde.
+  String _fitKey = '';
+  String _preferKey() => widget.prefer.take(8).join(',');
+
+  /// Kamera so setzen, dass der Kasten s/n/w/e samt Pin-Kacheln (ragen
+  /// ~[_h] pt über den Punkt) und Abstand zum Rand (Pins am Rand blendet
+  /// [_visible] aus) in den freien Bereich der Karte passt.
+  void _fitBox(gm.GoogleMapController c, double s, double n, double w, double e) {
+    _fitKey = _preferKey();
+    final size = _size;
+    final pad = widget.padding;
+    final viewW = size.width - pad.left - pad.right;
+    final viewH = size.height - pad.top - pad.bottom;
+    const side = 76.0, top = _h + 6, bottom = 18.0;
+    double y(double lat) {
+      final r = math.sin(lat.clamp(-85.0, 85.0) * math.pi / 180);
+      return 0.5 - math.log((1 + r) / (1 - r)) / (4 * math.pi);
+    }
+
+    double lat(double yy) => 90 - 360 * math.atan(math.exp((yy - 0.5) * 2 * math.pi)) / math.pi;
+    final dx = ((e - w) / 360).abs().clamp(1e-7, 1.0);
+    final yn = y(n), ys = y(s);
+    final dy = (ys - yn).abs().clamp(1e-7, 1.0);
+    final fitW = math.max(40.0, viewW - 2 * side), fitH = math.max(40.0, viewH - top - bottom);
+    // Weltbreite in pt bei Zoom z = 256 * 2^z.
+    final zoom = (math.log(math.min(fitW / dx, fitH / dy) / 256) / math.ln2).clamp(3.0, 16.0);
+    final scale = 256 * math.pow(2, zoom);
+    // Kasten-Mitte liegt (top - bottom) / 2 pt unter der Mitte des freien Bereichs.
+    final cy = (yn + ys) / 2 - (top - bottom) / 2 / scale;
+    c.moveCamera(gm.CameraUpdate.newCameraPosition(gm.CameraPosition(target: gm.LatLng(lat(cy), (w + e) / 2), zoom: zoom.toDouble())));
   }
 
   List<LoclSpot> _visible() {
@@ -1236,7 +1299,9 @@ class _SpotMapState extends State<SpotMap> {
         child: Center(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 180),
-            child: _pending == null
+            child: _outside
+                ? _OutsideHint(onBack: _backToRegion)
+                : _pending == null
                 ? const SizedBox.shrink()
                 : Semantics(
                     button: true,
@@ -1268,6 +1333,34 @@ class _SpotMapState extends State<SpotMap> {
       ),
     ]);
   }
+}
+
+/// "Hier ist dale noch nicht" auf der großen Karte (Belal 15.12.).
+class _OutsideHint extends StatelessWidget {
+  const _OutsideHint({required this.onBack});
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 24),
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+        decoration: BoxDecoration(
+          color: LoclColors.card,
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: const [BoxShadow(color: Color(0x26111111), blurRadius: 24, offset: Offset(0, 10))],
+        ),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Hier ist dale noch nicht.', textAlign: TextAlign.center, style: LoclType.heading.copyWith(fontSize: 19)),
+          const SizedBox(height: 6),
+          Text(
+            'Bisher nur in und um ${Regions.preview.name}. Hier laden wir nichts, bis wir starten.',
+            textAlign: TextAlign.center,
+            style: LoclType.meta.copyWith(color: LoclColors.grey, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          LoclButton(label: 'Zurück nach ${Regions.preview.name}', expand: true, height: 44, onPressed: onBack),
+        ]),
+      );
 }
 
 class _DrawnMap extends StatelessWidget {

@@ -1,6 +1,5 @@
 import '../data/analytics.dart';
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -50,6 +49,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool? _trackedQuiet;
   bool _feed = true;
   bool _tourAsked = false;
+  // Für die Tour: leere App bekommt eine eigene Fassung (Belal 15.12.).
+  bool _quietNow = false;
   HomeFilter _filter = HomeFilter.forYou;
   bool _newArea = false;
   String? _focus;
@@ -97,17 +98,24 @@ class _HomeScreenState extends State<HomeScreen> {
     _scroll.addListener(_maybeMore);
     _scroll.addListener(() {
       // Belal 14.12.: ab den Momenten ein kleiner fester Kopf (Ort + Momente).
-      final stuck = _scroll.hasClients && _scroll.offset > 260;
-      if (stuck != _stuck) setState(() => _stuck = stuck);
+      // Belal 15.12.: beim Umschalten hing es, weil jedes Mal das ganze Home
+      // neu gebaut wurde. Jetzt merkt sich das nur der Kopf selbst.
+      _stuck.value = _scroll.hasClients && _scroll.offset > 260;
     });
   }
 
-  bool _stuck = false;
+  final _stuck = ValueNotifier<bool>(false);
 
   /// Kleiner fester Kopf beim Scrollen: links der Ort, rechts kleine Momente.
+  /// Belal 15.12.: ohne eigene Momente und ohne bereits gesehene, als
+  /// wischbare Reihe. Ohne Unschärfe (die kostete beim Einblenden Bilder).
   Widget _stickyHead(String? district, double top) {
     final store = context.store;
-    final ms = [...store.moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final myId = store.me?.id;
+    final ms = [
+      for (final m in store.moments)
+        if (m.author.id != myId && !store.isSeen(m.id)) m
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final spotIds = <String>[];
     final firsts = <LoclMoment>[];
     for (final m in ms) {
@@ -115,66 +123,83 @@ class _HomeScreenState extends State<HomeScreen> {
       spotIds.add(m.spotId);
       firsts.add(m);
     }
-    final show = firsts.take(4).toList();
+    final show = firsts.take(12).toList();
+    final ids = spotIds.take(12).toList();
+    final head = RepaintBoundary(
+      child: Container(
+        color: LoclColors.cream.withValues(alpha: 0.97),
+        padding: EdgeInsets.fromLTRB(16, top + 6, 0, 8),
+        child: SizedBox(
+          height: 34,
+          child: Row(children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: show.isEmpty ? double.infinity : 150),
+              child: GestureDetector(
+                onTap: () => _scroll.animateTo(0, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const LiveDot(size: 8, gradient: true),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(district ?? 'deiner Nähe', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 17, height: 1.1)),
+                  ),
+                ]),
+              ),
+            ),
+            if (show.isNotEmpty)
+              Expanded(
+                // Wischbar wie ein Karussell, rechtsbündig solange alles passt.
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  padding: const EdgeInsets.only(left: 10, right: 12),
+                  itemCount: show.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  itemBuilder: (_, j) {
+                    // reverse: j = 0 steht rechts. Neueste links, wie in der Reihe darunter.
+                    final i = show.length - 1 - j;
+                    final m = show[i];
+                    return GestureDetector(
+                      onTap: () => LoclRoutes.moments(context, ids, start: i),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LoclColors.gradient),
+                        child: Container(
+                          padding: const EdgeInsets.all(1.5),
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: LoclColors.cream),
+                          child: ClipOval(
+                            child: m.mediaUrl != null && !m.isVideo
+                                ? NetImage(m.mediaUrl!, width: 28, height: 28, fit: BoxFit.cover, errorBuilder: (_, __, ___) => personAvatarOf(m.author, size: 28))
+                                : personAvatarOf(m.author, size: 28),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              )
+            else
+              const Spacer(),
+          ]),
+        ),
+      ),
+    );
     return Positioned(
       left: 0,
       right: 0,
       top: 0,
-      child: IgnorePointer(
-        ignoring: !_stuck,
-        child: AnimatedSlide(
-          offset: _stuck ? Offset.zero : const Offset(0, -0.3),
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          child: AnimatedOpacity(
-            opacity: _stuck ? 1 : 0,
-            duration: const Duration(milliseconds: 180),
-            child: ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                child: Container(
-                  color: LoclColors.cream.withValues(alpha: 0.82),
-                  padding: EdgeInsets.fromLTRB(16, top + 6, 12, 8),
-                  child: Row(children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => _scroll.animateTo(0, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic),
-                        child: Row(children: [
-                          const LiveDot(size: 8, gradient: true),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(district ?? 'deiner Nähe',
-                                maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 17, height: 1.1)),
-                          ),
-                        ]),
-                      ),
-                    ),
-                    for (final (i, m) in show.indexed)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: GestureDetector(
-                          onTap: () => LoclRoutes.moments(context, spotIds, start: i),
-                          child: Container(
-                            width: 34,
-                            height: 34,
-                            padding: const EdgeInsets.all(2),
-                            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LoclColors.gradient),
-                            child: Container(
-                              padding: const EdgeInsets.all(1.5),
-                              decoration: BoxDecoration(shape: BoxShape.circle, color: LoclColors.cream),
-                              child: ClipOval(
-                                child: m.mediaUrl != null && !m.isVideo
-                                    ? NetImage(m.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => personAvatarOf(m.author, size: 28))
-                                    : personAvatarOf(m.author, size: 28),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ]),
-                ),
-              ),
-            ),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: _stuck,
+        // Der Kopf wird einmal gebaut und nur noch geschoben/eingeblendet.
+        child: head,
+        builder: (_, stuck, child) => IgnorePointer(
+          ignoring: !stuck,
+          child: AnimatedSlide(
+            offset: stuck ? Offset.zero : const Offset(0, -0.3),
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: AnimatedOpacity(opacity: stuck ? 1 : 0, duration: const Duration(milliseconds: 180), child: child),
           ),
         ),
       ),
@@ -183,6 +208,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _stuck.dispose();
     _pages.dispose();
     _miniPages.dispose();
     _scroll.dispose();
@@ -304,8 +330,17 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Orte für "Was geht gerade?" mit Stufenleiter, damit es nie leer ist:
   /// 1. Orte mit Grund im Umkreis, 2. Umkreis auf 5 km, 3. beste Orte
   /// (eigene Bewertung, offen, keine Ketten) mit kleinem Plus (K4).
-  (List<LoclSpot>, String?, Set<String>) _places(LiveNow live, {Set<String> skip = const {}}) {
+  (List<LoclSpot>, String?, Set<String>) _places(LiveNow live, {Set<String> skip = const {}, bool quiet = false}) {
     double d(LoclSpot s) => s.distanceKm ?? 99;
+    // Belal 15.12. (Build 76): bei wenig Leben unter "Gerade offen und gut"
+    // nur die Top Spots der Umgebung (dieselbe Rangfolge wie in Entdecken),
+    // die gerade offen sind und zur Tageszeit passen. Keine Kneipe am
+    // Vormittag, nur weil dort ein Moment hängt, und keine Events.
+    if (quiet) {
+      final top = _quietTop10(skip, 1.6);
+      final list = top.length >= 3 ? top : _quietTop10(skip, 3.75);
+      return (list, null, {for (final s in list) s.id});
+    }
     final pool = _pool(live).where((s) => !skip.contains(s.id)).toList();
     int byRank(LoclSpot a, LoclSpot b) => live.rank(b).compareTo(live.rank(a));
     var list = pool.where((s) => live.showsUp(s) && (d(s) <= _radius || (live.friends[s.id]?.isNotEmpty ?? false))).toList()..sort(byRank);
@@ -337,6 +372,24 @@ class _HomeScreenState extends State<HomeScreen> {
       if (list.length == best.length && list.isNotEmpty) note = 'Gerade ruhig, aber diese Spots haben offen.';
     }
     return (list.take(12).toList(), note, best);
+  }
+
+  /// Top Spots je Kategorie wie in Entdecken (store.cityList, ohne neue
+  /// Google-Abfragen), dann gemischt nach Tageszeit, Wetter und "noch offen".
+  /// Draußen zählt wie in Entdecken weiter (bis 5 km mit dem Rad).
+  List<LoclSpot> _quietTop10(Set<String> skip, double km) {
+    final store = context.store;
+    final rank = <String, double>{};
+    final pool = <LoclSpot>[];
+    for (final cat in const ['cafe', 'food', 'bar', 'nightlife', 'culture', 'sport', 'outdoor']) {
+      final l = store.cityList(cat, n: 12, maxKm: cat == 'outdoor' ? (km < 5 ? 5 : km) : km);
+      for (var i = 0; i < l.length; i++) {
+        if (skip.contains(l[i].id)) continue;
+        rank.putIfAbsent(l[i].id, () => (12 - i).toDouble());
+        pool.add(l[i]);
+      }
+    }
+    return quietTopSpots(pool, store.now, max: 10, weather: store.weather, base: (s) => rank[s.id] ?? 0, allowLook: true);
   }
 
   /// Aktivitäten für "Mach mit": offen, passend zum Filter, nicht meine
@@ -477,7 +530,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     return [
       // Belal 14.12. abends: kleiner statt der großen schwarzen Karte.
-      const Padding(padding: EdgeInsets.fromLTRB(14, 14, 14, 0), child: PlanDayStrip()),
+      const Padding(padding: EdgeInsets.fromLTRB(14, 14, 14, 0), child: TourTarget(id: 'plan', child: PlanDayStrip())),
       if (shown.isNotEmpty) ...[
         _sectionTitle(title, onAll: () => LoclRoutes.events(context)),
         SizedBox(
@@ -814,7 +867,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: cards.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: EmptyCard(title: 'Gerade ruhig hier. Starte doch was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
+                    child: EmptyCard(title: 'Gerade ruhig hier. Starte was, und ihr trefft euch draußen.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
                   )
                 : PageView.builder(
                     controller: _pages,
@@ -890,6 +943,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // Leere App (wenig Momente, Aktivitäten, Leute): Home zeigt, was man
     // heute trotzdem machen kann.
     final quiet = _isQuiet(live, allActs);
+    _quietNow = quiet;
     if (quiet != _trackedQuiet && !store.loading) {
       _trackedQuiet = quiet;
       Analytics.capture('home_shown', {'quiet': quiet, 'activities': allActs.length});
@@ -898,8 +952,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final shownEvents = qEvents.take(10).toList();
     // Belal 14.12. abends: jedes Ding nur einmal. Was in "Heute los" steht,
     // kommt nicht noch mal ins Orts-Karussell.
-    final eventSpots = {for (final e in shownEvents) e.spotId};
-    final (places, note, best) = _places(live, skip: eventSpots);
+    // Belal 15.12.: im ruhigen Home stehen Events schon oben; unter "Gerade
+    // offen und gut" daher gar keine Event-Orte, nur gute offene Orte.
+    final eventSpots = quiet ? {for (final e in store.events) e.spotId} : {for (final e in shownEvents) e.spotId};
+    final (places, note, best) = _places(live, skip: eventSpots, quiet: quiet);
     // Leere Momente-Reihe und leere Aktivitäten: weitere offene Top Spots,
     // die nicht schon im Karussell stehen.
     final now = store.now;
@@ -934,7 +990,8 @@ class _HomeScreenState extends State<HomeScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted)
           Tour.maybeStart(context,
-              ready: () => mounted && _feed && !context.store.loading && (context.findAncestorStateOfType<ShellScreenState>()?.tab ?? 0) == 0);
+              ready: () => mounted && _feed && !context.store.loading && (context.findAncestorStateOfType<ShellScreenState>()?.tab ?? 0) == 0,
+              quiet: () => _quietNow);
       });
     }
     // Belal 14.12.: beim Scrollen nichts unter Uhrzeit und Akku – fester
@@ -1016,7 +1073,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
                   child: _filter == HomeFilter.forYou
-                      ? EmptyCard(title: 'Gerade ruhig hier. Starte doch was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context))
+                      ? EmptyCard(title: 'Gerade ruhig hier. Starte was, und ihr trefft euch draußen.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context))
                       : EmptyCard(title: 'Gerade nichts in diesem Filter', action: 'Alles zeigen', onAction: () => setState(() => _filter = HomeFilter.forYou)),
                 )
               else

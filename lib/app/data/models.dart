@@ -330,7 +330,20 @@ const junkTypes = {
   'fast_food_restaurant', 'meal_takeaway', 'meal_delivery', 'hamburger_restaurant_chain', 'gas_station', 'supermarket',
   'grocery_store', 'convenience_store', 'discount_store', 'department_store', 'shopping_mall', 'drugstore', 'pharmacy',
   'liquor_store', 'food_store', 'kiosk', 'atm', 'bank', 'parking', 'car_wash',
+  // Belal 15.12.: keine Unterkünfte, Heime, Praxen, Ämter.
+  'lodging', 'hotel', 'hostel', 'motel', 'guest_house', 'bed_and_breakfast', 'extended_stay_hotel', 'inn', 'resort_hotel',
+  'apartment_building', 'apartment_complex', 'condominium_complex', 'housing_complex', 'dormitory', 'homeless_shelter',
+  'social_services_organization', 'hospital', 'doctor', 'dentist', 'medical_clinic', 'medical_center', 'physiotherapist',
+  'police', 'local_government_office', 'city_hall', 'courthouse', 'post_office', 'insurance_agency', 'real_estate_agency',
+  'lawyer', 'storage', 'funeral_home', 'cemetery',
 };
+
+/// Google-Typbezeichnungen (deutsch), die nie auftauchen sollen, auch wenn
+/// der Typ selbst unbekannt ist (z. B. "Unterkunftsheim für Männer").
+final junkLabels = RegExp(
+    r'unterkunft|obdach|wohnheim|\bheim\b|heim für|pflege|senioren|\bhotel\b|\bhostel\b|pension\b|ferienwohnung|apartment|wohnanlage|'
+    r'sozial|beratung|praxis|arzt|ärzt|klinik|krankenhaus|behörde|\bamt\b|polizei|versicherung|immobilien|anwalt|bestattung|friedhof',
+    caseSensitive: false);
 
 /// Bekannte Ketten (Name beginnt damit oder enthält es als Wort).
 final chainNames = RegExp(
@@ -361,6 +374,9 @@ class LoclSpot {
     if (hidden || info?.closed == true) return true;
     final t = info?.type ?? '';
     if (junkTypes.contains(t)) return true;
+    // Belal 15.12.: "Unterkunftsheim für Männer" stand in "Gerade offen und
+    // gut". Unterkünfte, Heime, Soziales, Praxen, Ämter nie zeigen.
+    if (junkLabels.hasMatch(info?.typeLabel ?? '')) return true;
     return chainNames.hasMatch(info?.name ?? '');
   }
 

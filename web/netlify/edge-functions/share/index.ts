@@ -133,7 +133,7 @@ function meetupBody(id: string, m: Meetup) {
 const goneBody = `
 <div class="acard c-mint" style="text-align:center">
   <div class="quote">Diese Aktivität ist schon vorbei.</div>
-  <p class="muted" style="margin-top:10px">In dale findest du, was gerade in deiner Nähe los ist.</p>
+  <p class="muted" style="margin-top:10px">Mit dale findest du online, was in deiner Nähe los ist, und erlebst es offline.</p>
 </div>${actions}`;
 
 export default async (req: Request, _ctx: Context) => {
@@ -182,7 +182,7 @@ document.getElementById("get").addEventListener("click", function (e) {
   <p class="muted" style="margin-top:10px">Seht, wo was los ist und wo ihr gerade seid, und macht spontan was zusammen aus.</p>
 </div>${invite ? inviteActions : actions}`;
     return new Response(
-      page({ url: url.href, title: invite ? `@${name} lädt dich zu dale ein` : `@${name} auf dale`, description: "Seht, wo was los ist, und macht spontan was zusammen aus.", image: ogDefault, body }),
+      page({ url: url.href, title: invite ? `@${name} lädt dich zu dale ein` : `@${name} auf dale`, description: "dale zeigt dir, was um dich herum los ist, und bringt dich mit Leuten zusammen, um es gemeinsam zu erleben.", image: ogDefault, body }),
       { headers: { ...headers, "Cache-Control": "private, max-age=0" } },
     );
   }

@@ -166,23 +166,45 @@ int? _typicalMinutesLeft(LoclSpot s, DateTime now) {
 /// Offen und bleibt es noch mindestens [minutes] Minuten.
 bool openFor(LoclSpot s, DateTime now, {int minutes = 60}) => (openMinutesLeft(s, now) ?? 0) >= minutes;
 
+/// Nur gute Orte (Belal 15.12.: "wie die Top Spots bei Entdecken, gute
+/// Locations mit hohen Bewertungen"). Mindestens 4,3 Sterne bei 100
+/// Stimmen, dazu ein Bayes-Mittel ab 4,2, damit 4,3 bei 100 Stimmen nicht
+/// reicht, 4,5 bei 500 aber schon. Die Sterne kommen live aus der
+/// Karten-Abfrage, die Home ohnehin macht (keine Extra-Kosten, nichts
+/// gespeichert); bei OSM-Orten aus unserer eigenen Schätzung "fame"
+/// (fame 0 fällt raus). Sonstiges ("other") nie.
+bool isGoodPlace(LoclSpot s) {
+  if (s.category == 'other') return false;
+  final r = s.info?.rating;
+  final v = s.info?.ratingCount ?? 0;
+  if (r == null || r < 4.3 || v < 100) return false;
+  return (v * r + 150 * 4.0) / (v + 150) >= 4.2;
+}
+
 /// Top Spots bei wenig Leben: aus jeder Kategorie die 1–2 besten
 /// (destinationScore), nur was noch mindestens eine Stunde offen hat.
 /// Kategorien, die zur Tageszeit passen, bekommen 2 Plätze und stehen vorne,
 /// die anderen einen; danach füllen weitere offene Orte auf. Was bald
 /// schließt (unter 2 Std.), rutscht nach hinten.
-List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now, {int max = 10, Set<String> skip = const {}, Weather? weather}) {
+///
+/// [base] ersetzt die eigene Güte (destinationScore), z. B. durch den Rang
+/// aus den Top Spots in Entdecken. [allowLook]: auch Parks/Plätze, die sonst
+/// Leben brauchen (bei den Top Spots sind das nur große, bekannte).
+List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now,
+    {int max = 10, Set<String> skip = const {}, Weather? weather, double Function(LoclSpot)? base, bool allowLook = false}) {
   final slot = daySlot(now);
   // Tageszeit und Wetter zusammen (Belal 14.12.: nicht nur Zeit, auch Wetter).
   double fit(LoclSpot s) => slotWeight(s, slot) + weatherWeight(s, weather);
   double score(LoclSpot s) {
     final left = openMinutesLeft(s, now) ?? 0;
-    return destinationScore(s) + fit(s) * 2 - (left < 120 ? 3 : 0);
+    return (base ?? destinationScore)(s) + fit(s) * 2 - (left < 120 ? 3 : 0);
   }
 
   final byKind = <String, List<LoclSpot>>{};
+  final seen = <String>{};
   for (final s in pool) {
-    if (skip.contains(s.id) || !s.hasName || s.isJunk || s.isVenue || s.needsLife) continue;
+    if (!seen.add(s.id)) continue;
+    if (skip.contains(s.id) || !s.hasName || s.isJunk || s.isVenue || (s.needsLife && !allowLook) || !isGoodPlace(s)) continue;
     if (!openFor(s, now)) continue;
     final k = quietKind(s);
     if (!quietKinds.contains(k)) continue;

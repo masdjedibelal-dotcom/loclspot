@@ -146,7 +146,7 @@ class _StarterScreenState extends State<StarterScreen> {
             const SizedBox(height: 10),
             Text('Mach gleich mit', style: LoclType.title),
             const SizedBox(height: 8),
-            Text('Das passt zu dir. Ein Tipp reicht, du kannst jederzeit wieder absagen.',
+            Text('Das passt zu dir. Ein Tipp reicht, den Rest erlebst du draußen. Absagen geht jederzeit.',
                 style: LoclType.text.copyWith(color: LoclColors.grey)),
             const SizedBox(height: 16),
             Expanded(

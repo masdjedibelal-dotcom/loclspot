@@ -145,4 +145,35 @@ void main() {
     expect(ev.any((t) => t.startsWith('Tapas') || t.startsWith('Pho') || t.startsWith('Kneipen')), isTrue);
     expect(ev, isNot(contains('Frühstück vor der Arbeit')));
   });
+
+  test('Belal 15.12.: nur gut bewertete Orte, keine Unterkünfte', () {
+    final noon = DateTime(2026, 12, 14, 12);
+    final late = DateTime(2026, 12, 15, 1);
+    final good = spot('g', 'italian_restaurant', rating: 4.6, count: 900, closes: late);
+    final few = spot('few', 'restaurant', rating: 4.8, count: 40, closes: late);
+    final meh = spot('meh', 'restaurant', rating: 4.1, count: 3000, closes: late);
+    final picks = quietTopSpots([good, few, meh], noon).map((s) => s.id);
+    expect(picks, ['g']);
+    expect(isGoodPlace(spot('x', 'cafe', rating: 4.3, count: 100)), isFalse); // Bayes unter 4,2
+    expect(isGoodPlace(spot('y', 'cafe', rating: 4.5, count: 500)), isTrue);
+    final shelter = LoclSpot(
+        id: 's', placeId: 'p_s', category: 'other', lat: 48.1, lng: 11.5,
+        info: const PlaceInfo(name: 'Haus', typeLabel: 'Unterkunftsheim für Männer', rating: 4.7, ratingCount: 200));
+    expect(shelter.isJunk, isTrue);
+    final hotelBar = LoclSpot(
+        id: 'h', placeId: 'p_h', category: 'bar', lat: 48.1, lng: 11.5,
+        info: const PlaceInfo(name: 'Bar im Hotel', typeLabel: 'Hotelbar', rating: 4.7, ratingCount: 200));
+    expect(hotelBar.isJunk, isFalse);
+  });
+
+  test('Belal 15.12.: vormittags Top-Café vor Kneipe, Rang aus den Top Spots', () {
+    final am = DateTime(2026, 12, 15, 11, 15);
+    final pub = spot('pub', 'pub', closes: DateTime(2026, 12, 16, 1));
+    final cafe1 = spot('c1', 'cafe', closes: DateTime(2026, 12, 15, 18));
+    final cafe2 = spot('c2', 'cafe', closes: DateTime(2026, 12, 15, 18));
+    final rank = {'c1': 12.0, 'c2': 11.0, 'pub': 12.0};
+    final picks = quietTopSpots([pub, cafe1, cafe2], am, base: (s) => rank[s.id] ?? 0).map((s) => s.id).toList();
+    expect(picks.first, 'c1');
+    expect(picks.indexOf('pub'), greaterThan(picks.indexOf('c1')));
+  });
 }
