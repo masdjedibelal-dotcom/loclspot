@@ -1,12 +1,12 @@
 name: OSM München laden
 
-# Lädt die OpenStreetMap-Orte für München (Overpass) und legt sie als
+# Lädt die OpenStreetMap-Orte für München (Geofabrik-Auszug, osmium) und legt sie als
 # tool/osm/munich_pois.json in den Branch. Nur für Analyse/Abgleich.
 on:
   workflow_dispatch:
   push:
     branches: [claude/project-thread-9te9d2]
-    paths: [tool/osm/munich_query.overpassql, .github/workflows/osm-munich.yml]
+    paths: [tool/osm/extract.py, .github/workflows/osm-munich.yml]
 
 permissions:
   contents: write
@@ -14,32 +14,17 @@ permissions:
 jobs:
   fetch:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
-      - name: Overpass abfragen
+      - name: Geofabrik Oberbayern laden und München ausschneiden
         run: |
-          ok=""
-          for url in https://overpass-api.de/api/interpreter https://overpass.kumi.systems/api/interpreter https://overpass.private.coffee/api/interpreter; do
-            code=$(curl -s -m 300 -w "%{http_code}" --data-urlencode data@tool/osm/munich_query.overpassql "$url" -o raw.json || echo 000)
-            echo "$url -> $code"; head -c 300 raw.json; echo
-            if [ "$code" = "200" ] && grep -q '"elements"' raw.json; then ok=1; break; fi
-            sleep 20
-          done
-          [ -n "$ok" ]
-          python3 - <<'PY'
-          import json
-          d = json.load(open('raw.json'))
-          out = []
-          for e in d['elements']:
-              t = e.get('tags', {})
-              lat = e.get('lat') or e.get('center', {}).get('lat')
-              lon = e.get('lon') or e.get('center', {}).get('lon')
-              if lat is None: continue
-              out.append({'id': f"{e['type'][0]}{e['id']}", 'lat': round(lat, 6), 'lng': round(lon, 6), 'tags': t})
-          json.dump(out, open('tool/osm/munich_pois.json', 'w'), ensure_ascii=False, separators=(',', ':'))
-          print(len(out), 'Orte')
-          PY
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          curl -sfL -o obb.osm.pbf https://download.geofabrik.de/europe/germany/bayern/oberbayern-latest.osm.pbf
+          osmium extract -b 11.360,48.061,11.723,48.248 obb.osm.pbf -o muc.osm.pbf
+          osmium tags-filter muc.osm.pbf nwr/amenity nwr/tourism nwr/leisure nwr/shop=bakery,coffee nwr/sport=climbing,bouldering -o poi.osm.pbf
+          osmium export poi.osm.pbf -f geojsonseq --add-unique-id=type_id -o muc.geojsonseq
+          python3 tool/osm/extract.py muc.geojsonseq tool/osm/munich_pois.json
       - name: Ergebnis in den Branch legen
         run: |
           git config user.name "github-actions"
