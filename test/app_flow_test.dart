@@ -1,6 +1,7 @@
 import 'package:mingalive/design/locl_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mingalive/app/widgets/today_parts.dart';
 import 'package:mingalive/app/data/locl_store.dart';
 import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
@@ -86,29 +87,24 @@ void main() {
     }
   });
 
-  testWidgets('Dunkelmodus: "Mehr sehen" am Ende der Orts-Reihe ohne helle Fläche', (tester) async {
+  testWidgets('Dunkelmodus: Home mit hochgezogenem Blatt ohne helle Fläche', (tester) async {
     await phone(tester);
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearAllTestValues);
     LoclTheme.dark.value = true;
     addTearDown(() => LoclTheme.dark.value = false);
     final s = makeStore(uid: 'u1');
-    // Mehr als 5 Orte, damit die letzte Kachel "Mehr sehen" erscheint.
+    // Mehrere Orte, damit das Blatt eine Liste zeigt.
     for (var i = 4; i <= 10; i++) {
       api.spots.add(LoclSpot(id: 's$i', placeId: 'p$i', category: 'cafe', lat: 48.1370 + i / 2000, lng: 11.5750 + i / 2000));
       api.names['p$i'] = 'Café Nummer $i';
     }
     await tester.pumpWidget(LoclApp(store: s, skipIntro: true));
     await settle(tester);
-    // Bei wenig Leben stehen Plan mir den Tag und Events über den Orten.
-    if (find.text('Gerade offen und gut').evaluate().isNotEmpty || find.byType(PlaceCard).evaluate().isEmpty) {
-      await tester.scrollUntilVisible(find.text('Gerade offen und gut'), 300, scrollable: find.byType(Scrollable).first);
-      await tester.drag(find.byType(Scrollable).first, const Offset(0, -320));
-    }
+    // Blatt hochziehen: die ganze Liste ist zu sehen.
+    await tester.tap(find.textContaining('Heute in'));
     await settle(tester);
-    await swipeCarouselsToEnd(tester);
-    await settle(tester);
-    expect(find.text('Mehr sehen'), findsOneWidget);
+    expect(find.byType(TodayCard), findsWidgets);
     expect(await _whiteSurfaces(tester), isEmpty);
   });
 
@@ -123,15 +119,18 @@ void main() {
     }
   });
 
-  testWidgets('Eigener Moment steht vorne als "Dein Moment" und öffnet sich', (tester) async {
-    store = makeStore(uid: 'u2'); // u2 = Lena, Autorin von m1
+  testWidgets('Moment steht als Foto auf der Karte im Blatt und öffnet sich', (tester) async {
+    store = makeStore(uid: 'u1');
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    expect(find.bySemanticsLabel('Dein Moment ansehen'), findsOneWidget);
-    expect(find.text('Dein Moment'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.bySemanticsLabel('Dein Moment ansehen'));
+    // Keine eigene Momente-Reihe mehr.
+    expect(find.text('Dein Moment'), findsNothing);
+    await tester.tap(find.textContaining('Heute in'));
+    await settle(tester);
+    // Das Foto mit dem Schild "Moment" öffnet den Moment.
+    expect(find.text('Moment'), findsOneWidget);
+    await tester.tap(find.text('Moment'));
     await settle(tester);
     expect(find.text('Sonne!'), findsWidgets);
     expect(tester.takeException(), isNull);
