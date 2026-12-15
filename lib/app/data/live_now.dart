@@ -226,16 +226,30 @@ class LiveNow {
     };
     if (fresh.length >= 2) return true;
     final before = store.liveBefore(spotId);
-    return before != null && (store.live[spotId] ?? 0) - before >= 2;
+    return before != null && store.realLive(spotId) - before >= 2;
+  }
+
+  /// Wird gerade beliebter (Belal 15.12. abends: "lebende Effekte gerne mit
+  /// Orten, die steigen"). Nur echte Leute: mind. 2 da und entweder
+  /// [growing] oder in den letzten 30 Min. mind. 2 Check-ins und doppelt so
+  /// viele wie im Schnitt der 90 Min. davor (Server, ohne dale-Team).
+  bool trending(String spotId) {
+    if (present(spotId) < 2) return false;
+    if (growing(spotId)) return true;
+    final t = store.liveTrend[spotId];
+    if (t == null) return false;
+    final (recent, earlier) = t;
+    return recent >= 2 && recent * 3 > earlier * 2;
   }
 
   int present(String spotId) {
     final now = store.now;
     final recent = <String>{
       for (final m in store.momentsBySpot[spotId] ?? const <LoclMoment>[])
-        if (now.difference(m.createdAt).inMinutes < 120) m.author.id,
+        if (now.difference(m.createdAt).inMinutes < 120 && !m.author.isDemo) m.author.id,
     };
-    final checkins = store.live[spotId] ?? 0;
+    // Ohne dale-Team (Belal 15.12.): die Zahl zeigt nur echte Leute.
+    final checkins = store.realLive(spotId);
     // Check-ins kennen wir nur als Zahl: die größere Zahl ist die ehrliche Untergrenze.
     return checkins > recent.length ? checkins : recent.length;
   }
@@ -415,6 +429,9 @@ class LiveNow {
             title: focus[s.id],
             live: showsUp(s),
             acts: openActs(s.id),
+            trending: trending(s.id),
+            moments: momentsToday(s.id),
+            joins: _meetups(s.id).fold(0, (n, m) => n + m.joiners.length),
             // Belal 14.12.: "Beliebt" nur als kleine Pille, nie an einer Foto-Kachel.
             line: pinLine(s) ?? (_tip(s) && photo[s.id] == null ? 'Beliebt' : null),
             tip: !showsUp(s) && _tip(s),
