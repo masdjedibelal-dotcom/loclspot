@@ -404,6 +404,10 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       onLoadArea: (south, west, north, east) {
         _newArea = true;
+        // Mitte des gesuchten Bereichs: daran füllt das Blatt auf 8 Orte auf
+        // (PR 76). Mit "In diesem Bereich suchen" (PR 75) meldet die Karte
+        // die neue Gegend nur hier, nicht über onAreaChanged.
+        _area = ((south + north) / 2, (west + east) / 2);
         return store.loadBox(south, west, north, east);
       },
       onVisible: (v) {
