@@ -259,7 +259,7 @@ void main() {
           if (f.evaluate().isNotEmpty) await _tap(f, 'Interesse $i');
         }
         await _shot('02b-interessen-gewaehlt', settleMs: 500);
-        await _tap(find.text('Weiter'), 'Interessen Weiter');
+        await _tap(find.textContaining(RegExp(r'^Weiter')), 'Interessen Weiter');
         await _wait(3000);
       }
       if (find.text('Mach gleich mit').evaluate().isNotEmpty) {
