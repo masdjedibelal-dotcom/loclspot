@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
+import '../data/spot_page_cache.dart';
 import '../data/start_areas.dart';
 import 'cards.dart';
 import 'common.dart';
@@ -419,7 +420,10 @@ class PlaceCard extends StatelessWidget {
     ].take(2).join(' · ');
     return SizedBox(
       width: width,
-      child: SoftCard(
+      // Paket 1: beim Berühren schon die Spot-Seite vorladen (nur Supabase).
+      child: Listener(
+       onPointerDown: event == null ? (_) => SpotPageCache.warm(context.store, spot) : null,
+       child: SoftCard(
         padding: const EdgeInsets.all(12),
         radius: 18,
         onTap: onTap,
@@ -541,6 +545,7 @@ class PlaceCard extends StatelessWidget {
             ),
           ]),
         ),
+      ),
       ),
     );
   }

@@ -7,6 +7,7 @@ import '../../design/locl_design.dart';
 import '../data/here.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
+import '../data/spot_page_cache.dart';
 import '../routes.dart';
 import '../widgets/spot_map.dart' show categoryIcon;
 import '../widgets/invite.dart';
@@ -43,6 +44,12 @@ class _SpotScreenState extends State<SpotScreen> {
   @override
   void initState() {
     super.initState();
+    // Paket 1: Schon gemerkte Daten (letzte 2 Min.) sofort zeigen.
+    final known = SpotPageCache.peek(widget.spot.id);
+    if (known != null) {
+      _apply(known);
+      _loading = false;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _start());
     _scroll.addListener(() {
       // Ab hier liegt der große Titel unter der Leiste: kompakte Leiste mit Namen zeigen.
@@ -72,29 +79,32 @@ class _SpotScreenState extends State<SpotScreen> {
   /// Belal 14.12.: beim Nachladen Platzhalter statt kurz leerer Abschnitte.
   bool _loading = true;
 
+  void _apply(SpotPageData d) {
+    _visits = d.visits;
+    _moments = d.moments;
+    _events = d.events;
+    _live = d.stats.$1;
+    _coming = d.stats.$2;
+    _plans = d.plans;
+  }
+
+  bool _fresh = false;
+
   Future<void> _load() async {
     final store = context.store;
     final s = widget.spot;
     final results = await Future.wait<Object?>([
       store.loadFullInfo(s),
       store.ensureCovers([s]),
-      store.momentsForSpot(s.id).catchError((_) => <LoclMoment>[]),
-      store.api.eventsForSpot(s.id).catchError((_) => <LoclEvent>[]),
-      store.api.visitsForSpot(s.id, store.following).catchError((_) => <SpotVisit>[]),
-      store.api.spotStats(s.id).catchError((_) => (0, 0)),
-      store.signedIn ? store.api.plansForSpot(s.id).catchError((_) => <(LoclPerson, DateTime)>[]) : Future.value(<(LoclPerson, DateTime)>[]),
+      SpotPageCache.load(store, s, fresh: _fresh),
     ]);
+    if (!mounted) return;
+    await afterRouteTransition(context);
     if (!mounted) return;
     setState(() {
       _loading = false;
-      _visits = results[4] as List<SpotVisit>;
       _full = results[0] as PlaceInfo?;
-      _moments = results[2] as List<LoclMoment>;
-      _events = results[3] as List<LoclEvent>;
-      final stats = results[5] as (int, int);
-      _live = stats.$1;
-      _coming = stats.$2;
-      _plans = results[6] as List<(LoclPerson, DateTime)>;
+      _apply(results[2] as SpotPageData);
     });
   }
 
@@ -193,6 +203,7 @@ class _SpotScreenState extends State<SpotScreen> {
     if (!mounted) return;
     try {
       await context.store.checkInHere(widget.spot);
+      SpotPageCache.forget(widget.spot.id);
       if (!mounted) return;
       setState(() { _checkedIn = true; _live += 1; });
       HapticFeedback.mediumImpact();
@@ -222,8 +233,12 @@ class _SpotScreenState extends State<SpotScreen> {
     ];
     // Belal 14.12. (Build 72): solange die Seite lädt, schon die Momente zeigen,
     // die die App von diesem Ort kennt (Home/Karte), statt Kacheln, die wieder verschwinden.
-    final moments = [...(_loading ? (store.momentsBySpot[s.id] ?? const <LoclMoment>[]) : _moments)]
-      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    // Paket 1: Gemerkte Liste plus was der Store neu kennt (z. B. eigener Moment).
+    final moments = <LoclMoment>[];
+    for (final m in [..._moments, ...(store.momentsBySpot[s.id] ?? const <LoclMoment>[])]) {
+      if (!moments.any((x) => x.id == m.id)) moments.add(m);
+    }
+    moments.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     // Wer ist hier: Freunde zuerst, dann wer in den letzten 2 Std. hier gepostet hat.
     final now = store.now;
     final friends = live.friends[s.id] ?? const <LoclPerson>[];
@@ -264,7 +279,13 @@ class _SpotScreenState extends State<SpotScreen> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-          child: Wrap(spacing: 8, runSpacing: 8, children: [
+          // Paket 1: eine Zeile, die seitlich wischt. Vorher sprang die Seite,
+          // wenn "Offen" zu "offen bis 18 Uhr" wurde und in die 2. Zeile rutschte.
+          child: SingleChildScrollView(
+           scrollDirection: Axis.horizontal,
+           clipBehavior: Clip.none,
+           child: Row(children: [
+            for (final w in <Widget>[
             chip(categoryIcon(s.category), s.categoryLabel, color: fg),
             if (facts.length > 1)
               chip((s.distanceKm ?? 99) < 3 ? DaleIcons.walk : DaleIcons.near,
@@ -281,7 +302,8 @@ class _SpotScreenState extends State<SpotScreen> {
                 ]),
               ),
             if (crowd != null) chip(DaleIcons.crowd, crowd, color: const Color(0xFFB4501E)),
-          ]),
+            ]) Padding(padding: const EdgeInsets.only(right: 8), child: w),
+          ])),
         ),
         // Belal 14.12.: Leute hier wie auf der Aktivitätsseite: Bild + Name.
         DetailGrow(
@@ -332,6 +354,7 @@ class _SpotScreenState extends State<SpotScreen> {
                   _failed = false;
                   _loading = true;
                 });
+                _fresh = true;
                 _start();
               }),
             ],
