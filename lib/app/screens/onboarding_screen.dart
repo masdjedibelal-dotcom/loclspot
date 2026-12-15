@@ -21,49 +21,66 @@ class _InterestsScreenState extends State<InterestsScreen> {
     _selected = {...context.store.interests};
   }
 
+  /// Belal 15.12.: Zähler steckt im Knopf ("Weiter · 7 gewählt"), statt
+  /// allein darüber zu schweben. Unter drei sagt der Knopf, was fehlt.
+  String get _buttonLabel {
+    final n = _selected.length;
+    if (n >= 3) return 'Weiter · $n gewählt';
+    if (n == 0) return 'Wähl mindestens drei';
+    return 'Noch ${3 - n} wählen';
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
+    final bg = Theme.of(context).scaffoldBackgroundColor;
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              if (widget.onBack != null)
-                RoundIconButton(icon: Icons.arrow_back_ios_new_rounded, label: 'Zurück', onPressed: widget.onBack),
-              const SizedBox(width: 12),
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: 0.5, minHeight: 8,
-                    backgroundColor: LoclColors.lilac, color: LoclColors.pink,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                if (widget.onBack != null)
+                  RoundIconButton(icon: Icons.arrow_back_ios_new_rounded, label: 'Zurück', onPressed: widget.onBack),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(4),
+                    child: LinearProgressIndicator(
+                      value: 0.5, minHeight: 8,
+                      backgroundColor: LoclColors.lilac, color: LoclColors.pink,
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 12),
-              Text('1 von 2', style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
+                const SizedBox(width: 12),
+                Text('1 von 2', style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
+              ]),
+              const SizedBox(height: 18),
+              Text('Worauf hast du Lust?', style: LoclType.title),
+              const SizedBox(height: 10),
+              Text('Wähl mindestens drei. Dann findest du hier, was dazu um dich los ist, und erlebst es draußen.',
+                  style: LoclType.text.copyWith(color: LoclColors.grey)),
             ]),
-            const SizedBox(height: 18),
-            Text('Worauf hast du Lust?', style: LoclType.title),
-            const SizedBox(height: 10),
-            Text('Wähl mindestens drei. Dann findest du hier, was dazu um dich los ist, und erlebst es draußen.',
-                style: LoclType.text.copyWith(color: LoclColors.grey)),
-            const SizedBox(height: 18),
-            Expanded(
+          ),
+          const SizedBox(height: 8),
+          // Liste läuft weich unter den festen Knopf aus (kein harter Schnitt).
+          Expanded(
+            child: ScrollFade(
+              color: bg,
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(vertical: 4),
+                padding: const EdgeInsets.fromLTRB(24, 10, 24, 36),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   for (final (group, items) in loclInterestGroups) ...[
                     Padding(
                       padding: const EdgeInsets.only(top: 6, bottom: 10),
                       child: Text(group, style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.grey)),
                     ),
+                    // Belal 15.12.: gewählte Pillen gerade, nicht schräg (wirkte unruhig).
                     Wrap(spacing: 10, runSpacing: 10, children: [
                       for (final (name, color) in items)
                         LoclChip(
-                          label: name, color: color, height: 44, tilt: true,
+                          label: name, color: color, height: 44,
                           selected: _selected.contains(name),
                           onTap: () => setState(() => _selected.contains(name) ? _selected.remove(name) : _selected.add(name)),
                         ),
@@ -73,11 +90,11 @@ class _InterestsScreenState extends State<InterestsScreen> {
                 ]),
               ),
             ),
-            const SizedBox(height: 10),
-            Center(child: Text('${_selected.length} ausgewählt', style: LoclType.meta.copyWith(fontSize: 14))),
-            const SizedBox(height: 10),
-            LoclButton(
-              label: 'Weiter', expand: true,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: LoclButton(
+              label: _buttonLabel, expand: true,
               onPressed: _selected.length < 3
                   ? null
                   : () {
@@ -85,8 +102,8 @@ class _InterestsScreenState extends State<InterestsScreen> {
                       widget.onDone();
                     },
             ),
-          ]),
-        ),
+          ),
+        ]),
       ),
     );
   }

@@ -42,6 +42,8 @@ class LoclApp extends StatelessWidget {
           return MaterialApp(
         title: 'dale',
         debugShowCheckedModeBanner: false,
+        scaffoldMessengerKey: loclMessengerKey,
+        navigatorObservers: [_snackObserver],
         theme: LoclTheme.light(),
         locale: const Locale('de'),
         supportedLocales: const [Locale('de'), Locale('en')],
@@ -59,6 +61,7 @@ class LoclApp extends StatelessWidget {
 }
 
 bool _lastDark = _startDark;
+final _snackObserver = SnackOnRouteChange();
 
 void _rebuildAll(BuildContext context) {
   void mark(Element e) {
@@ -159,7 +162,8 @@ class _GateState extends State<_Gate> {
       listenable: store,
       builder: (context, _) {
         _checkSplash(store);
-        return AnimatedSwitcher(
+        return _ClearSnackOnSwitch(
+          child: AnimatedSwitcher(
       duration: const Duration(milliseconds: 280),
       child: _step != _Step.loading && store.signedIn && (store.age == AgeStatus.needed || store.age == AgeStatus.minor)
           ? const AgeScreen(key: ValueKey('age'))
@@ -209,10 +213,33 @@ class _GateState extends State<_Gate> {
             ),
           ]),
       },
+        ),
         );
       },
     );
   }
+}
+
+/// Einstiegs-Schritte (Nutzername, Interessen, Start …) sind keine Routen:
+/// beim Wechsel des Schritts Toasts ebenfalls wegräumen (Belal 15.12.).
+class _ClearSnackOnSwitch extends StatefulWidget {
+  const _ClearSnackOnSwitch({required this.child});
+  final AnimatedSwitcher child;
+  @override
+  State<_ClearSnackOnSwitch> createState() => _ClearSnackOnSwitchState();
+}
+
+class _ClearSnackOnSwitchState extends State<_ClearSnackOnSwitch> {
+  @override
+  void didUpdateWidget(_ClearSnackOnSwitch old) {
+    super.didUpdateWidget(old);
+    if (old.child.child?.key != widget.child.child?.key) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => clearLoclSnack());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Ladebildschirm beim ersten Laden nach dem Start: Logo, wechselnde
