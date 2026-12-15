@@ -867,7 +867,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: cards.isEmpty
                 ? Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: EmptyCard(title: 'Gerade ruhig hier. Starte doch was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
+                    child: EmptyCard(title: 'Gerade ruhig hier. Starte was, und ihr trefft euch draußen.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context)),
                   )
                 : PageView.builder(
                     controller: _pages,
@@ -1073,7 +1073,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
                   child: _filter == HomeFilter.forYou
-                      ? EmptyCard(title: 'Gerade ruhig hier. Starte doch was.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context))
+                      ? EmptyCard(title: 'Gerade ruhig hier. Starte was, und ihr trefft euch draußen.', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context))
                       : EmptyCard(title: 'Gerade nichts in diesem Filter', action: 'Alles zeigen', onAction: () => setState(() => _filter = HomeFilter.forYou)),
                 )
               else

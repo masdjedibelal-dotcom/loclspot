@@ -82,7 +82,7 @@ class Tour {
 
   /// Volle App: Karte, Posten, Entdecken, Community.
   static const steps = [
-    TourStep('map', 'Sieh, was um dich los ist', 'Auf der Karte siehst du, wo gerade was los ist und was offen hat.', preview: 'map', pill: true),
+    TourStep('map', 'Finde, was um dich los ist', 'Auf der Karte siehst du, wo gerade was los ist und was offen hat.', preview: 'map', pill: true),
     TourStep('post', 'Zeig, was los ist', 'Ein Foto von da, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.', preview: 'post'),
     _discover,
     _community,
@@ -108,7 +108,7 @@ class Tour {
   ];
 
   static const _discover = TourStep('tabs', 'Entdecken', 'Top Spots, Events und „Plan mir den Tag“, wenn du nicht weißt, wohin.', preview: 'discover', slot: 1, slots: 5);
-  static const _community = TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine.', preview: 'community', slot: 3, slots: 5);
+  static const _community = TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine, und dann trefft ihr euch draußen.', preview: 'community', slot: 3, slots: 5);
   static const _quietCommunity = TourStep('tabs', 'Community', 'Gruppen von dale zu dem, was du magst. Starte dort eine Aktivität, und andere machen mit.', preview: 'community', slot: 3, slots: 5);
 
   static Rect? _rectOf(TourStep s) {

@@ -18,7 +18,7 @@ for (const s of screens) {
     ? `<div class="isl"></div><img class="shot" src="${uri(rawPath)}">`
     : `<div class="ph">Simulator-Bild folgt<br><span style="font-weight:600;font-size:40px">${s.hint}</span></div>`;
   const html = tpl.replaceAll('FONTS', uri(path.join(repo, 'web/public/fonts')))
-    .replace('SHOT', shot).replace('BG', s.bg).replace('TITLE', s.title).replace('SUB', s.sub)
+    .replace('SHOT', shot).replace('BG', s.bg).replace('TITLE', s.title).replace('<p>SUB</p>', s.sub ? `<p>${s.sub}</p>` : '')
     .replace('KICK', s.kicker ? `<div class="kick"><img src="${uri(path.join(repo, 'web/public/img/dale-glyph-beere.svg'))}">dale</div>` : '')
     .replace('ICON', s.kicker ? '' : `<img class="ic" src="${uri(path.join(repo, 'web/public/icons', s.icon + '.svg'))}">`);
   const tmp = path.join(base, s.id + '.html'); fs.writeFileSync(tmp, html);

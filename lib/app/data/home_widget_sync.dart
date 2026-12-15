@@ -32,7 +32,7 @@ class HomeWidgetSync {
           ? (friendsOut == 1 ? '1 Freund gerade unterwegs' : '$friendsOut Freunde gerade unterwegs')
           : (live > 0 || store.moments.isNotEmpty)
               ? 'Um dich ist gerade was los'
-              : 'Schau, was um dich los ist';
+              : 'Finde, was um dich los ist';
       String signal(LoclSpot s) {
         final l = store.live[s.id] ?? 0;
         final m = store.momentsBySpot[s.id]?.length ?? 0;

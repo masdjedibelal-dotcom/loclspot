@@ -33,15 +33,15 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Semantics(
                 header: true,
-                label: 'Einfach wieder was erleben.',
+                label: 'Online finden. Offline erleben.',
                 excludeSemantics: true,
                 child: Text.rich(TextSpan(style: LoclType.hero, children: const [
-                  TextSpan(text: 'Einfach wieder\n'),
+                  TextSpan(text: 'Online finden.\n'),
                   WidgetSpan(alignment: PlaceholderAlignment.baseline, baseline: TextBaseline.alphabetic, child: _PopWord()),
                 ])),
               ),
               const SizedBox(height: 12),
-              Text('Sieh, was um dich los ist. Mach mit oder starte was, mit Freunden oder neuen Leuten.',
+              Text('dale zeigt dir, was um dich herum los ist, und bringt dich mit Leuten zusammen, um es gemeinsam zu erleben.',
                   style: LoclType.text.copyWith(color: LoclColors.grey, height: 1.4)),
               const SizedBox(height: 20),
               LoginOptions(onDone: widget.onDone),
@@ -92,7 +92,7 @@ class _PopWordState extends State<_PopWord> with SingleTickerProviderStateMixin 
           child: Transform.scale(scale: 0.2 + 0.8 * curve.value, alignment: const Alignment(0, 0.6), child: child),
         ),
       ),
-      child: Text('was erleben.', style: LoclType.hero.copyWith(color: LoclColors.pink)),
+      child: Text('Offline erleben.', style: LoclType.hero.copyWith(color: LoclColors.pink)),
     );
   }
 }
