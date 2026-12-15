@@ -29,7 +29,19 @@ class SpotPinData {
       this.live,
       this.acts = 0,
       this.line,
+      this.trending = false,
+      this.moments = 0,
+      this.joins = 0,
       this.tip = false});
+
+  /// Wird gerade beliebter (LiveNow.trending): wärmerer, schnellerer Atem-Hof
+  /// und ein Pfeil im Zähler.
+  final bool trending;
+
+  /// Momente heute und Zusagen zu Aktivitäten dort: steigt eine Zahl, gibt
+  /// der Pin einen kurzen Neu-Ping mit Schild ("Neuer Moment").
+  final int moments;
+  final int joins;
 
   /// Richtig guter Ort ohne Aktivität/Freunde (Belal 13.12.: "Top-Läden
   /// fehlen auf der Karte"): bekommt eine Kachel mit "Beliebt".
@@ -58,7 +70,7 @@ class SpotPinData {
   final String? badge;
   final bool badgeLive;
   bool get notable => (live ?? moment || friends.isNotEmpty || people.isNotEmpty || count > 0 || badge != null || acts > 0) || tip;
-  String get key => '$tip|${image ?? ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|$acts|${line ?? ''}';
+  String get key => '$tip|${image ?? ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|$acts|${line ?? ''}|$trending';
 
   /// Wie stark der Pin pulsiert: Freunde > Aktivitäten > Leute.
   int get pulse => (count + acts * 2 + friends.length * 3).clamp(0, 15);
@@ -336,8 +348,17 @@ class _SpotMapState extends State<SpotMap> {
   final Set<String> _friendAsked = {};
 
   /// Neue Momente ploppen kurz auf: Spot -> bis wann der Pin größer pulsiert.
-  final Map<String, int> _lastCount = {};
+  final Map<String, (int, int, int)> _lastSnap = {};
   final Map<String, DateTime> _popUntil = {};
+
+  /// Neu-Ping (Belal 15.12. abends): kurzes Schild über dem Pin, was gerade
+  /// passiert ist ("Neuer Moment", "Jemand macht mit", "2 Leute neu da").
+  final Map<String, String> _popText = {};
+  final Map<String, gm.BitmapDescriptor> _popIcons = {};
+  Timer? _popEnd;
+
+  /// Atem-Hof: Sekunden seit Start (läuft nur, wenn die Karte taktet).
+  double _breath = 0;
 
   @override
   void initState() {
@@ -367,6 +388,7 @@ class _SpotMapState extends State<SpotMap> {
         if (_userMoving || !_hasMotion) return;
         setState(() {
           _phase = (_phase + 0.22) % 1;
+          _breath += 0.45;
         });
       });
     }
@@ -604,6 +626,7 @@ class _SpotMapState extends State<SpotMap> {
     _warmTimer?.cancel();
     _motion.detach();
     _pulse?.cancel();
+    _popEnd?.cancel();
     _rotTimer?.cancel();
     _fadeTimer?.cancel();
     super.dispose();
@@ -668,8 +691,6 @@ class _SpotMapState extends State<SpotMap> {
     return _popUntil.values.any((t) => t.isAfter(now));
   }
 
-  double _pinPhase(String id, int pulse) => (_phase * (1 + pulse / 12) + (id.hashCode % 100) / 100) % 1;
-
   /// Wie hoch die Mitte des Pins über der Spitze liegt (für den Puls).
   static double _centerUp(SpotPinData d) => _isPhoto(d)
       ? _stem + 12 + _tileH / 2
@@ -687,8 +708,8 @@ class _SpotMapState extends State<SpotMap> {
   static String? _pinText(LoclSpot? s, SpotPinData d) {
     if (d.line != null) return d.line!;
     if (d.acts > 0) return d.acts == 1 ? '1 Aktivität' : '${d.acts} Aktivitäten';
-    final total = math.max(d.count, d.people.length);
-    if (total >= 3) return '$total Leute da';
+    // Nur echte Leute (count ohne dale-Team), nicht die Gesichter am Pin.
+    if (d.count >= 3) return '${d.count} Leute da';
     return null;
   }
 
@@ -804,9 +825,63 @@ class _SpotMapState extends State<SpotMap> {
       paintDaleIcon(canvas, categoryIcon(s.category), c, 14, fg);
       tp.paint(canvas, Offset(c.dx + 12 + 6, pill.center.dy - tp.height / 2));
     }
+    // Zähler "3 hier" (Belal 15.12. abends): oben rechts am Pin, ab 2 echten
+    // Leuten. Steht die Zahl schon in der Zeile ("5 Leute da"), kein Zähler.
+    final here = _hereText(d, text);
+    if (here != null) {
+      final anchor = _isPhoto(d)
+          ? Offset((_w + _tileW) / 2 + 12, 2)
+          : text != null
+              ? Offset(math.min(_w / 2 + _pillW(text) / 2 + 6, _w - 2), _h - _stem - _pillH - 12)
+              : Offset(_w / 2 + 8, _h - _stem - 32 - 9);
+      _drawHere(canvas, here, d.trending, anchor, fromLeft: !_isPhoto(d) && text == null);
+    }
     final out = await rec.endRecording().toImage((_w * _pr).toInt(), (_h * _pr).toInt());
     final bytes = await out.toByteData(format: ui.ImageByteFormat.png);
     return gm.BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), imagePixelRatio: _pr);
+  }
+
+  /// Text des Zählers am Pin, sonst null.
+  static String? _hereText(SpotPinData d, String? line) {
+    if (d.count < 2) return null;
+    if (line != null && line.endsWith('Leute da')) return null;
+    return '${d.count} hier';
+  }
+
+  /// Breite der Text-Pille (wie in [_spotIcon] gerechnet).
+  static double _pillW(String text) {
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: TextStyle(fontFamily: LoclType.body, fontSize: 12, fontWeight: FontWeight.w800)),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+      ellipsis: '…',
+    )..layout(maxWidth: _w - 50);
+    return 5 + 24 + 6 + tp.width + 11;
+  }
+
+  /// Kleines weißes Schild mit Personen-Symbol und Zahl, rechte obere Ecke
+  /// bei [at] (bei [fromLeft] linke obere Ecke). Wird der Ort beliebter,
+  /// steht ein oranger Pfeil dahinter.
+  static void _drawHere(Canvas canvas, String label, bool up, Offset at, {bool fromLeft = false}) {
+    final tp = TextPainter(
+      text: TextSpan(style: TextStyle(fontFamily: LoclType.body, fontSize: 10.5, fontWeight: FontWeight.w800, color: const Color(0xFF111111)), children: [
+        TextSpan(text: label),
+        if (up) const TextSpan(text: ' ↑', style: TextStyle(color: Color(0xFFE0642A))),
+      ]),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    const h = 19.0;
+    final w = 6 + 11 + 3 + tp.width + 7;
+    final r = RRect.fromRectAndRadius(Rect.fromLTWH(fromLeft ? at.dx : at.dx - w, at.dy, w, h), const Radius.circular(h / 2));
+    canvas.drawRRect(
+        r.shift(const Offset(0, 1.5)),
+        Paint()
+          ..color = const Color(0x40000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5));
+    canvas.drawRRect(r, Paint()..color = Colors.white);
+    paintDaleIcon(canvas, DaleIcons.friends, Offset(r.left + 6 + 5.5, r.center.dy), 11, LoclColors.pink);
+    tp.paint(canvas, Offset(r.left + 6 + 11 + 3, r.center.dy - tp.height / 2));
   }
 
   /// Person auf der Karte (Belal 13.12. abends): nur das runde Profilbild
@@ -969,11 +1044,37 @@ class _SpotMapState extends State<SpotMap> {
         });
       }
     }
-    // Neue Momente erkennen (Zahl gestiegen): Pin pulsiert 2,5 s kräftig.
+    // Neu-Ping: Steigt an einem Ort eine echte Zahl (Moment, Zusage, Leute
+    // da), gibt der Pin 3 s einen Ring und ein Schild. Beim ersten Laden
+    // einer Gegend nie (vorher keine Zahl bekannt).
+    final shownIds = {for (final s in shown) s.id};
     for (final e in widget.pins.entries) {
-      final before = _lastCount[e.key];
-      if (before != null && e.value.count > before) _popUntil[e.key] = DateTime.now().add(const Duration(milliseconds: 2500));
-      _lastCount[e.key] = e.value.count;
+      final d = e.value;
+      final before = _lastSnap[e.key];
+      final now = (d.count, d.moments, d.joins);
+      _lastSnap[e.key] = now;
+      if (before == null || !shownIds.contains(e.key)) continue;
+      final text = d.moments > before.$2
+          ? 'Neuer Moment'
+          : d.joins > before.$3
+              ? 'Jemand macht mit'
+              : d.count > before.$1
+                  ? (d.count - before.$1 == 1 ? 'Gerade jemand gekommen' : '${d.count - before.$1} Leute neu da')
+                  : null;
+      if (text == null) continue;
+      _popUntil[e.key] = DateTime.now().add(const Duration(milliseconds: 3000));
+      _popText[e.key] = text;
+      if (!_popIcons.containsKey(text)) {
+        _popLabel(text).then((i) {
+          _popIcons[text] = i;
+          _iconsChanged();
+        });
+      }
+      // Nach Ablauf einmal neu zeichnen, damit Schild und Ring sicher weg sind.
+      _popEnd?.cancel();
+      _popEnd = Timer(const Duration(milliseconds: 3100), () {
+        if (mounted) setState(() {});
+      });
     }
     for (final s in shown) {
       final d = widget.pins[s.id] ?? const SpotPinData();
@@ -1033,6 +1134,65 @@ class _SpotMapState extends State<SpotMap> {
   double _zoom = 14.5;
 
   /// Meter pro Bildschirmpunkt beim aktuellen Zoom.
+  /// Höhe des Pin-Inhalts über der Spitze (für das Neu-Schild).
+  static double _topUp(SpotPinData d) => _isPhoto(d) ? _h - 10 : _isPill(d) ? _stem + _pillH : _stem + 32;
+
+  List<gm.Circle> _glow(LoclSpot s, SpotPinData d) {
+    final k = d.pulse / 15;
+    final period = d.trending ? 2.4 : 3.6;
+    final off = (s.id.hashCode % 100) / 100;
+    final b = 0.5 + 0.5 * math.sin(2 * math.pi * (_breath / period + off));
+    final color = d.trending ? const Color(0xFFF0783C) : LoclColors.pink;
+    final m = _mPerPx(s.lat!);
+    final center = gm.LatLng(s.lat! + m * _centerUp(d) / 111320, s.lng!);
+    final r0 = (_isPhoto(d) ? _tileH / 2 : _isPill(d) ? _pillH / 2 : 16) + 4;
+    final amp = 5 + 1.2 * d.pulse;
+    final dark = LoclTheme.dark.value;
+    return [
+      gm.Circle(
+        circleId: gm.CircleId('p_${s.id}'),
+        center: center,
+        radius: m * (r0 + 14 + amp * b),
+        fillColor: color.withValues(alpha: (dark ? 0.16 : 0.12) + 0.12 * k + 0.06 * b),
+        strokeWidth: 0,
+        zIndex: 1,
+      ),
+      gm.Circle(
+        circleId: gm.CircleId('pi_${s.id}'),
+        center: center,
+        radius: m * (r0 + 5 + amp * 0.45 * b),
+        fillColor: color.withValues(alpha: (dark ? 0.22 : 0.16) + 0.14 * k + 0.06 * b),
+        strokeWidth: 0,
+        zIndex: 1,
+      ),
+    ];
+  }
+
+  /// Neu-Schild: weiße Pille mit pinkem Punkt und kurzem Text.
+  Future<gm.BitmapDescriptor> _popLabel(String text) async {
+    final rec = ui.PictureRecorder();
+    final canvas = Canvas(rec)..scale(_pr);
+    final tp = TextPainter(
+      text: TextSpan(text: text, style: TextStyle(fontFamily: LoclType.body, fontSize: 12, fontWeight: FontWeight.w700, color: const Color(0xFF111111))),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout(maxWidth: 180);
+    final w = 10 + 8 + 6 + tp.width + 12;
+    const h = 28.0;
+    final r = RRect.fromRectAndRadius(Rect.fromLTWH(3, 2, w, h), const Radius.circular(h / 2));
+    canvas.drawRRect(
+        r.shift(const Offset(0, 2)),
+        Paint()
+          ..color = const Color(0x38000000)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4));
+    canvas.drawRRect(r, Paint()..color = Colors.white);
+    canvas.drawCircle(Offset(r.left + 10 + 4, r.center.dy), 4, Paint()..color = LoclColors.pink);
+    tp.paint(canvas, Offset(r.left + 10 + 8 + 6, r.center.dy - tp.height / 2));
+    final img = await rec.endRecording().toImage(((w + 6) * _pr).ceil(), ((h + 8) * _pr).ceil());
+    final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+    return gm.BitmapDescriptor.bytes(bytes!.buffer.asUint8List(), imagePixelRatio: _pr);
+  }
+
   double _mPerPx(double lat) => 156543.03392 * math.cos(lat * math.pi / 180) / math.pow(2, _zoom);
 
   /// Während "Hier schauen" lädt: diese Pins bleiben stehen (kein Nachploppen).
@@ -1552,26 +1712,13 @@ class _SpotMapState extends State<SpotMap> {
               strokeWidth: 3,
               zIndex: 3,
             ),
-        // Puls: je mehr Leute, desto größer, kräftiger und schneller der Ring
-        // (Belal 13.12.). Jeder Pin hat seinen eigenen Takt. Mittelpunkt ist die
-        // Bildkachel (nicht die Pin-Spitze) und er startet am Kachelrand,
-        // sonst liegt er unsichtbar unter dem Bild.
+        // Atem-Hof (Belal 15.12. abends, ersetzt den springenden Ring): ein
+        // weicher Schein unter dem Pin, der langsam atmet. Je mehr los ist,
+        // desto größer und kräftiger. Wird der Ort gerade beliebter: wärmer
+        // (orange) und etwas schneller. Zwei Kreise ohne Rand wirken wie ein
+        // Verlauf. Kleine Ausschläge, damit der 450-ms-Takt nicht springt.
         for (final s in shown)
-          if ((widget.pins[s.id]?.pulse ?? 0) > 0)
-            () {
-              final d = widget.pins[s.id]!;
-              final ph = _pinPhase(s.id, d.pulse);
-              final k = d.pulse / 15;
-              return gm.Circle(
-                circleId: gm.CircleId('p_${s.id}'),
-                center: gm.LatLng(s.lat! + _mPerPx(s.lat!) * _centerUp(d) / 111320, s.lng!),
-                radius: _mPerPx(s.lat!) * ((_isPhoto(d) ? _tileH / 2 : _pillH / 2) + 4 + (8.0 + 3.2 * d.pulse) * ph * 2),
-                fillColor: LoclColors.pink.withValues(alpha: (0.14 + 0.22 * k) * (1 - ph)),
-                strokeColor: LoclColors.pink.withValues(alpha: (0.45 + 0.4 * k) * (1 - ph)),
-                strokeWidth: d.pulse >= 8 ? 3 : 2,
-                zIndex: 1,
-              );
-            }(),
+          if ((widget.pins[s.id]?.pulse ?? 0) > 0) ..._glow(s, widget.pins[s.id]!),
       },
       // Heatmap als weiche Fläche (wie eine Wärmekarte über der Stadt):
       // alle Spots mit Aktivität, nicht nur die mit Pin.
@@ -1609,6 +1756,19 @@ class _SpotMapState extends State<SpotMap> {
                 anchor: const Offset(0.5, 1),
                 zIndexInt:
                     s.id == widget._hl ? 9 : 2 + ((widget.pins[s.id]?.friends.isNotEmpty ?? false) ? 2 : 0) + ((widget.pins[s.id]?.count ?? 0) > 0 ? 1 : 0),
+                onTap: () => widget.onSpotTap(s),
+              ),
+        // Neu-Schild über dem Pin, 3 s lang.
+        for (final s in shown)
+          if (_readyToShow(s) && (_popUntil[s.id]?.isAfter(DateTime.now()) ?? false))
+            if (_popIcons[_popText[s.id] ?? ''] case final icon?)
+              gm.Marker(
+                markerId: gm.MarkerId('new_${s.id}'),
+                position: gm.LatLng(s.lat! + _mPerPx(s.lat!) * (_topUp(widget.pins[s.id] ?? const SpotPinData()) + 6) / 111320, s.lng!),
+                icon: icon,
+                anchor: const Offset(0.5, 1),
+                zIndexInt: 10,
+                consumeTapEvents: true,
                 onTap: () => widget.onSpotTap(s),
               ),
         for (final b in widget.bubbles)

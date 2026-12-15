@@ -17,7 +17,11 @@ import 'spot_map.dart' show categoryIcon;
 /// Aktion 1: großes Feld wie "Wohin?" bei Uber, darunter eine Wischzeile
 /// mit "Tag planen" und Stimmungen. Schwebt über der Karte.
 class LustBar extends StatelessWidget {
-  const LustBar({super.key, this.mood, this.onMood});
+  const LustBar({super.key, this.mood, this.onMood, this.showField = true});
+
+  /// Belal 15.12.: im Home steht das Feld klein in der Logo-Zeile
+  /// ([LustField]), hier dann nur die Chip-Leiste.
+  final bool showField;
 
   /// Gewählte Stimmung (Label aus [moods]) oder null.
   final String? mood;
@@ -27,19 +31,27 @@ class LustBar extends StatelessWidget {
   /// öffnen die Stimmungen wie früher die Planung.
   final ValueChanged<String?>? onMood;
 
+  /// Belal 15.12. (Build 86): dieselben Filter wie die Top Spots in
+  /// Entdecken (systemLists), je genau eine Kategorie.
   static const moods = [
-    ('Draußen', 'Plan mir einen Nachmittag draußen'),
+    ('Kaffee', 'Plan mir einen Tag mit gutem Kaffee'),
     ('Essen', 'Plan mir einen Abend mit gutem Essen'),
     ('Drinks', 'Plan mir einen Abend mit Drinks in einer guten Bar'),
-    ('Kultur', 'Plan mir einen Tag mit Kaffee und Kultur'),
+    ('Draußen', 'Plan mir einen Nachmittag draußen'),
+    ('Sport', 'Plan mir einen aktiven Tag'),
+    ('Kultur', 'Plan mir einen Tag mit Kultur'),
+    ('Nachts', 'Plan mir eine Nacht mit Club und Livemusik'),
   ];
 
-  /// Welche Ort-Kategorien zu einer Stimmung gehören.
+  /// Welche Ort-Kategorie zu einem Filter gehört (wie in Entdecken).
   static const moodCategories = {
-    'Draußen': {'outdoor', 'sport'},
-    'Essen': {'food', 'cafe'},
-    'Drinks': {'bar', 'nightlife'},
+    'Kaffee': {'cafe'},
+    'Essen': {'food'},
+    'Drinks': {'bar'},
+    'Draußen': {'outdoor'},
+    'Sport': {'sport'},
     'Kultur': {'culture'},
+    'Nachts': {'nightlife'},
   };
 
   static List<BoxShadow> get _shadow => [BoxShadow(color: const Color(0xFF111111).withValues(alpha: LoclColors.dark ? 0.4 : 0.14), blurRadius: 18, offset: const Offset(0, 5))];
@@ -83,7 +95,7 @@ class LustBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = LoclColors.ink;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      Padding(
+      if (showField) Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Semantics(
           button: true,
@@ -187,7 +199,8 @@ class TodayCard extends StatelessWidget {
   final VoidCallback? onSelect;
 
   /// Feste Höhe, damit im zugeklappten Blatt genau eine Karte passt.
-  static double height(BuildContext context) => textScaled(context, 148);
+  // Belal 15.12. (Build 86): kompakter, damit mehr Karte sichtbar bleibt.
+  static double height(BuildContext context) => textScaled(context, 100);
 
   @override
   Widget build(BuildContext context) {
@@ -269,7 +282,7 @@ class TodayCard extends StatelessWidget {
     // Moment am Ort (Belal 15.12.): keine eigene Reihe mehr, das Foto steht
     // im Pin und hier auf der Karte. Tipp aufs Bild öffnet den Moment.
     final moments = s == null ? 0 : (live?.momentsToday(s.id) ?? 0);
-    final thumb = textScaled(context, 84);
+    final thumb = textScaled(context, 76);
     final picture = Container(
       width: thumb,
       height: thumb,
@@ -297,7 +310,7 @@ class TodayCard extends StatelessWidget {
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: selected ? Border.all(color: LoclColors.pink, width: 2.5) : null),
         child: SoftCard(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(8),
           radius: 20,
           onTap: () {
             onSelect?.call();
@@ -314,13 +327,14 @@ class TodayCard extends StatelessWidget {
                 Text(kind.toUpperCase(),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: accent)),
                 const SizedBox(height: 2),
-                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 16, height: 1.2, color: ink)),
-                if (meta.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12.5)),
-                ],
-                const SizedBox(height: 7),
-                button,
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 16, height: 1.2, color: ink)),
+                const SizedBox(height: 4),
+                // Knopf in der Zeile neben Gehzeit/Öffnungszeit (spart eine Zeile).
+                Row(children: [
+                  Expanded(child: Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12.5))),
+                  const SizedBox(width: 6),
+                  button,
+                ]),
               ]),
             ),
           ]),
@@ -345,9 +359,39 @@ class _TodayButton extends StatelessWidget {
           customBorder: const StadiumBorder(),
           onTap: onTap,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 34),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            child: Text(label, style: LoclType.button.copyWith(fontSize: 13, color: textColor)),
+            constraints: const BoxConstraints(minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(label, maxLines: 1, style: LoclType.button.copyWith(fontSize: 12.5, color: textColor)),
+          ),
+        ),
+      );
+}
+
+
+/// Kleines "Worauf hast du Lust?"-Feld für die Logo-Zeile im Home (Belal
+/// 15.12.: mehr Platz für die Karte). Öffnet die Planung wie das große Feld.
+class LustField extends StatelessWidget {
+  const LustField({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Worauf hast du Lust? dale schlägt dir was vor.',
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: () => LoclRoutes.trip(context),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(999), boxShadow: LustBar._shadow),
+            child: Row(children: [
+              const Icon(Icons.auto_awesome_rounded, size: 18, color: LoclColors.pink),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text('Worauf hast du Lust?',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14.5, color: LoclColors.ink.withValues(alpha: 0.62))),
+              ),
+            ]),
           ),
         ),
       );

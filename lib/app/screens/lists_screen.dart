@@ -284,7 +284,8 @@ class _ListsScreenState extends State<ListsScreen> {
                 ]),
                 const SizedBox(height: 14),
                 if (_tab == 'Neu')
-                  ...listGrid([...editorial.take(2), ...community.where((l) => !editorial.contains(l))].take(4).toList(), empty: 'Noch keine Empfehlungen')
+                  // Belal 15.12.: mehr als 2, eher 5-7 Empfehlungen auf einen Blick.
+                  ...listGrid([...editorial.take(6), ...community.where((l) => !editorial.contains(l))].take(6).toList(), empty: 'Noch keine Empfehlungen')
                 else if (store.myLists.isEmpty && followed.isEmpty)
                   EmptyCard(
                       icon: Icons.bookmark_border_rounded,

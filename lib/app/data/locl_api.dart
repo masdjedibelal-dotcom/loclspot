@@ -123,6 +123,8 @@ abstract class LoclApi {
   Future<Map<String, int>> liveCounts(List<String> spotIds);
   /// Bis zu 5 Gesichter pro Spot von Leuten, die in den letzten 2 h eingecheckt haben.
   Future<Map<String, List<LoclPerson>>> liveFaces(List<String> spotIds) async => {};
+  /// Check-ins ohne dale-Team: (letzte 30 Min., 30-120 Min. davor) pro Spot.
+  Future<Map<String, (int, int)>> liveTrend(List<String> spotIds) async => {};
   /// (gerade da, kommen gleich) für einen Spot, nur Zahlen.
   Future<(int, int)> spotStats(String spotId);
   /// "Ich komm vorbei": geplante Ankunft an einem Spot.
@@ -1744,6 +1746,22 @@ class SupabaseLoclApi implements LoclApi {
       if (p != null) (out['${r['spot_id']}'] ??= []).add(p);
     }
     return out;
+  }
+
+  @override
+  Future<Map<String, (int, int)>> liveTrend(List<String> spotIds) async {
+    if (spotIds.isEmpty) return {};
+    try {
+      final rows = _rows(await _db.rpc('spot_live_trend', params: {'p_spot_ids': spotIds.take(100).toList()}));
+      return {
+        for (final r in rows)
+          if (((r['recent'] as num?) ?? 0) > 0 || ((r['earlier'] as num?) ?? 0) > 0)
+            '${r['spot_id']}': ((r['recent'] as num?)?.toInt() ?? 0, (r['earlier'] as num?)?.toInt() ?? 0),
+      };
+    } catch (e) {
+      // Funktion noch nicht eingespielt: ohne Server-Trend weiter (nur Verlauf der Sitzung).
+      return {};
+    }
   }
 
   @override

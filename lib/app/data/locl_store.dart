@@ -11,7 +11,7 @@ import 'cached_http.dart';
 import 'locl_api.dart';
 import 'interests.dart';
 import 'models.dart';
-import 'quiet_picks.dart' show Weather, isGoodPlace, sightseeingWeight;
+import 'quiet_picks.dart' show Weather, isGoodPlace, sightseeingWeight, openMinutesLeft;
 import 'levels.dart';
 import 'push.dart';
 import 'here.dart';
@@ -657,6 +657,29 @@ class LoclStore extends ChangeNotifier {
     return pool.take(n).toList();
   }
 
+  /// Beste Orte einer Kategorie rund um einen Punkt (Home-Filter, Belal
+  /// 15.12.): gleiche Rangfolge wie die Top Spots in Entdecken, der Umkreis
+  /// wächst, bis mindestens [n] Orte da sind. Offene Orte stehen vorne.
+  List<LoclSpot> bestNear(String category, double la, double ln, {int n = 8}) {
+    final now = this.now;
+    final all = <(LoclSpot, double)>[
+      for (final s in _spots.values)
+        if (s.category == category && s.lat != null && s.lng != null && s.hasName && !s.isVenue && !s.isJunk &&
+            !(category == 'outdoor' && s.info?.type == 'playground'))
+          (s, distanceKm(la, ln, s.lat!, s.lng!)),
+    ];
+    var out = <(LoclSpot, double)>[];
+    for (final km in const [1.2, 2.0, 3.5, 6.0, 12.0, 25.0]) {
+      out = all.where((x) => x.$2 <= km).toList();
+      if (out.length >= n) break;
+    }
+    double sc((LoclSpot, double) x) =>
+        topScore(x.$1) + _topBoost(x.$1) + daleScore(x.$1) * 0.3 - x.$2 * 0.4 + math.min(0.0, x.$1.doFit(now.hour)) +
+        ((openMinutesLeft(x.$1, now) ?? 0) >= 60 ? 2 : 0);
+    out.sort((a, b) => sc(b).compareTo(sc(a)));
+    return [for (final x in out.take(n)) x.$1];
+  }
+
   /// Top-Listen immer voll (Belal: "immer 10"): fehlen Orte, holt dale per
   /// Google-Textsuche gute Orte der Kategorie im gewählten Umkreis nach.
   final Set<String> _topAsked = {};
@@ -1055,7 +1078,24 @@ class LoclStore extends ChangeNotifier {
       ? {for (final e in _liveFaces.entries) e.key: [for (final p in e.value) if (!p.isDemo) p]}
       : _liveFaces;
 
+  /// Echte Leute gerade da: Check-ins ohne dale-Team-Profile (Belal 15.12.:
+  /// Zähler und Live-Effekte auf der Karte nur mit echten Signalen). Die
+  /// Team-Profile kennen wir über ihre Gesichter (max. 5 pro Ort), das reicht,
+  /// weil das Team pro Ort höchstens 1-2 Leute schickt.
+  int realLive(String spotId) {
+    final n = live[spotId] ?? 0;
+    if (n == 0) return 0;
+    final team = _liveFaces[spotId]?.where((p) => p.isDemo).length ?? 0;
+    return n > team ? n - team : 0;
+  }
+
+  /// Check-ins (ohne Team) der letzten 30 Min. und der 90 Min. davor, vom
+  /// Server. Grundlage für "wird gerade beliebter" gleich beim App-Start,
+  /// auch ohne Verlauf in dieser Sitzung. Leer, solange die Funktion fehlt.
+  Map<String, (int, int)> liveTrend = {};
+
   /// Frühere Check-in-Zahlen (Zeit, Zahlen) dieser Sitzung, für "Wird voll".
+  /// Seit 15.12. ohne dale-Team (siehe [realLive]).
   final List<(DateTime, Map<String, int>)> _liveHistory = [];
   Timer? _liveTimer;
 
@@ -1074,9 +1114,6 @@ class LoclStore extends ChangeNotifier {
     final ids = _nearbyIds.take(100).toList();
     try {
       live = await api.liveCounts(ids);
-      _liveHistory
-        ..add((now, Map.of(_live)))
-        ..removeWhere((e) => now.difference(e.$1).inMinutes > 50);
     } catch (e) {
       debugPrint('LoclStore: Live: $e');
     }
@@ -1084,6 +1121,15 @@ class LoclStore extends ChangeNotifier {
       _liveFaces = await api.liveFaces(ids);
     } catch (e) {
       debugPrint('LoclStore: Gesichter: $e');
+    }
+    // Verlauf erst nach den Gesichtern: er merkt sich echte Leute ohne Team.
+    _liveHistory
+      ..add((now, {for (final id in _live.keys) id: realLive(id)}))
+      ..removeWhere((e) => now.difference(e.$1).inMinutes > 50);
+    try {
+      liveTrend = await api.liveTrend(ids);
+    } catch (e) {
+      debugPrint('LoclStore: Trend: $e');
     }
   }
 
