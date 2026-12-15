@@ -5,6 +5,7 @@
 // Body: {"action": "...", ...}
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { ROSTER, byKey, createActivity, teamRows } from "../_shared/team.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -454,6 +455,45 @@ async function posthog(b: any) {
   return out;
 }
 
+// ---------- Redaktionsteam (Seite "Redaktion") ----------
+async function team(db: SupabaseClient) {
+  const rows = await teamRows(db);
+  const ids = rows.map((r) => r.user_id);
+  const { data: st } = await db.from("team_settings").select("paused").eq("id", 1).maybeSingle();
+  const now = new Date().toISOString();
+  const since = new Date(Date.now() - 30 * DAY).toISOString();
+  const meetups = ids.length ? await all<any>(() => db.from("meetups").select("id,host_id,starts_at,created_at").in("host_id", ids).gte("created_at", since)) : [];
+  const msgs = ids.length ? await all<any>(() => db.from("group_messages").select("user_id,created_at").in("user_id", ids).gte("created_at", since)) : [];
+  const people = await profilesById(db, ids);
+  const members = rows.map((r) => {
+    const m = byKey(r.key);
+    const mine = meetups.filter((x) => x.host_id === r.user_id);
+    const last = [...mine.map((x) => x.created_at), ...msgs.filter((x) => x.user_id === r.user_id).map((x) => x.created_at)].sort().pop() ?? null;
+    return { ...r, focus: m?.focus ?? r.key, group: m?.group ?? null, activity: m?.activity ?? null,
+      upcoming: mine.filter((x) => x.starts_at > now).length, made30: mine.length,
+      msgs30: msgs.filter((x) => x.user_id === r.user_id).length, last_post_at: last };
+  }).sort((a, b) => ROSTER.findIndex((x) => x.key === a.key) - ROSTER.findIndex((x) => x.key === b.key));
+  const { data: groups } = await db.from("groups").select("id,name").eq("owner_id", (await daleId(db)) ?? "").order("name");
+  return { paused: !!st?.paused, members, people, groups: groups ?? [] };
+}
+
+async function teamFeed(db: SupabaseClient, userId?: string) {
+  const ids = userId ? [userId] : (await teamRows(db)).map((r) => r.user_id);
+  if (!ids.length) return { items: [], people: {} };
+  const [mu, gm, li] = await Promise.all([
+    db.from("meetups").select("id,host_id,activity,note,starts_at,created_at,spot:spots(name),group_id,joins:meetup_joins(user_id)").in("host_id", ids).order("created_at", { ascending: false }).limit(60),
+    db.from("group_messages").select("id,user_id,body,created_at,group:groups(name)").in("user_id", ids).order("created_at", { ascending: false }).limit(60),
+    db.from("lists").select("id,owner_id,title,updated_at").in("owner_id", ids).order("updated_at", { ascending: false }).limit(30),
+  ]);
+  const items = [
+    ...(mu.data ?? []).map((x: any) => ({ type: "meetup", id: x.id, who: x.host_id, at: x.created_at, text: x.note ?? x.activity,
+      sub: `${x.spot?.name ?? "ohne Ort"} · ${x.starts_at ?? ""}`, starts_at: x.starts_at, joins: (x.joins ?? []).length })),
+    ...(gm.data ?? []).map((x: any) => ({ type: "group_message", id: x.id, who: x.user_id, at: x.created_at, text: x.body, sub: x.group?.name ?? "" })),
+    ...(li.data ?? []).map((x: any) => ({ type: "list", id: x.id, who: x.owner_id, at: x.updated_at, text: x.title, sub: "Liste" })),
+  ].sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 120);
+  return { items, people: await profilesById(db, ids) };
+}
+
 // ---------- Postfach (support_inbox, eingehend über Resend) ----------
 const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "dale <hallo@daleapp.de>";
 const mailAddr = (s: string) => (s.match(/<([^>]+)>/)?.[1] ?? s).trim();
@@ -639,6 +679,49 @@ Deno.serve(async (req) => {
       case "log": {
         const { data } = await db.from("admin_log").select("*").order("created_at", { ascending: false }).limit(300);
         return json({ rows: data ?? [], people: await profilesById(db, (data ?? []).map((l) => l.admin_id)) });
+      }
+      case "team": return json(await team(db));
+      case "team_feed": return json(await teamFeed(db, b.user_id ? String(b.user_id) : undefined));
+      case "team_save": {
+        if (typeof b.paused === "boolean") {
+          await db.from("team_settings").upsert({ id: 1, paused: b.paused, updated_at: new Date().toISOString() });
+          await log(b.paused ? "team_pause" : "team_resume", "team");
+          return json({ ok: true });
+        }
+        const v: Record<string, unknown> = {};
+        if (typeof b.active === "boolean") v.active = b.active;
+        if (b.per_week !== undefined) v.per_week = Math.max(0, Math.min(14, Math.round(Number(b.per_week) || 0)));
+        if (!Object.keys(v).length) throw new Bad("Nichts zu speichern");
+        const { error } = await db.from("team_members").update(v).eq("user_id", String(b.user_id));
+        if (error) throw error;
+        await log("team_update", "profile", String(b.user_id), v);
+        return json({ ok: true });
+      }
+      case "team_post": {
+        const row = (await teamRows(db)).find((r) => r.user_id === String(b.user_id));
+        if (!row) throw new Bad("Keine Team-Person");
+        if (b.kind === "message") {
+          const body = String(b.body ?? "").trim();
+          if (!body) throw new Bad("Nachricht ist leer");
+          await db.from("group_members").upsert({ group_id: b.group_id, user_id: row.user_id }, { onConflict: "group_id,user_id", ignoreDuplicates: true });
+          const { data, error } = await db.from("group_messages").insert({ group_id: b.group_id, user_id: row.user_id, body: body.slice(0, 1000) }).select("id").single();
+          if (error) throw error;
+          await log("team_message", "group", String(b.group_id), { as: row.key, body });
+          return json({ ok: true, id: data.id });
+        }
+        const r = await createActivity(db, row, {
+          spot_id: b.spot_id || undefined, starts_at: b.starts_at || undefined, note: b.note || undefined,
+          activity: b.activity || undefined, announce: b.announce !== false,
+        }).catch((e) => { throw new Bad(e instanceof Error ? e.message : String(e)); });
+        await log("team_activity", "meetup", r.meetup.id, { as: row.key, spot: r.spot });
+        return json({ ok: true, ...r });
+      }
+      case "team_spots": {
+        const q = String(b.q ?? "").trim();
+        if (q.length < 2) return json({ rows: [] });
+        const { data } = await db.from("spots").select("id,name,kind_label,district").eq("hidden", false).ilike("name", `%${q.replace(/[%_,()]/g, "")}%`)
+          .order("fame", { ascending: false, nullsFirst: false }).limit(12);
+        return json({ rows: data ?? [] });
       }
       case "spots": {
         // Vorhandene Spots nach Google-ID (für Listen). Namen holt der Browser live über place-details.

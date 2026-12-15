@@ -46,12 +46,14 @@ class LoclPerson {
   final String? bio;
   final bool isCreator;
   /// Test-Profil (Demo-Bot), in der App mit "Demo" gekennzeichnet.
+  /// dale-Redaktionsteam (früher Demo-Bots): Profile der dale-Redaktion, keine Privatpersonen.
   final bool isDemo;
   final int followers;
 
   Color get color => avatarColorFor(id);
   String get displayName => name.trim().isNotEmpty ? name.trim() : (username ?? 'Jemand');
-  String get firstName => displayName.split(' ').first;
+  /// dale-Team-Profile (is_demo) immer mit vollem Namen "Lena von dale", damit sie überall erkennbar sind.
+  String get firstName => isDemo ? displayName : displayName.split(' ').first;
   String get initials => displayName.characters.first.toUpperCase();
   String get handle => username == null ? '' : '@$username';
   /// Häkchen "Echtes Profil" (Go-live-Liste Punkt 6): Foto, Nutzername und

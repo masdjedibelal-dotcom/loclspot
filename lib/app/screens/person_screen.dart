@@ -143,7 +143,7 @@ class _PersonScreenState extends State<PersonScreen> {
           const SizedBox(height: 12),
           Row(children: [
             Flexible(child: Text(_p.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 19))),
-            LevelBadge(person: _p),
+            if (_p.isDemo) ...[const SizedBox(width: 6), const DemoBadge()] else LevelBadge(person: _p),
           ]),
           if (_p.bio != null && _p.bio!.trim().isNotEmpty)
             Padding(

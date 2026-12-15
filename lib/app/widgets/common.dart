@@ -356,7 +356,7 @@ class GoogleAttribution extends StatelessWidget {
       style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
 }
 
-/// Kleines Abzeichen für Test-Profile (Demo-Bots).
+/// Abzeichen „dale Team“ für Profile der dale-Redaktion (profiles.is_demo).
 class DemoBadge extends StatelessWidget {
   const DemoBadge({super.key});
 
@@ -364,7 +364,7 @@ class DemoBadge extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.08), borderRadius: BorderRadius.circular(6)),
-        child: Text('Demo', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.ink)),
+        child: Text('dale Team', style: LoclType.meta.copyWith(fontSize: 10, fontWeight: FontWeight.w800, color: LoclColors.ink)),
       );
 }
 
