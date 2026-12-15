@@ -141,3 +141,8 @@ tr.click:hover td { background: #fdf7f9; }
   .mod { grid-template-columns: 1fr; }
   .funnel .step { grid-template-columns: 1fr; }
 }
+
+/* Postfach */
+[hidden] { display: none !important; }
+.mail .text { font-size: 15px; background: var(--cream); padding: 12px 14px; border-radius: 10px; white-space: pre-wrap; word-break: break-word; max-height: 420px; overflow: auto; }
+.mail .reply { border-left: 3px solid var(--beere); padding: 6px 0 6px 12px; }

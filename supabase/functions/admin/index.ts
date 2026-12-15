@@ -140,7 +140,7 @@ async function stats(db: SupabaseClient) {
   series.active = activeSets.map((s) => s.size);
 
   const nowIso = new Date().toISOString();
-  const [groups, lists, daleLists, liveMeetups, events, upcomingEvents, openReports, feedback, momentsLive, oldestOpen] = await Promise.all([
+  const [groups, lists, daleLists, liveMeetups, events, upcomingEvents, openReports, feedback, inboxNew, momentsLive, oldestOpen] = await Promise.all([
     count(db, "groups"),
     count(db, "lists"),
     (async () => { const id = await daleId(db); return id ? count(db, "lists", (q) => q.eq("owner_id", id)) : 0; })(),
@@ -149,6 +149,7 @@ async function stats(db: SupabaseClient) {
     count(db, "events", (q) => q.gt("starts_at", nowIso)),
     count(db, "reports", (q) => q.eq("status", "open")),
     count(db, "feedback"),
+    count(db, "support_inbox", (q) => q.eq("status", "neu")),
     count(db, "moments", (q) => q.gt("expires_at", nowIso)),
     db.from("reports").select("created_at").eq("status", "open").order("created_at").limit(1).maybeSingle(),
   ]);
@@ -190,6 +191,7 @@ async function stats(db: SupabaseClient) {
       open_reports: openReports,
       oldest_open: (oldestOpen as any)?.data?.created_at ?? null,
       feedback,
+      inbox_new: inboxNew,
     },
     funnel: {
       signed_up: real.length,
@@ -452,6 +454,56 @@ async function posthog(b: any) {
   return out;
 }
 
+// ---------- Postfach (support_inbox, eingehend über Resend) ----------
+const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "dale <hallo@daleapp.de>";
+const mailAddr = (s: string) => (s.match(/<([^>]+)>/)?.[1] ?? s).trim();
+const escHtml = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+
+async function inbox(db: SupabaseClient, b: any) {
+  const status = ["neu", "erledigt", "spam"].includes(b.status) ? b.status : "neu";
+  const { data, error } = await db.from("support_inbox")
+    .select("id,from_addr,to_addrs,cc_addrs,subject,body_text,body_html,attachments,received_at,status,handled_by,handled_at,note")
+    .eq("status", status).order("received_at", { ascending: false }).limit(200);
+  if (error) throw error;
+  const ids = (data ?? []).map((m) => m.id);
+  const { data: replies } = ids.length
+    ? await db.from("admin_log").select("admin_id,target_id,detail,created_at").eq("action", "mail_reply").in("target_id", ids).order("created_at")
+    : { data: [] as any[] };
+  const counts: Record<string, number> = {};
+  for (const s of ["neu", "erledigt", "spam"]) counts[s] = await count(db, "support_inbox", (q) => q.eq("status", s));
+  return {
+    rows: data ?? [], replies: replies ?? [], counts,
+    people: await profilesById(db, [...(data ?? []).map((m) => m.handled_by), ...(replies ?? []).map((r) => r.admin_id)]),
+  };
+}
+
+async function inboxReply(db: SupabaseClient, me: string, id: string, text: string) {
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!key) throw new Bad("RESEND_API_KEY fehlt in Supabase");
+  if (!text.trim()) throw new Bad("Antwort ist leer");
+  if (text.length > 20000) throw new Bad("Antwort ist zu lang");
+  const { data: m } = await db.from("support_inbox").select("id,from_addr,subject,message_id,body_text,received_at").eq("id", id).maybeSingle();
+  if (!m) throw new Bad("Mail nicht gefunden");
+  const to = mailAddr(m.from_addr);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw new Bad("Absender-Adresse ungültig");
+  if (to.toLowerCase().endsWith("@daleapp.de")) throw new Bad("Antwort an eine eigene Adresse ist gesperrt (Schleife)");
+  const subject = /^(re|aw):/i.test(m.subject ?? "") ? m.subject! : `Re: ${m.subject ?? "deine Nachricht"}`;
+  const quoted = (m.body_text ?? "").split("\n").slice(0, 60).map((l: string) => `> ${l}`).join("\n");
+  const plain = `${text.trim()}\n\n${quoted ? `Am ${new Date(m.received_at).toLocaleString("de-DE", { timeZone: TZ })} schrieb ${m.from_addr}:\n${quoted}` : ""}`.trim();
+  const html = `<div style="font-family:sans-serif;white-space:pre-wrap">${escHtml(text.trim())}</div>`;
+  const headers: Record<string, string> = {};
+  if (m.message_id) { headers["In-Reply-To"] = m.message_id; headers["References"] = m.message_id; }
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, text: plain, html, headers }),
+  });
+  const out = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Resend ${r.status}: ${out?.message ?? "Fehler"}`);
+  await db.from("support_inbox").update({ status: "erledigt", handled_by: me, handled_at: new Date().toISOString() }).eq("id", id);
+  return { to, subject, resend_id: out?.id ?? null };
+}
+
 // ---------- Einstieg ----------
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -548,6 +600,24 @@ Deno.serve(async (req) => {
       case "feedback": {
         const { data } = await db.from("feedback").select("*").order("created_at", { ascending: false }).limit(300);
         return json({ rows: data ?? [], people: await profilesById(db, (data ?? []).map((f) => f.user_id)) });
+      }
+      case "inbox": return json(await inbox(db, b));
+      case "inbox_status": {
+        const st = String(b.status);
+        if (!["neu", "erledigt", "spam"].includes(st)) throw new Bad("Status ungültig");
+        const done = st !== "neu";
+        const { error } = await db.from("support_inbox").update({
+          status: st, handled_by: done ? me : null, handled_at: done ? new Date().toISOString() : null,
+          ...(typeof b.note === "string" ? { note: b.note.slice(0, 2000) || null } : {}),
+        }).eq("id", String(b.id));
+        if (error) throw error;
+        await log(`mail_${st}`, "mail", String(b.id), b.note ? { note: b.note } : null);
+        return json({ ok: true });
+      }
+      case "inbox_reply": {
+        const res = await inboxReply(db, me, String(b.id), String(b.text ?? ""));
+        await log("mail_reply", "mail", String(b.id), { text: String(b.text).trim(), ...res });
+        return json({ ok: true, ...res });
       }
       case "log": {
         const { data } = await db.from("admin_log").select("*").order("created_at", { ascending: false }).limit(300);
