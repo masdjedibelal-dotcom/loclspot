@@ -17,7 +17,11 @@ import 'spot_map.dart' show categoryIcon;
 /// Aktion 1: großes Feld wie "Wohin?" bei Uber, darunter eine Wischzeile
 /// mit "Tag planen" und Stimmungen. Schwebt über der Karte.
 class LustBar extends StatelessWidget {
-  const LustBar({super.key, this.mood, this.onMood});
+  const LustBar({super.key, this.mood, this.onMood, this.showField = true});
+
+  /// Belal 15.12.: im Home steht das Feld klein in der Logo-Zeile
+  /// ([LustField]), hier dann nur die Chip-Leiste.
+  final bool showField;
 
   /// Gewählte Stimmung (Label aus [moods]) oder null.
   final String? mood;
@@ -91,7 +95,7 @@ class LustBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final ink = LoclColors.ink;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-      Padding(
+      if (showField) Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Semantics(
           button: true,
@@ -358,6 +362,36 @@ class _TodayButton extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 32),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             child: Text(label, maxLines: 1, style: LoclType.button.copyWith(fontSize: 12.5, color: textColor)),
+          ),
+        ),
+      );
+}
+
+
+/// Kleines "Worauf hast du Lust?"-Feld für die Logo-Zeile im Home (Belal
+/// 15.12.: mehr Platz für die Karte). Öffnet die Planung wie das große Feld.
+class LustField extends StatelessWidget {
+  const LustField({super.key});
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: 'Worauf hast du Lust? dale schlägt dir was vor.',
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: () => LoclRoutes.trip(context),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(999), boxShadow: LustBar._shadow),
+            child: Row(children: [
+              const Icon(Icons.auto_awesome_rounded, size: 18, color: LoclColors.pink),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text('Worauf hast du Lust?',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14.5, color: LoclColors.ink.withValues(alpha: 0.62))),
+              ),
+            ]),
           ),
         ),
       );

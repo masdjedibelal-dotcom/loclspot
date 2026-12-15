@@ -658,7 +658,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // + Punkte unter dem Karussell.
     final peekPx = 50 + TodayCard.height(context) + 10 + _dotsH + tabBarSpace(context);
     _peek = (peekPx / mq.size.height).clamp(0.2, 0.6);
-    final barHeight = top + 6 + 44 + 8 + textScaled(context, 52) + 56;
+    final barHeight = top + 6 + 44 + 8 + 56;
     _sheetMax = ((mq.size.height - barHeight) / mq.size.height).clamp(_peek + 0.05, 0.92);
 
     return Stack(children: [
@@ -739,7 +739,9 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.fromLTRB(18, 0, 14, 8),
         child: Row(children: [
           const DaleWordmark(size: 28),
-          const Spacer(),
+          const SizedBox(width: 12),
+          const Expanded(child: LustField()),
+          const SizedBox(width: 10),
           _iconBadge(
             icon: DaleIcons.bell,
             label: 'Mitteilungen',
@@ -767,6 +769,7 @@ class _HomeScreenState extends State<HomeScreen> {
       TourTarget(
         id: 'plan',
         child: LustBar(
+          showField: false,
           mood: _mood,
           onMood: (m) {
             HapticFeedback.selectionClick();
