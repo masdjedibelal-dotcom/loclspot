@@ -35,7 +35,7 @@ Deno.serve(async (req) => {
   if (phKey) {
     try {
       const host = Deno.env.get("POSTHOG_HOST") ?? "https://eu.posthog.com";
-      const project = Deno.env.get("POSTHOG_PROJECT_ID") ?? "329628";
+      const project = Deno.env.get("POSTHOG_PROJECT_ID") ?? "400526";
       const r = await fetch(`${host}/api/projects/${project}/persons/bulk_delete/`, {
         method: "POST",
         headers: { "Authorization": `Bearer ${phKey}`, "Content-Type": "application/json" },

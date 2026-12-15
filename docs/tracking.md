@@ -1,6 +1,6 @@
 # Tracking in dale (PostHog)
 
-Code: `lib/app/data/analytics.dart`. Projekt: PostHog EU-Cloud (Frankfurt), Projekt-ID 329628,
+Code: `lib/app/data/analytics.dart`. Projekt: PostHog EU-Cloud (Frankfurt), Organisation „dale“, eigenes Projekt-ID 400526 (nur App, nicht teo),
 UI https://eu.posthog.com, Ingest https://eu.i.posthog.com.
 
 ## Grundsätze
@@ -63,5 +63,5 @@ Jedes Event hat `$os`, `$os_version`, `$app_version`, `$app_build` (CI-Build-Num
 - Stabilität: `$exception` pro 100 `app_opened`, nach `$app_build`.
 
 Abfrage serverseitig in der Supabase Edge Function `admin` (Admin-Dashboard, PR 45) über
-`POST https://eu.posthog.com/api/projects/329628/query/` mit HogQL. Beide Funktionen (`admin`, `delete-account`)
+`POST https://eu.posthog.com/api/projects/400526/query/` mit HogQL. Beide Funktionen (`admin`, `delete-account`)
 nutzen dasselbe Supabase-Secret `POSTHOG_PERSONAL_API_KEY`; der Key braucht die Scopes `query:read` und `person:write`.

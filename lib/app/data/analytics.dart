@@ -28,7 +28,7 @@ class Analytics {
   /// Öffentlicher Projekt-Schlüssel (nur Schreiben, darf in Apps stehen).
   static const String projectKey = String.fromEnvironment(
     'POSTHOG_KEY',
-    defaultValue: 'phc_rx5CKcdZuKSW8VZCTicaC3CnT6U4UXMcgHQNYpkjDQWS',
+    defaultValue: 'phc_yXJh4swTu2c9fGs2qqvk37nqAdqj7Vyd883LMWEdHkYm',
   );
   static const String host = String.fromEnvironment('POSTHOG_HOST', defaultValue: 'https://eu.i.posthog.com');
 
