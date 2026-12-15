@@ -11,7 +11,7 @@ import 'cached_http.dart';
 import 'locl_api.dart';
 import 'interests.dart';
 import 'models.dart';
-import 'quiet_picks.dart' show Weather;
+import 'quiet_picks.dart' show Weather, isGoodPlace;
 import 'levels.dart';
 import 'push.dart';
 import 'here.dart';
@@ -555,6 +555,16 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Vorzeige-Orte für Beispiele in Einführung und Onboarding (Belal 15.12.:
+  /// "wirklich das Beste, niemals so kleine Sachen"). Nur gute, bekannte
+  /// Orte (ab 1.000 Bewertungen), nach Ziel-Güte; nichts Neues geladen.
+  List<LoclSpot> showcaseSpots({int n = 4}) {
+    final good = _spots.values.where((s) => s.hasName && !s.isJunk && !s.isVenue && !s.isBlocked && isGoodPlace(s)).toList()
+      ..sort((a, b) => destinationScore(b).compareTo(destinationScore(a)));
+    final famous = good.where((s) => (s.info?.ratingCount ?? 0) >= 1000).toList();
+    return (famous.length >= 2 ? famous : good).take(n).toList();
+  }
+
   /// Automatische Stadt-Liste einer Kategorie ("Top Kaffee in deiner Stadt"):
   /// alle bekannten Orte bis 25 km, nach dale-Ranking, ohne Kino/Theater.
   List<LoclSpot> cityList(String category, {int n = 10, double maxKm = 25, double minKm = 0}) {
@@ -1074,6 +1084,13 @@ class LoclStore extends ChangeNotifier {
     moments = [for (final m in list) m.withUrl(urls[m.mediaPath])];
   }
 
+  /// Die Events sind einmal geladen (oder der Versuch ist vorbei). Für
+  /// Bildschirme, die beim Start Events zeigen und bis dahin einen
+  /// Platzhalter brauchen (Onboarding, Belal 15.12.).
+  bool eventsLoaded = false;
+  final Completer<void> _eventsDone = Completer<void>();
+  Future<void> get eventsReady => _eventsDone.future;
+
   Future<void> _loadEvents() async {
     try {
       events = await api.eventsNear(lat, lng, 10);
@@ -1081,6 +1098,9 @@ class LoclStore extends ChangeNotifier {
       await ensureInfo([for (final e in events) if (_spots[e.spotId] != null) _spots[e.spotId]!]);
     } catch (e) {
       debugPrint('LoclStore: Events: $e');
+    } finally {
+      eventsLoaded = true;
+      if (!_eventsDone.isCompleted) _eventsDone.complete();
     }
   }
 
@@ -1244,7 +1264,32 @@ class LoclStore extends ChangeNotifier {
 
   final Map<String, String> _covers = {};
   final Set<String> _coverAsked = {};
+  final Set<String> _coverPending = {};
+  final Map<String, LoclSpot> _coverQueue = {};
   String? coverFor(LoclSpot s) => _covers[s.placeId];
+
+  /// Titelbild ist angefragt, aber noch nicht da: Kachel zeigt den
+  /// Lade-Schimmer statt der Ersatzfläche (Belal 15.12.).
+  bool coverLoading(LoclSpot s) => _coverPending.contains(s.placeId) || _coverQueue.containsKey(s.placeId);
+
+  /// Eine Kachel braucht das Titelbild ihres Ortes. Wünsche aus einem Bild
+  /// werden gesammelt und in einem Aufruf geholt (je Ort einmal pro Sitzung).
+  /// Nur für gebaute, also sichtbare Kacheln: keine Massenabfragen.
+  void wantCover(LoclSpot s) {
+    if (!signedIn || _covers.containsKey(s.placeId) || _coverAsked.contains(s.placeId) || _coverQueue.containsKey(s.placeId)) return;
+    final first = _coverQueue.isEmpty;
+    _coverQueue[s.placeId] = s;
+    if (!first) return;
+    Future.microtask(() async {
+      while (_coverQueue.isNotEmpty) {
+        final batch = _coverQueue.values.take(12).toList();
+        for (final b in batch) {
+          _coverQueue.remove(b.placeId);
+        }
+        await ensureCovers(batch);
+      }
+    });
+  }
 
   /// Lädt Titelbilder nur für sichtbare Kacheln, einmal pro Sitzung.
   Future<void> ensureCovers(List<LoclSpot> spots) async {
@@ -1252,11 +1297,14 @@ class LoclStore extends ChangeNotifier {
     final ids = spots.map((s) => s.placeId).where((id) => !_coverAsked.contains(id)).take(12).toList();
     if (ids.isEmpty) return;
     _coverAsked.addAll(ids);
+    _coverPending.addAll(ids);
     try {
       _covers.addAll(await api.placeCovers(ids));
-      notifyListeners();
     } catch (e) {
       debugPrint('LoclStore.ensureCovers: $e');
+    } finally {
+      _coverPending.removeAll(ids);
+      notifyListeners();
     }
   }
 

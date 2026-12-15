@@ -3,11 +3,13 @@ import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/interests.dart';
 import '../data/live_now.dart';
+import '../data/locl_store.dart';
 import '../data/models.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/invite.dart' show inviteToDale;
-import 'lists_screen.dart' show EventTile, askFriendsForEvent, eventRowHeight;
+import '../widgets/detail_parts.dart' show LoadReveal, DetailGrow;
+import 'lists_screen.dart' show EventTile, EventRowSkeleton, askFriendsForEvent, eventRowHeight;
 import 'login_screen.dart' show LoginScreen;
 
 Widget _progress(BuildContext context, double value, String label, VoidCallback? onBack) => Row(children: [
@@ -37,6 +39,17 @@ class StarterScreen extends StatefulWidget {
 class _StarterScreenState extends State<StarterScreen> {
   List<LoclGroup> _groups = const [];
 
+  /// Belal 15.12.: Events kamen ohne Ladezustand nachgesprungen. Bis
+  /// Aktivitäten, Events und deren Ortsfotos da sind, steht unter
+  /// "Diese Woche" eine Platzhalter-Reihe in Größe der Event-Kacheln.
+  bool _loading = true;
+
+  static List<LoclEvent> _weekEvents(LoclStore store) {
+    final live = LiveNow.of(store);
+    return store.events.where((e) => eventInRange(e, 'Diese Woche', store.now)).toList()
+      ..sort((a, b) => live.rankEvent(b).compareTo(live.rankEvent(a)));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -46,13 +59,34 @@ class _StarterScreenState extends State<StarterScreen> {
   Future<void> _load() async {
     final store = context.store;
     try {
-      if (store.meetups.isEmpty) await store.loadMeetups();
-      if (store.publicGroups.isEmpty) await store.refreshGroups();
+      await Future.wait([
+        if (store.meetups.isEmpty) store.loadMeetups(),
+        if (store.publicGroups.isEmpty) store.refreshGroups(),
+        // Events lädt der Start sowieso; hier nur darauf warten (höchstens 6 s).
+        if (!store.eventsLoaded) store.eventsReady.timeout(const Duration(seconds: 6), onTimeout: () {}),
+      ]);
     } catch (_) {}
+    // Ortsfotos der ersten sichtbaren Events gleich mitholen, damit die
+    // Kacheln fertig einblenden (nur die, die man sieht; je Ort einmal).
+    final evSpots = [
+      for (final e in _weekEvents(store).take(3))
+        if (e.imageUrl == null)
+          if (store.spot(e.spotId) case final sp?) sp,
+    ];
+    if (evSpots.isNotEmpty) {
+      try {
+        await store.ensureCovers(evSpots).timeout(const Duration(seconds: 3));
+      } catch (_) {}
+    }
     final mine = store.interests;
     final groups = [...store.publicGroups.where((g) => !store.isMember(g.id))]
       ..sort((a, b) => groupInterests(b).intersection(mine).length.compareTo(groupInterests(a).intersection(mine).length));
-    if (mounted) setState(() => _groups = groups.take(2).toList());
+    if (mounted) {
+      setState(() {
+        _groups = groups.take(2).toList();
+        _loading = false;
+      });
+    }
   }
 
   Future<void> _join(LoclGroup g) async {
@@ -131,8 +165,7 @@ class _StarterScreenState extends State<StarterScreen> {
       for (final m in store.meetups)
         if (m.host.id != store.userId && (m.startsAt == null || m.startsAt!.isBefore(week))) m,
     ]..sort((a, b) => live.rankMeetup(b).compareTo(live.rankMeetup(a)));
-    final events = store.events.where((e) => eventInRange(e, 'Diese Woche', store.now)).toList()
-      ..sort((a, b) => live.rankEvent(b).compareTo(live.rankEvent(a)));
+    final events = _weekEvents(store);
     return Scaffold(
       backgroundColor: LoclColors.cream,
       body: SafeArea(
@@ -157,34 +190,42 @@ class _StarterScreenState extends State<StarterScreen> {
                   Text('Diese Woche', style: LoclType.textStrong.copyWith(fontSize: 16)),
                 ]),
                 const SizedBox(height: 10),
-                if (acts.isEmpty && events.isEmpty)
-                  const EmptyLine('Gerade keine Aktivitäten in deiner Nähe')
-                else if (acts.isNotEmpty)
-                  // Belal 13.12.: Empfehlungen schöner – große Karten mit Bild.
-                  MeetupRow(meetups: acts, padding: EdgeInsets.zero),
-                // Leere App (Belal 14.12.): kaum Aktivitäten, dann Events der
-                // Woche, damit der erste Start nicht leer ist.
-                if (acts.length < 3 && events.isNotEmpty) ...[
-                  if (acts.isNotEmpty) const SizedBox(height: 16),
-                  SizedBox(
-                    height: eventRowHeight(context),
-                    child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
-                      for (final e in events.take(8))
-                        Padding(padding: const EdgeInsets.only(right: 10), child: EventTile(event: e, onAsk: () => askFriendsForEvent(e, spot: store.spot(e.spotId)))),
-                    ]),
-                  ),
-                ],
-                const SizedBox(height: 4),
-                const SizedBox(height: 16),
-                if (_groups.isNotEmpty) ...[
-                  Row(children: [
-                    const DaleIcon(DaleIcons.groups, size: 18, color: LoclColors.pink),
-                    const SizedBox(width: 6),
-                    Text('Gruppen für dich', style: LoclType.textStrong.copyWith(fontSize: 16)),
+                LoadReveal(
+                  loading: _loading,
+                  placeholder: const EventRowSkeleton(),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    if (acts.isEmpty && events.isEmpty)
+                      const EmptyLine('Gerade keine Aktivitäten in deiner Nähe')
+                    else if (acts.isNotEmpty)
+                      // Belal 13.12.: Empfehlungen schöner – große Karten mit Bild.
+                      MeetupRow(meetups: acts, padding: EdgeInsets.zero),
+                    // Leere App (Belal 14.12.): kaum Aktivitäten, dann Events der
+                    // Woche, damit der erste Start nicht leer ist.
+                    if (acts.length < 3 && events.isNotEmpty) ...[
+                      if (acts.isNotEmpty) const SizedBox(height: 16),
+                      SizedBox(
+                        height: eventRowHeight(context),
+                        child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
+                          for (final e in events.take(8))
+                            Padding(padding: const EdgeInsets.only(right: 10), child: EventTile(event: e, onAsk: () => askFriendsForEvent(e, spot: store.spot(e.spotId)))),
+                        ]),
+                      ),
+                    ],
                   ]),
-                  const SizedBox(height: 10),
-                  for (final g in _groups) Padding(padding: const EdgeInsets.only(bottom: 12), child: _groupCard(g)),
-                ],
+                ),
+                const SizedBox(height: 20),
+                DetailGrow(
+                  show: _groups.isNotEmpty,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      const DaleIcon(DaleIcons.groups, size: 18, color: LoclColors.pink),
+                      const SizedBox(width: 6),
+                      Text('Gruppen für dich', style: LoclType.textStrong.copyWith(fontSize: 16)),
+                    ]),
+                    const SizedBox(height: 10),
+                    for (final g in _groups) Padding(padding: const EdgeInsets.only(bottom: 12), child: _groupCard(g)),
+                  ]),
+                ),
               ]),
             ),
             const SizedBox(height: 8),

@@ -168,9 +168,15 @@ class Tour {
     await p.setBool('tour_done', true);
     _done = true;
     if (!context.mounted) return;
+    final store = context.store;
+    // Fotos der Vorzeige-Orte für die Mini-Vorschauen (höchstens 4, je Ort
+    // einmal pro Sitzung, meist schon da).
+    try {
+      await store.ensureCovers(store.showcaseSpots()).timeout(const Duration(seconds: 3));
+    } catch (_) {}
+    if (!context.mounted) return;
     final overlay = Overlay.of(context, rootOverlay: true);
     late OverlayEntry entry;
-    final store = context.store;
     entry = OverlayEntry(builder: (_) => _TourOverlay(store: store, steps: chosen, onDone: () {
           entry.remove();
           _running = false;
@@ -446,14 +452,21 @@ String? _spotPhoto(LoclStore store, LoclSpot s) => store.coverFor(s);
 Widget? _postPreview(LoclStore store) {
   String? img;
   String? place;
-  for (final m in store.moments) {
+  // Belal 15.12.: Beispiel-Moment an einem der besten Orte Münchens, nicht
+  // am nächstbesten kleinen Ort um die Ecke.
+  final top = store.showcaseSpots().where((s) => _spotPhoto(store, s) != null).firstOrNull;
+  if (top != null) {
+    img = _spotPhoto(store, top);
+    place = top.name;
+  }
+  for (final m in top != null ? const <LoclMoment>[] : store.moments) {
     img = _momentPhoto(store, m);
     if (img != null) {
       place = store.spot(m.spotId)?.name;
       break;
     }
   }
-  final near = store.namedNearby.where((s) => _spotPhoto(store, s) != null).firstOrNull;
+  final near = top != null ? null : store.namedNearby.where((s) => _spotPhoto(store, s) != null).firstOrNull;
   img ??= near == null ? null : _spotPhoto(store, near);
   place = near?.name ?? place;
   if (img == null || place == null) return null;
@@ -528,7 +541,8 @@ Widget? _mapPreview(LoclStore store) {
 
 Widget? _discoverPreview(LoclStore store) {
   final spots = <LoclSpot>[];
-  for (final s in [...store.forYou, ...store.namedNearby]) {
+  // Belal 15.12.: Top Spots zeigen, also die besten Orte Münchens zuerst.
+  for (final s in [...store.showcaseSpots(), ...store.forYou, ...store.namedNearby]) {
     if (s.hasName && _spotPhoto(store, s) != null && !spots.any((x) => x.id == s.id)) spots.add(s);
     if (spots.length == 2) break;
   }
