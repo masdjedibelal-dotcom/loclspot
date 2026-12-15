@@ -5,6 +5,7 @@
 // Body: {"action": "...", ...}
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
+import { ROSTER, byKey, checkOutAll, teamRows } from "../_shared/team.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -454,6 +455,25 @@ async function posthog(b: any) {
   return out;
 }
 
+// ---------- Redaktionsteam (Seite "Redaktion") ----------
+async function team(db: SupabaseClient) {
+  const rows = await teamRows(db);
+  const ids = rows.map((r) => r.user_id);
+  const { data: st } = await db.from("team_settings").select("paused").eq("id", 1).maybeSingle();
+  const spotIds = rows.map((r) => r.spot_id).filter(Boolean) as string[];
+  const { data: spots } = spotIds.length ? await db.from("spots").select("id,name,district,kind_label").in("id", spotIds) : { data: [] as any[] };
+  const sp = new Map((spots ?? []).map((x: any) => [x.id, x]));
+  const { data: gm } = ids.length ? await db.from("group_members").select("user_id,group:groups(name)").in("user_id", ids) : { data: [] as any[] };
+  const since = new Date(Date.now() - 7 * DAY).toISOString();
+  const { data: visits } = ids.length ? await db.from("spot_visits").select("user_id,last_visit_at").in("user_id", ids).gte("last_visit_at", since) : { data: [] as any[] };
+  const members = rows.map((r) => ({
+    ...r, focus: byKey(r.key)?.focus ?? r.key, spot: r.spot_id ? sp.get(r.spot_id) ?? null : null,
+    groups: (gm ?? []).filter((g: any) => g.user_id === r.user_id).map((g: any) => g.group?.name).filter(Boolean),
+    places7: (visits ?? []).filter((v: any) => v.user_id === r.user_id).length,
+  })).sort((a, b) => ROSTER.findIndex((x) => x.key === a.key) - ROSTER.findIndex((x) => x.key === b.key));
+  return { paused: !!st?.paused, members, people: await profilesById(db, ids) };
+}
+
 // ---------- Postfach (support_inbox, eingehend über Resend) ----------
 const MAIL_FROM = Deno.env.get("MAIL_FROM") ?? "dale <hallo@daleapp.de>";
 const mailAddr = (s: string) => (s.match(/<([^>]+)>/)?.[1] ?? s).trim();
@@ -639,6 +659,22 @@ Deno.serve(async (req) => {
       case "log": {
         const { data } = await db.from("admin_log").select("*").order("created_at", { ascending: false }).limit(300);
         return json({ rows: data ?? [], people: await profilesById(db, (data ?? []).map((l) => l.admin_id)) });
+      }
+      case "team": return json(await team(db));
+      case "team_save": {
+        if (typeof b.paused === "boolean") {
+          await db.from("team_settings").upsert({ id: 1, paused: b.paused, updated_at: new Date().toISOString() });
+          if (b.paused) await checkOutAll(db);
+          await log(b.paused ? "team_pause" : "team_resume", "team");
+          return json({ ok: true });
+        }
+        if (typeof b.active !== "boolean") throw new Bad("Nichts zu speichern");
+        const uid = String(b.user_id);
+        const { error } = await db.from("team_members").update({ active: b.active }).eq("user_id", uid);
+        if (error) throw error;
+        if (!b.active) await checkOutAll(db, (await teamRows(db)).filter((r) => r.user_id === uid));
+        await log("team_update", "profile", uid, { active: b.active });
+        return json({ ok: true });
       }
       case "spots": {
         // Vorhandene Spots nach Google-ID (für Listen). Namen holt der Browser live über place-details.

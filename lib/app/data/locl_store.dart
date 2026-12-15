@@ -196,18 +196,17 @@ class LoclStore extends ChangeNotifier {
   final Map<String, PlaceInfo> _info = {};
   final Map<String, PlaceInfo> _fullInfo = {};
   List<String> _nearbyIds = [];
-  // ---------------------------------------------------- Test-Schalter
-  // Belal 13.12.: "App voll / App leer" nur zum Testen (später raus).
-  // Leer = alles von Test-Bots (is_demo) wird ausgeblendet, wie für eine
-  // echte neue Person. Die Bots laufen im Backend weiter.
+  // ---------------------------------------------------- Bots ausblenden
+  // Der Test-Schalter "App voll / App leer" ist raus (Belal 15.12.).
+  // demoHidden bleibt nur als Haken für Tests; in der App immer false.
   bool demoHidden = false;
   Set<String> _demoIds = {};
   bool _isBot(LoclPerson p) => p.isDemo || _demoIds.contains(p.id);
   bool hideBot(LoclPerson p) => demoHidden && _isBot(p);
 
+  @visibleForTesting
   Future<void> setDemoHidden(bool hide) async {
     demoHidden = hide;
-    (await SharedPreferences.getInstance()).setBool('test_demo_hidden', hide);
     if (hide && _demoIds.isEmpty) {
       try {
         _demoIds = await api.demoUserIds();
@@ -218,9 +217,9 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _loadDemoSwitch() async {
-    final hide = (await SharedPreferences.getInstance()).getBool('test_demo_hidden') ?? false;
-    if (hide != demoHidden) await setDemoHidden(hide);
+  /// Wer früher "App leer" gewählt hatte, sieht ab jetzt wieder alles.
+  Future<void> _dropDemoSwitch() async {
+    (await SharedPreferences.getInstance()).remove('test_demo_hidden');
   }
 
   List<LoclMoment> _moments = [];
@@ -868,7 +867,7 @@ class LoclStore extends ChangeNotifier {
     await _restorePrefs();
     await Regions.restore();
     unawaited(_refreshRegions());
-    await _loadDemoSwitch();
+    await _dropDemoSwitch();
     await loadSeen();
     // Vor dem Abo setzen: sonst lädt das erste Anmelde-Ereignis alles doppelt.
     _wasSignedIn = signedIn;

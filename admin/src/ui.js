@@ -66,7 +66,7 @@ export function person(p, sub) {
   return h("a", { class: "person", href: `#/nutzer/${p.id}` },
     h("img", { class: "av", src: p.avatar_url || null, alt: "" }),
     h("span", {}, h("b", {}, p.display_name || p.username || "ohne Namen"), " ",
-      p.is_demo ? h("span", { class: "badge bot" }, "Bot") : null,
+      p.is_demo ? h("span", { class: "badge bot" }, "dale Team") : null,
       h("div", { class: "muted" }, sub ?? (p.username ? "@" + p.username : ""))));
 }
 

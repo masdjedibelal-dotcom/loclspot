@@ -95,7 +95,7 @@ async function start() {
 const NAV = [
   ["uebersicht", "Übersicht"], ["moderation", "Moderation"], ["nutzer", "Nutzer"],
   ["aktivitaeten", "Aktivitäten"], ["gruppen", "Gruppen"], ["listen", "Listen"], ["events", "Events"],
-  ["postfach", "Postfach"], ["warteliste", "Warteliste"], ["feedback", "Feedback"], ["protokoll", "Protokoll"],
+  ["redaktion", "Redaktion"], ["postfach", "Postfach"], ["warteliste", "Warteliste"], ["feedback", "Feedback"], ["protokoll", "Protokoll"],
 ];
 let openReports = null;
 let inboxNew = null;
@@ -123,7 +123,7 @@ async function route() {
   shell(page || "uebersicht", content);
   const views = { uebersicht: overview, moderation, nutzer: id ? userPage : usersPage, gruppen: (el) => entityPage("groups", el),
     listen: (el) => entityPage("lists", el), events: (el) => entityPage("events", el), aktivitaeten: (el) => entityPage("meetups", el),
-    postfach: inboxPage, warteliste: waitlistPage, feedback: feedbackPage, protokoll: logPage };
+    redaktion: teamPage, postfach: inboxPage, warteliste: waitlistPage, feedback: feedbackPage, protokoll: logPage };
   try {
     await (views[page] || overview)(content, id);
   } catch (e) {
@@ -652,6 +652,30 @@ async function waitlistPage(el) {
       : null);
 }
 
+// ---------- Redaktion (dale-Team) ----------
+async function teamPage(el) {
+  const d = await api("team");
+  const P = d.people;
+  const save = async (body, msg) => (await run(() => api("team_save", body), msg)) && route();
+  const here = d.members.filter((m) => m.spot).length;
+  el.replaceChildren(
+    head("Redaktion", "Die dale-Team-Profile („… von dale“, Abzeichen „dale Team“). Sie halten sich an den besten Orten in der Nähe echter Nutzer auf und sind fest in den Gruppen. Sie posten nichts.",
+      h("button", { class: d.paused ? "primary" : "danger", onclick: () => save({ paused: !d.paused }, d.paused ? "Team läuft wieder" : "Team pausiert") }, d.paused ? "Team fortsetzen" : "Ganzes Team pausieren"),
+      h("button", { onclick: route }, "Aktualisieren")),
+    d.paused ? h("p", { class: "err" }, "Pausiert: Niemand vom Team ist gerade irgendwo eingecheckt.") : null,
+    h("div", { class: "grid tiles" },
+      tile("Aktiv", num(d.members.filter((m) => m.active).length), `von ${num(d.members.length)}`),
+      tile("Gerade unterwegs", num(here), "an einem Ort eingecheckt")),
+    d.members.length ? h("table", {}, h("thead", {}, h("tr", {}, ["Person", "Richtung", "An", "Gerade bei", "Gruppen", "Orte (7 T.)"].map((t) => h("th", {}, t)))),
+      h("tbody", {}, d.members.map((m) => h("tr", {},
+        h("td", {}, person(P[m.user_id])),
+        h("td", {}, h("b", {}, m.focus)),
+        h("td", {}, h("label", { class: "check" }, h("input", { type: "checkbox", checked: m.active, onchange: (e) => save({ user_id: m.user_id, active: e.target.checked }, e.target.checked ? "Aktiv" : "Abgeschaltet") }), m.active ? "an" : "aus")),
+        h("td", {}, m.spot ? h("div", {}, h("b", {}, m.spot.name), h("div", { class: "muted small" }, [m.spot.kind_label, m.spot.district, `seit ${ago(m.since).replace("vor ", "")}`].filter(Boolean).join(" · "))) : h("span", { class: "muted" }, "–")),
+        h("td", { class: "small" }, m.groups.join(", ") || "–"),
+        h("td", {}, num(m.places7)))))) : h("div", { class: "empty" }, "Noch keine Team-Profile eingerichtet."));
+}
+
 // ---------- Feedback und Protokoll ----------
 const TOPIC = { bug: ["Fehler", "bad"], idea: ["Idee", "ok"], content: ["Inhalt", "warn"], other: ["Sonstiges", ""] };
 async function feedbackPage(el) {
@@ -665,7 +689,7 @@ async function feedbackPage(el) {
 const ACT = { hide: "ausgeblendet", unhide: "eingeblendet", resolve: "Meldung erledigt", delete: "gelöscht", ban: "gesperrt", unban: "entsperrt",
   delete_user: "Konto gelöscht", create: "angelegt", update: "bearbeitet", list_spots_add: "Spot hinzugefügt", list_spots_remove: "Spot entfernt",
   list_spots_order: "Reihenfolge geändert", list_spots_note: "Notiz geändert", group_member_remove: "Mitglied entfernt", group_member_role: "Rolle geändert",
-  mail_reply: "Mail beantwortet", mail_erledigt: "Mail erledigt", mail_neu: "Mail wieder offen", mail_spam: "Mail als Spam" };
+  mail_reply: "Mail beantwortet", team_update: "Team-Person an/aus", team_pause: "Team pausiert", team_resume: "Team läuft wieder", mail_erledigt: "Mail erledigt", mail_neu: "Mail wieder offen", mail_spam: "Mail als Spam" };
 async function logPage(el) {
   const d = await api("log");
   el.replaceChildren(head("Protokoll", "Alles, was im Dashboard geändert wurde."),
