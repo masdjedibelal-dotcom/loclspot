@@ -81,7 +81,9 @@ class TripPlanner {
 
   /// Orte für Claude: gut bewertet, gemischt, ausgewogen über Kategorien,
   /// zuletzt Gezeigtes nur, wenn sonst zu wenig da ist.
-  Future<List<LoclSpot>> _pool(double km, {int n = 40, Set<String> skip = const {}}) async {
+  /// [focus]: Kategorien aus der gewählten Lust bekommen mehr Plätze
+  /// (bis 18), die übrigen nur wenige (4), damit Claude genug Passendes hat.
+  Future<List<LoclSpot>> _pool(double km, {int n = 40, Set<String> skip = const {}, Set<String> focus = const {}}) async {
     final seen = (await _loadSeen()).toSet();
     var good = _good(store.spotsWithin(km).where((s) => !skip.contains(s.id)), n);
     final fresh = good.where((s) => !seen.contains(s.id)).toList();
@@ -92,7 +94,7 @@ class TripPlanner {
     for (final s in order) {
       if (pool.length >= n) break;
       final c = perCat[s.category] ?? 0;
-      if (c >= 10) continue;
+      if (c >= (focus.isEmpty ? 10 : focus.contains(s.category) ? 18 : 4)) continue;
       perCat[s.category] = c + 1;
       pool.add(s);
     }
@@ -103,8 +105,10 @@ class TripPlanner {
     return pool;
   }
 
-  Future<TripPlan> plan(String prompt, {double km = 2}) async {
-    final pool = await _pool(km);
+  /// [from]/[to]: Zeitraum in Stunden (nur für den Regelplan ohne KI;
+  /// Claude bekommt ihn im Prompt).
+  Future<TripPlan> plan(String prompt, {double km = 2, Set<String> focus = const {}, double? from, double? to}) async {
+    final pool = await _pool(km, focus: focus);
     TripPlan? result;
     try {
       final ai = await _planWithAi(prompt, pool);
@@ -112,7 +116,7 @@ class TripPlanner {
     } catch (e) {
       debugPrint('TripPlanner: KI-Plan fehlgeschlagen, nutze Regelplan: $e');
     }
-    result ??= ruleBased(prompt, pool);
+    result ??= ruleBased(prompt, pool, from, to);
     unawaited(remember(result.stops.map((s) => s.spotId)));
     return result;
   }
@@ -198,7 +202,9 @@ class TripPlanner {
 
   /// Plan ohne KI: Kaffee am Morgen, Natur mittags, Markt oder Sport
   /// am Nachmittag, Drinks am Abend.
-  TripPlan ruleBased(String prompt, [List<LoclSpot>? pool]) {
+  /// Mit Zeitraum [from]–[to] (Stunden): nur Zeitfenster darin; passt
+  /// keins, Stopps alle 1,5 Std. ab [from].
+  TripPlan ruleBased(String prompt, [List<LoclSpot>? pool, double? from, double? to]) {
     final spots = pool ?? store.namedNearby;
     final used = <String>{};
     LoclSpot? pick(List<LoclMood> moods) {
@@ -210,12 +216,34 @@ class TripPlanner {
       return null;
     }
 
-    final slots = [
+    var slots = [
       ('10:00', 'Frühstück', [LoclMood.coffee, LoclMood.food]),
       ('12:30', 'Spaziergang', [LoclMood.nature, LoclMood.sport]),
       ('15:00', 'Nachmittag', [LoclMood.nature, LoclMood.sport, LoclMood.food]),
       ('19:30', 'Abends', [LoclMood.evening, LoclMood.food]),
     ];
+    if (from != null && to != null) {
+      double h(String t) => double.parse(t.split(':')[0]) + double.parse(t.split(':')[1]) / 60;
+      final inside = slots.where((s) => h(s.$1) >= from - 0.01 && h(s.$1) <= to - 1).toList();
+      if (inside.length >= 2) {
+        slots = inside;
+      } else {
+        String hhmm(double x) => '${(x.floor() % 24).toString().padLeft(2, '0')}:${x - x.floor() >= 0.5 ? '30' : '00'}';
+        final n = ((to - from) / 1.5).floor().clamp(1, 4);
+        slots = [
+          for (var i = 0; i < n; i++)
+            (
+              hhmm(from + i * 1.5),
+              from + i * 1.5 >= 18 ? 'Abends' : from + i * 1.5 < 11.5 ? 'Frühstück' : 'Unterwegs',
+              from + i * 1.5 >= 18
+                  ? [LoclMood.evening, LoclMood.food]
+                  : from + i * 1.5 < 11.5
+                      ? [LoclMood.coffee, LoclMood.food]
+                      : [LoclMood.food, LoclMood.nature, LoclMood.coffee, LoclMood.sport],
+            ),
+        ];
+      }
+    }
     final stops = <TripStop>[];
     for (final (time, kind, moods) in slots) {
       final s = pick(moods);

@@ -37,7 +37,9 @@ const schema = {
 };
 
 const system = `Du planst Tage für die App dale ("was gerade wirklich in deiner Nähe los ist").
-Wähle 3 bis 5 Stopps ausschließlich aus der mitgeschickten Spot-Liste und nutze deren id als spotId.
+Wähle 2 bis 6 Stopps (so viele, wie gut in den angegebenen Zeitraum passen, ohne Zeitraum 3 bis 5)
+ausschließlich aus der mitgeschickten Spot-Liste und nutze deren id als spotId.
+Was jemand "lieber nicht" will, meidest du sicher; "gern" bevorzugst du.
 Achte auf eine sinnvolle Reihenfolge (Frühstück/Kaffee vor Mittag, Bars am Abend), kurze Wege im selben Viertel
 und auf Tageszeit und Wetter, falls angegeben. Titel kurz, z. B. "Dein Sonntag im Glockenbach".
 Bewertung (Sterne und Anzahl Stimmen) zählt stark: bevorzuge Orte, die vielen Leuten gefallen.
