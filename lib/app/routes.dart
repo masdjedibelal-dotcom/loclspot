@@ -1,4 +1,5 @@
-import 'widgets/common.dart' show StoreGate;
+import 'widgets/common.dart' show StoreGate, StoreScope;
+import 'data/spot_page_cache.dart';
 import 'package:flutter/material.dart';
 import 'data/analytics.dart';
 import 'data/models.dart';
@@ -26,8 +27,11 @@ class LoclRoutes {
   LoclRoutes._();
 
   static Future<T?> _push<T>(BuildContext c, Widget page, {bool fullscreen = false}) {
+    final before = Analytics.currentScreen;
     Analytics.screen(screenName(page));
-    return Navigator.of(c, rootNavigator: true).push<T>(MaterialPageRoute(builder: (_) => StoreGate(child: page), fullscreenDialog: fullscreen));
+    return Navigator.of(c, rootNavigator: true)
+        .push<T>(MaterialPageRoute(builder: (_) => StoreGate(child: page), fullscreenDialog: fullscreen))
+        .whenComplete(() => Analytics.restoreScreen(before));
   }
 
   /// Fester Seitenname für die Statistik (unabhängig von Klassennamen).
@@ -54,6 +58,9 @@ class LoclRoutes {
 
   static Future<void> spot(BuildContext c, LoclSpot s) {
     Analytics.capture('spot_opened', {'category': s.category});
+    // Paket 1: Supabase-Teile der Seite schon jetzt laden (Google erst auf der Seite).
+    final scope = c.getInheritedWidgetOfExactType<StoreScope>();
+    if (scope != null) SpotPageCache.warm(scope.store, s);
     return _push(c, SpotScreen(spot: s));
   }
   static Future<void> list(BuildContext c, LoclList l, {bool draft = false}) => _push(c, ListScreen(list: l, draft: draft));

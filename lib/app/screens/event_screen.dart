@@ -57,6 +57,9 @@ class _EventScreenState extends State<EventScreen> {
       store.api.event(_event.id).catchError((_) => null),
     ]);
     if (!mounted) return;
+    // Paket 1: erst nach dem Hereinfahren zeigen, nichts springt in der Animation.
+    await afterRouteTransition(context);
+    if (!mounted) return;
     setState(() {
       _loading = false;
       _spot = (r[0] as List<LoclSpot>).firstOrNull;

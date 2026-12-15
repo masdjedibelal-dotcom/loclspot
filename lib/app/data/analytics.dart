@@ -115,6 +115,12 @@ class Analytics {
     _enqueue(event, {for (final e in props.entries) if (e.value != null) e.key: e.value});
   }
 
+  /// Zuletzt aufgerufene Seite (für den Ruckel-Messer).
+  static String? get currentScreen => _lastScreen;
+
+  /// Nach "Zurück" wieder die Seite darunter als aktuell merken (ohne Event).
+  static void restoreScreen(String? name) => _lastScreen = name;
+
   /// Seitenaufruf, z. B. "spot", "tab_home".
   static void screen(String name) {
     if (name == _lastScreen) return;

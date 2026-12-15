@@ -219,6 +219,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _setFeed(bool f) {
     setState(() {
       _feed = f;
+      if (!f) _mapOpened = true;
       if (!f && _filter == HomeFilter.myGroups) _filter = HomeFilter.forYou;
     });
     homeMapOpen.value = !f;
@@ -590,9 +591,20 @@ class _HomeScreenState extends State<HomeScreen> {
     final live = LiveNow.of(store);
     return Scaffold(
       backgroundColor: _feed ? LoclColors.cream : LoclColors.white,
-      body: _feed ? _buildFeed(live) : _buildMap(live),
+      // Paket 1 (Belal 15.12.): Beim Umschalten wurde alles neu gebaut, die
+      // Mini-Karte war kurz schwarz, Momente zeigten Symbole statt Fotos.
+      // Jetzt bleiben Feed und Karte bestehen, die verdeckte Seite wird nur
+      // nicht gezeichnet und pausiert. Die Karte entsteht beim ersten Öffnen.
+      body: Stack(fit: StackFit.expand, children: [
+        KeyedSubtree(key: const ValueKey('feed'), child: _hidden(!_feed, _buildFeed(live))),
+        if (_mapOpened || !_feed) KeyedSubtree(key: const ValueKey('map'), child: _hidden(_feed, _buildMap(live))),
+      ]),
     );
   }
+
+  bool _mapOpened = false;
+
+  Widget _hidden(bool hide, Widget child) => Offstage(offstage: hide, child: TickerMode(enabled: !hide, child: child));
 
   // ---------------------------------------------------------------- Kopf
 
@@ -749,6 +761,8 @@ class _HomeScreenState extends State<HomeScreen> {
       // aus dem Home zuerst, dann mehr.
       prefer: mini ? _cardIds : _homeIds,
       animate: !mini,
+      // Paket 1: Mini-Karte zeigt im Ruhezustand ein Standbild.
+      preview: mini,
       searchButton: !mini,
       onSpotTap: (s) => mini ? _miniPick(s) : _pickSpot(s),
       // Belal 14.12.: ist wenig los, stehen die besten Ziele der Gegend vorne
@@ -983,7 +997,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final friendsLine = _friendsLine(live);
     _cardIds = [for (final s in places.take(5)) s.id];
     _homeIds = [for (final s in places) s.id];
-    _maybeAskHere(live);
+    if (_feed) _maybeAskHere(live);
     // Einführung einmal nach dem ersten Login, wenn alles geladen ist.
     if (!store.loading && !_tourAsked) {
       _tourAsked = true;

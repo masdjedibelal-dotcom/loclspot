@@ -1,4 +1,5 @@
 import 'app/data/analytics.dart';
+import 'app/data/jank_monitor.dart';
 import 'app/data/cached_http.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -12,6 +13,8 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Fehlerberichte und Nutzungsstatistik (PostHog EU), siehe lib/app/data/analytics.dart.
   await Analytics.init();
+  // Ruckel-Messer: langsame Bilder je Seite, gesammelt an PostHog (Paket 1).
+  JankMonitor.start();
 
   final supabaseUrl = AppConfig.supabaseUrl;
   final supabaseAnonKey = AppConfig.supabaseAnonKey;

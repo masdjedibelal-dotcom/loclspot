@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 /// Ruckeln beim Seitenwechsel (Belal 14.12. abends, Build 74): Während eine
@@ -78,4 +79,20 @@ class _RouteSettledBuilderState extends State<RouteSettledBuilder> {
 
   @override
   Widget build(BuildContext context) => widget.builder(context, _settled);
+}
+
+/// Paket 1 (15.12.): Wartet, bis die eigene Seite fertig hereingefahren ist
+/// (höchstens 0,9 s). Geladene Daten dann erst zeigen, damit sich mitten in
+/// der Animation nichts verschiebt.
+Future<void> afterRouteTransition(BuildContext context) async {
+  final a = ModalRoute.of(context)?.animation;
+  if (a == null || a.status == AnimationStatus.completed) return;
+  final done = Completer<void>();
+  void l(AnimationStatus s) {
+    if ((s == AnimationStatus.completed || s == AnimationStatus.dismissed) && !done.isCompleted) done.complete();
+  }
+
+  a.addStatusListener(l);
+  await done.future.timeout(const Duration(milliseconds: 900), onTimeout: () {});
+  a.removeStatusListener(l);
 }
