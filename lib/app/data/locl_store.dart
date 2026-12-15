@@ -11,7 +11,7 @@ import 'cached_http.dart';
 import 'locl_api.dart';
 import 'interests.dart';
 import 'models.dart';
-import 'quiet_picks.dart' show Weather, isGoodPlace;
+import 'quiet_picks.dart' show Weather, isGoodPlace, sightseeingWeight;
 import 'levels.dart';
 import 'push.dart';
 import 'here.dart';
@@ -574,6 +574,11 @@ class LoclStore extends ChangeNotifier {
   /// Vorsprung für Top Spots in den Top-Listen (unabhängig von Google-Sternen,
   /// die bei OSM-Orten nur geschätzt sind). Rang 1 bekommt am meisten.
   double _topBoost(LoclSpot s) => s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0;
+
+  /// Dieselbe Auswahl auf der Karte wie in den Listen (Belal 15.12.): Top
+  /// Spots und Bestenliste je Viertel vorne, Parks und Sehenswürdigkeiten
+  /// (vor allem im Winter) hinten.
+  double mapBoost(LoclSpot s) => _topBoost(s) + sightseeingWeight(s, now);
 
   /// Letzter Lauf von [loadCityTop] aus [load] (Tests warten darauf).
   Future<void>? cityTopRun;
@@ -1419,7 +1424,7 @@ class LoclStore extends ChangeNotifier {
       if (cat != null) return s.category == cat || (cat == 'bar' && s.category == 'nightlife');
       return term.length >= 3 && s.name.toLowerCase().contains(term);
     }).toList()
-      ..sort((a, b) => (daleScore(b) - (b.distanceKm ?? 0) * 0.3).compareTo(daleScore(a) - (a.distanceKm ?? 0) * 0.3));
+      ..sort((a, b) => (daleScore(b) + mapBoost(b) - (b.distanceKm ?? 0) * 0.3).compareTo(daleScore(a) + mapBoost(a) - (a.distanceKm ?? 0) * 0.3));
     final seen = <String>{};
     return [...google, ...local].where((s) => !s.isBlocked && seen.add(s.id)).take(40).toList();
   }

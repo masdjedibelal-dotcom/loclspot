@@ -377,7 +377,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onSpotTap: _pickSpot,
       // Ist wenig los, stehen die besten Ziele der Gegend vorne (Sterne mal
       // Bewertungen, Bar/Café/Bühne vor Restaurant), nicht irgendwelche.
-      rank: (s) => live.rank(s) + destinationScore(s) * 3,
+      rank: (s) => live.rank(s) + destinationScore(s) * 3 + store.mapBoost(s) * 2,
       // Belal 15.12. abends (Build 83): Das Blatt folgt der Karte nur, wenn
       // DU sie verschiebst. Vorher meldete auch das automatische Einpassen
       // eine "neue Gegend": Liste -> Karte passt sich an -> Liste folgt dem
