@@ -1,6 +1,5 @@
 import '../data/analytics.dart';
 import 'dart:async';
-import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -99,17 +98,24 @@ class _HomeScreenState extends State<HomeScreen> {
     _scroll.addListener(_maybeMore);
     _scroll.addListener(() {
       // Belal 14.12.: ab den Momenten ein kleiner fester Kopf (Ort + Momente).
-      final stuck = _scroll.hasClients && _scroll.offset > 260;
-      if (stuck != _stuck) setState(() => _stuck = stuck);
+      // Belal 15.12.: beim Umschalten hing es, weil jedes Mal das ganze Home
+      // neu gebaut wurde. Jetzt merkt sich das nur der Kopf selbst.
+      _stuck.value = _scroll.hasClients && _scroll.offset > 260;
     });
   }
 
-  bool _stuck = false;
+  final _stuck = ValueNotifier<bool>(false);
 
   /// Kleiner fester Kopf beim Scrollen: links der Ort, rechts kleine Momente.
+  /// Belal 15.12.: ohne eigene Momente und ohne bereits gesehene, als
+  /// wischbare Reihe. Ohne Unschärfe (die kostete beim Einblenden Bilder).
   Widget _stickyHead(String? district, double top) {
     final store = context.store;
-    final ms = [...store.moments]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final myId = store.me?.id;
+    final ms = [
+      for (final m in store.moments)
+        if (m.author.id != myId && !store.isSeen(m.id)) m
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final spotIds = <String>[];
     final firsts = <LoclMoment>[];
     for (final m in ms) {
@@ -117,66 +123,83 @@ class _HomeScreenState extends State<HomeScreen> {
       spotIds.add(m.spotId);
       firsts.add(m);
     }
-    final show = firsts.take(4).toList();
+    final show = firsts.take(12).toList();
+    final ids = spotIds.take(12).toList();
+    final head = RepaintBoundary(
+      child: Container(
+        color: LoclColors.cream.withValues(alpha: 0.97),
+        padding: EdgeInsets.fromLTRB(16, top + 6, 0, 8),
+        child: SizedBox(
+          height: 34,
+          child: Row(children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: show.isEmpty ? double.infinity : 150),
+              child: GestureDetector(
+                onTap: () => _scroll.animateTo(0, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const LiveDot(size: 8, gradient: true),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(district ?? 'deiner Nähe', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 17, height: 1.1)),
+                  ),
+                ]),
+              ),
+            ),
+            if (show.isNotEmpty)
+              Expanded(
+                // Wischbar wie ein Karussell, rechtsbündig solange alles passt.
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  reverse: true,
+                  padding: const EdgeInsets.only(left: 10, right: 12),
+                  itemCount: show.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 6),
+                  itemBuilder: (_, j) {
+                    // reverse: j = 0 steht rechts. Neueste links, wie in der Reihe darunter.
+                    final i = show.length - 1 - j;
+                    final m = show[i];
+                    return GestureDetector(
+                      onTap: () => LoclRoutes.moments(context, ids, start: i),
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        padding: const EdgeInsets.all(2),
+                        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LoclColors.gradient),
+                        child: Container(
+                          padding: const EdgeInsets.all(1.5),
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: LoclColors.cream),
+                          child: ClipOval(
+                            child: m.mediaUrl != null && !m.isVideo
+                                ? NetImage(m.mediaUrl!, width: 28, height: 28, fit: BoxFit.cover, errorBuilder: (_, __, ___) => personAvatarOf(m.author, size: 28))
+                                : personAvatarOf(m.author, size: 28),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              )
+            else
+              const Spacer(),
+          ]),
+        ),
+      ),
+    );
     return Positioned(
       left: 0,
       right: 0,
       top: 0,
-      child: IgnorePointer(
-        ignoring: !_stuck,
-        child: AnimatedSlide(
-          offset: _stuck ? Offset.zero : const Offset(0, -0.3),
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          child: AnimatedOpacity(
-            opacity: _stuck ? 1 : 0,
-            duration: const Duration(milliseconds: 180),
-            child: ClipRect(
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                child: Container(
-                  color: LoclColors.cream.withValues(alpha: 0.82),
-                  padding: EdgeInsets.fromLTRB(16, top + 6, 12, 8),
-                  child: Row(children: [
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () => _scroll.animateTo(0, duration: const Duration(milliseconds: 400), curve: Curves.easeOutCubic),
-                        child: Row(children: [
-                          const LiveDot(size: 8, gradient: true),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(district ?? 'deiner Nähe',
-                                maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 17, height: 1.1)),
-                          ),
-                        ]),
-                      ),
-                    ),
-                    for (final (i, m) in show.indexed)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 6),
-                        child: GestureDetector(
-                          onTap: () => LoclRoutes.moments(context, spotIds, start: i),
-                          child: Container(
-                            width: 34,
-                            height: 34,
-                            padding: const EdgeInsets.all(2),
-                            decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LoclColors.gradient),
-                            child: Container(
-                              padding: const EdgeInsets.all(1.5),
-                              decoration: BoxDecoration(shape: BoxShape.circle, color: LoclColors.cream),
-                              child: ClipOval(
-                                child: m.mediaUrl != null && !m.isVideo
-                                    ? NetImage(m.mediaUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => personAvatarOf(m.author, size: 28))
-                                    : personAvatarOf(m.author, size: 28),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ]),
-                ),
-              ),
-            ),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: _stuck,
+        // Der Kopf wird einmal gebaut und nur noch geschoben/eingeblendet.
+        child: head,
+        builder: (_, stuck, child) => IgnorePointer(
+          ignoring: !stuck,
+          child: AnimatedSlide(
+            offset: stuck ? Offset.zero : const Offset(0, -0.3),
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: AnimatedOpacity(opacity: stuck ? 1 : 0, duration: const Duration(milliseconds: 180), child: child),
           ),
         ),
       ),
@@ -185,6 +208,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _stuck.dispose();
     _pages.dispose();
     _miniPages.dispose();
     _scroll.dispose();
