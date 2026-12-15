@@ -602,6 +602,23 @@ Deno.serve(async (req) => {
         return json({ rows: data ?? [], people: await profilesById(db, (data ?? []).map((f) => f.user_id)) });
       }
       case "inbox": return json(await inbox(db, b));
+      // Warteliste für Städte ohne dale (Belal 15.12.: Start nur in München).
+      case "waitlist": {
+        const [cities, rows, regions] = await Promise.all([
+          db.from("waitlist_cities").select("*").order("total", { ascending: false }).limit(200),
+          db.from("waitlist").select("id,city,email,user_id,push,source,lat,lng,created_at,notified_at")
+            .order("created_at", { ascending: false }).limit(300),
+          db.from("regions").select("*").order("sort"),
+        ]);
+        if (cities.error) throw cities.error;
+        const list = rows.data ?? [];
+        return json({
+          cities: cities.data ?? [],
+          rows: list,
+          regions: regions.data ?? [],
+          people: await profilesById(db, list.map((r) => r.user_id).filter(Boolean)),
+        });
+      }
       case "inbox_status": {
         const st = String(b.status);
         if (!["neu", "erledigt", "spam"].includes(st)) throw new Bad("Status ungültig");

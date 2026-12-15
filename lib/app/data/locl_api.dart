@@ -5,6 +5,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'analytics.dart';
 import 'models.dart';
 import 'levels.dart';
+import 'regions.dart';
+export 'regions.dart' show DaleRegion;
+import 'package:flutter/foundation.dart' show debugPrint;
 
 /// Alles, was die App vom Backend braucht. Die echte Umsetzung spricht mit
 /// Supabase und den Edge Functions; Tests nutzen eine Attrappe.
@@ -176,6 +179,10 @@ abstract class LoclApi {
   Future<UserSettings> mySettings();
   Future<void> saveSettings(UserSettings s);
   Future<void> sendFeedback(String topic, String body, {String? appVersion, String? device});
+  /// Gebiete, in denen dale läuft (Tabelle regions). Leer, wenn nicht erreichbar.
+  Future<List<DaleRegion>> regions();
+  /// Warteliste für Städte ohne dale (Belal 15.12.). Lage nur grob (~10 km).
+  Future<void> joinWaitlist({required String city, String? email, bool push = false, double? lat, double? lng});
   Future<void> savePushDevice(String token, double lat, double lng);
   Future<void> setMeetupJoined(String meetupId, bool joined);
   Future<List<(LoclPerson, DateTime)>> plansForSpot(String spotId);
@@ -1052,6 +1059,30 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<void> sendFeedback(String topic, String body, {String? appVersion, String? device}) async {
     await _db.from('feedback').insert({'user_id': _uid, 'topic': topic, 'body': body.trim(), 'app_version': appVersion, 'device': device});
+  }
+
+  @override
+  Future<List<DaleRegion>> regions() async {
+    try {
+      final data = await _db.from('regions').select('id,name,lat,lng,radius_km').eq('live', true).order('sort');
+      return [for (final r in _rows(data)) DaleRegion.fromJson(r)];
+    } catch (e) {
+      debugPrint('regions: $e');
+      return [];
+    }
+  }
+
+  @override
+  Future<void> joinWaitlist({required String city, String? email, bool push = false, double? lat, double? lng}) async {
+    double? round(double? v) => v == null ? null : (v * 10).round() / 10;
+    await _db.rpc('join_waitlist', params: {
+      'p_city': city.trim(),
+      'p_email': (email == null || email.trim().isEmpty) ? null : email.trim(),
+      'p_push': push,
+      'p_lat': round(lat),
+      'p_lng': round(lng),
+      'p_source': 'app',
+    });
   }
 
   @override

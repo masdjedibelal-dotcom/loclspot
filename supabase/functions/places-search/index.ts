@@ -8,6 +8,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
 import { budget, flush, meter } from "../_shared/budget.ts";
+import { inRegion, regionCenter } from "../_shared/region.ts";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -44,6 +45,10 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const blocked = await guard(req, db, cors, { fn: "places-search", userMax: 80, requireUser: true });
   if (blocked) return blocked;
+
+  // Belal 15.12.: Suche nur im dale-Gebiet. Liegt der Standort außerhalb,
+  // sucht sie um die Mitte von München.
+  if (!(await inRegion(db, lat, lng))) ({ lat, lng } = await regionCenter(db));
 
   // Globales Kostenbudget erreicht: leere Trefferliste statt Fehler.
   meter(db);
