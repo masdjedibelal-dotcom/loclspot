@@ -220,33 +220,75 @@ List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now, {int max = 1
 /// Viertel). Unter 0 passt sie gerade nicht. Erkennung über den Titel, weil
 /// die dale-Listen keine Tags haben.
 double listFit(LoclList l, DateTime now, {String? district, Weather? weather}) {
-  final t = '${l.title} ${l.description ?? ''}'.toLowerCase();
+  // Nur der Titel: Beschreibungen nennen oft das Gegenteil ("mitten im Winter").
+  final t = l.title.toLowerCase();
   bool has(String p) => RegExp(p).hasMatch(t);
   final slot = daySlot(now);
+  final morning = slot == DaySlot.morning, noon = slot == DaySlot.noon, afternoon = slot == DaySlot.afternoon;
+  final evening = slot == DaySlot.evening, late = slot == DaySlot.late, day = morning || noon || afternoon;
   final m = now.month, wd = now.weekday;
   final weekend = wd >= DateTime.friday;
+  final workday = wd <= DateTime.friday;
+  // Wetter (Abgleich mit dem Listen-Doc, 15.12.): sonnig, Regen, kalt/grau.
+  final w = weather;
+  final sunny = w != null && w.sunny;
+  final rain = w != null && w.rain;
+  final grey = w != null && !w.sunny && !w.rain;
+  final coldOrGrey = w != null && (w.cold || grey);
   var f = 0.0;
+
   // Jahreszeit
   final summer = m >= 5 && m <= 9;
   final winter = m == 12 || m <= 2 || m == 11;
-  if (has(r'biergärten|seen |seen$|sommer|baden|isar\b')) f += summer ? 2 : -5;
+  final warmOnly = has(r'biergärten|seen |seen$|sommer|baden|isar\b');
+  if (warmOnly) f += summer ? 2 : -5;
   if (has(r'winter|märkte|glühwein')) f += (m == 12 || (m == 1 && now.day <= 6)) ? 3 : -5;
   if (has(r'januar|neu anfangen')) f += m == 1 ? 3 : -5;
-  if (has(r'regentag|drinnen')) f += weather == null ? (winter ? 0.5 : -0.5) : (weather.inside ? 3.5 : -2);
-  // Wetter: bei Regen/Kälte nichts draußen, bei Sonne raus.
-  final outdoorList = has(r'biergärten|seen |seen$|sommer|baden|isar\b|rooftop|aussicht|laufstrecke');
-  if (weather != null && outdoorList) f += weather.rain ? -4 : weather.cold ? -1.5 : weather.nice ? 1.5 : 0;
-  if (weather != null && weather.inside && has(r'sauna|bouldern|spieleabend|quiz|kaffee|kino|museum')) f += 1;
-  if (has(r'laufstrecke')) f += slot == DaySlot.morning || slot == DaySlot.afternoon ? 0.5 : -3;
+
+  // Wetter
+  if (has(r'regentag|drinnen')) f += w == null ? (winter ? 0.5 : -0.5) : (w.inside || grey ? 3.5 : -2);
+  if (has(r'sonne tanken')) f += !day ? -5 : w == null ? 0 : sunny ? 4 : -3;
+  // Sonne, auch kalt: Laufen, Aussicht, Wochenende draußen.
+  final sunAnyTemp = has(r'rooftop|aussicht|laufstrecke|erstes wochenende');
+  if (w != null && warmOnly) f += rain ? -4 : w.nice ? 1.5 : w.cold ? -2 : 0;
+  if (w != null && sunAnyTemp) f += rain ? -4 : sunny ? 1.5 : -0.5;
+  if (rain && has(r'spieleabend|quiz|bouldern|kuchen|wirtshaus|kultur|verzaubern|kino|museum|sauna')) f += 1.5;
+  if (coldOrGrey && has(r'winter|weinbar|teilen|pho|kneipe|wirtshaus|kuchen')) f += 1;
+  if (w != null && w.nice && has(r'pho|kneipe|wirtshaus|kuchen')) f -= 1.5;
+
   // Tageszeit
-  if (has(r'brunch|frühstück')) f += slot == DaySlot.morning || (slot == DaySlot.noon && wd >= DateTime.saturday) ? 3 : -3;
-  if (has(r'kaffee')) f += slot == DaySlot.morning || slot == DaySlot.afternoon ? 2 : (slot == DaySlot.noon ? 0.5 : -3);
-  if (has(r'\bbars?\b|weinbar|rooftop|drinks|kneipe')) f += slot == DaySlot.evening || slot == DaySlot.late ? 3 : (slot == DaySlot.afternoon ? -0.5 : -3);
-  if (has(r'quiz|spieleabend')) f += slot == DaySlot.evening ? 2.5 : (slot == DaySlot.late ? 1 : -2);
-  if (has(r'essen|pizza|pasta|ramen|vegetarisch|vegan|teilen')) f += slot == DaySlot.noon || slot == DaySlot.evening ? 2 : (slot == DaySlot.late ? 0 : -1);
-  if (has(r'date')) f += slot == DaySlot.evening ? 1.5 : 0;
-  if (has(r'bouldern|sport')) f += slot == DaySlot.afternoon || slot == DaySlot.evening ? 1 : (slot == DaySlot.late ? -3 : 0);
-  if (has(r'geburtstag')) f += slot == DaySlot.evening ? 0 : -1.5;
+  if (has(r'vor der arbeit')) {
+    f += morning && workday ? 3.5 : -4;
+  } else if (has(r'brunch|frühstück')) {
+    f += morning || (noon && wd >= DateTime.saturday) ? 3 : -3;
+  }
+  if (has(r'kuchen')) {
+    f += afternoon ? 3 : (noon ? 0.5 : -3);
+  } else if (has(r'kaffee')) {
+    f += morning || afternoon ? 2 : (noon ? 0.5 : -3);
+  }
+  if (has(r'döner|auf die hand')) {
+    f += noon ? 2.5 : late ? 3 : evening ? 0.5 : -2;
+  } else if (has(r'tapas|kleine teller')) {
+    f += evening ? 2.5 : late ? 0.5 : -2;
+  } else if (has(r'pho|ramen')) {
+    f += noon || evening ? 2 : late ? 0.5 : -1.5;
+  } else if (has(r'essen|pizza|pasta|vegetarisch|vegan|teilen|dinner')) {
+    f += noon || evening ? 2 : (late ? 0 : -1);
+  }
+  if (has(r'kneipe')) {
+    f += evening || late ? 3 : -3;
+  } else if (has(r'\bbars?\b|weinbar|rooftop|drinks')) {
+    f += evening || late ? 3 : (afternoon ? -0.5 : -3);
+  }
+  if (has(r'wirtshaus')) f += noon || evening ? 2 : -1;
+  if (has(r'kultur|verzaubern')) f += afternoon || evening ? 1.5 : -1;
+  if (has(r'quiz|spieleabend')) f += evening ? 2.5 : (late ? 1 : -2);
+  if (has(r'date')) f += evening ? 1.5 : 0;
+  if (has(r'bouldern|sport')) f += afternoon || evening ? 1 : (late ? -3 : 0);
+  if (has(r'laufstrecke')) f += morning || afternoon ? 0.5 : -3;
+  if (has(r'geburtstag')) f += evening ? 0 : -1.5;
+
   // Wochentag
   if (has(r'wochenende')) f += weekend ? 1.5 : -1.5;
   if (has(r'sonntag')) f += wd == DateTime.sunday || wd == DateTime.saturday ? 2 : -3;
