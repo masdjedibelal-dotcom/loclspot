@@ -87,6 +87,11 @@ def row(p):
         fame = 2
     elif website or t.get('opening_hours'):
         fame = 1
+    # Belal 15.12.: Wikidata allein macht Bar/Café/Club/Verein nicht berühmt
+    # (Filmcasino, TSV Milbertshofen landeten ganz oben). Echte Aushängeschilder
+    # stehen in der Tabelle top_spots.
+    if fame == 3 and cat in ('bar', 'cafe', 'nightlife', 'sport'):
+        fame = 2
     chain = bool(t.get('brand') or t.get('brand:wikidata'))
     if chain:
         fame = 0

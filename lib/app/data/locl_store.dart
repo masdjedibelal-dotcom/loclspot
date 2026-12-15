@@ -522,7 +522,46 @@ class LoclStore extends ChangeNotifier {
   /// unabhängig von der Entfernung.
   List<LoclSpot> cityTop = [];
 
+  /// Münchner Top Spots (Tabelle top_spots, Belal 15.12.): id -> (Rang, Kategorie).
+  /// Einmal pro Sitzung geladen; die Orte selbst kommen gleich mit, damit sie
+  /// in Entdecken und im Home-Blatt auftauchen, auch wenn die Umgebungs-Abfrage
+  /// sie nicht liefert.
+  Map<String, (int, String)> _top = const {};
+  Future<void>? _topRun;
+
+  Future<void> loadTopSpots() => _topRun ??= _loadTopSpots();
+
+  Future<void> _loadTopSpots() async {
+    try {
+      final rows = await api.topSpots();
+      if (rows.isEmpty) return;
+      _top = {for (final r in rows) r.$1: (r.$2, r.$3)};
+      for (final s in _spots.values) {
+        final t = _top[s.id];
+        if (t != null) {
+          s.topRank = t.$1;
+          s.topCategory = t.$2;
+        }
+      }
+      final missing = _top.keys.where((id) => !_spots.containsKey(id)).toList();
+      if (missing.isNotEmpty) {
+        for (final s in await api.spotsByIds(missing)) {
+          _remember(s);
+        }
+      }
+      notifyListeners();
+    } catch (e) {
+      _topRun = null;
+      debugPrint('LoclStore.loadTopSpots: $e');
+    }
+  }
+
+  /// Vorsprung für Top Spots in den Top-Listen (unabhängig von Google-Sternen,
+  /// die bei OSM-Orten nur geschätzt sind). Rang 1 bekommt am meisten.
+  double _topBoost(LoclSpot s) => s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0;
+
   Future<void> loadCityTop() async {
+    await loadTopSpots();
     try {
       // Google-Suche reicht nur 5 km weit; für "Ganze Stadt" zusätzlich alle
       // schon bekannten Spots bis 25 km aus der eigenen Datenbank.
@@ -583,7 +622,7 @@ class LoclStore extends ChangeNotifier {
       ..sort((a, b) {
         final w = category == 'outdoor' ? 0.05 : (maxKm <= 2 ? 0.8 : 0.05);
         // Reine Anschau-Orte (Kirche, Denkmal) rutschen nach hinten.
-        double sc(LoclSpot s) => topScore(s) + daleScore(s) * 0.3 - (s.distanceKm ?? maxKm) * w + math.min(0.0, s.doFit(12));
+        double sc(LoclSpot s) => topScore(s) + _topBoost(s) + daleScore(s) * 0.3 - (s.distanceKm ?? maxKm) * w + math.min(0.0, s.doFit(12));
         return sc(b).compareTo(sc(a));
       });
     if (maxKm > 2 && minKm <= 0) {
@@ -1160,6 +1199,11 @@ class LoclStore extends ChangeNotifier {
   }
 
   void _remember(LoclSpot s) {
+    final top = _top[s.id];
+    if (top != null) {
+      s.topRank = top.$1;
+      s.topCategory = top.$2;
+    }
     final known = _spots[s.id];
     if (known != null) {
       s.info ??= known.info;

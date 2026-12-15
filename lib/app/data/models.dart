@@ -376,6 +376,13 @@ class LoclSpot {
   /// In der Datenbank ausgeblendet (spots.hidden).
   final bool hidden;
 
+  /// Von Hand gewählter Münchner Top Spot (Tabelle top_spots, Belal 15.12.):
+  /// Rang innerhalb seiner Kategorie (1 = bester) und die Kategorie, unter der
+  /// er läuft. Nur Übergang, bis dale aus Leuten und Aktivitäten selbst rankt.
+  int? topRank;
+  String? topCategory;
+  bool get isTop => topRank != null;
+
   /// Kette, Fast Food, Supermarkt & Co.: nie in Feed, Karte, Listen.
   bool get isJunk {
     if (hidden || info?.closed == true) return true;
@@ -410,6 +417,7 @@ class LoclSpot {
 
   String get category {
     if (isBlocked) return 'blocked';
+    if (topCategory != null) return topCategory!;
     // Comedy, Kabarett, Theater sind Kultur, auch wenn Google "Club" sagt (Belal 13.12.).
     if (info != null && _stageWords.hasMatch(info!.name)) return 'culture';
     final t = info?.type;
@@ -447,7 +455,7 @@ class LoclSpot {
   /// Große Veranstaltungsorte (Arena, Stadion, Messe, Eventhalle): wirken wie
   /// Events und stehen nicht als Spot auf Home. Kino, Theater, Comedy und
   /// Konzertsaal zählen seit 13.12. als Kultur-Spot (Belal: Dinge zum Machen).
-  bool get isVenue => RegExp(r'Veranstaltung|Event|Halle|Arena|Stadion|Messe|Kongress', caseSensitive: false)
+  bool get isVenue => !isTop && RegExp(r'Veranstaltung|Event|Halle|Arena|Stadion|Messe|Kongress', caseSensitive: false)
       .hasMatch(info?.typeLabel ?? '');
 
   /// Wie gut passt der Ort als "Da kann man was machen" (Belal 13.12.)?
