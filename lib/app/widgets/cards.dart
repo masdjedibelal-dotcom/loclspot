@@ -216,11 +216,10 @@ class EventCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = spot?.mood.color ?? LoclColors.violet;
     final store = context.store;
-    // Ohne eigenes Eventbild: kleines Google-Foto vom Ort (Belal 13.12.).
-    final cover = spot != null && event.isOfficial ? store.coverFor(spot!) : null;
-    if (event.imageUrl == null && event.isOfficial && spot != null && cover == null) {
-      Future.microtask(() => store.ensureCovers([spot!]));
-    }
+    // Ohne eigenes Eventbild: kleines Foto vom Ort (Belal 13.12., ab 15.12.
+    // für alle Events, nicht nur offizielle). Gesammelt, je Ort einmal.
+    final cover = spot != null ? store.coverFor(spot!) : null;
+    if (event.imageUrl == null && spot != null && cover == null) store.wantCover(spot!);
     final img = event.imageUrl ?? cover;
     final day = _badgeDay(event);
     return SoftCard(

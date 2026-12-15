@@ -380,6 +380,11 @@ class EventTile extends StatelessWidget {
     final s = store.spot(event.spotId);
     final now = store.now;
     final img = event.imageUrl ?? (s == null ? null : store.coverFor(s));
+    // Belal 15.12.: ohne Event-Bild immer das Foto des Ortes. Fehlt es noch,
+    // holt die Kachel es selbst (gesammelt, je Ort einmal) und schimmert so
+    // lange. Die Art-Fläche nur, wenn der Ort wirklich kein Foto hat.
+    if (img == null && s != null) store.wantCover(s);
+    final waiting = img == null && s != null && store.coverLoading(s);
     final kind = EventKind.of(event);
     final when = event.badgeOn(now);
     // Belal 14.12.: In Karussells nicht auf die Reihenhöhe strecken (sonst
@@ -401,7 +406,12 @@ class EventTile extends StatelessWidget {
               width: double.infinity,
               child: Stack(fit: StackFit.expand, children: [
                 // Belal 15.12.: ohne Foto das Bild der Event-Art statt Kalender.
-                if (img != null) NetImage(img, fit: BoxFit.cover) else Container(color: kind.surface, child: Icon(kind.icon, size: 36, color: kind.ink)),
+                if (img != null)
+                  NetImage(img, fit: BoxFit.cover)
+                else if (waiting)
+                  const Shimmer()
+                else
+                  Container(color: kind.surface, child: Icon(kind.icon, size: 36, color: kind.ink)),
                 Positioned(
                   left: 8,
                   top: 8,
@@ -430,6 +440,60 @@ class EventTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Platzhalter in Form einer [EventTile], solange Events laden: gleiche
+/// Breite und Höhe, damit beim Einblenden nichts springt.
+class EventTileSkeleton extends StatelessWidget {
+  const EventTileSkeleton({super.key, this.width = 220, this.imageHeight = 110});
+  final double width;
+  final double imageHeight;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        widthFactor: 1,
+        child: SizedBox(
+          width: width,
+          child: SoftCard(
+            padding: const EdgeInsets.all(8),
+            radius: 22,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(height: imageHeight, width: double.infinity, child: const Shimmer(radius: 16)),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SkeletonBox(width: width * 0.7, height: 13, radius: 6),
+                  const SizedBox(height: 8),
+                  SkeletonBox(width: width * 0.45, height: 10, radius: 5),
+                  const SizedBox(height: 50),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Reihe aus [EventTileSkeleton]s in der Höhe von [eventRowHeight].
+class EventRowSkeleton extends StatelessWidget {
+  const EventRowSkeleton({super.key, this.padding = EdgeInsets.zero});
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        height: eventRowHeight(context),
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          clipBehavior: Clip.none,
+          padding: padding,
+          children: const [
+            Padding(padding: EdgeInsets.only(right: 10), child: EventTileSkeleton()),
+            Padding(padding: EdgeInsets.only(right: 10), child: EventTileSkeleton()),
+          ],
+        ),
+      );
 }
 
 /// Neue Liste anlegen und öffnen (auch vom Profil aus).
