@@ -1,16 +1,16 @@
 name: OSM München laden
 
-# Lädt die OpenStreetMap-Orte für München (BBBike/Geofabrik-Auszug, osmium), macht
-# daraus Zeilen für osm_import (to_rows.py) und schreibt sie per osm_load/osm_apply
-# in Supabase. Braucht die Repo-Secrets SUPABASE_URL und SUPABASE_SERVICE_ROLE_KEY;
-# ohne sie wird nur die Datei als Artefakt abgelegt (Trockenlauf).
+# Lädt die OpenStreetMap-Orte für München (BBBike/Geofabrik-Auszug, osmium) und legt
+# tool/osm/munich_pois.json (Rohdaten) und munich_rows.json (für osm_import) in den
+# Branch. Supabase holt munich_rows.json von main per pg_net (osm_sync_start/finish).
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "0 3 * * 1"  # montags 4 Uhr Berlin
+  push:
+    branches: [claude/project-thread-9te9d2]
+    paths: [tool/osm/extract.py, tool/osm/to_rows.py, .github/workflows/osm-munich.yml]
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   fetch:
@@ -34,18 +34,10 @@ jobs:
           osmium export poi.osm.pbf -f geojsonseq --add-unique-id=type_id -o muc.geojsonseq
           python3 tool/osm/extract.py muc.geojsonseq tool/osm/munich_pois.json
           python3 tool/osm/to_rows.py tool/osm/munich_pois.json tool/osm/munich_rows.json
-      - name: Zeilen als Artefakt ablegen
-        uses: actions/upload-artifact@v4
-        with:
-          name: osm-munich
-          path: tool/osm/munich_rows.json
-      - name: In Supabase laden
-        if: github.ref == 'refs/heads/main'
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      - name: Ergebnis in den Branch legen
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
-            echo "Secrets fehlen: nur Trockenlauf"; exit 0
-          fi
-          python3 tool/osm/load.py tool/osm/munich_rows.json
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add tool/osm/munich_pois.json tool/osm/munich_rows.json
+          git commit -m "OSM München: Orte aktualisiert" || exit 0
+          git push
