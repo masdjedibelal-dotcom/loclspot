@@ -97,8 +97,9 @@ class _ListsScreenState extends State<ListsScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _askCovers();
     });
+    // Favoriten = gespeicherte Listen anderer (inkl. dale), neueste zuerst.
     final mineIds = store.myLists.map((l) => l.id).toSet();
-    final followed = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
+    final favorites = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
     final live = LiveNow.of(store);
     final week = _weekEvents();
     final minKm = topMinKm(_mood, _km);
@@ -276,7 +277,9 @@ class _ListsScreenState extends State<ListsScreen> {
               padding: pad,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  for (final t in ['Neu', 'Deine & gemochte'])
+                  // Belal 15.12.: kein "Deine & gemochte" mehr, nur Favoriten =
+                  // die Listen, die ich mir gespeichert habe. Eigene Listen stehen im Profil.
+                  for (final t in ['Neu', 'Favoriten'])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t)),
@@ -286,14 +289,14 @@ class _ListsScreenState extends State<ListsScreen> {
                 if (_tab == 'Neu')
                   // Belal 15.12.: mehr als 2, eher 5-7 Empfehlungen auf einen Blick.
                   ...listGrid([...editorial.take(6), ...community.where((l) => !editorial.contains(l))].take(6).toList(), empty: 'Noch keine Empfehlungen')
-                else if (store.myLists.isEmpty && followed.isEmpty)
+                else if (favorites.isEmpty)
                   EmptyCard(
                       icon: Icons.bookmark_border_rounded,
-                      title: 'Noch keine Listen',
-                      action: 'Alle Listen',
-                      onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PeopleListsScreen(mine: true))))
+                      title: 'Noch keine Favoriten',
+                      action: 'Listen ansehen',
+                      onAction: () => setState(() => _tab = 'Neu'))
                 else
-                  ...listGrid([...store.myLists, ...followed].take(4).toList()),
+                  ...listGrid(favorites.take(4).toList()),
               ]),
             ),
           ]),

@@ -883,11 +883,23 @@ class LoclList {
     this.followers = 0,
     this.coverUrl,
     this.entries = const {},
+    this.addedAt = const {},
   });
 
   final String id;
   final String title;
   final LoclPerson owner;
+
+  /// Wann ein Ort in die Liste kam, nach Spot-ID (für "neu" bei gespeicherten Listen).
+  final Map<String, DateTime> addedAt;
+
+  /// Orte, die in den letzten [days] Tagen dazugekommen sind.
+  int newSpots(DateTime now, {int days = 7}) =>
+      addedAt.values.where((t) => now.difference(t).inDays < days).length;
+  bool isNewSpot(String spotId, DateTime now, {int days = 7}) {
+    final t = addedAt[spotId];
+    return t != null && now.difference(t).inDays < days;
+  }
   final String? description;
   final List<String> spotIds;
   final bool isPublic;
@@ -916,6 +928,10 @@ class LoclList {
           ? LoclPerson.fromJson(Map<String, dynamic>.from(j['owner'] as Map))
           : LoclPerson(id: '${j['owner_id']}', name: ''),
       spotIds: [for (final s in spots) '${s['spot_id']}'],
+      addedAt: {
+        for (final s in spots)
+          if (DateTime.tryParse('${s['added_at'] ?? ''}') != null) '${s['spot_id']}': DateTime.parse('${s['added_at']}').toLocal(),
+      },
       coverUrl: (j['cover_url'] as String?)?.trim().isEmpty == true ? null : j['cover_url'] as String?,
       entries: {
         for (final s in spots)

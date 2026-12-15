@@ -51,6 +51,7 @@ const CATEGORY: Record<string, string> = {
   meetup_join: "activity", meetup_reminder: "activity", meetup_after: "activity", weekend: "activity",
   follow: "follows", nearby: "nearby", activity_nearby: "nearby",
   gesuch_request: "activity", gesuch_accepted: "activity",
+  list_update: "lists",
 };
 
 // Eigene Einstellungen: Kategorie aus oder Ruhezeit -> kein Push. Fehlt die Tabelle, wird gesendet.
@@ -246,6 +247,54 @@ async function cron() {
   }
 }
 
+// 5) Gespeicherte Listen bekommen neue Orte (Belal 15.12., "wie Playlists").
+//    Erst senden, wenn 20 Min. lang nichts mehr dazukam (wer kuratiert, fügt oft
+//    mehrere Orte nacheinander hinzu: ein Push statt fünf). Je Liste höchstens
+//    einmal am Tag, je Person höchstens alle 12 Std. ein Listen-Push.
+async function listUpdates(now: number) {
+  const iso = (m: number) => new Date(now + m * 60000).toISOString();
+  // Zuletzt geänderte Listen: letzter neuer Ort vor 20 bis 30 Min. (Cron alle 10 Min.).
+  const { data: recent } = await db.from("list_spots").select("list_id, added_at")
+    .gte("added_at", iso(-30)).order("added_at", { ascending: false }).limit(500);
+  const last = new Map<string, string>();
+  for (const r of recent ?? []) if (!last.has(r.list_id)) last.set(r.list_id, r.added_at);
+  for (const [listId, at] of last) {
+    if (at >= iso(-20)) continue; // es wird noch hinzugefügt
+    const { data: l } = await db.from("lists").select("id, title, owner_id, is_public").eq("id", listId).maybeSingle();
+    if (!l || !l.is_public) continue;
+    const owner = await person(l.owner_id);
+    if (!owner || owner.is_demo) continue;
+    const { data: fans } = await db.from("list_follows").select("user_id, created_at").eq("list_id", listId).limit(5000);
+    for (const f of fans ?? []) {
+      const u = f.user_id as string;
+      if (u === l.owner_id) continue;
+      if (await recently(u, "list_update", 24 * 60, listId)) continue;
+      if (await recently(u, "list_update", 12 * 60)) continue;
+      if (await blocked(u, l.owner_id)) continue;
+      // Nur Orte, die nach dem Speichern und nach dem letzten Push dazukamen.
+      const { data: lastPush } = await db.from("push_log").select("sent_at").eq("user_id", u)
+        .eq("kind", "list_update").eq("ref", listId).order("sent_at", { ascending: false }).limit(1).maybeSingle();
+      const since = [f.created_at as string, lastPush?.sent_at as string | undefined].filter(Boolean).sort().pop()!;
+      const { data: fresh } = await db.from("list_spots").select("spot_id, added_at, spots(name, hidden)")
+        .eq("list_id", listId).gt("added_at", since).order("added_at", { ascending: false }).limit(50);
+      // deno-lint-ignore no-explicit-any
+      const visible = (fresh ?? []).filter((x: any) => !x.spots?.hidden);
+      if (!visible.length) continue;
+      // deno-lint-ignore no-explicit-any
+      const names = visible.map((x: any) => (x.spots?.name ?? "").trim()).filter((n: string) => n);
+      const n = visible.length;
+      const body = names.length
+        ? (n === 1 ? `${names[0]} ist neu dabei.` : `${names[0]}${names[1] ? `, ${names[1]}` : ""}${n > 2 ? ` und ${n - 2} weitere` : ""} sind neu dabei.`)
+        : (n === 1 ? "Ein neuer Ort ist dazugekommen." : `${n} neue Orte sind dazugekommen.`);
+      await sendTo(u, "list_update", {
+        title: `Neu in „${l.title}“`,
+        body,
+        data: { type: "list", id: listId },
+      }, listId);
+    }
+  }
+}
+
 // ---------------------------------------------------------------- Fälle
 // deno-lint-ignore no-explicit-any
 async function handle(type: string, r: any) {
@@ -394,6 +443,11 @@ Deno.serve(async (req) => {
     }
     if (type === "cron") {
       await cron();
+      try {
+        await listUpdates(Date.now());
+      } catch (e) {
+        console.error("push-dispatch listUpdates", e);
+      }
       return Response.json({ ok: true });
     }
     await handle(type, record);

@@ -45,11 +45,31 @@ class _ActivityListState extends State<ActivityList> {
     return '${t.day}.${t.month}.';
   }
 
-  String _text(ActivityItem a) => switch (a.kind) {
+  /// Neue Orte in derselben gespeicherten Liste zu einem Eintrag bündeln
+  /// (wie bei Playlists: "3 neue Orte in …"). Liste ist neueste zuerst.
+  static List<(ActivityItem, int)> _bundle(List<ActivityItem> items) {
+    final out = <(ActivityItem, int)>[];
+    final at = <String, int>{};
+    for (final a in items) {
+      final key = a.kind == 'list_spot' && a.refId != null ? a.refId! : null;
+      final i = key == null ? null : at[key];
+      if (i != null && out[i].$1.at.difference(a.at).inHours < 24) {
+        out[i] = (out[i].$1, out[i].$2 + 1);
+        continue;
+      }
+      if (key != null) at[key] = out.length;
+      out.add((a, 1));
+    }
+    return out;
+  }
+
+  String _text(ActivityItem a, [int n = 1]) => switch (a.kind) {
         'follow' => 'folgt dir jetzt',
         'join' => 'kommt mit${a.label != null && a.label!.isNotEmpty ? ': ${a.label}' : ''}',
         'reaction' => 'hat auf deinen Moment reagiert ${a.label ?? ''}'.trim(),
-        'list_spot' => 'hat einen Spot zu „${a.label ?? 'Liste'}“ hinzugefügt',
+        'list_spot' => n > 1
+            ? 'hat $n neue Orte zu „${a.label ?? 'Liste'}“ hinzugefügt'
+            : 'hat einen neuen Ort zu „${a.label ?? 'Liste'}“ hinzugefügt',
         _ => '',
       };
 
@@ -79,7 +99,10 @@ class _ActivityListState extends State<ActivityList> {
     if (_loading && store.activity.isEmpty) {
       return const SingleChildScrollView(child: SkeletonList(count: 8));
     }
-    final items = store.activity;
+    final raw = store.activity;
+    final items = _bundle(raw);
+    // "Neu" nach Zeit statt Position, weil gebündelte Einträge die Positionen verschieben.
+    final newFrom = _newCount > 0 && _newCount <= raw.length ? raw[_newCount - 1].at : null;
     if (items.isEmpty) {
       return ListView(children: [
         const EmptyCenter('Noch keine Mitteilungen', icon: DaleIcons.bell),
@@ -91,8 +114,8 @@ class _ActivityListState extends State<ActivityList> {
         padding: const EdgeInsets.only(top: 4, bottom: 24),
         itemCount: items.length,
         itemBuilder: (_, i) {
-          final a = items[i];
-          final isNew = i < _newCount;
+          final (a, n) = items[i];
+          final isNew = newFrom != null && !a.at.isBefore(newFrom);
           final spot = a.spotId == null ? null : store.spot(a.spotId!);
           final cover = spot == null ? null : store.coverFor(spot);
           return Container(
@@ -103,7 +126,7 @@ class _ActivityListState extends State<ActivityList> {
               title: Text.rich(
                 TextSpan(children: [
                   TextSpan(text: a.actor.firstName, style: LoclType.textStrong),
-                  TextSpan(text: ' ${_text(a)}', style: LoclType.text),
+                  TextSpan(text: ' ${_text(a, n)}', style: LoclType.text),
                 ]),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
