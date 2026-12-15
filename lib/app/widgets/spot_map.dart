@@ -105,7 +105,15 @@ class SpotMap extends StatefulWidget {
     this.onMissingImages,
     this.animate = true,
     this.rotate = false,
+    this.preview = false,
   });
+
+  /// Vorschau-Karte (Home, Profil), die man nicht bedient (Belal 15.12.,
+  /// Paket 1): Sobald sie still steht, zeigt sie ein Standbild von sich und
+  /// die echte Google-Karte wird nicht mehr gezeichnet. Eine echte Karte
+  /// (native Ansicht) machte jeden Seitenwechsel und das Scrollen zäh.
+  /// Ändert sich etwas (Pins, Auswahl), wacht sie kurz auf.
+  final bool preview;
 
   /// Ruhige Orte ohne Foto erscheinen nicht als Pin (Belal 13.12.: keine
   /// Reihe gleicher Besteck-Symbole). Die Karte meldet sie, damit ihr
@@ -301,7 +309,6 @@ class _SpotMapState extends State<SpotMap> {
   Timer? _rotTimer;
   int _rot = 0;
   double _phase = 0;
-  double _breath = 0;
   final Map<String, gm.BitmapDescriptor> _bubbleIcons = {};
   final Set<String> _bubbleAsked = {};
   final Map<String, gm.BitmapDescriptor> _friendIcons = {};
@@ -322,15 +329,18 @@ class _SpotMapState extends State<SpotMap> {
     }
     if (SpotMap.useGoogle && widget.animate) {
       // Belebte Spots pulsieren, die Heatmap atmet langsam.
-      _pulse = Timer.periodic(const Duration(milliseconds: 160), (_) {
-        if (!mounted || isCovered(context)) return;
+      // Paket 1 (15.12.): alle 160 ms gingen alle Kreise an die native Karte,
+      // die große Karte lief beim Wischen nur mit 15-20 Bildern pro Sekunde.
+      // Jetzt seltener und nie während einer Kamerafahrt.
+      _pulse = Timer.periodic(const Duration(milliseconds: 450), (_) {
+        if (!mounted || isCovered(context) || !routeSettled(ModalRoute.of(context))) return;
+        if (DateTime.now().isBefore(_frozenUntil)) return;
         // Senior-Check 14.12.: Jeder Takt schickt alle Kreise neu an die
         // Google-Karte. Nur takten, wenn wirklich etwas pulsiert und
         // niemand gerade die Karte bewegt.
         if (_userMoving || !_hasMotion) return;
         setState(() {
-          _phase = (_phase + 0.08) % 1;
-          _breath = (_breath + 0.025) % 1;
+          _phase = (_phase + 0.22) % 1;
         });
       });
     }
@@ -356,9 +366,98 @@ class _SpotMapState extends State<SpotMap> {
         // Kamerafahrt vom Karussell: Pins und Karussell bleiben dabei stehen,
         // sonst flackern beim schnellen Wischen kurz andere Pins auf.
         _frozenUntil = DateTime.now().add(const Duration(milliseconds: 1400));
-        _ctrl?.animateCamera(gm.CameraUpdate.newLatLng(gm.LatLng(s.lat!, s.lng!)));
+        // Paket 1: erst fahren, wenn das Wischen zur Ruhe kommt. Sonst fuhr
+        // die Karte bei jeder Karte los und das Karussell stockte.
+        if (widget.preview) _awake = true;
+        _scheduleShot();
+        _camTimer?.cancel();
+        _camTimer = Timer(const Duration(milliseconds: 260), () {
+          if (mounted && !_userMoving) _ctrl?.animateCamera(gm.CameraUpdate.newLatLng(gm.LatLng(s.lat!, s.lng!)));
+        });
       }
     }
+  }
+
+  Timer? _camTimer;
+
+  // ---------------------------------------------------------- Standbild
+  // Paket 1 (15.12.): Eine Google-Karte ist auf dem iPhone eine native
+  // Ansicht. Solange sie gezeichnet wird, muss jedes Bild mit iOS abgestimmt
+  // werden; Seitenwechsel über ihr wurden dadurch übersprungen. Deshalb:
+  // - Vorschau-Karten zeigen, sobald sie still stehen, ein Standbild.
+  // - Jede Karte zeigt während Seitenwechseln und unter Blättern ihr
+  //   Standbild. Die echte Karte bleibt erhalten (kein Neuladen), wird aber
+  //   nicht gezeichnet (Offstage).
+  Uint8List? _shot;
+  Timer? _shotTimer;
+  bool _awake = true;
+  bool _movedSinceShot = false;
+  String _sceneKey = '';
+  late final _motion = RouteMotionWatcher(() {
+    if (mounted) setState(() {});
+  });
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _motion.attach(ModalRoute.of(context));
+  }
+
+  void _scheduleShot([Duration after = const Duration(milliseconds: 900)]) {
+    _shotTimer?.cancel();
+    _shotTimer = Timer(after, _takeShot);
+  }
+
+  Future<void> _takeShot() async {
+    final c = _ctrl;
+    if (!mounted || c == null) return;
+    // Nur ein Bild von dem, was man wirklich sieht.
+    // Liegt eine andere Seite oder ein Blatt darüber: nichts tun. Das alte
+    // Standbild bleibt gültig, Änderungen danach wecken die Karte ohnehin.
+    if (isCovered(context)) return;
+    if (widget.preview && !_awake) {
+      // Kamera hat sich bewegt, während nur das Bild zu sehen war.
+      setState(() => _awake = true);
+      _scheduleShot();
+      return;
+    }
+    if (!_liveNow || _userMoving || DateTime.now().isBefore(_frozenUntil)) {
+      _scheduleShot(const Duration(milliseconds: 700));
+      return;
+    }
+    try {
+      final bytes = await c.takeSnapshot();
+      if (!mounted || bytes == null || bytes.isEmpty || _ctrl != c) return;
+      setState(() {
+        _shot = bytes;
+        _movedSinceShot = false;
+        if (widget.preview) _awake = false;
+      });
+    } catch (_) {}
+  }
+
+  /// Wird die echte Karte gerade gezeichnet?
+  bool _liveNow = true;
+
+  bool _shouldBeLive(BuildContext context) {
+    if (_shot == null) return true;
+    final route = ModalRoute.of(context);
+    final front = ModalRoute.isCurrentOf(context) ?? true;
+    if (!front || !routeSettled(route)) return false;
+    return !widget.preview || _awake;
+  }
+
+  Widget _withShot(BuildContext context, Widget map) {
+    final live = _shouldBeLive(context);
+    _liveNow = live;
+    return Stack(fit: StackFit.expand, children: [
+      // Immer dieselben zwei Plätze, damit die Karte nie neu erzeugt wird.
+      Positioned.fill(
+        key: const ValueKey('shot'),
+        child: _shot == null ? const SizedBox.shrink() : Image.memory(_shot!, fit: BoxFit.cover, gaplessPlayback: true, filterQuality: FilterQuality.medium),
+      ),
+      Positioned.fill(key: const ValueKey('live'), child: Offstage(offstage: !live, child: map)),
+    ]);
   }
 
   final Map<String, DateTime> _noImgSince = {};
@@ -383,6 +482,9 @@ class _SpotMapState extends State<SpotMap> {
 
   @override
   void dispose() {
+    _camTimer?.cancel();
+    _shotTimer?.cancel();
+    _motion.detach();
     _pulse?.cancel();
     _rotTimer?.cancel();
     _fadeTimer?.cancel();
@@ -1118,6 +1220,15 @@ class _SpotMapState extends State<SpotMap> {
     }
     final center = widget.center;
     _ensureIcons(shown);
+    // Neue Pins, Auswahl, Stil oder Pin-Bilder: kurz aufwachen, neu festhalten.
+    final scene = '$shownKey|${widget._hl}|${LoclTheme.dark.value}|${_pinIcons.length}|${widget.bubbles.length}|${widget.friends.length}|${_fadeIds.length}';
+    if (scene != _sceneKey) {
+      _sceneKey = scene;
+      if (_ctrl != null) {
+        if (widget.preview) _awake = true;
+        _scheduleShot();
+      }
+    }
     final me = widget.myPosition;
     final map = gm.GoogleMap(
       initialCameraPosition: gm.CameraPosition(
@@ -1138,12 +1249,18 @@ class _SpotMapState extends State<SpotMap> {
         _reapplyStyle(c);
         _autoFit(c);
         Future.delayed(const Duration(milliseconds: 400), _idle);
+        // Stil wird bis 3 s nach dem Start nachgesetzt: erst danach festhalten.
+        _scheduleShot(const Duration(milliseconds: 3300));
       },
-      onCameraMove: (p) => _zoom = p.zoom,
+      onCameraMove: (p) {
+        _zoom = p.zoom;
+        _movedSinceShot = true;
+      },
       onCameraMoveStarted: () => _userMoving = DateTime.now().isAfter(_frozenUntil),
       onCameraIdle: () {
         _userMoving = false;
         _idle();
+        if (_movedSinceShot || _shot == null) _scheduleShot();
       },
       circles: {
         // Aktivitäten ohne Ort: weiche, pulsierende Fläche in ihrer Gegend.
@@ -1288,9 +1405,10 @@ class _SpotMapState extends State<SpotMap> {
     // Immer derselbe Baum (Stack > Positioned.fill > GoogleMap): sonst baut
     // Flutter die Karte neu, sobald der Knopf erscheint, und sie springt
     // auf den Startpunkt zurück.
-    if (!widget.searchButton) return map;
+    final shown2 = _withShot(context, map);
+    if (!widget.searchButton) return shown2;
     return Stack(children: [
-      Positioned.fill(child: map),
+      Positioned.fill(child: shown2),
       Positioned(
         // Belal 14.12.: nicht mitten in der Karte, sondern direkt unter dem Ticker.
         top: math.max(0, widget.padding.top - 16),
