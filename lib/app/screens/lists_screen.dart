@@ -13,6 +13,7 @@ import 'package:share_plus/share_plus.dart';
 import '../data/live_now.dart';
 import '../widgets/home_parts.dart';
 import '../widgets/plan_icons.dart';
+import '../widgets/event_kinds.dart';
 import '../widgets/spot_map.dart';
 import 'all_lists_screen.dart';
 
@@ -379,7 +380,7 @@ class EventTile extends StatelessWidget {
     final s = store.spot(event.spotId);
     final now = store.now;
     final img = event.imageUrl ?? (s == null ? null : store.coverFor(s));
-    final (bg, fg) = placeColors(s?.category ?? 'culture');
+    final kind = EventKind.of(event);
     final when = event.badgeOn(now);
     // Belal 14.12.: In Karussells nicht auf die Reihenhöhe strecken (sonst
     // leerer Platz unter den Knöpfen), Karte endet nach ihrem Inhalt.
@@ -399,7 +400,8 @@ class EventTile extends StatelessWidget {
               height: imageHeight,
               width: double.infinity,
               child: Stack(fit: StackFit.expand, children: [
-                if (img != null) NetImage(img, fit: BoxFit.cover) else Container(color: bg, child: DaleIcon(DaleIcons.today, size: 36, color: fg)),
+                // Belal 15.12.: ohne Foto das Bild der Event-Art statt Kalender.
+                if (img != null) NetImage(img, fit: BoxFit.cover) else Container(color: kind.surface, child: Icon(kind.icon, size: 36, color: kind.ink)),
                 Positioned(
                   left: 8,
                   top: 8,
