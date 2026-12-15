@@ -375,10 +375,18 @@ class _HomeScreenState extends State<HomeScreen> {
       // Ist wenig los, stehen die besten Ziele der Gegend vorne (Sterne mal
       // Bewertungen, Bar/Café/Bühne vor Restaurant), nicht irgendwelche.
       rank: (s) => live.rank(s) + destinationScore(s) * 3,
-      onAreaChanged: (la, ln) {
+      // Belal 15.12. abends (Build 83): Das Blatt folgt der Karte nur, wenn
+      // DU sie verschiebst. Vorher meldete auch das automatische Einpassen
+      // eine "neue Gegend": Liste -> Karte passt sich an -> Liste folgt dem
+      // neuen Ausschnitt -> Karte passt sich wieder an ... jede Sekunde.
+      onUserMoved: () {
         _newArea = true;
-        store.exploreArea(la, ln);
+        if (!_explored) setState(() => _explored = true);
       },
+      // Nach dem Verschieben gehört der Ausschnitt dir: nicht mehr einpassen.
+      // "Zu mir" schaltet das Einpassen wieder ein.
+      fit: !_explored,
+      onAreaChanged: (la, ln) => store.exploreArea(la, ln),
       onLoadArea: (south, west, north, east) {
         _newArea = true;
         return store.loadBox(south, west, north, east);
