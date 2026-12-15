@@ -304,8 +304,17 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Orte für "Was geht gerade?" mit Stufenleiter, damit es nie leer ist:
   /// 1. Orte mit Grund im Umkreis, 2. Umkreis auf 5 km, 3. beste Orte
   /// (eigene Bewertung, offen, keine Ketten) mit kleinem Plus (K4).
-  (List<LoclSpot>, String?, Set<String>) _places(LiveNow live, {Set<String> skip = const {}}) {
+  (List<LoclSpot>, String?, Set<String>) _places(LiveNow live, {Set<String> skip = const {}, bool quiet = false}) {
     double d(LoclSpot s) => s.distanceKm ?? 99;
+    // Belal 15.12. (Build 76): bei wenig Leben unter "Gerade offen und gut"
+    // nur die Top Spots der Umgebung (dieselbe Rangfolge wie in Entdecken),
+    // die gerade offen sind und zur Tageszeit passen. Keine Kneipe am
+    // Vormittag, nur weil dort ein Moment hängt, und keine Events.
+    if (quiet) {
+      final top = _quietTop10(skip, 1.6);
+      final list = top.length >= 3 ? top : _quietTop10(skip, 3.75);
+      return (list, null, {for (final s in list) s.id});
+    }
     final pool = _pool(live).where((s) => !skip.contains(s.id)).toList();
     int byRank(LoclSpot a, LoclSpot b) => live.rank(b).compareTo(live.rank(a));
     var list = pool.where((s) => live.showsUp(s) && (d(s) <= _radius || (live.friends[s.id]?.isNotEmpty ?? false))).toList()..sort(byRank);
@@ -337,6 +346,24 @@ class _HomeScreenState extends State<HomeScreen> {
       if (list.length == best.length && list.isNotEmpty) note = 'Gerade ruhig, aber diese Spots haben offen.';
     }
     return (list.take(12).toList(), note, best);
+  }
+
+  /// Top Spots je Kategorie wie in Entdecken (store.cityList, ohne neue
+  /// Google-Abfragen), dann gemischt nach Tageszeit, Wetter und "noch offen".
+  /// Draußen zählt wie in Entdecken weiter (bis 5 km mit dem Rad).
+  List<LoclSpot> _quietTop10(Set<String> skip, double km) {
+    final store = context.store;
+    final rank = <String, double>{};
+    final pool = <LoclSpot>[];
+    for (final cat in const ['cafe', 'food', 'bar', 'nightlife', 'culture', 'sport', 'outdoor']) {
+      final l = store.cityList(cat, n: 12, maxKm: cat == 'outdoor' ? (km < 5 ? 5 : km) : km);
+      for (var i = 0; i < l.length; i++) {
+        if (skip.contains(l[i].id)) continue;
+        rank.putIfAbsent(l[i].id, () => (12 - i).toDouble());
+        pool.add(l[i]);
+      }
+    }
+    return quietTopSpots(pool, store.now, max: 10, weather: store.weather, base: (s) => rank[s.id] ?? 0, allowLook: true);
   }
 
   /// Aktivitäten für "Mach mit": offen, passend zum Filter, nicht meine
@@ -901,7 +928,7 @@ class _HomeScreenState extends State<HomeScreen> {
     // Belal 15.12.: im ruhigen Home stehen Events schon oben; unter "Gerade
     // offen und gut" daher gar keine Event-Orte, nur gute offene Orte.
     final eventSpots = quiet ? {for (final e in store.events) e.spotId} : {for (final e in shownEvents) e.spotId};
-    final (places, note, best) = _places(live, skip: eventSpots);
+    final (places, note, best) = _places(live, skip: eventSpots, quiet: quiet);
     // Leere Momente-Reihe und leere Aktivitäten: weitere offene Top Spots,
     // die nicht schon im Karussell stehen.
     final now = store.now;

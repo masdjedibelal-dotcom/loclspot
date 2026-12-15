@@ -186,18 +186,25 @@ bool isGoodPlace(LoclSpot s) {
 /// Kategorien, die zur Tageszeit passen, bekommen 2 Plätze und stehen vorne,
 /// die anderen einen; danach füllen weitere offene Orte auf. Was bald
 /// schließt (unter 2 Std.), rutscht nach hinten.
-List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now, {int max = 10, Set<String> skip = const {}, Weather? weather}) {
+///
+/// [base] ersetzt die eigene Güte (destinationScore), z. B. durch den Rang
+/// aus den Top Spots in Entdecken. [allowLook]: auch Parks/Plätze, die sonst
+/// Leben brauchen (bei den Top Spots sind das nur große, bekannte).
+List<LoclSpot> quietTopSpots(Iterable<LoclSpot> pool, DateTime now,
+    {int max = 10, Set<String> skip = const {}, Weather? weather, double Function(LoclSpot)? base, bool allowLook = false}) {
   final slot = daySlot(now);
   // Tageszeit und Wetter zusammen (Belal 14.12.: nicht nur Zeit, auch Wetter).
   double fit(LoclSpot s) => slotWeight(s, slot) + weatherWeight(s, weather);
   double score(LoclSpot s) {
     final left = openMinutesLeft(s, now) ?? 0;
-    return destinationScore(s) + fit(s) * 2 - (left < 120 ? 3 : 0);
+    return (base ?? destinationScore)(s) + fit(s) * 2 - (left < 120 ? 3 : 0);
   }
 
   final byKind = <String, List<LoclSpot>>{};
+  final seen = <String>{};
   for (final s in pool) {
-    if (skip.contains(s.id) || !s.hasName || s.isJunk || s.isVenue || s.needsLife || !isGoodPlace(s)) continue;
+    if (!seen.add(s.id)) continue;
+    if (skip.contains(s.id) || !s.hasName || s.isJunk || s.isVenue || (s.needsLife && !allowLook) || !isGoodPlace(s)) continue;
     if (!openFor(s, now)) continue;
     final k = quietKind(s);
     if (!quietKinds.contains(k)) continue;

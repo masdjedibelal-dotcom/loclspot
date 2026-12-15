@@ -165,4 +165,15 @@ void main() {
         info: const PlaceInfo(name: 'Bar im Hotel', typeLabel: 'Hotelbar', rating: 4.7, ratingCount: 200));
     expect(hotelBar.isJunk, isFalse);
   });
+
+  test('Belal 15.12.: vormittags Top-Café vor Kneipe, Rang aus den Top Spots', () {
+    final am = DateTime(2026, 12, 15, 11, 15);
+    final pub = spot('pub', 'pub', closes: DateTime(2026, 12, 16, 1));
+    final cafe1 = spot('c1', 'cafe', closes: DateTime(2026, 12, 15, 18));
+    final cafe2 = spot('c2', 'cafe', closes: DateTime(2026, 12, 15, 18));
+    final rank = {'c1': 12.0, 'c2': 11.0, 'pub': 12.0};
+    final picks = quietTopSpots([pub, cafe1, cafe2], am, base: (s) => rank[s.id] ?? 0).map((s) => s.id).toList();
+    expect(picks.first, 'c1');
+    expect(picks.indexOf('pub'), greaterThan(picks.indexOf('c1')));
+  });
 }
