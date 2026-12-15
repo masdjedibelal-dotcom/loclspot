@@ -1,3 +1,4 @@
+import '../data/analytics.dart';
 import 'dart:async';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
@@ -45,6 +46,8 @@ class HomeScreen extends StatefulWidget {
 final homeMapOpen = ValueNotifier<bool>(false);
 
 class _HomeScreenState extends State<HomeScreen> {
+  /// Ruhig-Modus nur beim Wechsel melden (Statistik).
+  bool? _trackedQuiet;
   bool _feed = true;
   bool _tourAsked = false;
   HomeFilter _filter = HomeFilter.forYou;
@@ -78,7 +81,9 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final store = context.store;
-      store.ensureInfo(store.nearby.take(30).toList());
+      store.ensureInfo(store.nearby.take(20).toList(), prefetch: true);
+      // Wetter für Top Spots und "Passt gerade" (Belal 14.12.).
+      unawaited(store.loadWeather());
       final prefs = await SharedPreferences.getInstance();
       final denied = await PushService.status() == 'denied' && !(prefs.getBool('push_banner_hidden') ?? false);
       if (!mounted) return;
@@ -293,7 +298,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     final cand = store.located.where((s) => s.info == null && (s.distanceKm ?? 99) <= _radius).toList()
       ..sort((a, b) => (a.distanceKm ?? 99).compareTo(b.distanceKm ?? 99));
-    await store.ensureInfo(cand.take(60).toList());
+    await store.ensureInfo(cand.take(24).toList(), prefetch: true);
   }
 
   /// Orte für "Was geht gerade?" mit Stufenleiter, damit es nie leer ist:
@@ -322,9 +327,9 @@ class _HomeScreenState extends State<HomeScreen> {
       final n = 10 - list.length;
       final have = {for (final s in list) s.id};
       final reach = _radius < 1.6 ? 1.6 : _radius;
-      var extra = quietTopSpots(pool.where((s) => d(s) <= reach), now, skip: have, max: n);
+      var extra = quietTopSpots(pool.where((s) => d(s) <= reach), now, skip: have, max: n, weather: context.store.weather);
       // Zu wenig offen in Reichweite: bis 3 km schauen (aber nie Geschlossenes).
-      if (extra.length < 5) extra = quietTopSpots(pool.where((s) => d(s) <= 3), now, skip: have, max: n);
+      if (extra.length < 5) extra = quietTopSpots(pool.where((s) => d(s) <= 3), now, skip: have, max: n, weather: context.store.weather);
       for (final s in extra) {
         best.add(s.id);
       }
@@ -502,7 +507,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (m.host.username == 'dale' && !m.isFull && m.startsAt != null && m.startsAt!.isAfter(now) && m.startsAt!.isBefore(week)) m
     ]..sort((a, b) => a.startsAt!.compareTo(b.startsAt!));
     final others = acts.where((m) => !dale.contains(m)).toList();
-    final lists = quietLists(store.forYouLists.where((l) => l.owner.username == 'dale' && l.spotIds.length >= 3).toList(), now, district: district);
+    final lists = quietLists(store.forYouLists.where((l) => l.owner.username == 'dale' && l.spotIds.length >= 3).toList(), now, district: district, weather: store.weather);
     void openAll() => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen()));
     return [
       if (dale.isNotEmpty) ...[
@@ -885,6 +890,10 @@ class _HomeScreenState extends State<HomeScreen> {
     // Leere App (wenig Momente, Aktivitäten, Leute): Home zeigt, was man
     // heute trotzdem machen kann.
     final quiet = _isQuiet(live, allActs);
+    if (quiet != _trackedQuiet && !store.loading) {
+      _trackedQuiet = quiet;
+      Analytics.capture('home_shown', {'quiet': quiet, 'activities': allActs.length});
+    }
     final (qEvents, qTitle) = quiet ? _quietEvents() : (const <LoclEvent>[], '');
     final shownEvents = qEvents.take(10).toList();
     // Belal 14.12. abends: jedes Ding nur einmal. Was in "Heute los" steht,
@@ -896,8 +905,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final now = store.now;
     final taken = {...eventSpots, for (final s in places.take(6)) s.id};
     final near = _pool(live).where((s) => (s.distanceKm ?? 99) <= 3);
-    final fillers = quietTopSpots(near, now, skip: taken, max: 6);
-    final ideaSpots = quiet ? quietTopSpots(near, now, skip: {...taken, for (final s in fillers) s.id}, max: 8) : const <LoclSpot>[];
+    final fillers = quietTopSpots(near, now, skip: taken, max: 6, weather: store.weather);
+    final ideaSpots = quiet ? quietTopSpots(near, now, skip: {...taken, for (final s in fillers) s.id}, max: 8, weather: store.weather) : const <LoclSpot>[];
     final todayEvents = [
       for (final e in shownEvents)
         if (eventInRange(e, 'Heute', now))
@@ -906,8 +915,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final ideas = quiet ? activityIdeas(ideaSpots, todayEvents, activityOf: activityForSpot) : const <ActivityIdea>[];
     // Namen und Titelbilder schon laden.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final near = store.located.where((s) => (s.distanceKm ?? 99) <= _radius && !s.hasName).take(30).toList();
-      store.ensureInfo(near);
+      final near = store.located.where((s) => (s.distanceKm ?? 99) <= _radius && !s.hasName).take(12).toList();
+      store.ensureInfo(near, prefetch: true);
+      if (store.weather == null && !store.loading) unawaited(store.loadWeather());
     });
     final ticker = _ticker(live);
     final district = districtAt(store.lat, store.lng, nearbyCities: [
@@ -932,7 +942,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return Stack(children: [
       RefreshIndicator(
         color: LoclColors.pink,
-        onRefresh: () => store.refreshNearby(),
+        onRefresh: () {
+          unawaited(store.loadWeather());
+          return store.refreshNearby();
+        },
         child: ListView(
           controller: _scroll,
           padding: EdgeInsets.only(top: top, bottom: tabBarSpace(context)),
@@ -1087,7 +1100,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     onAll: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const MeetupsScreen()))),
               ],
-              const Padding(padding: EdgeInsets.fromLTRB(18, 14, 18, 0), child: GoogleAttribution()),
+              const Padding(padding: EdgeInsets.fromLTRB(18, 14, 18, 0), child: GoogleAttribution(osm: true)),
             ],
           ],
         ),

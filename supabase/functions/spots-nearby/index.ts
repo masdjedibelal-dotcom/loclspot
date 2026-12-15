@@ -7,6 +7,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { guard } from "../_shared/guard.ts";
+import { budget, flush, meter } from "../_shared/budget.ts";
 
 const TYPE_TO_CATEGORY: Record<string, string> = {
   cafe: "cafe", coffee_shop: "cafe", bakery: "cafe", brunch_restaurant: "cafe",
@@ -61,7 +62,12 @@ Deno.serve(async (req) => {
     .maybeSingle();
 
   let fromGoogle = 0;
-  if (!known) {
+  // Globales Kostenbudget: ab "soft" keine neuen Gegenden bei Google, nur Datenbank.
+  meter(db);
+  // München kommt komplett aus OpenStreetMap (Belal 15.12.): dort nie Google.
+  const inOsm = lat > 48.061 && lat < 48.248 && lng > 11.36 && lng < 11.723;
+  const googleOk = !inOsm && !known && (await budget(db)).google === "ok";
+  if (googleOk) {
     // Nur neue Gegenden kosten Geld bei Google: dafür gilt ein Tageslimit.
     const blocked = await guard(req, db, cors, { fn: "spots-nearby-google", userMax: 60, requireUser: true });
     if (blocked) return blocked;
@@ -102,6 +108,7 @@ Deno.serve(async (req) => {
     }
     await db.from("searched_cells").upsert({ cell, searched_at: now });
     fromGoogle = rows.length;
+    await flush();
   }
 
   // Ausschnitt aus unserer Datenbank (grobes Rechteck um den Radius)
@@ -109,10 +116,12 @@ Deno.serve(async (req) => {
   const dLng = radius / (111000 * Math.cos((lat * Math.PI) / 180));
   const { data: spots, error } = await db
     .from("spots")
-    .select("id, google_place_id, category, mood, blurb, city, lat, lng, hidden")
+    .select("id, google_place_id, category, mood, blurb, city, lat, lng, hidden, name, kind, kind_label, address, district, opening_hours, website, fame, chain")
     .gte("lat", lat - dLat).lte("lat", lat + dLat)
     .gte("lng", lng - dLng).lte("lng", lng + dLng)
     .eq("hidden", false)
+    // Viele Orte im Ausschnitt: bekanntere zuerst (OSM-"fame").
+    .order("fame", { ascending: false })
     .limit(200);
   if (error) return json({ error: error.message }, 500);
 

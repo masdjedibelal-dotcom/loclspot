@@ -1,3 +1,4 @@
+import '../data/share_track.dart';
 import 'package:flutter/material.dart';
 import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
@@ -47,7 +48,7 @@ class _ListsScreenState extends State<ListsScreen> {
     setState(() => _topBusy = true);
     try {
       if (km > 2) await store.loadArea(km);
-      await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= km).take(60).toList());
+      await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= km).take(24).toList(), prefetch: true);
       await store.loadTopList(cat, km, minKm: topMinKm(cat, km));
       final best = store.cityList(cat, n: 5, maxKm: km, minKm: topMinKm(cat, km));
       await store.ensureCovers(best).timeout(const Duration(seconds: 4), onTimeout: () {});
@@ -73,7 +74,7 @@ class _ListsScreenState extends State<ListsScreen> {
       ...spots,
       for (final c in systemLists) ...store.cityList(c.$3, maxKm: _maxKm).take(5),
     ];
-    for (var i = 0; i < all.length && i < 48; i += 12) {
+    for (var i = 0; i < all.length && i < 24; i += 12) {
       store.ensureCovers(all.sublist(i, i + 12 > all.length ? all.length : i + 12));
     }
   }
@@ -451,5 +452,5 @@ Future<void> createNewList(BuildContext context) async {
 /// "Freunde fragen" bei einem Event: Teilen-Blatt mit Titel, Zeit und Ort.
 void askFriendsForEvent(LoclEvent e, {LoclSpot? spot}) {
   final s = spot;
-  SharePlus.instance.share(ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
+  SharePlus.instance.shareAs('event', ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
 }

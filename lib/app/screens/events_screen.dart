@@ -1,3 +1,4 @@
+import '../data/share_track.dart';
 import 'package:flutter/material.dart';
 import '../data/cached_http.dart';
 import 'package:share_plus/share_plus.dart';
@@ -29,7 +30,7 @@ class _EventsScreenState extends State<EventsScreen> {
 
   void _ask(LoclEvent e) {
     final s = context.store.spot(e.spotId);
-    SharePlus.instance.share(ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
+    SharePlus.instance.shareAs('event', ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
   }
 
   @override
@@ -58,7 +59,6 @@ class _EventsScreenState extends State<EventsScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         store.ensureInfo(spots);
         store.ensureCovers(spots.take(12).toList());
-        store.ensureCovers(spots.skip(12).toList());
       });
     }
 

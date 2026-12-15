@@ -47,7 +47,7 @@ class _CityListScreenState extends State<CityListScreen> {
     if (!mounted || run != _run) return;
     await store.loadTopList(widget.category, _maxKm, minKm: _minKm);
     if (!mounted || run != _run) return;
-    final cand = store.cityList(widget.category, n: 60, maxKm: _maxKm, minKm: _minKm);
+    final cand = store.cityList(widget.category, n: 30, maxKm: _maxKm, minKm: _minKm);
     await store.ensureInfo(cand);
     if (!mounted || run != _run) return;
     final top = store.cityList(widget.category, n: 10, maxKm: _maxKm, minKm: _minKm).where((s) => s.hasName).toList();
@@ -148,7 +148,7 @@ class _CityListScreenState extends State<CityListScreen> {
                   ]),
                 ),
               ),
-          const GoogleAttribution(),
+          const GoogleAttribution(osm: true),
         ]),
         ),
       ),

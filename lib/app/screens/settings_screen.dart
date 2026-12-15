@@ -1,3 +1,4 @@
+import '../data/analytics.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../data/here.dart';
@@ -228,6 +229,18 @@ class SettingsScreen extends StatelessWidget {
                         }),
                       ),
                       const _PrefTiles(push: false),
+                      // Nutzungsstatistik und Fehlerberichte (PostHog EU), jederzeit abschaltbar.
+                      ValueListenableBuilder<bool>(
+                        valueListenable: Analytics.enabled,
+                        builder: (_, on, __) => SwitchListTile(
+                          secondary: const Icon(Icons.insights_outlined),
+                          title: Text('Nutzungsstatistik teilen', style: LoclType.textStrong),
+                          subtitle: Text('Hilft uns zu sehen, welche Funktionen genutzt werden und wo die App hakt. Ohne Inhalte, ohne Werbung, ohne Tracking über andere Apps.', style: LoclType.meta),
+                          value: on,
+                          activeTrackColor: LoclColors.ink,
+                          onChanged: Analytics.setEnabled,
+                        ),
+                      ),
                       _Tile(Icons.block_rounded, 'Blockierte Personen', null, () {
                         Navigator.of(context).push(MaterialPageRoute(builder: (_) => const _BlockedScreen()));
                       }),
@@ -634,6 +647,8 @@ class _PrivacyExplained extends StatelessWidget {
               'Andere sehen an einem Spot, wie viele Leute gerade da sind, und bis zu 5 Profilbilder. Namen sehen nur Freunde, also Leute, mit denen ihr euch gegenseitig folgt.', short: 'Namen am Spot sehen nur Freunde.'),
           _Explain(DaleIcons.chat, 'Nachrichten',
               'Direktnachrichten sehen nur du und die andere Person. Wer dir nicht folgt, kann dir nur eine Anfrage schicken. Gruppen-Chats sehen nur Mitglieder.', short: 'Nachrichten sehen nur ihr beide.'),
+          _Explain(Icons.insights_outlined, 'Statistik',
+              'Damit wir dale verbessern, sehen wir, welche Funktionen genutzt werden und wo Fehler auftreten, zum Beispiel „Aktivität gestartet“. Texte, Fotos und Orte sind nicht dabei. Es gibt keine Werbung und kein Tracking über andere Apps. Unter Privatsphäre schaltest du das ab.', short: 'Keine Werbung, kein Tracking über Apps.'),
         ]),
       );
 }

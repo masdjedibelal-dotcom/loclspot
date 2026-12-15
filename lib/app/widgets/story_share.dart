@@ -1,3 +1,4 @@
+import '../data/share_track.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -34,17 +35,17 @@ Future<void> shareAsStory(
               final ro = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
               final img = await ro.toImage(pixelRatio: 4);
               final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
-              await SharePlus.instance.share(ShareParams(
+              await SharePlus.instance.shareAs('story', ShareParams(
                 files: [XFile.fromData(bytes!.buffer.asUint8List(), mimeType: 'image/png', name: '$fileName.png')],
               ));
             } catch (_) {
-              await SharePlus.instance.share(ShareParams(text: text));
+              await SharePlus.instance.shareAs('story', ShareParams(text: text));
             }
           },
         ),
         const SizedBox(height: 6),
         TextButton(
-          onPressed: () => SharePlus.instance.share(ShareParams(text: text)),
+          onPressed: () => SharePlus.instance.shareAs('story', ShareParams(text: text)),
           child: Text('Als Text teilen', style: LoclType.textStrong.copyWith(fontSize: 14)),
         ),
       ]),

@@ -39,7 +39,7 @@ class _PersonScreenState extends State<PersonScreen> {
         store.api.listsOf(_p.id),
         store.api.visitedSpotIds(_p.id),
       ]);
-      final visitedIds = (results[2] as List<String>).take(120).toList();
+      final visitedIds = (results[2] as List<String>).take(40).toList();
       final spots = await store.fetchSpots(visitedIds);
       await store.ensureInfo(spots);
       if (!mounted) return;

@@ -1,3 +1,4 @@
+import '../data/analytics.dart';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -345,10 +346,14 @@ class EmptyCenter extends StatelessWidget {
 }
 
 /// Kleines Hinweisfeld „Daten von Google“ (Pflicht bei Places-Daten ohne Karte).
+/// Quellenhinweis. Mit [osm]: Name/Art/Öffnungszeiten aus OpenStreetMap
+/// (ODbL verlangt "© OpenStreetMap-Mitwirkende"), Bewertung/Fotos von Google.
 class GoogleAttribution extends StatelessWidget {
-  const GoogleAttribution({super.key});
+  const GoogleAttribution({super.key, this.osm = false});
+  final bool osm;
   @override
-  Widget build(BuildContext context) => Text('Google', style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
+  Widget build(BuildContext context) => Text(osm ? 'Ortsdaten © OpenStreetMap-Mitwirkende · Fotos Google' : 'Google',
+      style: LoclType.meta.copyWith(fontSize: 10, color: LoclColors.grey.withValues(alpha: 0.6)));
 }
 
 /// Kleines Abzeichen für Test-Profile (Demo-Bots).
@@ -912,13 +917,18 @@ String plural(int n, String one, String many) => '$n ${n == 1 ? one : many}';
 /// Verständlicher Text für Fehler aus der Datenbank (Limits, Regeln).
 String errorText(Object e) {
   final m = e.toString();
-  if (m.contains('limit_dm_requests')) return 'Du hast heute schon viele neue Leute angeschrieben. Morgen geht es weiter.';
-  if (m.contains('limit_')) return 'Für heute ist das Limit erreicht. Morgen geht es weiter.';
+  if (m.contains('limit_')) {
+    Analytics.capture('limit_hit', {'limit': RegExp(r'limit_[a-z_]+').firstMatch(m)?.group(0)});
+    if (m.contains('limit_dm_requests')) return 'Du hast heute schon viele neue Leute angeschrieben. Morgen geht es weiter.';
+    return 'Für heute ist das Limit erreicht. Morgen geht es weiter.';
+  }
   if (m.contains('event_full')) return 'Das Event ist schon voll.';
   if (m.contains('meetup_full')) return 'Alle Plätze sind schon vergeben.';
   if (m.contains('bad_url')) return 'Dieses Bild können wir nicht laden. Wähl es bitte aus deiner Mediathek.';
   if (m.contains('name_reserved')) return 'Dieser Name ist reserviert. Nimm bitte einen anderen.';
   if (m.contains('Tageslimit')) return 'Tageslimit erreicht. Morgen geht es weiter.';
+  // Unerwarteter Fehler, den jemand gesehen hat: für die Fehlerberichte merken.
+  Analytics.exception(e, StackTrace.current, handled: true, where: 'shown_to_user');
   return 'Das hat nicht geklappt. Versuch es gleich nochmal.';
 }
 

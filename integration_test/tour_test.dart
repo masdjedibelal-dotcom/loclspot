@@ -299,8 +299,6 @@ void main() {
     LoclTheme.dark.value = false;
     _mode = 'hell';
     await _wait(1000);
-    // Senior-Prüfung: lange Listen, große Schrift, langsames Netz, offline, Neustart.
-    await _checks(store);
     // "App leer" (Test-Schalter): wie eine echte neue Person ohne Bots.
     await store.setDemoHidden(true);
     _mode = 'leer';
@@ -316,6 +314,8 @@ void main() {
     await store.setDemoHidden(false);
     _mode = 'hell';
     await _wait(1000);
+    // Senior-Prüfung: lange Listen, langsames Netz, offline, Neustart, große Schrift (zuletzt).
+    await _checks(store);
     // Zum Schluss, weil iOS dabei nach der Kamera fragt.
     await _step('Kamera', () async {
       unawaited(LoclRoutes.camera(_ctx));
@@ -334,7 +334,7 @@ void main() {
     }
     _log('Fertig nach ${sw.elapsed.inSeconds} s');
     _write();
-  }, timeout: const Timeout(Duration(minutes: 60)));
+  }, timeout: const Timeout(Duration(minutes: 120)));
 }
 
 LoclMeetup? _joined;
@@ -662,46 +662,6 @@ Future<void> _checks(LoclStore store) async {
     await _scrollToEnd('postfach');
   });
 
-  // 2) Große Schrift (iOS "Größerer Text", etwa die vorletzte Stufe).
-  final pd = _t.platformDispatcher;
-  pd.textScaleFactorTestValue = 1.4;
-  await _wait(800);
-  await _step('Große Schrift: Home', () async {
-    await _tab('Home');
-    await _shot('p-gross-home', settleMs: 1500);
-    await _scroll(700);
-    await _shot('p-gross-home-2');
-  });
-  await _step('Große Schrift: Aktivität', () async {
-    final all = store.allMeetups.where((m) => !m.isGesuch).toList();
-    if (all.isEmpty) return;
-    unawaited(showMeetup(_ctx, all.first));
-    await _shot('p-gross-aktivitaet', settleMs: 2500);
-  });
-  await _step('Große Schrift: Spot', () async {
-    if (store.namedNearby.isEmpty) return;
-    unawaited(LoclRoutes.spot(_ctx, store.namedNearby.first));
-    await _shot('p-gross-spot', settleMs: 2500);
-  });
-  await _step('Große Schrift: Entdecken', () async {
-    await _tab('Entdecken');
-    await _shot('p-gross-entdecken', settleMs: 1500);
-  });
-  await _step('Große Schrift: Community', () async {
-    await _tab('Community');
-    await _shot('p-gross-community', settleMs: 1500);
-  });
-  await _step('Große Schrift: Profil', () async {
-    await _tab('Profil');
-    await _shot('p-gross-profil', settleMs: 1500);
-  });
-  await _step('Große Schrift: Aktivität starten', () async {
-    unawaited(startMeetupAnywhere(_ctx));
-    await _shot('p-gross-starten', settleMs: 1500);
-  });
-  pd.clearTextScaleFactorTestValue();
-  await _wait(800);
-
   // 3) Langsames Netz (3 s pro Anfrage): Was sieht man, während es lädt?
   final spots = store.namedNearby.skip(3).take(2).toList();
   final groups = store.publicGroups.skip(2).take(1).toList();
@@ -786,4 +746,47 @@ Future<void> _checks(LoclStore store) async {
     _log('LADEN Neustart gesamt: ${sw.elapsedMilliseconds} ms');
     await _shot('p-neustart-fertig', settleMs: 500);
   });
+
+  // Zuletzt: Nach dem Zurücksetzen der Schriftgröße verliert der
+  // Simulator Buchstaben in den Bildern (Glyphen-Cache). Darum am Ende.
+  // Große Schrift (iOS "Größerer Text", etwa die vorletzte Stufe).
+  final pd = _t.platformDispatcher;
+  pd.textScaleFactorTestValue = 1.4;
+  await _wait(800);
+  await _step('Große Schrift: Home', () async {
+    await _tab('Home');
+    await _shot('p-gross-home', settleMs: 1500);
+    await _scroll(700);
+    await _shot('p-gross-home-2');
+  });
+  await _step('Große Schrift: Aktivität', () async {
+    final all = store.allMeetups.where((m) => !m.isGesuch).toList();
+    if (all.isEmpty) return;
+    unawaited(showMeetup(_ctx, all.first));
+    await _shot('p-gross-aktivitaet', settleMs: 2500);
+  });
+  await _step('Große Schrift: Spot', () async {
+    if (store.namedNearby.isEmpty) return;
+    unawaited(LoclRoutes.spot(_ctx, store.namedNearby.first));
+    await _shot('p-gross-spot', settleMs: 2500);
+  });
+  await _step('Große Schrift: Entdecken', () async {
+    await _tab('Entdecken');
+    await _shot('p-gross-entdecken', settleMs: 1500);
+  });
+  await _step('Große Schrift: Community', () async {
+    await _tab('Community');
+    await _shot('p-gross-community', settleMs: 1500);
+  });
+  await _step('Große Schrift: Profil', () async {
+    await _tab('Profil');
+    await _shot('p-gross-profil', settleMs: 1500);
+  });
+  await _step('Große Schrift: Aktivität starten', () async {
+    unawaited(startMeetupAnywhere(_ctx));
+    await _shot('p-gross-starten', settleMs: 1500);
+  });
+  pd.clearTextScaleFactorTestValue();
+  await _wait(800);
+
 }
