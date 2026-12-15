@@ -56,6 +56,7 @@ declare
   n_refresh int;
   n_linked int;
   n_new int;
+  n_gone int := 0;
 begin
   update spots s set
     name = o.name, kind = o.kind, kind_label = o.kind_label, address = o.address, district = o.district,
@@ -104,8 +105,89 @@ begin
   where not exists (select 1 from spots s where s.osm_id = o.osm_id);
   get diagnostics n_new = row_count;
 
-  return jsonb_build_object('refreshed', n_refresh, 'linked', n_linked, 'new', n_new);
+  -- In OSM verschwunden (geschlossen): ausblenden. Nur bei vollständigem
+  -- Import, damit ein kaputter Download nicht alles versteckt.
+  if (select count(*) from osm_import) > 5000 then
+    update spots s set hidden = true
+    where s.osm_id is not null and not s.hidden
+      and not exists (select 1 from osm_import o where o.osm_id = s.osm_id);
+    get diagnostics n_gone = row_count;
+  end if;
+
+  return jsonb_build_object('refreshed', n_refresh, 'linked', n_linked, 'new', n_new, 'gone', n_gone);
 end;
 $$;
 
 revoke all on function public.osm_apply(text) from public, anon, authenticated;
+
+-- Laden ohne Schlüssel: Die GitHub-Action "OSM München laden" legt
+-- tool/osm/munich_rows.json ins (öffentliche) Repo. pg_net holt die Datei,
+-- osm_sync_finish() übernimmt sie. Cron: montags 4:00 holen, 4:10 übernehmen.
+create table if not exists public.osm_sync_state (
+  id int primary key default 1 check (id = 1),
+  request_id bigint,
+  url text,
+  started_at timestamptz,
+  finished_at timestamptz,
+  result jsonb
+);
+alter table public.osm_sync_state enable row level security;
+
+create or replace function public.osm_sync_start(
+  p_url text default 'https://raw.githubusercontent.com/masdjedibelal-dotcom/loclspot/main/tool/osm/munich_rows.json'
+) returns bigint
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  req bigint;
+begin
+  req := net.http_get(url := p_url, timeout_milliseconds := 60000);
+  insert into osm_sync_state (id, request_id, url, started_at, finished_at, result)
+  values (1, req, p_url, now(), null, null)
+  on conflict (id) do update set request_id = excluded.request_id, url = excluded.url,
+    started_at = excluded.started_at, finished_at = null, result = null;
+  return req;
+end;
+$$;
+
+create or replace function public.osm_sync_finish()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  st osm_sync_state;
+  code int;
+  body text;
+  r jsonb;
+begin
+  select * into st from osm_sync_state where id = 1;
+  if st.request_id is null or st.finished_at is not null then
+    return jsonb_build_object('status', 'nichts zu tun');
+  end if;
+  select status_code, content into code, body from net._http_response where id = st.request_id;
+  if code is null then
+    return jsonb_build_object('status', 'wartet');
+  end if;
+  if code <> 200 or body is null or left(body, 1) <> '[' then
+    update osm_sync_state set finished_at = now(), result = jsonb_build_object('error', code) where id = 1;
+    return jsonb_build_object('error', code);
+  end if;
+  truncate osm_import;
+  insert into osm_import
+  select * from jsonb_populate_recordset(null::osm_import, body::jsonb)
+  on conflict (osm_id) do nothing;
+  r := osm_apply();
+  update osm_sync_state set finished_at = now(), result = r where id = 1;
+  return r;
+end;
+$$;
+
+revoke all on function public.osm_sync_start(text) from public, anon, authenticated;
+revoke all on function public.osm_sync_finish() from public, anon, authenticated;
+
+select cron.schedule('osm-sync-start', '0 4 * * 1', $c$select public.osm_sync_start()$c$);
+select cron.schedule('osm-sync-finish', '10 4 * * 1', $c$select public.osm_sync_finish()$c$);
