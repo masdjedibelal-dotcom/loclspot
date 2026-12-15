@@ -11,7 +11,7 @@ import 'cached_http.dart';
 import 'locl_api.dart';
 import 'interests.dart';
 import 'models.dart';
-import 'quiet_picks.dart' show Weather, isGoodPlace, sightseeingWeight;
+import 'quiet_picks.dart' show Weather, isGoodPlace, sightseeingWeight, openMinutesLeft;
 import 'levels.dart';
 import 'push.dart';
 import 'here.dart';
@@ -655,6 +655,29 @@ class LoclStore extends ChangeNotifier {
       return [...pool.where((s) => near.contains(s) || (s.distanceKm ?? 99) > 1.6)].take(n).toList();
     }
     return pool.take(n).toList();
+  }
+
+  /// Beste Orte einer Kategorie rund um einen Punkt (Home-Filter, Belal
+  /// 15.12.): gleiche Rangfolge wie die Top Spots in Entdecken, der Umkreis
+  /// wächst, bis mindestens [n] Orte da sind. Offene Orte stehen vorne.
+  List<LoclSpot> bestNear(String category, double la, double ln, {int n = 8}) {
+    final now = this.now;
+    final all = <(LoclSpot, double)>[
+      for (final s in _spots.values)
+        if (s.category == category && s.lat != null && s.lng != null && s.hasName && !s.isVenue && !s.isJunk &&
+            !(category == 'outdoor' && s.info?.type == 'playground'))
+          (s, distanceKm(la, ln, s.lat!, s.lng!)),
+    ];
+    var out = <(LoclSpot, double)>[];
+    for (final km in const [1.2, 2.0, 3.5, 6.0, 12.0, 25.0]) {
+      out = all.where((x) => x.$2 <= km).toList();
+      if (out.length >= n) break;
+    }
+    double sc((LoclSpot, double) x) =>
+        topScore(x.$1) + _topBoost(x.$1) + daleScore(x.$1) * 0.3 - x.$2 * 0.4 + math.min(0.0, x.$1.doFit(now.hour)) +
+        ((openMinutesLeft(x.$1, now) ?? 0) >= 60 ? 2 : 0);
+    out.sort((a, b) => sc(b).compareTo(sc(a)));
+    return [for (final x in out.take(n)) x.$1];
   }
 
   /// Top-Listen immer voll (Belal: "immer 10"): fehlen Orte, holt dale per

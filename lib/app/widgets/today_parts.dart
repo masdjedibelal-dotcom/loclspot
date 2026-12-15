@@ -27,19 +27,27 @@ class LustBar extends StatelessWidget {
   /// öffnen die Stimmungen wie früher die Planung.
   final ValueChanged<String?>? onMood;
 
+  /// Belal 15.12. (Build 86): dieselben Filter wie die Top Spots in
+  /// Entdecken (systemLists), je genau eine Kategorie.
   static const moods = [
-    ('Draußen', 'Plan mir einen Nachmittag draußen'),
+    ('Kaffee', 'Plan mir einen Tag mit gutem Kaffee'),
     ('Essen', 'Plan mir einen Abend mit gutem Essen'),
     ('Drinks', 'Plan mir einen Abend mit Drinks in einer guten Bar'),
-    ('Kultur', 'Plan mir einen Tag mit Kaffee und Kultur'),
+    ('Draußen', 'Plan mir einen Nachmittag draußen'),
+    ('Sport', 'Plan mir einen aktiven Tag'),
+    ('Kultur', 'Plan mir einen Tag mit Kultur'),
+    ('Nachts', 'Plan mir eine Nacht mit Club und Livemusik'),
   ];
 
-  /// Welche Ort-Kategorien zu einer Stimmung gehören.
+  /// Welche Ort-Kategorie zu einem Filter gehört (wie in Entdecken).
   static const moodCategories = {
-    'Draußen': {'outdoor', 'sport'},
-    'Essen': {'food', 'cafe'},
-    'Drinks': {'bar', 'nightlife'},
+    'Kaffee': {'cafe'},
+    'Essen': {'food'},
+    'Drinks': {'bar'},
+    'Draußen': {'outdoor'},
+    'Sport': {'sport'},
     'Kultur': {'culture'},
+    'Nachts': {'nightlife'},
   };
 
   static List<BoxShadow> get _shadow => [BoxShadow(color: const Color(0xFF111111).withValues(alpha: LoclColors.dark ? 0.4 : 0.14), blurRadius: 18, offset: const Offset(0, 5))];

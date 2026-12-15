@@ -207,6 +207,9 @@ class _HomeScreenState extends State<HomeScreen> {
         note = 'Wenig los · Umkreis auf 5 km erweitert';
       }
     }
+    // Orte mit echtem Leben zuerst, aber höchstens 4: der Rest kommt aus den
+    // Top Spots (sonst standen vorne beliebige Orte, an denen nur jemand ist).
+    if (list.length > 4) list = list.take(4).toList();
     final best = <String>{};
     // Belal 13.12.: immer 8-12 Orte. Fehlen welche, füllen die Top Spots auf.
     // Belal 14.12. abends: Mix aus jeder Kategorie (je die 1–2 besten), nur
@@ -216,10 +219,11 @@ class _HomeScreenState extends State<HomeScreen> {
       final now = context.store.now;
       final n = 10 - list.length;
       final have = {for (final s in list) s.id};
+      // Belal 15.12. (Build 86): "Entdecken ist besser als hier vorne". Darum
+      // dieselbe Quelle wie die Top Spots in Entdecken (cityList je Kategorie).
       final reach = _radius < 1.6 ? 1.6 : _radius;
-      var extra = quietTopSpots(pool.where((s) => d(s) <= reach), now, skip: have, max: n, weather: context.store.weather);
-      // Zu wenig offen in Reichweite: bis 3 km schauen (aber nie Geschlossenes).
-      if (extra.length < 5) extra = quietTopSpots(pool.where((s) => d(s) <= 3), now, skip: have, max: n, weather: context.store.weather);
+      var extra = _quietTop10({...skip, ...have}, reach).take(n).toList();
+      if (extra.length < 5) extra = _quietTop10({...skip, ...have}, 3.75).take(n).toList();
       for (final s in extra) {
         best.add(s.id);
       }
@@ -347,11 +351,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _map(LiveNow live, {EdgeInsets padding = EdgeInsets.zero, String? highlight}) {
     final store = context.store;
-    final now = store.now;
     return SpotMap(
       // Belal 14.12. abends: ruhige Orte nur, wenn sie noch mindestens 1 Std.
       // offen haben (um 22 Uhr kein Museum). Orte mit Leben bleiben immer.
-      spots: _pool(live).where((s) => live.showsUp(s) || openFor(s, now) || _homeIds.contains(s.id)).toList(),
+      // Belal 15.12. (Build 86): Pins und Blatt zeigen immer dieselben Orte.
+      // Vorher kam z. B. der Königsplatz als "Beliebt"-Pin dazu, stand aber
+      // nicht im Blatt. Neue Gegenden kommen über das Blatt (Kartenmitte).
+      spots: [
+        for (final s in _pool(live))
+          if (_homeIds.contains(s.id) || s.id == _focus) s
+      ],
       pins: live.pins,
       heat: store.heat,
       bubbles: [
@@ -523,7 +532,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   ScrollController? _list;
   double _peek = 0.34;
-  static const _sheetMax = 0.74;
+  /// Ganz offen endet das Blatt bündig unter der Chip-Leiste (Belal 15.12.,
+  /// Build 86: vorher blieb ein Streifen Karte dazwischen sichtbar).
+  double _sheetMax = 0.74;
 
   /// Nach "Hier schauen" oder Verschieben zeigt das Blatt die Orte dieses
   /// Ausschnitts statt der Liste rund um den eigenen Standort.
@@ -551,7 +562,19 @@ class _HomeScreenState extends State<HomeScreen> {
     final store = context.store;
     final now = store.now;
     var list = <TodayEntry>[];
-    if (_explored && (_shown?.isNotEmpty ?? false)) {
+    if (_mood != null && _moodCats != null) {
+      // Belal 15.12. (Build 86): mit Filter immer mindestens 8 Orte, dieselbe
+      // Rangfolge wie die Top Spots in Entdecken. Der Umkreis wächst, bis
+      // genug da sind (um die Kartenmitte, wenn du die Karte verschoben hast).
+      final (la, ln) = _explored && _area != null ? _area! : (store.lat, store.lng);
+      final events = [
+        for (final e in _quietEvents().$1.take(10))
+          if (eventInRange(e, 'Heute', now))
+            if (store.spot(e.spotId) case final sp? when sp.hasName && _moodOk(sp)) (e, sp)
+      ];
+      final spots = [for (final c in _moodCats!) ...store.bestNear(c, la, ln, n: 10)];
+      list = todayEntries(meetups: acts, events: events, spots: spots, spotOf: store.spot);
+    } else if (_explored && (_shown?.isNotEmpty ?? false)) {
       list = [
         for (final id in _shown!.take(8))
           if (store.spot(id) case final s? when s.hasName) _entryFor(s)
@@ -636,6 +659,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final peekPx = 58 + TodayCard.height(context) + 10 + _dotsH + tabBarSpace(context);
     _peek = (peekPx / mq.size.height).clamp(0.2, 0.6);
     final barHeight = top + 6 + 44 + 8 + textScaled(context, 52) + 56;
+    _sheetMax = ((mq.size.height - barHeight) / mq.size.height).clamp(_peek + 0.05, 0.92);
 
     return Stack(children: [
       Positioned.fill(child: _map(live, padding: EdgeInsets.only(top: barHeight, bottom: peekPx), highlight: selected)),
@@ -668,6 +692,24 @@ class _HomeScreenState extends State<HomeScreen> {
                   _focus = null;
                   _explored = false;
                 })),
+      ),
+      // Blatt offen: durchgehende Fläche hinter Suchfeld und Chips, auch
+      // unter den runden Ecken des Blatts, damit keine Karte durchscheint.
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        height: barHeight + 28,
+        child: IgnorePointer(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: _mapStill,
+            builder: (context, open, child) => AnimatedOpacity(
+              opacity: open ? 1 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: ColoredBox(color: LoclColors.cream),
+            ),
+          ),
+        ),
       ),
       Positioned(left: 0, right: 0, top: top + 6, child: _topBar()),
       // Eigene Malschicht: Blatt ziehen zeichnet die Karte nicht neu.
@@ -728,6 +770,7 @@ class _HomeScreenState extends State<HomeScreen> {
           mood: _mood,
           onMood: (m) {
             HapticFeedback.selectionClick();
+            if (m != null) unawaited(context.store.loadArea(6));
             setState(() {
               _mood = m;
               // Neue Auswahl: zurück auf die Orte rund um dich, erster Ort gewählt.
