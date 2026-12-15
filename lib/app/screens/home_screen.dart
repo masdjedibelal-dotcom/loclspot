@@ -389,11 +389,11 @@ class _HomeScreenState extends State<HomeScreen> {
       // DU sie verschiebst. Vorher meldete auch das automatische Einpassen
       // eine "neue Gegend": Liste -> Karte passt sich an -> Liste folgt dem
       // neuen Ausschnitt -> Karte passt sich wieder an ... jede Sekunde.
-      onUserMoved: () {
-        _newArea = true;
-        if (!_explored) setState(() => _explored = true);
-      },
-      // Nach dem Verschieben gehört der Ausschnitt dir: nicht mehr einpassen.
+      // Belal 15.12. 21:17: beim Verschieben NICHT live aktualisieren. Es
+      // erscheint "In diesem Bereich suchen"; erst der Tipp lädt den
+      // Ausschnitt (onLoadArea) und stellt Pins und Blatt um (onVisible).
+      searchButton: true,
+      // Danach gehört der Ausschnitt dir: nicht mehr einpassen.
       // "Zu mir" schaltet das Einpassen wieder ein.
       fit: !_explored,
       onAreaChanged: (la, ln) => store.exploreArea(la, ln),
