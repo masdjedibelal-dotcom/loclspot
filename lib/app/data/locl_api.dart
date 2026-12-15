@@ -32,7 +32,9 @@ abstract class LoclApi {
   Future<Map<String, dynamic>?> weather(double lat, double lng);
 
   // KI
-  Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots});
+  /// [replace]: nur einen Stopp ersetzen (time, kind, current, plan, dayPrompt);
+  /// dann ist [prompt] der Wunsch dafür und es kommt genau ein Stopp zurück.
+  Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots, Map<String, String>? replace});
 
   // Momente
   Future<List<LoclMoment>> momentsNear(double lat, double lng, double radiusKm);
@@ -431,10 +433,10 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
-  Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots}) async {
-    Analytics.capture('day_plan_requested', {'spots': spots.length});
+  Future<Map<String, dynamic>?> planDay({required String prompt, required String now, required List<Map<String, String>> spots, Map<String, String>? replace}) async {
+    Analytics.capture(replace == null ? 'day_plan_requested' : 'day_plan_swap_wish', {'spots': spots.length});
     final res = await _db.functions
-        .invoke('plan-day', body: {'prompt': prompt, 'now': now, 'spots': spots})
+        .invoke('plan-day', body: {'prompt': prompt, 'now': now, 'spots': spots, if (replace != null) 'replace': replace})
         .timeout(const Duration(seconds: 45));
     final data = res.data;
     Analytics.capture('day_plan_received', {'ok': data is Map && data['stops'] != null, 'stops': data is Map && data['stops'] is List ? (data['stops'] as List).length : 0});

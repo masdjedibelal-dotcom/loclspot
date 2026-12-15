@@ -9,6 +9,7 @@ import '../widgets/auth_gate.dart';
 import '../widgets/common.dart';
 import '../widgets/home_parts.dart' show placeColors;
 import '../widgets/spot_map.dart' show categoryIcon;
+import '../widgets/trip_map.dart';
 import 'package:share_plus/share_plus.dart';
 
 /// "Plan mir den Tag" (Belal 14.12.): erst auswählen wie im Home (Wann,
@@ -225,17 +226,22 @@ class _TripScreenState extends State<TripScreen> {
 
   // ------------------------------------------------------------ Ergebnis
 
-  /// Einen Ort im fertigen Plan austauschen, Rest bleibt.
+  /// Einen Ort im fertigen Plan austauschen, Rest bleibt. Belal 15.12.:
+  /// vorher kurz sagen können, was man stattdessen sucht (optional).
   Future<void> _swap(int i) async {
     final plan = _plan;
     if (plan == null) return;
+    final wish = await _askWish(plan.stops[i]);
+    if (wish == null || !mounted) return;
     setState(() => _swapping.add(i));
     final store = context.store;
-    var next = TripPlanner(store).swap(plan, i, km: _km);
-    if (next == null) {
+    final planner = TripPlanner(store);
+    var r = await planner.swap(plan, i, km: _km, wish: wish);
+    if (r.stop == null) {
       await store.loadTripPool(_km < 5 ? 5 : _km);
-      next = TripPlanner(store).swap(plan, i, km: _km < 5 ? 5 : _km);
+      r = await planner.swap(plan, i, km: _km < 5 ? 5 : _km, wish: wish);
     }
+    final next = r.stop;
     if (next != null) {
       final s = next.spotId == null ? null : store.spot(next.spotId!);
       if (s != null) await store.ensureCovers([s]).timeout(const Duration(seconds: 4), onTimeout: () {});
@@ -248,7 +254,63 @@ class _TripScreenState extends State<TripScreen> {
         _plan = TripPlan(title: plan.title, prompt: plan.prompt, stops: stops);
       }
     });
-    if (next == null) showLoclSnack(context, 'Hier gibt es gerade keinen anderen passenden Spot.');
+    if (next == null) {
+      showLoclSnack(context, 'Hier gibt es gerade keinen anderen passenden Spot.');
+    } else if (!r.ai) {
+      showLoclSnack(context, 'Dein Wunsch ging gerade nicht. Hier ein anderer guter Spot.');
+    }
+  }
+
+  static const _wishIdeas = ['Eher ruhig', 'Lieber vegetarisch', 'Günstiger', 'Draußen', 'Mit Aussicht', 'Näher dran'];
+
+  /// Kleines Blatt: Wunsch eintippen oder antippen. Leer = einfach ein
+  /// anderer guter Spot (ohne KI). Null = abgebrochen.
+  Future<String?> _askWish(TripStop stop) {
+    final text = TextEditingController();
+    return showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: LoclColors.white,
+      builder: (c) => Padding(
+        padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(c).bottom),
+        child: SafeArea(
+          child: StatefulBuilder(
+            builder: (c, set) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('Anderer Spot statt ${stop.title}', maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.pageTitle),
+              const SizedBox(height: 6),
+              Text('Was suchst du stattdessen? Leer lassen geht auch.', style: LoclType.meta.copyWith(fontSize: 14)),
+              const SizedBox(height: 14),
+              TextField(
+                controller: text,
+                maxLength: 120,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.done,
+                onChanged: (_) => set(() {}),
+                onSubmitted: (v) => Navigator.pop(c, v.trim()),
+                decoration: loclInput('Dein Wunsch', hint: 'z. B. eher was Ruhiges, lieber vegetarisch'),
+              ),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final w in _wishIdeas)
+                  _Chip(
+                    label: w,
+                    icon: DaleIcons.foryou,
+                    selected: text.text.trim() == w,
+                    onTap: () => set(() => text.text = text.text.trim() == w ? '' : w),
+                  ),
+              ]),
+              const SizedBox(height: 18),
+              LoclButton(
+                label: text.text.trim().isEmpty ? 'Anderen Spot zeigen' : 'Passenden Spot finden',
+                icon: Icons.shuffle_rounded,
+                expand: true,
+                onPressed: () => Navigator.pop(c, text.text.trim()),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    ).whenComplete(() => WidgetsBinding.instance.addPostFrameCallback((_) => text.dispose()));
   }
 
   Widget _result() {
@@ -286,6 +348,12 @@ class _TripScreenState extends State<TripScreen> {
                   decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(999), border: Border.all(color: LoclColors.line)),
                   child: Text(t, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: LoclColors.ink)),
                 ),
+            ]),
+            const SizedBox(height: 16),
+            // Belal 15.12.: kleiner Kartenausschnitt mit den Stopps (Bild, Antippen = echte Karte).
+            TripMapPreview(spots: [
+              for (final st in plan.stops)
+                if (context.store.spot(st.spotId ?? '') case final sp? when sp.lat != null) sp,
             ]),
             const SizedBox(height: 20),
             for (var i = 0; i < plan.stops.length; i++) _stop(plan.stops[i], i, i == plan.stops.length - 1),

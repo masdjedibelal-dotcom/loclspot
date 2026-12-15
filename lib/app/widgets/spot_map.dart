@@ -208,6 +208,10 @@ const _mapStyle = '[{"elementType":"geometry","stylers":[{"color":"#f1ecff"}]},'
 
 // Gleiche Regeln wie hell (keine Straßennamen, POIs, ÖPNV; nur Viertel),
 // nur dunkle Farben. Vorher zeigte die dunkle Karte Straßennamen (Simulator-Test 14.12.).
+/// Der dale-Kartenstil (hell oder dunkel) für andere Karten, z. B. die
+/// Tagesplan-Karte.
+String get daleMapStyle => LoclTheme.dark.value ? _darkStyle : _mapStyle;
+
 const _darkStyle = '[{"elementType":"geometry","stylers":[{"color":"#1b1b1d"}]},'
     '{"elementType":"labels","stylers":[{"visibility":"off"}]},'
     '{"featureType":"administrative","elementType":"geometry","stylers":[{"visibility":"off"}]},'
