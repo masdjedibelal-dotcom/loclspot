@@ -78,7 +78,7 @@ class _MapScreenState extends State<MapScreen> {
     final visibleNow = _visible.where((s) => spots.contains(s)).toList();
     final named = (visibleNow.isEmpty
             ? (spots.where((s) => s.hasName).toList()
-                  ..sort((a, b) => (store.daleScore(b) - (b.distanceKm ?? 0) * 0.3).compareTo(store.daleScore(a) - (a.distanceKm ?? 0) * 0.3)))
+                  ..sort((a, b) => (store.daleScore(b) + store.mapBoost(b) - (b.distanceKm ?? 0) * 0.3).compareTo(store.daleScore(a) + store.mapBoost(a) - (a.distanceKm ?? 0) * 0.3)))
                 .take(10)
             : visibleNow.where((s) => s.hasName))
         .toList();
@@ -91,7 +91,7 @@ class _MapScreenState extends State<MapScreen> {
             me: store.me, myPosition: store.hasLocation ? (store.lat, store.lng) : null,
             center: (store.lat, store.lng),
             onSpotTap: (s) => LoclRoutes.spot(context, s),
-            rank: (s) => store.daleScore(s) - (s.distanceKm ?? 0) * 0.3,
+            rank: (s) => store.daleScore(s) + store.mapBoost(s) - (s.distanceKm ?? 0) * 0.3,
             maxPins: 10,
             searchButton: true,
             padding: const EdgeInsets.only(top: 192, bottom: 300),

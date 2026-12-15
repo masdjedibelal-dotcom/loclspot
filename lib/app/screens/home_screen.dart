@@ -1,5 +1,7 @@
 import '../data/analytics.dart';
 import 'dart:async';
+import 'dart:math' as math;
+import '../data/locl_store.dart' show distanceKm;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../data/quiet_picks.dart';
@@ -384,7 +386,7 @@ class _HomeScreenState extends State<HomeScreen> {
       onSpotTap: _pickSpot,
       // Ist wenig los, stehen die besten Ziele der Gegend vorne (Sterne mal
       // Bewertungen, Bar/Café/Bühne vor Restaurant), nicht irgendwelche.
-      rank: (s) => live.rank(s) + destinationScore(s) * 3,
+      rank: (s) => live.rank(s) + destinationScore(s) * 3 + store.mapBoost(s) * 2,
       // Belal 15.12. abends (Build 83): Das Blatt folgt der Karte nur, wenn
       // DU sie verschiebst. Vorher meldete auch das automatische Einpassen
       // eine "neue Gegend": Liste -> Karte passt sich an -> Liste folgt dem
@@ -396,7 +398,10 @@ class _HomeScreenState extends State<HomeScreen> {
       // Danach gehört der Ausschnitt dir: nicht mehr einpassen.
       // "Zu mir" schaltet das Einpassen wieder ein.
       fit: !_explored,
-      onAreaChanged: (la, ln) => store.exploreArea(la, ln),
+      onAreaChanged: (la, ln) {
+        _area = (la, ln);
+        store.exploreArea(la, ln);
+      },
       onLoadArea: (south, west, north, east) {
         _newArea = true;
         return store.loadBox(south, west, north, east);
@@ -520,6 +525,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Ausschnitts statt der Liste rund um den eigenen Standort.
   bool _explored = false;
 
+  /// Mitte des zuletzt angeschauten Kartenausschnitts (nach Verschieben).
+  (double, double)? _area;
+
   /// Was an einem Ort heute zählt: Event vor Aktivität vor dem Ort selbst.
   TodayEntry _entryFor(LoclSpot s) {
     final store = context.store;
@@ -544,6 +552,17 @@ class _HomeScreenState extends State<HomeScreen> {
         for (final id in _shown!.take(8))
           if (store.spot(id) case final s? when s.hasName) _entryFor(s)
       ];
+      // Belal 15.12.: Nach dem Verschieben standen nur 2-3 Orte im Blatt, weil
+      // nur die Pins mit Foto im freien Kartenstück zählten. Jetzt füllen die
+      // besten offenen Orte rund um die Kartenmitte auf 8 auf.
+      if (list.length < 8 && _area != null) {
+        final (la, ln) = _area!;
+        final have = {for (final e in list) if (e.spot != null) e.spot!.id};
+        final near = _pool(live).where((s) => s.lat != null && distanceKm(la, ln, s.lat!, s.lng!) <= 1.2);
+        final extra = quietTopSpots(near, now, skip: have, max: 8 - list.length, weather: store.weather, allowLook: true,
+            base: (s) => destinationScore(s) + (s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0));
+        list = [...list, for (final s in extra) _entryFor(s)];
+      }
     } else {
       final (qEvents, _) = _quietEvents();
       final events = [

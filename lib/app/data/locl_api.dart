@@ -22,6 +22,9 @@ abstract class LoclApi {
   Future<List<LoclSpot>> spotsByIds(List<String> ids);
   /// Von Hand gewählte Top Spots: (spot_id, Rang, Kategorie).
   Future<List<(String, int, String)>> topSpots();
+  /// Bestenliste je Viertel (local_top, monatlich aus Google-Bewertungen
+  /// ausgewählt): (spot_id, Rang, Kategorie).
+  Future<List<(String, int, String)>> localTop();
   /// Bekannte Spots aus der eigenen Datenbank im Umkreis (ohne Google-Kosten).
   Future<List<LoclSpot>> spotsInArea(double lat, double lng, double km);
   Future<Map<String, PlaceInfo>> placeCards(List<String> placeIds);
@@ -342,10 +345,13 @@ class SupabaseLoclApi implements LoclApi {
   @override
   Future<List<LoclSpot>> spotsNearby(double lat, double lng, {int radius = 1500}) async {
     try {
+      final balanced = _balanced(lat, lng, radius);
       final res = await _db.functions.invoke('spots-nearby', body: {'lat': lat, 'lng': lng, 'radius': radius});
       final data = res.data;
       if (data is Map && data['spots'] is List) {
-        return [for (final r in data['spots'] as List) LoclSpot.fromJson(Map<String, dynamic>.from(r as Map))];
+        final out = {for (final r in data['spots'] as List) LoclSpot.fromJson(Map<String, dynamic>.from(r as Map))};
+        final seen = {for (final s in out) s.id};
+        return [...out, for (final s in await balanced) if (seen.add(s.id)) s];
       }
     } catch (_) {
       // Außerhalb Deutschlands oder Funktion nicht erreichbar: direkt aus der Tabelle lesen.
@@ -380,6 +386,23 @@ class SupabaseLoclApi implements LoclApi {
   Future<List<(String, int, String)>> topSpots() async {
     final data = await _db.from('top_spots').select('spot_id, rank, category');
     return [for (final r in _rows(data)) ('${r['spot_id']}', (r['rank'] as num).toInt(), '${r['category']}')];
+  }
+
+  @override
+  Future<List<(String, int, String)>> localTop() async {
+    final data = await _db.from('local_top').select('spot_id, rank, category').limit(1000);
+    return [for (final r in _rows(data)) ('${r['spot_id']}', (r['rank'] as num).toInt(), '${r['category']}')];
+  }
+
+  /// Je Kategorie genug Orte im Umkreis (Belal 15.12.): spots-nearby liefert
+  /// nur die 200 "bekanntesten", das waren am Odeonsplatz fast nur Kirchen.
+  Future<List<LoclSpot>> _balanced(double lat, double lng, int radius) async {
+    try {
+      final data = await _db.rpc('spots_balanced', params: {'p_lat': lat, 'p_lng': lng, 'p_m': radius});
+      return [for (final r in _rows(data)) LoclSpot.fromJson(r)];
+    } catch (_) {
+      return const [];
+    }
   }
 
   @override
