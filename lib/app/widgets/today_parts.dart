@@ -195,7 +195,8 @@ class TodayCard extends StatelessWidget {
   final VoidCallback? onSelect;
 
   /// Feste Höhe, damit im zugeklappten Blatt genau eine Karte passt.
-  static double height(BuildContext context) => textScaled(context, 148);
+  // Belal 15.12. (Build 86): kompakter, damit mehr Karte sichtbar bleibt.
+  static double height(BuildContext context) => textScaled(context, 100);
 
   @override
   Widget build(BuildContext context) {
@@ -277,7 +278,7 @@ class TodayCard extends StatelessWidget {
     // Moment am Ort (Belal 15.12.): keine eigene Reihe mehr, das Foto steht
     // im Pin und hier auf der Karte. Tipp aufs Bild öffnet den Moment.
     final moments = s == null ? 0 : (live?.momentsToday(s.id) ?? 0);
-    final thumb = textScaled(context, 84);
+    final thumb = textScaled(context, 76);
     final picture = Container(
       width: thumb,
       height: thumb,
@@ -305,7 +306,7 @@ class TodayCard extends StatelessWidget {
         position: DecorationPosition.foreground,
         decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), border: selected ? Border.all(color: LoclColors.pink, width: 2.5) : null),
         child: SoftCard(
-          padding: const EdgeInsets.all(10),
+          padding: const EdgeInsets.all(8),
           radius: 20,
           onTap: () {
             onSelect?.call();
@@ -322,13 +323,14 @@ class TodayCard extends StatelessWidget {
                 Text(kind.toUpperCase(),
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: accent)),
                 const SizedBox(height: 2),
-                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 16, height: 1.2, color: ink)),
-                if (meta.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12.5)),
-                ],
-                const SizedBox(height: 7),
-                button,
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 16, height: 1.2, color: ink)),
+                const SizedBox(height: 4),
+                // Knopf in der Zeile neben Gehzeit/Öffnungszeit (spart eine Zeile).
+                Row(children: [
+                  Expanded(child: Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12.5))),
+                  const SizedBox(width: 6),
+                  button,
+                ]),
               ]),
             ),
           ]),
@@ -353,9 +355,9 @@ class _TodayButton extends StatelessWidget {
           customBorder: const StadiumBorder(),
           onTap: onTap,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 34),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            child: Text(label, style: LoclType.button.copyWith(fontSize: 13, color: textColor)),
+            constraints: const BoxConstraints(minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(label, maxLines: 1, style: LoclType.button.copyWith(fontSize: 12.5, color: textColor)),
           ),
         ),
       );

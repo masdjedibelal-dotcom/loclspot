@@ -656,7 +656,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     // Zugeklappt: Griff, Überschrift und genau eine Karte über der Tab-Leiste.
     // + Punkte unter dem Karussell.
-    final peekPx = 58 + TodayCard.height(context) + 10 + _dotsH + tabBarSpace(context);
+    final peekPx = 50 + TodayCard.height(context) + 10 + _dotsH + tabBarSpace(context);
     _peek = (peekPx / mq.size.height).clamp(0.2, 0.6);
     final barHeight = top + 6 + 44 + 8 + textScaled(context, 52) + 56;
     _sheetMax = ((mq.size.height - barHeight) / mq.size.height).clamp(_peek + 0.05, 0.92);
@@ -783,7 +783,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
-  static const _dotsH = 16.0;
+  static const _dotsH = 12.0;
 
   Widget _carousel(List<TodayEntry> entries, String? selected, LiveNow live) {
     _syncPage(entries, selected);
@@ -869,14 +869,14 @@ class _HomeScreenState extends State<HomeScreen> {
         behavior: HitTestBehavior.opaque,
         onTap: _toggleSheet,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(18, 8, 18, 10),
+          padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Container(width: 40, height: 5, decoration: BoxDecoration(color: LoclColors.ink.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(3))),
-            const SizedBox(height: 9),
+            const SizedBox(height: 7),
             Row(children: [
               Expanded(
                 child: Text('Heute in ${district ?? 'deiner Nähe'}',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 20, height: 1.3)),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 19, height: 1.25)),
               ),
               if (entries.length > 1) Text('Alle ${entries.length}', style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
             ]),
