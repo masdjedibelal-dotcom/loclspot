@@ -106,7 +106,7 @@ let googleLevel = "ok";
 // (Belal 15.12.: Markt landete an einem Männerwohnheim).
 const BAD_VENUE = /lodging|hotel|hostel|motel|guest_house|bed_and_breakfast|inn$|apartment|condominium|housing|dormitory|shelter|social_service|hospital|doctor|dentist|clinic|medical|physiotherap|pharmacy|police|government|city_hall|courthouse|post_office|insurance|real_estate|lawyer|storage|funeral|cemetery|school|kindergarten|preschool|corporate_office|consultant|accounting|bank|atm|parking|car_|gas_station|supermarket|grocery/;
 // Nur-Adresse: Google muss einen öffentlichen Ort treffen, sonst lieber kein Spot.
-const PUBLIC_VENUE = /plaza|square|market|tourist_attraction|park|garden|event_venue|cultural|community_center|church|museum|gallery|theater|theatre|concert|music|night_club|bar|pub|beer|restaurant|cafe|coffee|bakery|food_court|stadium|arena|sports|landmark|historical|monument|castle|palace|zoo|amusement|visitor_center|convention|exhibition|fairground|library|art|winery|brewery/;
+const PUBLIC_VENUE = /plaza|square|market|tourist_attraction|park|garden|event_venue|cultural|community_center|church|museum|gallery|theater|theatre|concert|music|night_club|(^|_)bar(_|$)|(^|_)pub(_|$)|beer|restaurant|cafe|coffee|bakery|food_court|stadium|arena|sports|landmark|historical|monument|castle|palace|zoo|amusement|visitor_center|convention|exhibition|fairground|library|(^|_)art(_|$)|winery|brewery/;
 
 async function venueSpot(gkey: string, v: TmVenue, known: Map<string, string>, maxKm = 1.0): Promise<string | null> {
   if (known.has(v.id)) return known.get(v.id)!;
