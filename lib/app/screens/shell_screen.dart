@@ -123,6 +123,8 @@ class ShellScreenState extends State<ShellScreen> {
                 currentIndex: _tab,
                 onTap: (i) {
                   HapticFeedback.selectionClick();
+                  // Belal 15.12.: Toast verschwindet beim Tab-Wechsel.
+                  if (i != _tab) clearLoclSnack();
                   selectTab(i);
                 },
                 onCenter: () => LoclRoutes.camera(context),

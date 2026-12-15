@@ -234,7 +234,36 @@ class SoftCard extends StatelessWidget {
       );
 }
 
+/// Belal 15.12.: Toasts verschwinden sofort, sobald man die Seite wechselt.
+/// Gehört an MaterialApp (scaffoldMessengerKey + navigatorObservers).
+final loclMessengerKey = GlobalKey<ScaffoldMessengerState>();
+DateTime _lastSnackAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+/// Entfernt den aktuellen Toast. Einer, der gerade erst gezeigt wurde
+/// (z. B. "Gelöscht" direkt vor dem Zurückgehen), ist für die neue Seite
+/// gedacht und bleibt.
+void clearLoclSnack() {
+  if (DateTime.now().difference(_lastSnackAt) < const Duration(milliseconds: 400)) return;
+  loclMessengerKey.currentState?.removeCurrentSnackBar();
+}
+
+/// Räumt Toasts bei jedem Seitenwechsel weg (nur ganze Seiten, nicht
+/// Dialoge oder Blätter, sonst wäre z. B. "Gesendet" nach einem Blatt weg).
+class SnackOnRouteChange extends NavigatorObserver {
+  void _check(Route<dynamic>? r) {
+    if (r is PageRoute) clearLoclSnack();
+  }
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _check(route);
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) => _check(route);
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) => _check(newRoute);
+}
+
 void showLoclSnack(BuildContext context, String text) {
+  _lastSnackAt = DateTime.now();
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
