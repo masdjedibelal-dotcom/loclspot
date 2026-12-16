@@ -2,8 +2,9 @@ class AppConfig {
   AppConfig._();
 
   /// E-Mail-Code-Login braucht eigenen Mail-Versand (SMTP mit eigener Domain).
-  /// Erst einschalten, wenn der in Supabase eingerichtet ist.
-  static const bool emailCodeLogin = bool.fromEnvironment('EMAIL_CODE_LOGIN');
+  /// Seit 15.12. läuft der über Resend (login@daleapp.de), darum an. Auch der
+  /// Prüf-Zugang für die App-Store-Prüfung nutzt diesen Weg (Belal 16.12.).
+  static const bool emailCodeLogin = bool.fromEnvironment('EMAIL_CODE_LOGIN', defaultValue: true);
 
   /// Website mit Datenschutz, Impressum, Nutzungsbedingungen und Community-Regeln.
   /// Eigene Domain daleapp.de (15.12., Netlify-Projekt dale-muenchen). CI setzt
