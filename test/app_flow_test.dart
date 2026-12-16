@@ -193,13 +193,17 @@ void main() {
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('Profil').last);
     await settle(tester);
-    await tester.tap(find.bySemanticsLabel('Freunde finden').last);
+    await tester.tap(find.bySemanticsLabel('People finden').last);
     await settle(tester);
     await tester.enterText(find.byType(TextField), 'le');
     await tester.pump(const Duration(milliseconds: 500));
     await settle(tester);
     expect(find.text('Lena'), findsOneWidget);
     await tester.tap(find.text('🙌 High Five'));
+    await settle(tester);
+    // Beim ersten High Five erklärt ein Blatt, wie man sich verbindet.
+    expect(find.text('So verbindet ihr euch'), findsOneWidget);
+    await tester.tap(find.text('🙌 High Five an Lena'));
     await settle(tester);
     expect(api.follows.contains('u2'), isTrue);
   });
@@ -218,10 +222,26 @@ void main() {
     expect(find.text('Gemeinsame Gruppen'), findsOneWidget);
     expect(find.text('🎟 Jazz im Park'), findsOneWidget);
     expect(find.text('Nachricht'), findsNothing);
-    expect(find.textContaining('wenn ihr euch gegenseitig ein High Five gebt'), findsOneWidget);
+    expect(find.text('Noch nicht verbunden'), findsOneWidget);
+    expect(find.textContaining('Gebt euch beide ein High Five'), findsOneWidget);
+    expect(find.text('Sichtbar, sobald ihr verbunden seid'), findsOneWidget);
     await tester.tap(find.text('🙌 High Five'));
     await settle(tester);
+    await tester.tap(find.text('🙌 High Five an Lena'));
+    await settle(tester);
     expect(api.follows.contains('u2'), isTrue);
+  });
+
+  testWidgets('People: dale-Team-Profile sind immer offen', (tester) async {
+    store = makeStore(uid: 'u1');
+    api.common = PeopleCommon(people: const [], peopleCount: 0, interests: ['Tanzen']);
+    const team = LoclPerson(id: 'u9', name: 'Leon von dale', isDemo: true);
+    await phone(tester);
+    await tester.pumpWidget(MaterialApp(theme: LoclTheme.light(), home: StoreScope(store: store, child: const PersonScreen(person: team))));
+    await settle(tester);
+    expect(find.text('Nachricht'), findsOneWidget);
+    expect(find.text('Sichtbar, sobald ihr verbunden seid'), findsNothing);
+    expect(find.text('War hier'), findsOneWidget);
   });
 }
 

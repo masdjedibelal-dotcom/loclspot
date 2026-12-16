@@ -36,11 +36,21 @@ class _FriendsScreenState extends State<FriendsScreen> {
     });
   }
 
+  /// Belal 16.12.: oben die Verbundenen (gegenseitiges High Five), darunter
+  /// die Vorschläge, dann wem du schon ein High Five gegeben hast.
+  List<LoclPerson> _pending = [];
+
   void _loadFriends() {
     if (!mounted) return;
-    context.store.api.followingPeople().then((p) {
-      p.sort((a, b) => a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()));
-      if (mounted) setState(() => _friends = p);
+    final api = context.store.api;
+    int byName(LoclPerson a, LoclPerson b) => a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
+    Future.wait([api.followingPeople(), api.friendPeople()]).then((r) {
+      final connected = r[1]..sort(byName);
+      final ids = {for (final p in connected) p.id};
+      if (mounted) setState(() {
+        _friends = connected;
+        _pending = [for (final p in r[0]..sort(byName)) if (!ids.contains(p.id)) p];
+      });
     }).catchError((_) {
       if (mounted) setState(() => _friends = []);
     });
@@ -90,7 +100,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
     final friends = (_friends ?? const <LoclPerson>[])
         .where((p) => q.isEmpty || p.displayName.toLowerCase().contains(q) || (p.username?.toLowerCase().contains(q) ?? false))
         .toList();
-    final friendIds = {for (final p in _friends ?? const <LoclPerson>[]) p.id};
+    bool match(LoclPerson p) => q.isEmpty || p.displayName.toLowerCase().contains(q) || (p.username?.toLowerCase().contains(q) ?? false);
+    final pending = _pending.where(match).toList();
+    final friendIds = {for (final p in [...?_friends, ..._pending]) p.id};
     final others = _results.where((p) => !friendIds.contains(p.id)).toList();
 
     Widget row(LoclPerson p, {bool friend = true}) => InkWell(
@@ -141,52 +153,53 @@ class _FriendsScreenState extends State<FriendsScreen> {
         Expanded(
           child: _friends == null
               ? const SingleChildScrollView(child: SkeletonList(count: 8))
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 40),
-                  itemCount: friends.length + others.length + 4,
-                  itemBuilder: (context, index) {
-                    // Ganz oben: Heute für dich (nur ohne Suche).
-                    if (index == 0) return q.isEmpty ? const _TodayForYou() : const SizedBox();
-                    final i = index - 1;
-                    // 0: Kopf Freunde, dann Freunde, dann Kopf Neue Leute, dann Treffer, zuletzt Einladen-Zeile.
-                    if (i == 0) {
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                        child: Text(
-                          _friends!.isEmpty ? 'Noch keine High Fives gegeben' : 'Deine People · ${_friends!.length}',
-                          style: LoclType.meta.copyWith(fontSize: 13),
-                        ),
-                      );
-                    }
-                    if (i <= friends.length) return row(friends[i - 1]);
-                    final j = i - friends.length - 1;
-                    if (j == 0) {
-                      if (q.length < 2) return const SizedBox();
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
-                        child: Row(children: [
-                          Expanded(child: Text('Neue Leute auf dale', style: LoclType.meta.copyWith(fontSize: 13))),
-                          if (_searching) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: LoclColors.pink)),
-                        ]),
-                      );
-                    }
-                    if (j <= others.length) return row(others[j - 1], friend: false);
-                    // Einladen klein ganz unten.
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-                      child: Center(
-                        child: TextButton.icon(
-                          onPressed: _invite,
-                          icon: const Icon(Icons.ios_share_rounded, size: 18),
-                          label: Text(
-                            q.length >= 2 && others.isEmpty && friends.isEmpty && !_searching ? 'Niemand gefunden. Person einladen' : 'Leute zu dale einladen',
-                            style: LoclType.textStrong.copyWith(fontSize: 14),
-                          ),
+              : ListView(padding: const EdgeInsets.only(bottom: 40), children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                    child: Text(
+                      _friends!.isEmpty ? 'Noch niemand verbunden' : 'Deine People · ${_friends!.length}',
+                      style: LoclType.meta.copyWith(fontSize: 13),
+                    ),
+                  ),
+                  if (_friends!.isEmpty && q.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: Text('Gebt euch beide ein 🙌 High Five, dann seid ihr verbunden.', style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
+                    ),
+                  for (final p in friends) row(p),
+                  // Darunter die Vorschläge (nur ohne Suche).
+                  if (q.isEmpty) const _TodayForYou(),
+                  if (pending.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
+                      child: Text('Du hast ein High Five gegeben · ${pending.length}', style: LoclType.meta.copyWith(fontSize: 13)),
+                    ),
+                    for (final p in pending) row(p),
+                  ],
+                  if (q.length >= 2)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
+                      child: Row(children: [
+                        Expanded(child: Text('Neue Leute auf dale', style: LoclType.meta.copyWith(fontSize: 13))),
+                        if (_searching) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: LoclColors.pink)),
+                      ]),
+                    ),
+                  for (final p in others) row(p, friend: false),
+                  // Einladen klein ganz unten.
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+                    child: Center(
+                      child: TextButton.icon(
+                        onPressed: _invite,
+                        icon: const Icon(Icons.ios_share_rounded, size: 18),
+                        label: Text(
+                          q.length >= 2 && others.isEmpty && friends.isEmpty && !_searching ? 'Niemand gefunden. Person einladen' : 'Leute zu dale einladen',
+                          style: LoclType.textStrong.copyWith(fontSize: 14),
                         ),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  ),
+                ]),
         ),
       ]),
     );

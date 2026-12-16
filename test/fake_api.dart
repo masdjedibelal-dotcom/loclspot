@@ -257,7 +257,7 @@ class FakeLoclApi implements LoclApi {
   Future<void> setMember(String groupId, bool member) async => member ? members.add(groupId) : members.remove(groupId);
 
   @override
-  Future<LoclPerson?> profile(String id) async => id == 'u1' ? me : lena;
+  Future<LoclPerson?> profile(String id) async => id == 'u1' ? me : id == 'u2' ? lena : null;
   @override
   Future<void> updateProfile({String? displayName, String? username, List<String>? interests, String? bio, int? figure}) async {}
   @override

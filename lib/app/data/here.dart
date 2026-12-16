@@ -109,7 +109,7 @@ class HereService {
             Text('Soll dale dich fragen, wenn du da bist?', style: LoclType.heading.copyWith(fontSize: 22)),
             const SizedBox(height: 8),
             // K19: ein Satz, der Rest aufklappbar.
-            Text('Kommst du bei deiner Aktivität oder bei Freunden an, fragt dale kurz nach. Ein Tipp, und sie sehen dich.',
+            Text('Kommst du bei deiner Aktivität oder bei deinen People an, fragt dale kurz nach. Ein Tipp, und sie sehen dich.',
                 style: LoclType.text.copyWith(fontSize: 15)),
             Theme(
               data: Theme.of(c).copyWith(dividerColor: Colors.transparent),

@@ -228,7 +228,7 @@ class SettingsScreen extends StatelessWidget {
                     return [
                       SwitchListTile(
                         secondary: const Icon(Icons.share_location_outlined),
-                        title: Text('Standort mit Freunden teilen', style: LoclType.textStrong),
+                        title: Text('Standort mit deinen People teilen', style: LoclType.textStrong),
                         subtitle: Text('Nur Freunde sehen deine ungefähre Gegend (ca. 1 km), 3 Stunden lang.', style: LoclType.meta),
                         value: store.sharingLocation,
                         activeTrackColor: LoclColors.ink,
@@ -490,7 +490,7 @@ class _HereTileState extends State<_HereTile> {
   Widget build(BuildContext context) => SwitchListTile(
         secondary: const Icon(Icons.where_to_vote_outlined),
         title: Text('„Bist du gerade hier?“', style: LoclType.textStrong),
-        subtitle: Text('Wir fragen kurz nach, wenn du bei deiner Aktivität oder bei Freunden ankommst. Ist aus, bis du es einschaltest.', style: LoclType.meta),
+        subtitle: Text('Wir fragen kurz nach, wenn du bei deiner Aktivität oder bei deinen People ankommst. Ist aus, bis du es einschaltest.', style: LoclType.meta),
         value: _on ?? false,
         activeTrackColor: LoclColors.ink,
         onChanged: _on == null
@@ -522,7 +522,7 @@ class _PrefTilesState extends State<_PrefTiles> {
     ('messages', DaleIcons.chat, 'Nachrichten', 'Direktnachrichten und Anfragen'),
     ('activity', DaleIcons.walk, 'Aktivitäten', 'Wenn jemand bei deiner Aktivität dabei ist'),
     ('follows', Icons.person_add_alt_outlined, 'Neue High Fives', null),
-    ('nearby', Icons.near_me_outlined, 'In der Nähe', 'Freunde und Will-ich-hin-Orte, selten'),
+    ('nearby', Icons.near_me_outlined, 'In der Nähe', 'People und Will-ich-hin-Orte, selten'),
     ('lists', Icons.bookmark_border_rounded, 'Gespeicherte Listen', 'Wenn neue Orte dazukommen'),
   ];
 
@@ -669,7 +669,7 @@ class _PrivacyExplained extends StatelessWidget {
           _Explain(DaleIcons.camera, 'Deine Momente',
               'Deine Momente sehen alle in der Nähe. Unter Privatsphäre stellst du auf „Nur Freunde“ um. Nach 24 Stunden sind sie weg, löschen kannst du sie jederzeit.', short: 'Momente verschwinden nach 24 Stunden.'),
           _Explain(Icons.location_on_outlined, 'Dein Standort',
-              'Wir nutzen ihn, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Deine genaue Position sieht niemand. Teilst du deinen Standort mit Freunden, sehen nur sie ungefähr, in welcher Gegend du bist.', short: 'Deine genaue Position sieht niemand.'),
+              'Wir nutzen ihn, um Spots in deiner Nähe zu finden und zu prüfen, ob du beim Posten wirklich vor Ort bist. Deine genaue Position sieht niemand. Teilst du deinen Standort mit deinen People, sehen nur sie ungefähr, in welcher Gegend du bist.', short: 'Deine genaue Position sieht niemand.'),
           _Explain(Icons.groups_2_outlined, 'Wer wo ist',
               'Andere sehen an einem Spot, wie viele Leute gerade da sind, und bis zu 5 Profilbilder. Namen sehen nur Freunde, also Leute, mit denen ihr euch gegenseitig folgt.', short: 'Namen am Spot sehen nur Freunde.'),
           _Explain(DaleIcons.chat, 'Nachrichten',
