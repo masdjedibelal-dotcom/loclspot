@@ -89,10 +89,12 @@ void main() {
     expect(find.byType(SpotMap), findsOneWidget);
     expect(find.text('Momente'), findsNothing);
     expect(find.text('Gerade offen und gut'), findsNothing);
-    // Aktion 1: Lust-Feld und Leiste mit "Tag planen" und Stimmungen.
-    expect(find.text('Worauf hast du Lust?'), findsOneWidget);
+    // Aktion 1 (Belal 16.12.): Feld "Tag planen" oben, kein eigener Chip,
+    // Filter mit "Events".
+    expect(find.text('Worauf hast du Lust?'), findsNothing);
     expect(find.text('Tag planen'), findsOneWidget);
     expect(find.text('Draußen'), findsOneWidget);
+    expect(find.text('Events'), findsOneWidget);
     // Blatt: Überschrift und mindestens eine Karte mit genau einem Knopf.
     expect(find.textContaining('Heute in'), findsOneWidget);
     expect(find.byType(TodayCard), findsWidgets);
@@ -141,8 +143,8 @@ void main() {
     await tester.tap(find.bySemanticsLabel('Entdecken').last);
     await settle(tester);
     expect(find.text('Tag planen'), findsOneWidget);
-    expect(find.text('Top Events'), findsOneWidget);
-    expect(find.text('Feierabend-Drinks'), findsOneWidget);
+    // Belal 16.12.: keine Top Events / Top Spots mehr in Entdecken.
+    expect(find.text('Top Events'), findsNothing);
     await tester.tap(find.bySemanticsLabel('Community').last);
     await settle(tester);
     // Ohne eigene Gruppen kein leerer "Deine Gruppen"-Block (leere App).
@@ -257,13 +259,34 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Entdecken: Top Events, Top Spots, Community', (tester) async {
+  testWidgets('Home-Filter: Top Spots der Kategorie, Events als Filter', (tester) async {
+    await phone(tester);
+    await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
+    await settle(tester);
+    await tester.tap(find.bySemanticsLabel('Kaffee: Karte filtern'));
+    await settle(tester);
+    final cards = tester.widgetList<TodayCard>(find.byType(TodayCard)).toList();
+    expect(cards, isNotEmpty);
+    for (final c in cards) {
+      expect(c.entry.spot?.category, 'cafe');
+      expect(c.entry.event, isNull);
+    }
+    await tester.tap(find.bySemanticsLabel('Events: Karte filtern'));
+    await settle(tester);
+    final evs = tester.widgetList<TodayCard>(find.byType(TodayCard)).toList();
+    expect(evs.every((c) => c.entry.event != null), isTrue);
+    expect(find.text('Alle Events'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Entdecken: nur noch Listen und People', (tester) async {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
     await tester.tap(find.bySemanticsLabel('Entdecken').last);
     await settle(tester);
-    expect(find.text('Top Spots'), findsOneWidget);
+    expect(find.text('Top Spots'), findsNothing);
+    expect(find.text('Top Events'), findsNothing);
     expect(find.textContaining('Beste Orte'), findsNothing);
     await tester.scrollUntilVisible(find.text('Empfehlungen aus der Community'), 300, scrollable: find.byType(Scrollable).first);
     expect(find.text('Empfehlungen aus der Community'), findsOneWidget);

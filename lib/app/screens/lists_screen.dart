@@ -11,17 +11,13 @@ import '../widgets/people_parts.dart';
 import '../widgets/text_prompt.dart';
 import 'shell_screen.dart';
 import 'package:share_plus/share_plus.dart';
-import '../data/live_now.dart';
-import '../widgets/home_parts.dart';
 import '../widgets/plan_icons.dart';
 import '../widgets/event_kinds.dart';
-import '../widgets/spot_map.dart';
 import 'all_lists_screen.dart';
 
-/// Entdecken (Umbau 13.12.): ohne Zeitdruck, ganze Stadt, planen. Home ist
-/// "jetzt und nah". Aufbau: Suche, Stimmungen (in Pin-Farben), Plan mir den
-/// Tag, Diese Woche (Events), Top-Listen, Beste Orte je Stimmung, Listen von
-/// Leuten. Jede Karte: "Freunde fragen" und "Aktivität starten" unten rechts.
+/// Entdecken: Suche, Tag planen, People und Listen (dale und Community).
+/// Belal 16.12.: Top Spots und Top Events sind raus, die stehen jetzt in den
+/// Home-Filtern (Kategorie bzw. "Events").
 class ListsScreen extends StatefulWidget {
   const ListsScreen({super.key, this.pushed = false});
 
@@ -34,31 +30,6 @@ class ListsScreen extends StatefulWidget {
 
 class _ListsScreenState extends State<ListsScreen> {
   String _tab = 'Neu';
-  String _week = 'Diese Woche';
-  String _mood = 'cafe';
-  double _km = 0.8;
-  double get _maxKm => _km;
-
-  // Belal 14.12.: nach einem Filter erst laden, dann einmal zeigen (nicht
-  // erst alte Orte und dann springen).
-  bool _topBusy = false;
-  final Set<String> _topTried = {};
-
-  Future<void> _loadTop(String cat, double km) async {
-    final store = context.store;
-    _topTried.add('$cat:$km');
-    setState(() => _topBusy = true);
-    try {
-      if (km > 2) await store.loadArea(km);
-      await store.ensureInfo(store.located.where((x) => x.info == null && (x.distanceKm ?? 99) <= km).take(24).toList(), prefetch: true);
-      await store.loadTopList(cat, km, minKm: topMinKm(cat, km));
-      final best = store.cityList(cat, n: 5, maxKm: km, minKm: topMinKm(cat, km));
-      await store.ensureCovers(best).timeout(const Duration(seconds: 4), onTimeout: () {});
-    } catch (_) {}
-    if (mounted && _mood == cat && _km == km) setState(() => _topBusy = false);
-  }
-
-
   String _coversKey = '';
 
   /// Titelbilder für Listen und Stadt-Listen schon vor dem Öffnen laden
@@ -72,25 +43,11 @@ class _ListsScreenState extends State<ListsScreen> {
     final ids = <String>[for (final l in lists) ...l.spotIds.take(2)];
     final spots = await store.fetchSpots(ids);
     if (!mounted) return;
-    final all = <LoclSpot>[
-      ...spots,
-      for (final c in systemLists) ...store.cityList(c.$3, maxKm: _maxKm).take(5),
-    ];
+    final all = <LoclSpot>[...spots];
     for (var i = 0; i < all.length && i < 24; i += 12) {
       store.ensureCovers(all.sublist(i, i + 12 > all.length ? all.length : i + 12));
     }
   }
-
-  /// Events dieser Woche, gefiltert nach Heute / Wochenende / Alle.
-  List<LoclEvent> _weekEvents() {
-    final store = context.store;
-    final now = store.now;
-    bool fits(LoclEvent e) => eventInRange(e, _week, now);
-    final live = LiveNow.of(store);
-    return store.events.where(fits).toList()..sort((a, b) => live.rankEvent(b).compareTo(live.rankEvent(a)));
-  }
-
-  void _askFriends(LoclEvent e) => askFriendsForEvent(e, spot: context.store.spot(e.spotId));
 
   @override
   Widget build(BuildContext context) {
@@ -101,25 +58,8 @@ class _ListsScreenState extends State<ListsScreen> {
     // Favoriten = gespeicherte Listen anderer (inkl. dale), neueste zuerst.
     final mineIds = store.myLists.map((l) => l.id).toSet();
     final favorites = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
-    final live = LiveNow.of(store);
-    final week = _weekEvents();
-    final minKm = topMinKm(_mood, _km);
-    final best = store.cityList(_mood, n: 5, maxKm: _maxKm, minKm: minKm);
-    if (best.length < 5 && !store.loading && !_topBusy && !_topTried.contains('$_mood:$_km')) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _loadTop(_mood, _km);
-      });
-    }
     final editorial = store.forYouLists.where((l) => l.owner.username == 'dale').toList();
     final community = store.forYouLists.where((l) => l.owner.username != 'dale').toList();
-    // Ortsfotos für die Events (Belal 13.12.: fehlten).
-    final evSpots = [for (final e in week.take(10)) if (store.spot(e.spotId) case final sp?) sp];
-    if (evSpots.any((sp) => store.coverFor(sp) == null || !sp.hasName)) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        store.ensureInfo(evSpots);
-        store.ensureCovers(evSpots);
-      });
-    }
     const pad = EdgeInsets.symmetric(horizontal: 16);
     Widget title(String t, {Widget? trailing}) => Padding(
           padding: const EdgeInsets.fromLTRB(16, 24, 12, 10),
@@ -176,100 +116,10 @@ class _ListsScreenState extends State<ListsScreen> {
                 ),
               ),
             ),
-            // Belal 13.12.: Entdecken = Top Events, Top Spots, Empfehlungen
-            // (dale), Favoriten aus der Community.
-            // ------------------------------------------------ Top Events
-            title('Top Events',
-                trailing: AllLink(onPressed: () => LoclRoutes.events(context))),
-            if (week.isEmpty && store.loading)
-              const _RowSkeleton(height: 213, width: 220)
-            else if (week.isEmpty)
-              Padding(padding: pad, child: const EmptyLine('Keine Events', icon: DaleIcons.today))
-            else
-              SizedBox(
-                height: eventRowHeight(context),
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  // Schatten der Karten nicht an einer harten Linie abschneiden.
-                  clipBehavior: Clip.none,
-                  padding: pad,
-                  children: [
-                    for (final e in week.take(10)) Padding(padding: const EdgeInsets.only(right: 10), child: EventTile(event: e, onAsk: () => _askFriends(e))),
-                  ],
-                ),
-              ),
+            // Belal 16.12.: Entdecken = nur noch Listen und People. Top Spots
+            // stehen jetzt in den Home-Filtern, Events als Filter "Events".
             // People (Belal 16.12.): Leute zum gemeinsamen Erleben, als Karussell.
             const PeopleCarousel(),
-            // ------------------------------------------------- Top Spots
-            title('Top Spots',
-                trailing: ReachSelect(
-                    km: _km,
-                    options: topReach(_mood),
-                    onChanged: (v) {
-                      setState(() => _km = v);
-                      _loadTop(_mood, v);
-                    })),
-            SizedBox(
-              height: 38,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: pad,
-                children: [
-                  for (final (label, _, cat, _, _) in systemLists)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: _MoodChip(
-                          label: label,
-                          category: cat,
-                          selected: _mood == cat,
-                          onTap: () {
-                            final km = topReach(cat).first.$1;
-                            setState(() {
-                              _mood = cat;
-                              _km = km;
-                            });
-                            _loadTop(cat, km);
-                          }),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 14),
-            if (_topBusy || (best.isEmpty && store.loading))
-              const SkeletonList(count: 3)
-            else if (best.isEmpty)
-              Padding(padding: pad, child: const EmptyLine('Nichts gefunden', icon: Icons.search_rounded))
-            else ...[
-              for (final (i, s) in best.take(5).indexed)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                  // Belal 14.12.: Karte durchgängig, Freunde fragen + Aktivität starten unten rechts in der Karte.
-                  child: PlaceCard(
-                        spot: s,
-                        live: live,
-                        index: i + 1,
-                        nameLines: 2,
-                        width: double.infinity,
-                        blurb: editorialLine(s),
-                        reason: reachTextFor(s.distanceKm, reachMode(topReach(_mood), _km)),
-                      trailing: PlanIcons(spot: s, size: 32),
-                      onTap: () => LoclRoutes.spot(context, s)),
-                ),
-              // Deutlicher Knopf statt kleinem Link (Belal 13.12.).
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 2, 16, 0),
-                child: LoclButton(
-                  label: 'Alle Top 10 ansehen',
-                  icon: Icons.arrow_forward_rounded,
-                  variant: LoclButtonVariant.dark,
-                  expand: true,
-                  onPressed: () {
-                    final l = systemLists.firstWhere((x) => x.$3 == _mood);
-                    LoclRoutes.cityList(context, title: l.$2, category: l.$3, color: l.$4, maxKm: _km, minKm: topMinKm(_mood, _km));
-                  },
-                ),
-              ),
-            ],
             // ------------------------------------- Aus der Community
             // Belal 14.12.: "Empfehlungen von dale" und "Listen von Leuten" sind
             // ein Bereich; dale-Listen stehen darin vorne.
@@ -302,64 +152,6 @@ class _ListsScreenState extends State<ListsScreen> {
                   ...listGrid(favorites.take(4).toList()),
               ]),
             ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// Lade-Platzhalter in Form einer Kartenreihe.
-class _RowSkeleton extends StatelessWidget {
-  const _RowSkeleton({required this.height, required this.width});
-  final double height, width;
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        height: height,
-        child: ListView(
-          scrollDirection: Axis.horizontal,
-          physics: const NeverScrollableScrollPhysics(),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          children: [
-            for (var i = 0; i < 3; i++) Padding(padding: const EdgeInsets.only(right: 10), child: SkeletonBox(width: width, height: height, radius: 20))
-          ],
-        ),
-      );
-}
-
-class _MoodChip extends StatelessWidget {
-  const _MoodChip({required this.label, required this.category, required this.selected, required this.onTap});
-  final String label;
-  final String category;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final (bg, fg) = placeColors(category);
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: label,
-      excludeSemantics: true,
-      child: Pressable(
-        onTap: onTap,
-        child: Container(
-          height: 38,
-          padding: const EdgeInsets.fromLTRB(5, 0, 14, 0),
-          decoration: BoxDecoration(
-            color: selected ? const Color(0xFF111111) : bg,
-            borderRadius: BorderRadius.circular(19),
-          ),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 28,
-              height: 28,
-              decoration: BoxDecoration(color: selected ? bg : Colors.white.withValues(alpha: 0.7), shape: BoxShape.circle),
-              child: DaleIcon(categoryIcon(category), size: 15, color: fg),
-            ),
-            const SizedBox(width: 7),
-            Text(label, style: LoclType.textStrong.copyWith(fontSize: 13, color: selected ? Colors.white : const Color(0xFF111111))),
           ]),
         ),
       ),

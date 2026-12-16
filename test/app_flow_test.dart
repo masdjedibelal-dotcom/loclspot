@@ -159,9 +159,10 @@ void main() {
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
 
-    // Events stehen in Entdecken unter "Diese Woche" (heute).
-    await tester.tap(find.bySemanticsLabel('Entdecken').last);
+    // Belal 16.12.: Events stehen im Home unter dem Filter "Events".
+    await tester.tap(find.bySemanticsLabel('Events: Karte filtern'));
     await settle(tester);
+    expect(find.text('Alle Events'), findsWidgets);
     await tester.ensureVisible(find.text('Feierabend-Drinks').first);
     await settle(tester);
     await tester.tap(find.text('Feierabend-Drinks').first);

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mingalive/app/data/locl_store.dart';
-import 'package:mingalive/app/locl_app.dart';
-import 'package:mingalive/app/screens/lists_screen.dart' show EventTile;
+import 'package:mingalive/design/locl_theme.dart';
+import 'package:mingalive/app/screens/lists_screen.dart' show EventTile, eventRowHeight;
 import 'package:mingalive/app/widgets/common.dart' as sc show SoftCard;
+import 'package:mingalive/app/widgets/common.dart' show StoreScope;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_api.dart';
 
@@ -19,11 +20,22 @@ void main() {
       addTearDown(tester.view.reset);
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       final store = LoclStore(api: FakeLoclApi(uid: 'u1'), locator: () async => (48.1374, 11.5755), clock: () => DateTime(2026, 12, 10, 12));
-      await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
-      for (var i = 0; i < 10; i++) {
-        await tester.pump(const Duration(milliseconds: 100));
-      }
-      await tester.tap(find.bySemanticsLabel('Entdecken').last);
+      // Belal 16.12.: Top Events sind aus Entdecken raus; die Reihe gibt es
+      // noch im Start-Bildschirm. Darum hier eine Reihe wie dort.
+      await tester.pumpWidget(MaterialApp(
+          theme: LoclTheme.light(),
+          home: StoreScope(
+              store: store,
+              child: Builder(
+                  builder: (context) => Scaffold(
+                        body: SizedBox(
+                          height: eventRowHeight(context),
+                          child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
+                            for (final e in StoreScope.of(context).events.take(1)) EventTile(event: e, onAsk: () {}),
+                          ]),
+                        ),
+                      )))));
+      store.load();
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
