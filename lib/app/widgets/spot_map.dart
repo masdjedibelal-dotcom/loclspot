@@ -144,6 +144,7 @@ class SpotMap extends StatefulWidget {
     this.preview = false,
     this.still,
     this.labels,
+    this.iconFor,
   });
 
   /// Vorschau-Karte (Home, Profil), die man nicht bedient (Belal 15.12.,
@@ -235,6 +236,9 @@ class SpotMap extends StatefulWidget {
   /// wird groß, als Pille mit Titel und Art (id -> (Titel, Art)).
   final Map<String, (String, String)>? labels;
   bool get compact => labels != null;
+
+  /// Eigenes Symbol je Ort (Home: Event-Art statt Ort-Art), sonst [spotIcon].
+  final IconData? Function(LoclSpot)? iconFor;
 
   static bool get useGoogle {
     if (AppConfig.googleMapsApiKey.isEmpty) return false;
@@ -828,7 +832,7 @@ class _SpotMapState extends State<SpotMap> {
         _drawCover(canvas, img, Rect.fromCircle(center: c, radius: 13.5));
         canvas.restore();
       } else {
-        final icon = categoryIcon(s.category);
+        final icon = _iconOf(s);
         paintDaleIcon(canvas, icon, c, 15, fg);
       }
     } else if (_isPhoto(d)) {
@@ -851,7 +855,7 @@ class _SpotMapState extends State<SpotMap> {
       if (img != null) {
         _drawCover(canvas, img, pic.outerRect);
       } else {
-        final icon = categoryIcon(s.category);
+        final icon = _iconOf(s);
         paintDaleIcon(canvas, icon, pic.outerRect.center, 24, fg);
       }
       canvas.restore();
@@ -910,7 +914,7 @@ class _SpotMapState extends State<SpotMap> {
         _drawCover(canvas, img, Rect.fromCircle(center: c, radius: rad));
         canvas.restore();
       } else {
-        paintDaleIcon(canvas, categoryIcon(s.category), c, rad + 2, fg);
+        paintDaleIcon(canvas, _iconOf(s), c, rad + 2, fg);
       }
       final tx = c.dx + rad + 6;
       if (sp == null) {
@@ -1053,6 +1057,8 @@ class _SpotMapState extends State<SpotMap> {
   static String _fk(LoclPerson p) => '${p.id}|${p.avatarUrl}|${p.figure}';
 
   /// Pin-Daten wie gezeigt: ohne Platz als Punkt (siehe [_visible]).
+  IconData _iconOf(LoclSpot s) => widget.iconFor?.call(s) ?? spotIcon(s);
+
   SpotPinData _pd(String id) {
     final d = widget.pins[id] ?? const SpotPinData();
     // Home: Titel und Art stehen fest an den Daten, egal ob der Ort gerade
@@ -2233,6 +2239,42 @@ IconData categoryIcon(String category) => switch (category) {
       'shopping' => DaleIcons.shopping,
       _ => DaleIcons.place,
     };
+
+/// Symbol für einen Ort nach seiner feinen Art (OSM "kind_label"), sonst
+/// nach der groben Kategorie. Belal 16.12. nachts: "Warum ist bei den Spots
+/// immer der Tannenbaum?" Olympiaturm, Theresienwiese & Co. hängen in
+/// "Draußen", bekommen jetzt aber ihr eigenes Bild.
+IconData spotIcon(LoclSpot s) {
+  final t = '${s.info?.typeLabel ?? ''} ${s.info?.type ?? ''}'.toLowerCase();
+  bool has(String re) => RegExp(re).hasMatch(t);
+  if (t.trim().isEmpty) return categoryIcon(s.category);
+  if (has(r'aussicht|turm|tower|viewpoint')) return Icons.cell_tower_rounded;
+  if (has(r'theater|theatre|\boper|kabarett|comedy')) return Icons.theater_comedy_rounded;
+  if (has(r'museum')) return Icons.museum_rounded;
+  if (has(r'galerie|gallery')) return Icons.palette_rounded;
+  if (has(r'kino|cinema|movie')) return Icons.movie_rounded;
+  if (has(r'jazz|livemusik|konzert|philharmon')) return Icons.music_note_rounded;
+  if (has(r'club|night')) return DaleIcons.nightlife;
+  if (has(r'bad\b|freibad|hallenbad|schwimm|swimming|\bsee\b|strand|beach')) return Icons.pool_rounded;
+  if (has(r'biergarten|beer_garden|kneipe|\bpub\b|brauerei')) return Icons.sports_bar_rounded;
+  if (has(r'rooftop|cocktail|wein|wine')) return Icons.local_bar_rounded;
+  if (has(r'eisdiele|ice_cream|gelato')) return Icons.icecream_rounded;
+  if (has(r'bäckerei|baeckerei|bakery|konditor')) return Icons.bakery_dining_rounded;
+  if (has(r'rösterei|roaster')) return DaleIcons.cafe;
+  if (has(r'pizz')) return Icons.local_pizza_rounded;
+  if (has(r'sushi|ramen|japan|korea|vietnam|thai|chines|asiat')) return Icons.ramen_dining_rounded;
+  if (has(r'burger|steak|amerikan')) return Icons.lunch_dining_rounded;
+  if (has(r'kletter|boulder|climbing')) return Icons.terrain_rounded;
+  if (has(r'fitness|gym|yoga')) return Icons.fitness_center_rounded;
+  if (has(r'surf')) return Icons.surfing_rounded;
+  if (has(r'eisbahn|eislauf|ice_rink')) return Icons.ice_skating_rounded;
+  if (has(r'markt|market')) return Icons.storefront_rounded;
+  if (has(r'platz|square|wiese')) return Icons.location_city_rounded;
+  if (has(r'kirche|dom\b|church|kapelle')) return Icons.church_rounded;
+  if (has(r'sehensw|attraction|denkmal|monument|schloss|tor\b')) return Icons.account_balance_rounded;
+  if (has(r'kulturzentrum')) return DaleIcons.culture;
+  return categoryIcon(s.category);
+}
 
 /// dale-Symbol auf die Leinwand: erst der weiche Fleck, dann die Form.
 void paintDaleIcon(Canvas canvas, IconData icon, Offset center, double size, Color color) {

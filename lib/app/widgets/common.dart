@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/locl_store.dart';
 import '../data/models.dart';
-import 'spot_map.dart' show categoryIcon;
+import 'spot_map.dart' show spotIcon;
 
 /// Stellt den [LoclStore] im Baum bereit und baut bei Änderungen neu.
 /// [notifier] erlaubt ein Tor (siehe [StoreGate]): verdeckte Seiten hören
@@ -867,7 +867,7 @@ class SpotFallback extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         color: LoclColors.ink.withValues(alpha: 0.06),
         alignment: Alignment.center,
-        child: spot == null ? null : DaleIcon(categoryIcon(spot!.category), size: iconSize, color: LoclColors.ink.withValues(alpha: 0.35)),
+        child: spot == null ? null : DaleIcon(spotIcon(spot!), size: iconSize, color: LoclColors.ink.withValues(alpha: 0.35)),
       );
 }
 

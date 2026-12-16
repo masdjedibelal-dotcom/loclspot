@@ -9,7 +9,7 @@ import '../data/live_now.dart';
 import '../data/models.dart';
 import '../data/spot_page_cache.dart';
 import '../routes.dart';
-import '../widgets/spot_map.dart' show categoryIcon;
+import '../widgets/spot_map.dart' show spotIcon;
 import '../widgets/invite.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
@@ -275,7 +275,7 @@ class _SpotScreenState extends State<SpotScreen> {
           title: _niceName(s.name),
           image: cover,
           color: bg,
-          placeholder: Align(alignment: const Alignment(0.8, 0.1), child: DaleIcon(categoryIcon(s.category), size: 120, color: fg.withValues(alpha: 0.18))),
+          placeholder: Align(alignment: const Alignment(0.8, 0.1), child: DaleIcon(spotIcon(s), size: 120, color: fg.withValues(alpha: 0.18))),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
@@ -286,7 +286,7 @@ class _SpotScreenState extends State<SpotScreen> {
            clipBehavior: Clip.none,
            child: Row(children: [
             for (final w in <Widget>[
-            chip(categoryIcon(s.category), s.categoryLabel, color: fg),
+            chip(spotIcon(s), s.categoryLabel, color: fg),
             if (facts.length > 1)
               chip((s.distanceKm ?? 99) < 3 ? DaleIcons.walk : DaleIcons.near,
                   s.distanceText),

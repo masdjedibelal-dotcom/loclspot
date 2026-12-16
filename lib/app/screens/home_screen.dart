@@ -17,6 +17,7 @@ import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/coach.dart';
 import '../widgets/home_parts.dart';
+import '../widgets/event_kinds.dart';
 import '../widgets/today_parts.dart';
 import '../widgets/spot_map.dart';
 import 'shell_screen.dart';
@@ -445,6 +446,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       labels: {
         for (final e in _homeEntries)
           if (e.spot != null) e.spot!.id: todayLabel(context, e),
+      },
+      // Event-Orte zeigen das Bild der Event-Art (Festival, Weihnachtsmarkt …).
+      iconFor: (s) {
+        for (final e in _homeEntries) {
+          if (e.event != null && e.spot?.id == s.id) return EventKind.of(e.event!).icon;
+        }
+        return null;
       },
       pins: live.pins,
       heat: store.heat,
@@ -1154,8 +1162,8 @@ class _HereSheet extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18)),
               child: photo == null
-                  ? DaleIcon(categoryIcon(spot.category), color: fg, size: 28)
-                  : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(categoryIcon(spot.category), color: fg, size: 28)),
+                  ? DaleIcon(spotIcon(spot), color: fg, size: 28)
+                  : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(spotIcon(spot), color: fg, size: 28)),
             ),
             const SizedBox(width: 14),
             Expanded(

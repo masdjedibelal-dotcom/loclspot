@@ -5,7 +5,7 @@ import '../data/live_now.dart';
 import '../routes.dart';
 import '../widgets/common.dart';
 import '../widgets/home_parts.dart' show editorialLine;
-import '../widgets/spot_map.dart' show categoryIcon;
+import '../widgets/spot_map.dart' show categoryIcon, spotIcon;
 import 'all_lists_screen.dart' show ReachSelect;
 
 /// Automatische Stadt-Liste, z. B. "Top Kaffee in deiner Stadt".
@@ -130,8 +130,8 @@ class _CityListScreenState extends State<CityListScreen> {
                       width: 72, height: 72, clipBehavior: Clip.antiAlias,
                       decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(16)),
                       child: store.coverFor(spots[i]) != null
-                          ? NetImage(store.coverFor(spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(categoryIcon(spots[i].category), color: LoclColors.grey))
-                          : DaleIcon(categoryIcon(spots[i].category), color: LoclColors.grey),
+                          ? NetImage(store.coverFor(spots[i])!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(spotIcon(spots[i]), color: LoclColors.grey))
+                          : DaleIcon(spotIcon(spots[i]), color: LoclColors.grey),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
