@@ -163,9 +163,32 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :com.apple.developer.associated-domains:1 string applinks:www.$APP_LINK_DOMAIN" "$ENT"
           cat "$ENT"
 
+      # Apple lehnt Binärdateien mit Objective-C-Klassen ohne Namen still ab
+      # ("Ungültige Binärdatei"). GTMAppAuth (kommt mit der Google-Anmeldung)
+      # erzeugt genau eine solche Klasse: GTMOAuth2Compatibility. Sie wird nur
+      # aus Swift benutzt, darum nehmen wir ihr hier die Objective-C-Seite.
+      - name: Pakete laden, GTMAppAuth ohne namenlose Klasse
+        run: |
+          SPM="$RUNNER_TEMP/spm"
+          xcodebuild -resolvePackageDependencies \
+            -workspace ios/Runner.xcworkspace -scheme Runner \
+            -clonedSourcePackagesDirPath "$SPM" | tail -15
+          F="$SPM/checkouts/GTMAppAuth/GTMAppAuth/Sources/KeychainStore/GTMOAuth2Compatibility.swift"
+          if [ -f "$F" ]; then
+            chmod u+w "$F"
+            perl -0pi -e 's/\@objc\(GTMOAuth2Compatibility\)\n//; s/GTMOAuth2Compatibility: NSObject \{/GTMOAuth2Compatibility {/; s/\@available\(\*, unavailable\)\n\s*override init\(\) \{\n\s*super\.init\(\)\n\s*\}/private init() {}/; s/\@objc\(persistenceResponseStringForAuthSession:\)\n\s*//; s/\@objc static public func/static public func/g' "$F"
+            echo "Übrige @objc in der Datei: $(grep -c '@objc' "$F" || true)"
+            grep -n "class GTMOAuth2Compatibility" "$F"
+          else
+            echo "GTMOAuth2Compatibility.swift nicht gefunden, nichts geändert"
+            ls "$SPM/checkouts" || true
+          fi
+
       - name: Archiv bauen (signiert über API Key)
         run: |
           xcodebuild archive \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
+            -skipPackageUpdates \
             -workspace ios/Runner.xcworkspace \
             -scheme Runner \
             -configuration Release \
