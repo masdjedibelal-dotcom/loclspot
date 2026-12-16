@@ -178,9 +178,11 @@ void main() {
     await settle(tester);
     // Community zeigt nur noch Gruppen, kein Umschalter mehr.
     expect(find.text('Aktivitäten'), findsNothing);
-    await tester.ensureVisible(find.text('Beitreten').first);
+    // Belal 17.12.: Beitreten ist jetzt ein runder "+"-Knopf.
+    final join = find.byWidgetPredicate((w) => w is RoundIconButton && w.label == 'Beitreten');
+    await tester.ensureVisible(join.first);
     await settle(tester);
-    await tester.tap(find.text('Beitreten').first);
+    await tester.tap(join.first);
     await settle(tester);
     expect(api.members.contains('g1'), isTrue);
     expect(store.isMember('g1'), isTrue);

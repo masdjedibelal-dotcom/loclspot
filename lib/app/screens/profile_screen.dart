@@ -4,7 +4,7 @@ import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../data/locl_store.dart';
 import '../routes.dart';
-import 'bell_screen.dart' show MyPlans;
+import 'bell_screen.dart' show MyPlans, PlansList;
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/login_options.dart';
@@ -158,20 +158,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // Eigene und zugesagte Aktivitäten (Belal 13.12.: gehören ins Profil, nicht in die Glocke).
             // "Demnächst": oben zählen nur erlebte Aktivitäten, sonst wirkte
             // "0 Aktivitäten" über einer Liste mit Aktivität falsch (Simulator-Test 14.12.).
-            _heading('Demnächst'),
-            const MyPlans(),
+            // Belal 17.12.: Profil einheitlich, wie bei den Listen ein Abschnitt
+            // mit zwei Chips: selbst gestartet / dabei.
+            _heading('Aktivitäten'),
+            const _ProfilePlans(),
             _heading('War hier', action: store.visited.isEmpty ? null : 'Alle ansehen',
                 onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
             _WhereIWas(store: store),
-            _heading('Meine Listen'),
-            SizedBox(
-              height: 168,
-              child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
-                _NewTile(onTap: () => createNewList(context)),
-                for (final l in store.myLists)
-                  Padding(padding: const EdgeInsets.only(left: 10), child: SizedBox(width: 150, child: ListCard(list: l, mine: true, height: 168))),
-              ]),
-            ),
+            // Belal 17.12.: "Listen" mit Eigene / Gespeichert, gleiche Wörter wie in Entdecken.
+            _heading('Listen'),
+            const _ProfileLists(),
           ]),
         ),
       ),
@@ -289,6 +285,78 @@ class _WhereIWasState extends State<_WhereIWas> {
   }
 }
 
+
+/// Profil-Aktivitäten: "Gestartet" (selbst gestartet) und "Dabei"
+/// (zugesagt, auch Events). Nur kommende, wie bisher bei "Demnächst".
+class _ProfilePlans extends StatefulWidget {
+  const _ProfilePlans();
+  @override
+  State<_ProfilePlans> createState() => _ProfilePlansState();
+}
+
+class _ProfilePlansState extends State<_ProfilePlans> {
+  bool _started = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final plans = PlansList.plansOf(context);
+    final started = plans.where((x) => MyPlans.isStarted(context, x)).length;
+    final joined = plans.length - started;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 12),
+        child: Row(children: [
+          LoclChip(label: started == 0 ? 'Gestartet' : 'Gestartet · $started', height: 36, selected: _started, onTap: () => setState(() => _started = true)),
+          const SizedBox(width: 8),
+          LoclChip(label: joined == 0 ? 'Dabei' : 'Dabei · $joined', height: 36, selected: !_started, onTap: () => setState(() => _started = false)),
+        ]),
+      ),
+      MyPlans(started: _started),
+    ]);
+  }
+}
+
+/// Profil-Listen: "Eigene" (selbst erstellt, mit "Neue Liste") und
+/// "Gespeichert" (Listen anderer, mit Autor auf der Karte).
+class _ProfileLists extends StatefulWidget {
+  const _ProfileLists();
+  @override
+  State<_ProfileLists> createState() => _ProfileListsState();
+}
+
+class _ProfileListsState extends State<_ProfileLists> {
+  bool _saved = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final mineIds = store.myLists.map((l) => l.id).toSet();
+    final saved = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 12),
+        child: Row(children: [
+          LoclChip(label: 'Eigene', height: 36, selected: !_saved, onTap: () => setState(() => _saved = false)),
+          const SizedBox(width: 8),
+          LoclChip(label: saved.isEmpty ? 'Gespeichert' : 'Gespeichert · ${saved.length}', height: 36, selected: _saved, onTap: () => setState(() => _saved = true)),
+        ]),
+      ),
+      if (_saved && saved.isEmpty)
+        EmptyLine('Noch keine gespeicherten Listen', icon: Icons.bookmark_border_rounded)
+      else
+        SizedBox(
+          height: 168,
+          child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
+            if (!_saved) _NewTile(onTap: () => createNewList(context)),
+            for (final (i, l) in (_saved ? saved : store.myLists).indexed)
+              Padding(
+                  padding: EdgeInsets.only(left: !_saved || i > 0 ? 10 : 0),
+                  child: SizedBox(width: 150, child: ListCard(list: l, mine: !_saved, height: 168))),
+          ]),
+        ),
+    ]);
+  }
+}
 
 class _NewTile extends StatelessWidget {
   const _NewTile({required this.onTap});

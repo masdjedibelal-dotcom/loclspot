@@ -23,13 +23,27 @@ class BellScreen extends StatelessWidget {
 
 /// Meine Pläne als Spalte (fürs Profil): nach Tagen, max. [max] Einträge.
 class MyPlans extends StatelessWidget {
-  const MyPlans({super.key, this.max = 6});
+  const MyPlans({super.key, this.max = 6, this.started});
   final int max;
+
+  /// Profil (Belal 17.12.): true = nur selbst gestartete Aktivitäten,
+  /// false = nur die, bei denen ich dabei bin (auch Events), null = alle.
+  final bool? started;
+
+  static bool isStarted(BuildContext context, Object x) => x is LoclMeetup && x.host.id == context.store.userId;
+
   @override
   Widget build(BuildContext context) {
-    final plans = PlansList.plansOf(context);
+    final plans = [
+      for (final x in PlansList.plansOf(context))
+        if (started == null || isStarted(context, x) == started) x
+    ];
     if (plans.isEmpty) {
-      return EmptyCard(icon: Icons.event_available_outlined, title: 'Noch keine Aktivitäten', action: 'Aktivität starten', onAction: () => startMeetupAnywhere(context));
+      return EmptyCard(
+          icon: Icons.event_available_outlined,
+          title: started == false ? 'Du bist noch nirgends dabei' : 'Noch keine Aktivitäten',
+          action: 'Aktivität starten',
+          onAction: () => startMeetupAnywhere(context));
     }
     return Column(children: [
       for (final x in plans.take(max)) Padding(padding: const EdgeInsets.only(bottom: 10), child: _PlanRow(item: x)),
