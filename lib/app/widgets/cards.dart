@@ -387,15 +387,24 @@ class ListCard extends StatelessWidget {
   final double height;
 
   @override
-  Widget build(BuildContext context) => LoclListCover(
+  Widget build(BuildContext context) {
+    final store = context.store;
+    // Gespeicherte Liste mit neuen Orten (letzte 7 Tage): wie bei Playlists zeigen.
+    final fresh = !mine && store.followsList(list.id) ? list.newSpots(store.now) : 0;
+    return LoclListCover(
         imageUrl: list.coverUrl ?? listCoverOf(context, list.spotIds),
         title: list.title,
-        subtitle: '${plural(list.spotIds.length, 'Spot', 'Spots')} · ${mine ? 'von dir' : list.owner.displayName}',
+        subtitle: [
+          if (fresh > 0) '$fresh neu',
+          plural(list.spotIds.length, 'Spot', 'Spots'),
+          mine ? 'von dir' : list.owner.displayName,
+        ].join(' · '),
         color: list.color,
         owner: personAvatarOf(list.owner, size: 28),
         height: height,
         onTap: () => LoclRoutes.list(context, list),
       );
+  }
 }
 
 /// Titelbild einer Liste: das erste Spot-Foto, das schon geladen ist.

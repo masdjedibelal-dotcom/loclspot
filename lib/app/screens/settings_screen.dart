@@ -492,6 +492,7 @@ class _PrefTilesState extends State<_PrefTiles> {
     ('activity', DaleIcons.walk, 'Aktivitäten', 'Wenn jemand bei deiner Aktivität dabei ist'),
     ('follows', Icons.person_add_alt_outlined, 'Neue Follower', null),
     ('nearby', Icons.near_me_outlined, 'Freunde in der Nähe', 'Höchstens einmal pro Stunde'),
+    ('lists', Icons.bookmark_border_rounded, 'Gespeicherte Listen', 'Wenn neue Orte dazukommen'),
   ];
 
   @override

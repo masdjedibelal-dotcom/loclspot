@@ -51,6 +51,7 @@ class _ListScreenState extends State<ListScreen> {
           followers: _list.followers,
           coverUrl: _list.coverUrl,
           entries: _list.entries,
+          addedAt: _list.addedAt,
         );
       });
       unawaited(context.store.refreshMyLists());
@@ -288,7 +289,11 @@ class _ListScreenState extends State<ListScreen> {
     if (!mounted) return;
     final was = context.store.followsList(_list.id);
     await context.store.toggleListFollow(_list);
+    if (!mounted) return;
     setState(() => _likeDelta += was ? -1 : 1);
+    // Belal 15.12.: Gespeicherte Listen sind wie Playlists. Wer speichert,
+    // bekommt Bescheid, wenn neue Orte dazukommen.
+    showLoclSnack(context, was ? 'Aus deinen Favoriten entfernt.' : 'Gespeichert. Wir sagen dir Bescheid, wenn neue Orte dazukommen.');
   }
 
   /// Bis zu drei Bilder der Liste: groß links, zwei klein rechts. Tipp
@@ -393,7 +398,7 @@ class _ListScreenState extends State<ListScreen> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(mine ? 'Deine Liste' : _list.owner.displayName, style: LoclType.textStrong),
-                    Text(_likes == 0 ? 'Noch niemand mag die Liste' : (_likes == 1 ? '1 Person mag das' : '$_likes Leute mögen das'), style: LoclType.meta),
+                    Text(_likes == 0 ? 'Noch von niemandem gespeichert' : (_likes == 1 ? '1 Person hat sie gespeichert' : '$_likes Leute haben sie gespeichert'), style: LoclType.meta),
                   ]),
                 ),
                 RoundIconButton(
@@ -418,11 +423,12 @@ class _ListScreenState extends State<ListScreen> {
                 ),
                 if (!mine) ...[
                   const SizedBox(width: 8),
-                  // Belal 14.12.: Listen liken statt folgen, Likes heben die
-                  // Liste im Ranking. Gemochte Listen landen bei "Gemocht".
+                  // Belal 15.12.: Listen speichern wie Playlists. Gespeicherte Listen
+                  // landen bei "Favoriten" (heben die Liste weiter im Ranking), neue
+                  // Orte kommen als Mitteilung.
                   LoclButton(
-                    label: follows ? 'Gefällt dir' : 'Mag ich',
-                    icon: follows ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                    label: follows ? 'Gespeichert' : 'Speichern',
+                    icon: follows ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
                     variant: follows ? LoclButtonVariant.soft : LoclButtonVariant.primary,
                     onPressed: _follow,
                   ),
@@ -564,6 +570,13 @@ class _ListScreenState extends State<ListScreen> {
                                       overflow: TextOverflow.ellipsis,
                                       style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: LoclColors.grey)),
                                 ),
+                                // Neu dazugekommen (letzte 7 Tage), nur bei fremden Listen.
+                                if (!mine && _list.isNewSpot(_spots[i].id, store.now))
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                    decoration: BoxDecoration(color: LoclColors.pink, borderRadius: BorderRadius.circular(10)),
+                                    child: Text('NEU', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.1, color: LoclColors.pureWhite)),
+                                  ),
                               ]),
                             ),
                             const SizedBox(height: 6),

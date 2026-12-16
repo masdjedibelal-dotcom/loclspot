@@ -169,9 +169,11 @@ class TopListTile extends StatelessWidget {
 }
 
 /// "Alle" bei den Listen von Leuten: alle Listen (dale und Creator), plus
-/// eigene und gemochte.
+/// Favoriten (gespeicherte Listen). Eigene Listen stehen im Profil.
 class PeopleListsScreen extends StatefulWidget {
   const PeopleListsScreen({super.key, this.mine = false});
+
+  /// Mit "Favoriten" öffnen statt "Neu".
   final bool mine;
 
   @override
@@ -179,13 +181,13 @@ class PeopleListsScreen extends StatefulWidget {
 }
 
 class _PeopleListsScreenState extends State<PeopleListsScreen> {
-  late String _tab = widget.mine ? 'Deine & gemochte' : 'Neu';
+  late String _tab = widget.mine ? 'Favoriten' : 'Neu';
 
   @override
   Widget build(BuildContext context) {
     final store = context.store;
     final mineIds = store.myLists.map((l) => l.id).toSet();
-    final followed = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
+    final favorites = store.followedLists.where((l) => !mineIds.contains(l.id)).toList();
     final all = peopleLists(store.forYouLists);
     return Scaffold(
       backgroundColor: LoclColors.white,
@@ -198,26 +200,16 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
             actions: [AddButtonRound(label: 'Neue Liste', onPressed: () => createNewList(context))],
           ),
           Row(children: [
-            for (final t in ['Neu', 'Deine & gemochte'])
+            for (final t in ['Neu', 'Favoriten'])
               Padding(padding: const EdgeInsets.only(right: 8), child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t))),
           ]),
           const SizedBox(height: 14),
           if (_tab == 'Neu')
             ...listGrid(all, empty: 'Noch keine Listen von anderen')
-          else ...[
-            if (store.myLists.isEmpty && followed.isEmpty) const EmptyLine('Noch keine Listen', icon: Icons.bookmark_border_rounded),
-            if (store.myLists.isNotEmpty) ...[
-              const LoclSectionLabel('Deine Listen'),
-              const SizedBox(height: 8),
-              ...listGrid(store.myLists, mine: true),
-              const SizedBox(height: 8),
-            ],
-            if (followed.isNotEmpty) ...[
-              const LoclSectionLabel('Gemocht'),
-              const SizedBox(height: 8),
-              ...listGrid(followed),
-            ],
-          ],
+          else if (favorites.isEmpty)
+            const EmptyLine('Noch keine Favoriten', icon: Icons.bookmark_border_rounded)
+          else
+            ...listGrid(favorites),
         ]),
       ),
     );

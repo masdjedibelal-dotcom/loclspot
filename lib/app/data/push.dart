@@ -153,6 +153,10 @@ class PushService {
         // Geteilter Link (TikTok, Instagram, Maps …): daraus eine Aktivität machen.
         final text = data['text'] ?? '';
         if (text.isNotEmpty && ctx.mounted) unawaited(startMeetup(ctx, null, note: sharedNote(text)));
+      case 'list':
+        // Neue Orte in einer gespeicherten Liste (push-dispatch, list_update).
+        final l = await store.api.list(data['id'] ?? '');
+        if (l != null && ctx.mounted) LoclRoutes.list(ctx, l);
       case 'weekend':
         if (ctx.mounted) ShellScreen.goTo(ctx, ShellTab.home);
     }
