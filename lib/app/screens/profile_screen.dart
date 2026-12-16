@@ -13,7 +13,6 @@ import '../widgets/spot_map.dart';
 import 'settings_screen.dart';
 import 'shell_screen.dart';
 import '../widgets/legal_links.dart';
-import '../widgets/avatar_stack.dart';
 import '../widgets/profile_share.dart';
 import 'lists_screen.dart';
 import 'visited_screen.dart';
@@ -89,7 +88,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Expanded(child: Text(me?.handle.isNotEmpty == true ? me!.handle : 'Dein Profil', style: LoclType.textStrong.copyWith(fontSize: 16))),
               RoundIconButton(icon: Icons.ios_share_rounded, label: 'Profil teilen', onPressed: () => shareProfile(context)),
               const SizedBox(width: 8),
-              RoundIconButton(icon: Icons.person_add_alt_1_rounded, label: 'Freunde finden', onPressed: () => LoclRoutes.friends(context)),
+              RoundIconButton(icon: Icons.person_add_alt_1_rounded, label: 'People finden', onPressed: () => LoclRoutes.friends(context)),
               const SizedBox(width: 8),
               RoundIconButton(icon: Icons.settings_outlined, label: 'Einstellungen', onPressed: () => LoclRoutes.settings(context)),
             ]),
@@ -111,12 +110,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ]),
                 ),
               const SizedBox(width: 14),
-              _stat(friends == null ? '–' : '${friends.length}', friends?.length == 1 ? 'Freund' : 'Freunde', () {
-                if (friends == null || friends.isEmpty) {
-                  LoclRoutes.friends(context);
-                } else {
-                  showPeopleSheet(context, title: 'Freunde', people: friends);
-                }
+              // Belal 16.12.: People haben hier ihren festen Platz (Verbundene
+              // und darunter Vorschläge), nicht mehr im Postfach.
+              _stat(friends == null ? '–' : '${friends.length}', 'People', () async {
+                await LoclRoutes.friends(context);
+                if (mounted) _loadFriends();
               }),
               // Belal 14.12.: Freunde · Momente · Aktivitäten. Besuchte Spots
               // zählen nur ins Level, "Wo ich war" bleibt weiter unten.
@@ -187,7 +185,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: ListView(padding: EdgeInsets.fromLTRB(20, 30, 20, tabBarSpace(context)), children: [
             Text('Mach mit', style: LoclType.title),
             const SizedBox(height: 10),
-            Text('Mit Konto machst du bei Aktivitäten mit, trittst Gruppen bei und folgst Freunden.',
+            Text('Mit Konto machst du bei Aktivitäten mit, trittst Gruppen bei und findest People.',
                 style: LoclType.text),
             const SizedBox(height: 20),
             LoginOptions(onDone: () {}),
