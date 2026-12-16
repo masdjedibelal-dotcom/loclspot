@@ -130,6 +130,12 @@ abstract class LoclApi {
   Future<void> setPersonalize(bool on) async {}
   /// Profil zurücksetzen (RPC reset_taste).
   Future<void> resetTaste() async {}
+  /// Auswahl fürs Onboarding (Lieblingsspots nach feinen Arten), nach Bekanntheit sortiert.
+  Future<List<LoclSpot>> tasteSpotPool(Set<String> kinds) async => [];
+  /// Geschmack (abgewählte Event-Arten, Küchen, Interessen aus Lieblingsspots)
+  /// in user_settings.taste sichern, damit er auf neuen Geräten und fürs Scoring da ist.
+  Future<void> saveTaste(Map<String, dynamic> taste) async {}
+  Future<Map<String, dynamic>?> savedTaste() async => null;
   /// Freunde · Momente · Aktivitäten (+ Besuche fürs Level), RPC profile_stats.
   Future<Map<String, ProfileStats>> profileStats(List<String> ids);
   Future<List<String>> visitedSpotIds(String userId);
@@ -1165,6 +1171,43 @@ class SupabaseLoclApi implements LoclApi {
       debugPrint('people_suggestions: $e');
       return [];
     }
+  }
+
+  @override
+  Future<void> saveTaste(Map<String, dynamic> taste) async {
+    if (userId == null) return;
+    try {
+      await _db.from('user_settings').upsert({'user_id': _uid, 'taste': taste});
+    } catch (e) {
+      // Ältere Datenbank ohne Spalte taste: bleibt lokal gespeichert.
+      debugPrint('saveTaste: $e');
+    }
+  }
+
+  @override
+  Future<Map<String, dynamic>?> savedTaste() async {
+    if (userId == null) return null;
+    try {
+      final r = await _db.from('user_settings').select('taste').eq('user_id', _uid).maybeSingle();
+      final t = r?['taste'];
+      return t is Map ? Map<String, dynamic>.from(t) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<List<LoclSpot>> tasteSpotPool(Set<String> kinds) async {
+    final base = () => _db.from('spots').select(_spotCols).eq('hidden', false).not('name', 'is', null).eq('chain', false);
+    final res = await Future.wait([
+      base().inFilter('kind', kinds.toList()).order('fame', ascending: false, nullsFirst: false).limit(1200),
+      // Bayerische Wirtshäuser stehen oft nur als "restaurant" mit Beschreibung.
+      base().eq('kind', 'restaurant').or('kind_label.ilike.*bayer*,kind_label.ilike.*regional*,kind_label.ilike.*deutsch*')
+          .order('fame', ascending: false, nullsFirst: false).limit(80),
+      // Seen und Isar-Stellen haben oft keine Art.
+      base().eq('category', 'outdoor').or('name.ilike.*see,name.ilike.*weiher,name.eq.Flaucher,name.eq.Eisbachwelle').limit(60),
+    ]);
+    return [for (final data in res) for (final r in _rows(data)) LoclSpot.fromJson(r)];
   }
 
   @override

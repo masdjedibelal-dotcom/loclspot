@@ -33,7 +33,12 @@ class SpotPinData {
       this.moments = 0,
       this.joins = 0,
       this.dot = false,
+      this.sub,
       this.tip = false});
+
+  /// Zweite Zeile der Pille (Home, ausgewählter Pin: die Art, z. B.
+  /// "Event · Täglich bis 23.12."). Mit ihr wird die Pille zweizeilig.
+  final String? sub;
 
   /// Kein Platz für Pille/Kachel (Belal 15.12. nachts: Titel nie
   /// übereinander): nur der kleine runde Punkt, Name im Blatt.
@@ -43,6 +48,11 @@ class SpotPinData {
   SpotPinData get asDot => SpotPinData(
       image: image, friends: friends, people: people, count: count, badge: badge, badgeLive: badgeLive, title: title,
       live: live, acts: acts, trending: trending, moments: moments, joins: joins, dot: true, tip: tip);
+
+  /// Home (Belal 16.12.): ausgewählter Pin als Pille mit Titel und Art.
+  SpotPinData labeled(String title, String kind) => SpotPinData(
+      image: image, friends: friends, people: people, count: count, badge: badge, badgeLive: badgeLive, title: title,
+      live: live, acts: acts, line: title, sub: kind, trending: trending, moments: moments, joins: joins, tip: tip);
 
   /// Wird gerade beliebter (LiveNow.trending): wärmerer, schnellerer Atem-Hof
   /// und ein Pfeil im Zähler.
@@ -80,7 +90,7 @@ class SpotPinData {
   final String? badge;
   final bool badgeLive;
   bool get notable => (live ?? moment || friends.isNotEmpty || people.isNotEmpty || count > 0 || badge != null || acts > 0) || tip;
-  String get key => '$tip|${image ?? ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|$acts|${line ?? ''}|$trending|$dot';
+  String get key => '$tip|${image ?? ''}|${friends.map((p) => p.id).join(',')}|${people.length}|$count|$acts|${line ?? ''}|${sub ?? ''}|$trending|$dot';
 
   /// Wie stark der Pin pulsiert: Freunde > Aktivitäten > Leute.
   int get pulse => (count + acts * 2 + friends.length * 3).clamp(0, 15);
@@ -133,6 +143,7 @@ class SpotMap extends StatefulWidget {
     this.rotate = false,
     this.preview = false,
     this.still,
+    this.labels,
   });
 
   /// Vorschau-Karte (Home, Profil), die man nicht bedient (Belal 15.12.,
@@ -217,6 +228,13 @@ class SpotMap extends StatefulWidget {
   /// Hervorgehobener Pin (Karte unten im Karussell), ohne Kamera zu bewegen.
   final String? highlight;
   String? get _hl => highlight ?? focus;
+
+  /// Home (Belal 16.12. nachts, Build 107: "nur ein Pin, Karte zu leer"):
+  /// Ist das gesetzt, steht jeder Ort aus dem Blatt als kleiner Punkt mit
+  /// leisem Atem-Hof auf der Karte. Nur der ausgewählte Ort ([highlight])
+  /// wird groß, als Pille mit Titel und Art (id -> (Titel, Art)).
+  final Map<String, (String, String)>? labels;
+  bool get compact => labels != null;
 
   static bool get useGoogle {
     if (AppConfig.googleMapsApiKey.isEmpty) return false;
@@ -722,16 +740,20 @@ class _SpotMapState extends State<SpotMap> {
   /// Eigener Puls-Takt pro Pin: voller = schneller (bis 2,2x), versetzt je Ort.
   bool get _hasMotion {
     if (widget.bubbles.isNotEmpty) return true;
+    // Home: die Punkte atmen leise, damit die Karte nicht tot wirkt.
+    if (widget.compact && widget.spots.isNotEmpty) return true;
     if (widget.pins.values.any((d) => d.pulse > 0)) return true;
     final now = DateTime.now();
     return _popUntil.values.any((t) => t.isAfter(now));
   }
 
   /// Wie hoch die Mitte des Pins über der Spitze liegt (für den Puls).
+  static double _pillHOf(SpotPinData d) => d.sub != null ? 44 : _pillH;
+
   static double _centerUp(SpotPinData d) => _isPhoto(d)
       ? _stem + 12 + _tileH / 2
       : _isPill(d)
-          ? _stem + _pillH / 2
+          ? _stem + _pillHOf(d) / 2
           : _stem + 16;
 
   /// Text-Pille statt Kachel (breiter, braucht seitlich mehr Platz): Ort ohne
@@ -775,13 +797,15 @@ class _SpotMapState extends State<SpotMap> {
   ///   "Wird voll", "★ Kino 19:30", "3 Aktivitäten" oder der Name).
   /// Unten ein kurzer Stiel, dessen Spitze auf dem Ort liegt.
   Future<gm.BitmapDescriptor> _spotIcon(LoclSpot s, SpotPinData d, {bool focused = false}) async {
+    // Home: nur die Auswahl ist groß, alle anderen Orte kleine Punkte.
+    if (widget.compact && !focused) d = d.asDot;
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec)..scale(_pr);
     // Belal 13.12.: Fotos statt Symbole. Moment-Foto, sonst Titelbild des Orts.
     final img = d.image != null ? await _load(d.image!) : null;
     final (bg, fg) = placeColors(s.category);
     final text = _pinText(s, d);
-    final (lbg, lfg) = _pinColors(text, tip: _isTipLine(d));
+    final (lbg, lfg) = _pinColors(text, tip: _isTipLine(d) || d.sub != null);
     const shadow = Color(0x38000000);
     // Stiel
     canvas.drawRect(Rect.fromLTWH(_w / 2 - 1, _h - _stem, 2, _stem), Paint()..color = const Color(0xFF111111));
@@ -850,15 +874,27 @@ class _SpotMapState extends State<SpotMap> {
         tp.paint(canvas, Offset(lr.left + 8, lr.center.dy - tp.height / 2));
       }
     } else {
-      // Text-Pille: kleiner Farbkreis mit Symbol + Text
+      // Text-Pille: kleiner Farbkreis mit Symbol + Text. Mit [SpotPinData.sub]
+      // zweizeilig (Home: Titel, darunter die Art) und mit Foto im Kreis.
+      final ph = _pillHOf(d);
       final tp = TextPainter(
         text: TextSpan(text: text ?? '', style: TextStyle(fontFamily: LoclType.body, fontSize: 12, fontWeight: FontWeight.w800, color: lfg)),
         textDirection: TextDirection.ltr,
         maxLines: 1,
         ellipsis: '…',
       )..layout(maxWidth: _w - 50);
-      final pw = 5 + 24 + 6 + tp.width + 11;
-      final pill = RRect.fromRectAndRadius(Rect.fromLTWH(_w / 2 - pw / 2, _h - _stem - _pillH, pw, _pillH), const Radius.circular(_pillH / 2));
+      final sp = d.sub == null
+          ? null
+          : (TextPainter(
+              text: TextSpan(
+                  text: d.sub, style: TextStyle(fontFamily: LoclType.body, fontSize: 10.5, fontWeight: FontWeight.w700, color: lfg.withValues(alpha: 0.6))),
+              textDirection: TextDirection.ltr,
+              maxLines: 1,
+              ellipsis: '…',
+            )..layout(maxWidth: _w - 50));
+      final rad = sp == null ? 12.0 : 15.0;
+      final pw = 5 + rad * 2 + 6 + math.max(tp.width, sp?.width ?? 0) + 12;
+      final pill = RRect.fromRectAndRadius(Rect.fromLTWH(_w / 2 - pw / 2, _h - _stem - ph, pw, ph), Radius.circular(ph / 2));
       canvas.drawRRect(
           pill.shift(const Offset(0, 4)),
           Paint()
@@ -866,10 +902,24 @@ class _SpotMapState extends State<SpotMap> {
             ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6));
       if (focused) canvas.drawRRect(pill.inflate(2.5), Paint()..color = LoclColors.pink);
       canvas.drawRRect(pill, Paint()..color = lbg);
-      final c = Offset(pill.left + 5 + 12, pill.center.dy);
-      canvas.drawCircle(c, 12, Paint()..color = bg);
-      paintDaleIcon(canvas, categoryIcon(s.category), c, 14, fg);
-      tp.paint(canvas, Offset(c.dx + 12 + 6, pill.center.dy - tp.height / 2));
+      final c = Offset(pill.left + 5 + rad, pill.center.dy);
+      canvas.drawCircle(c, rad, Paint()..color = bg);
+      if (sp != null && img != null) {
+        canvas.save();
+        canvas.clipPath(Path()..addOval(Rect.fromCircle(center: c, radius: rad)));
+        _drawCover(canvas, img, Rect.fromCircle(center: c, radius: rad));
+        canvas.restore();
+      } else {
+        paintDaleIcon(canvas, categoryIcon(s.category), c, rad + 2, fg);
+      }
+      final tx = c.dx + rad + 6;
+      if (sp == null) {
+        tp.paint(canvas, Offset(tx, pill.center.dy - tp.height / 2));
+      } else {
+        final top = pill.center.dy - (tp.height + sp.height) / 2;
+        tp.paint(canvas, Offset(tx, top));
+        sp.paint(canvas, Offset(tx, top + tp.height));
+      }
     }
     // Zähler "3 hier" (Belal 15.12. abends): oben rechts am Pin, ab 2 echten
     // Leuten. Steht die Zahl schon in der Zeile ("5 Leute da"), kein Zähler.
@@ -878,7 +928,7 @@ class _SpotMapState extends State<SpotMap> {
       final anchor = _isPhoto(d)
           ? Offset((_w + _tileW) / 2 + 12, 2)
           : text != null
-              ? Offset(math.min(_w / 2 + _pillW(text) / 2 + 6, _w - 2), _h - _stem - _pillH - 12)
+              ? Offset(math.min(_w / 2 + _pillW(text) / 2 + 6, _w - 2), _h - _stem - _pillHOf(d) - 12)
               : Offset(_w / 2 + 8, _h - _stem - 32 - 9);
       _drawHere(canvas, here, d.trending, anchor, fromLeft: !_isPhoto(d) && text == null);
     }
@@ -895,9 +945,9 @@ class _SpotMapState extends State<SpotMap> {
   }
 
   /// Breite der Text-Pille (wie in [_spotIcon] gerechnet).
-  static double _pillW(String text) {
+  static double _pillW(String text, {double size = 12}) {
     final tp = TextPainter(
-      text: TextSpan(text: text, style: TextStyle(fontFamily: LoclType.body, fontSize: 12, fontWeight: FontWeight.w800)),
+      text: TextSpan(text: text, style: TextStyle(fontFamily: LoclType.body, fontSize: size, fontWeight: FontWeight.w800)),
       textDirection: TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
@@ -1005,8 +1055,15 @@ class _SpotMapState extends State<SpotMap> {
   /// Pin-Daten wie gezeigt: ohne Platz als Punkt (siehe [_visible]).
   SpotPinData _pd(String id) {
     final d = widget.pins[id] ?? const SpotPinData();
+    // Home: Titel und Art stehen fest an den Daten, egal ob der Ort gerade
+    // ausgewählt ist. So ist der Schlüssel beim Wischen derselbe und beide
+    // Fassungen (Punkt, Pille) liegen schon gezeichnet bereit.
+    if (widget.labels?[id] case (final t, final k)) return d.labeled(t, k);
     return _asDot.contains(id) ? d.asDot : d;
   }
+
+  /// Wie der Pin gerade aussieht: im Home ist alles außer der Auswahl ein Punkt.
+  SpotPinData _shape(String id) => widget.compact && id != widget._hl ? _pd(id).asDot : _pd(id);
 
   /// Orte, die gerade nur als Punkt Platz haben.
   Set<String> _asDot = const {};
@@ -1190,7 +1247,7 @@ class _SpotMapState extends State<SpotMap> {
 
   /// Meter pro Bildschirmpunkt beim aktuellen Zoom.
   /// Höhe des Pin-Inhalts über der Spitze (für das Neu-Schild).
-  static double _topUp(SpotPinData d) => _isPhoto(d) ? _h - 10 : _isPill(d) ? _stem + _pillH : _stem + 32;
+  static double _topUp(SpotPinData d) => _isPhoto(d) ? _h - 10 : _isPill(d) ? _stem + _pillHOf(d) : _stem + 32;
 
   List<gm.Circle> _glow(LoclSpot s, SpotPinData d) {
     final k = d.pulse / 15;
@@ -1200,7 +1257,7 @@ class _SpotMapState extends State<SpotMap> {
     final color = d.trending ? const Color(0xFFF0783C) : LoclColors.pink;
     final m = _mPerPx(s.lat!);
     final center = gm.LatLng(s.lat! + m * _centerUp(d) / 111320, s.lng!);
-    final r0 = (_isPhoto(d) ? _tileH / 2 : _isPill(d) ? _pillH / 2 : 16) + 4;
+    final r0 = (_isPhoto(d) ? _tileH / 2 : _isPill(d) ? _pillHOf(d) / 2 : 16) + 4;
     final amp = 5 + 1.2 * d.pulse;
     final dark = LoclTheme.dark.value;
     return [
@@ -1519,8 +1576,8 @@ class _SpotMapState extends State<SpotMap> {
       w = math.max(_tileW, t == null ? 0 : math.min(_pillW(t) - 30, _w - 8));
       h = _h - 2;
     } else if (_isPill(d)) {
-      w = _pillW(_pinText(s, d)!);
-      h = _stem + _pillH;
+      w = math.max(_pillW(_pinText(s, d)!), d.sub == null ? 0.0 : _pillW(d.sub!, size: 10.5));
+      h = _stem + _pillHOf(d);
     } else {
       w = 34;
       h = _stem + 34;
@@ -1566,6 +1623,21 @@ class _SpotMapState extends State<SpotMap> {
       if (!isHl && noPhoto(s)) continue;
       final d = widget.pins[s.id] ?? const SpotPinData();
       final p = at(s.lat!, s.lng!);
+      // Home: alle außer der Auswahl als kleiner Punkt. Die Auswahl liegt
+      // obenauf (zIndex) und verdrängt keinen Punkt, damit beim Wischen im
+      // Karussell nichts verschwindet; Punkte weichen nur einander und dir aus.
+      if (widget.compact) {
+        if (isHl) {
+          out.add(s);
+          continue;
+        }
+        final small = _pinBox(s, d.asDot, p);
+        if (free(small)) {
+          out.add(s);
+          taken.add(small);
+        }
+        continue;
+      }
       final full = _pinBox(s, d, p);
       // Der ausgewählte Ort steht immer da, mit voller Pille, und ganz vorne.
       if (isHl || free(full)) {
@@ -1861,7 +1933,7 @@ class _SpotMapState extends State<SpotMap> {
         // (orange) und etwas schneller. Zwei Kreise ohne Rand wirken wie ein
         // Verlauf. Kleine Ausschläge, damit der 450-ms-Takt nicht springt.
         for (final s in shown)
-          if ((widget.pins[s.id]?.pulse ?? 0) > 0) ..._glow(s, _pd(s.id)),
+          if (widget.compact || (widget.pins[s.id]?.pulse ?? 0) > 0) ..._glow(s, _shape(s.id)),
       },
       // Heatmap als weiche Fläche (wie eine Wärmekarte über der Stadt):
       // alle Spots mit Aktivität, nicht nur die mit Pin.
@@ -1907,7 +1979,7 @@ class _SpotMapState extends State<SpotMap> {
             if (_popIcons[_popText[s.id] ?? ''] case final icon?)
               gm.Marker(
                 markerId: gm.MarkerId('new_${s.id}'),
-                position: gm.LatLng(s.lat! + _mPerPx(s.lat!) * (_topUp(_pd(s.id)) + 6) / 111320, s.lng!),
+                position: gm.LatLng(s.lat! + _mPerPx(s.lat!) * (_topUp(_shape(s.id)) + 6) / 111320, s.lng!),
                 icon: icon,
                 anchor: const Offset(0.5, 1),
                 zIndexInt: 12,
@@ -1932,7 +2004,7 @@ class _SpotMapState extends State<SpotMap> {
                 gm.Marker(
                   markerId: gm.MarkerId('sf_${s.id}_${p.id}'),
                   position: gm.LatLng(s.lat!,
-                      s.lng! + (i == 0 ? -1 : 1) * _mPerPx(s.lat!) * (_isPill(_pd(s.id)) ? 80 : 44) / (111320 * math.cos(s.lat! * math.pi / 180))),
+                      s.lng! + (i == 0 ? -1 : 1) * _mPerPx(s.lat!) * (_isPill(_shape(s.id)) ? 80 : 44) / (111320 * math.cos(s.lat! * math.pi / 180))),
                   icon: icon,
                   alpha: _alpha(s.id),
                   anchor: const Offset(0.5, 1),

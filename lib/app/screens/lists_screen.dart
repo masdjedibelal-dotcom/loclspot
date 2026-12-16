@@ -7,6 +7,7 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/people_parts.dart';
 import '../widgets/text_prompt.dart';
 import 'shell_screen.dart';
 import 'package:share_plus/share_plus.dart';
@@ -197,6 +198,8 @@ class _ListsScreenState extends State<ListsScreen> {
                   ],
                 ),
               ),
+            // People (Belal 16.12.): Leute zum gemeinsamen Erleben, als Karussell.
+            const PeopleCarousel(),
             // ------------------------------------------------- Top Spots
             title('Top Spots',
                 trailing: ReachSelect(

@@ -168,9 +168,11 @@ class Taste {
   }
 
   /// Gruppe: Themen der Gruppe gegen Interessen und Kategorien, die du magst. 0–10.
-  double fitGroup(LoclGroup g) {
+  double fitGroup(LoclGroup g) => fitTopics(groupInterests(g));
+
+  /// Themen (Interessen-Namen) gegen Interessen und Kategorien. 0–10.
+  double fitTopics(Set<String> topics) {
     if (isEmpty) return 0;
-    final topics = groupInterests(g);
     var v = math.min(3, topics.intersection(interests).length) * 2.0;
     for (final e in categoryInterests.entries) {
       if (e.value.intersection(topics).isNotEmpty) v += sat(cats[e.key]) * 2;
