@@ -9,61 +9,6 @@ LoclAvatar personAvatarOf(LoclPerson p, {double size = 36, bool ring = false}) =
       initials: p.initials, imageUrl: p.avatarUrl, background: p.color, size: size, storyRing: ring,
     );
 
-/// Spot-Karte im seitlichen Karussell.
-class SpotCard extends StatelessWidget {
-  const SpotCard({super.key, required this.spot, this.width = 200, this.note});
-  final LoclSpot spot;
-  final double width;
-  final String? note;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.store;
-    final moments = store.momentsBySpot[spot.id] ?? const <LoclMoment>[];
-    final photo = moments.where((m) => !m.isVideo && m.mediaUrl != null).map((m) => m.mediaUrl).firstOrNull;
-    final live = store.live[spot.id] ?? 0;
-    // Grund, warum der Spot hier auftaucht
-    final reason = note ??
-        (moments.isNotEmpty
-            ? '${moments.first.author.firstName} ist gerade hier'
-            : live > 0
-                ? (live == 1 ? '1 Person gerade hier' : '$live gerade hier')
-                : null);
-    return LoclSpotCard(
-      name: spot.name,
-      meta: spot.meta,
-      mood: spot.mood,
-      moodWord: spot.moodWord,
-      imageUrl: photo ?? store.coverFor(spot),
-      width: width,
-      friendText: reason,
-      liveDot: moments.isNotEmpty || live > 0,
-      onTap: () => LoclRoutes.spot(context, spot),
-    );
-  }
-}
-
-/// Seitliches Karussell, scrollt nur nach links und rechts.
-class SpotCarousel extends StatelessWidget {
-  const SpotCarousel({super.key, required this.spots, this.height = 196, this.padding = const EdgeInsets.symmetric(horizontal: 16)});
-  final List<LoclSpot> spots;
-  final double height;
-  final EdgeInsets padding;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        height: height,
-        child: ListView.separated(
-          scrollDirection: Axis.horizontal,
-          padding: padding,
-          clipBehavior: Clip.none,
-          itemCount: spots.length,
-          separatorBuilder: (_, __) => const SizedBox(width: 10),
-          itemBuilder: (_, i) => SpotCard(spot: spots[i]),
-        ),
-      );
-}
-
 /// Mehrtägige Events (Markt, Wiesn) zeigen den heutigen Tag, solange sie laufen.
 bool _runsToday(LoclEvent e) => e.isMultiDay && e.runsOn(DateTime.now());
 DateTime _badgeDay(LoclEvent e) => _runsToday(e) ? DateTime.now() : e.start;

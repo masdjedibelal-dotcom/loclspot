@@ -408,7 +408,9 @@ class _GroupScreenState extends State<GroupScreen> {
                 style: LoclType.title.copyWith(fontSize: 30, color: Colors.white, height: 1.05)),
             if (_group.about != null && _group.about!.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(_group.about!, maxLines: 3, overflow: TextOverflow.ellipsis,
+              // 2 statt 3 Zeilen: sonst rutscht die Themen-Zeile unter den
+              // Zurück-Knopf (Abschlussprüfung 15.12., "Kaffee & Brunch").
+              Text(_group.about!, maxLines: 2, overflow: TextOverflow.ellipsis,
                   style: LoclType.text.copyWith(color: Colors.white.withValues(alpha: 0.92), fontSize: 15)),
             ],
             if (_common(context) case final c?) ...[

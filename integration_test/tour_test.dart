@@ -377,10 +377,6 @@ Future<void> _tour(LoclStore store, {required bool full}) async {
         }
       }
     });
-    await _step('Große Karte', () async {
-      unawaited(LoclRoutes.map(_ctx));
-      await _shot('15-karte-gross', settleMs: 6000);
-    });
   }
 
   await _step('Spot', () async {
