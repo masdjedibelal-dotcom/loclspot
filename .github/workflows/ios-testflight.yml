@@ -10,6 +10,11 @@ name: iOS → TestFlight
 
 on:
   workflow_dispatch:
+    inputs:
+      diagnose:
+        description: "Nur prüfen (kein Upload): Binärdatei untersuchen und bei Apple validieren"
+        type: boolean
+        default: false
 
 concurrency:
   group: ios-testflight
@@ -184,7 +189,55 @@ jobs:
             fi
           done
 
+      # Apple setzt die Version nach dem Einreichen ohne Begründung auf
+      # "Ungültige Binärdatei". Dieser Lauf lädt nichts hoch, sondern sucht die
+      # Ursache: leere Objective-C-Namen (Apple DTS: häufigster stiller Grund),
+      # Signatur, Berechtigungen und Apples eigene Validierung.
+      - name: Diagnose (kein Upload)
+        if: ${{ inputs.diagnose }}
+        run: |
+          set +e
+          sed 's#<string>upload</string>#<string>export</string>#' ios/ExportOptions.plist > "$RUNNER_TEMP/ExportLocal.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportLocal.plist" \
+            -exportPath "$RUNNER_TEMP/local" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -5
+          IPA=$(ls "$RUNNER_TEMP"/local/*.ipa | head -1)
+          echo "IPA: $IPA"; ls -la "$RUNNER_TEMP/local"
+          mkdir -p "$RUNNER_TEMP/x" && cd "$RUNNER_TEMP/x" && unzip -q "$IPA"
+          echo "=== Inhalt ==="; find Payload -maxdepth 3 | head -80
+          ls -la Payload/.. ; ls -la SwiftSupport Symbols 2>/dev/null | head
+          APP=$(ls -d Payload/*.app)
+          echo "=== Mach-O ==="
+          find "$APP" -type f | while read f; do
+            if file "$f" | grep -q "Mach-O"; then
+              echo "--- $f"
+              lipo -archs "$f"
+              xcrun vtool -show-build "$f" | grep -E "platform|minos|sdk" | tr '\n' ' '; echo
+              n=$(xcrun dyld_info -objc "$f" 2>&1 | grep -c "(null)")
+              echo "objc (null): $n"
+              [ "$n" != "0" ] && xcrun dyld_info -objc "$f" 2>&1 | grep "(null)" | head -20
+              otool -l "$f" | grep -A3 LC_ENCRYPTION_INFO | grep cryptid
+            fi
+          done
+          echo "=== Signatur ==="
+          codesign --verify --deep --strict --verbose=2 "$APP" 2>&1 | tail -20
+          for b in "$APP" "$APP"/PlugIns/*.appex; do
+            echo "--- $b"; codesign -d --entitlements :- "$b" 2>/dev/null | plutil -p - 2>/dev/null
+            /usr/libexec/PlistBuddy -c "Print" "$b/Info.plist" | head -120
+          done
+          echo "=== Apple-Validierung ==="
+          mkdir -p ~/.private_keys && cp "$RUNNER_TEMP/asc/AuthKey.p8" ~/.private_keys/AuthKey_$ASC_KEY_ID.p8
+          xcrun altool --validate-app -f "$IPA" --type ios --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --output-format json 2>&1 | tail -60
+          rm -rf ~/.private_keys
+          exit 0
+
       - name: Nach TestFlight hochladen
+        if: ${{ !inputs.diagnose }}
         run: |
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
