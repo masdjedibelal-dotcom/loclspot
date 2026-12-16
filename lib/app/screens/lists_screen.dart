@@ -2,6 +2,7 @@ import '../data/share_track.dart';
 import 'package:flutter/material.dart';
 import '../data/cached_http.dart';
 import '../../design/locl_design.dart';
+import '../data/locl_store.dart';
 import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/auth_gate.dart';
@@ -227,7 +228,8 @@ class EventTile extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(event.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15)),
-              Text([if (s != null && s.hasName) s.name, if (s != null) s.distanceText].where((e) => e.isNotEmpty).join(' · '),
+              // Belal 16.12.: "42× gespeichert · 9× empfohlen" (erst ab 10) statt Weg.
+              Text([if (s != null && s.hasName) s.name, store.statsText('event', event.id) ?? s?.distanceText ?? ''].where((e) => e.isNotEmpty).join(' · '),
                   maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
               const SizedBox(height: 8),
               // Belal 14.12.: kein Plus mit Menü mehr, beide Wege direkt als Symbole in der Karte.
@@ -315,7 +317,9 @@ Future<void> createNewList(BuildContext context) async {
 }
 
 /// "Freunde fragen" bei einem Event: Teilen-Blatt mit Titel, Zeit und Ort.
-void askFriendsForEvent(LoclEvent e, {LoclSpot? spot}) {
+Future<void> askFriendsForEvent(LoclEvent e, {LoclSpot? spot, LoclStore? store}) async {
   final s = spot;
-  SharePlus.instance.shareAs('event', ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
+  final r = await SharePlus.instance.shareAs('event', ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
+  // Belal 16.12.: geteilt zählt als "empfohlen".
+  if (r.status == ShareResultStatus.success) (store ?? LoclStore.instance).noteShared('event', e.id);
 }

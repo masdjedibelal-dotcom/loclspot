@@ -719,7 +719,7 @@ class LoclStore extends ChangeNotifier {
         final w = category == 'outdoor' ? 0.05 : (walk ? (maxKm <= 2 ? 0.8 : 0.5) : (maxKm <= 2 ? 0.8 : 0.05));
         // Reine Anschau-Orte (Kirche, Denkmal) rutschen nach hinten.
         double sc(LoclSpot s) => topScore(s) + _topBoost(s) + daleScore(s) * 0.3 - (s.distanceKm ?? maxKm) * w + math.min(0.0, s.doFit(12)) +
-            taste.fitSpot(s) * TasteWeights.discover;
+            taste.fitSpot(s) * TasteWeights.discover + socialScore('spot', s.id);
         return sc(b).compareTo(sc(a));
       });
     if (maxKm > 2 && minKm <= 0 && !walk) {
@@ -770,7 +770,7 @@ class LoclStore extends ChangeNotifier {
     double sc((LoclSpot, double) x) =>
         topScore(x.$1) + _topBoost(x.$1) + daleScore(x.$1) * 0.3 - x.$2 * 0.4 + math.min(0.0, x.$1.doFit(now.hour)) +
         ((openMinutesLeft(x.$1, now) ?? 0) >= 60 ? 2 : 0) +
-        taste.fitSpot(x.$1) * TasteWeights.discover;
+        taste.fitSpot(x.$1) * TasteWeights.discover + socialScore('spot', x.$1.id);
     out.sort((a, b) => sc(b).compareTo(sc(a)));
     return [for (final x in out.take(n)) x.$1];
   }
@@ -1152,6 +1152,7 @@ class LoclStore extends ChangeNotifier {
       _loadEvents(),
       _loadLive(),
       loadMeetups(),
+      loadStats().catchError((_) {}),
     ]);
     unawaited(cityTopRun = loadCityTop());
     notifyListeners();
@@ -1834,6 +1835,47 @@ class LoclStore extends ChangeNotifier {
     await api.resetTaste();
     await loadTaste(force: true);
   }
+
+  // ------------------------------------------------ Kennzahlen (Belal 16.12.)
+  /// 'spot:<id>' / 'event:<id>' -> (gespeichert, empfohlen), vom Server alle
+  /// 30 Min. gezählt (item_stats). Jede Person zählt einmal.
+  Map<String, (int, int)> _itemStats = const {};
+  DateTime? _statsAt;
+
+  /// Ab dieser Zahl wird sie angezeigt (darunter wirkt sie leer).
+  static const statsMin = 10;
+
+  Future<void> loadStats() async {
+    if (_statsAt != null && DateTime.now().difference(_statsAt!) < const Duration(minutes: 10)) return;
+    _statsAt = DateTime.now();
+    final m = await api.itemStats();
+    if (m.isEmpty && _itemStats.isEmpty) return;
+    _itemStats = m;
+    notifyListeners();
+  }
+
+  (int, int) itemStatsOf(String kind, String id) => _itemStats['$kind:$id'] ?? (0, 0);
+
+  /// "42× gespeichert · 9× empfohlen", jede Zahl erst ab [statsMin], sonst null.
+  String? statsText(String kind, String id) {
+    final (saves, recs) = itemStatsOf(kind, id);
+    final parts = [
+      if (saves >= statsMin) '$saves× gespeichert',
+      if (recs >= statsMin) '$recs× empfohlen',
+    ];
+    return parts.isEmpty ? null : parts.join(' · ');
+  }
+
+  /// Fürs Scoring: wie oft gespeichert und empfohlen, gedämpft (log) und
+  /// gedeckelt, damit wenige Leute nichts umwerfen. Empfehlen wiegt mehr.
+  double socialScore(String kind, String id) {
+    final (saves, recs) = itemStatsOf(kind, id);
+    if (saves == 0 && recs == 0) return 0;
+    return math.min(3.0, math.log(1 + saves) * 0.5 + math.log(1 + recs) * 0.8);
+  }
+
+  /// Über das Teilen-Blatt geteilt: zählt als "empfohlen".
+  void noteShared(String kind, String id) => unawaited(api.logShare(kind, id).catchError((_) {}));
 
   /// Lieblingsspots fürs Onboarding nach feinen Abschnitten (siehe taste.dart):
   /// zuerst kuratierte Top Spots, dann Bestenliste der Viertel, dann Bekanntheit.

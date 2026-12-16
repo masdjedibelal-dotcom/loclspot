@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../design/locl_design.dart';
 import '../data/here.dart';
 import '../data/live_now.dart';
+import '../data/locl_store.dart';
 import '../data/models.dart';
 import '../data/spot_page_cache.dart';
 import '../routes.dart';
@@ -290,6 +291,11 @@ class _SpotScreenState extends State<SpotScreen> {
             if (facts.length > 1)
               chip((s.distanceKm ?? 99) < 3 ? DaleIcons.walk : DaleIcons.near,
                   s.distanceText),
+            // Belal 16.12.: Kennzahlen, jede erst ab 10.
+            if (store.itemStatsOf('spot', s.id).$1 >= LoclStore.statsMin)
+              chip(Icons.bookmark_rounded, '${store.itemStatsOf('spot', s.id).$1}× gespeichert'),
+            if (store.itemStatsOf('spot', s.id).$2 >= LoclStore.statsMin)
+              chip(Icons.send_rounded, '${store.itemStatsOf('spot', s.id).$2}× empfohlen'),
             if (status != null)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),

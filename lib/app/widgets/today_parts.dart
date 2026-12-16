@@ -286,7 +286,9 @@ class TodayCard extends StatelessWidget {
       kind = label.$1;
       title = label.$2;
       if (s == null) return const SizedBox.shrink();
-      meta = [if (s.hasName) s.name, if (s.distanceKm != null) walkText(s.distanceKm)].join(' · ');
+      // Belal 16.12.: "42× gespeichert · 9× empfohlen" (erst ab 10) statt Weg.
+      final stats = store.statsText('event', e.id);
+      meta = [if (s.hasName) s.name, if (stats != null) stats else if (s.distanceKm != null) walkText(s.distanceKm)].join(' · ');
       img = e.imageUrl ?? store.coverFor(s);
       onTap = () => LoclRoutes.event(context, e);
       button = _TodayButton(label: 'Wer kommt mit?', color: LoclColors.pink, textColor: Colors.white, onTap: () => startMeetup(context, s, event: e));
@@ -303,8 +305,10 @@ class TodayCard extends StatelessWidget {
       kind = label.$1;
       title = label.$2;
       final n = live?.count(sp.id) ?? 0;
+      // Belal 16.12.: "42× gespeichert · 9× empfohlen" (erst ab 10).
+      final stats = store.statsText('spot', sp.id);
       meta = [
-        if (n >= 2) '$n Leute da' else if (openUntilText(sp, now) case final t?) t,
+        if (n >= 2) '$n Leute da' else if (stats != null) stats else if (openUntilText(sp, now) case final t?) t,
         if (sp.distanceKm != null) walkText(sp.distanceKm),
       ].join(' · ');
       img = live?.pins[sp.id]?.image ?? store.coverFor(sp);
