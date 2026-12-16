@@ -460,7 +460,10 @@ class _SpotMapState extends State<SpotMap> {
     if (!widget.fit) _fitKey = '';
     // Mit Knopf nur, wenn die Seite Orte vorgibt (Home); die große Karte
     // ohne [prefer] gehört ganz dem Nutzer.
-    if (c != null && widget.fit && widget.focus == null && widget.prefer.isNotEmpty && _preferKey() != _fitKey) {
+    // Home (compact): auch mit Auswahl neu einpassen, wenn sich die Orte im
+    // Blatt ändern (Belal 17.12.: nur 2 von 10 Pins zu sehen, weil die Karte
+    // nach dem ersten Wischen nie mehr auf das ganze Blatt passte).
+    if (c != null && widget.fit && (widget.focus == null || widget.compact) && widget.prefer.isNotEmpty && _preferKey() != _fitKey) {
       _autoFit(c);
     }
     final f = widget.focus;
@@ -479,7 +482,11 @@ class _SpotMapState extends State<SpotMap> {
         _scheduleShot();
         _camTimer?.cancel();
         _camTimer = Timer(const Duration(milliseconds: 260), () {
-          if (mounted && !_userMoving && _ctrl != null) _selfMove(_ctrl!, gm.CameraUpdate.newLatLng(gm.LatLng(s.lat!, s.lng!)), animate: true);
+          if (!mounted || _userMoving || _ctrl == null) return;
+          // Home: steht der Ort schon frei sichtbar da, bleibt die Karte, wie
+          // sie ist. So bleiben alle Orte aus dem Blatt im Bild.
+          if (widget.compact && _inFree(s)) return;
+          _selfMove(_ctrl!, gm.CameraUpdate.newLatLng(gm.LatLng(s.lat!, s.lng!)), animate: true);
         });
       }
     }
@@ -1475,9 +1482,9 @@ class _SpotMapState extends State<SpotMap> {
     // Belal 14.12.: Karte zeigt zuerst dieselben Orte wie die Karten im Home
     // (prefer). Dann passt der Ausschnitt genau auf sie (und auf dich).
     final prefSpots = [
-      for (final id in widget.prefer.take(8)) ...widget.spots.where((x) => x.id == id && x.lat != null && x.lng != null)
+      for (final id in widget.prefer.take(_fitCount)) ...widget.spots.where((x) => x.id == id && x.lat != null && x.lng != null)
     ];
-    if (widget.showAll || (prefSpots.length >= 2 && widget.focus == null)) {
+    if (widget.showAll || (prefSpots.length >= 2 && (widget.focus == null || widget.compact))) {
       final all = widget.showAll ? widget.spots.where((x) => x.lat != null && x.lng != null).toList() : prefSpots;
       if (all.isEmpty) return;
       final me = widget.showAll ? null : widget.myPosition;
@@ -1534,7 +1541,24 @@ class _SpotMapState extends State<SpotMap> {
 
   /// Schlüssel der Orte, auf die der Ausschnitt zuletzt gepasst wurde.
   String _fitKey = '';
-  String _preferKey() => widget.prefer.take(8).join(',');
+  // Home: alle Orte aus dem Blatt (bis 10), als Menge. Umsortieren beim
+  // Wischen passt die Karte nicht neu ein.
+  int get _fitCount => widget.compact ? 10 : 8;
+  String _preferKey() => widget.compact ? (widget.prefer.take(10).toList()..sort()).join(',') : widget.prefer.take(8).join(',');
+
+  /// Liegt der Ort im freien Teil der Karte (nicht unter Kopf, Blatt, Rand)?
+  bool _inFree(LoclSpot s) {
+    final b = _bounds;
+    if (b == null || s.lat == null || s.lng == null) return false;
+    final size = _size, pad = widget.padding;
+    final latSpan = (b.northeast.latitude - b.southwest.latitude).abs();
+    final lngSpan = (b.northeast.longitude - b.southwest.longitude).abs();
+    final north = b.northeast.latitude - latSpan * ((pad.top + 60) / size.height);
+    final south = b.southwest.latitude + latSpan * ((pad.bottom + 20) / size.height);
+    final west = b.southwest.longitude + lngSpan * (40 / size.width);
+    final east = b.northeast.longitude - lngSpan * (40 / size.width);
+    return s.lat! <= north && s.lat! >= south && s.lng! >= west && s.lng! <= east;
+  }
 
   /// Kamera so setzen, dass der Kasten s/n/w/e samt Pin-Kacheln (ragen
   /// ~[_h] pt über den Punkt) und Abstand zum Rand (Pins am Rand blendet
@@ -1637,11 +1661,10 @@ class _SpotMapState extends State<SpotMap> {
           out.add(s);
           continue;
         }
-        final small = _pinBox(s, d.asDot, p);
-        if (free(small)) {
-          out.add(s);
-          taken.add(small);
-        }
+        // Belal 17.12.: ALLE Orte aus dem Blatt stehen auf der Karte. Ein
+        // Punkt fällt nicht mehr weg, nur weil er einen anderen berührt.
+        out.add(s);
+        taken.add(_pinBox(s, d.asDot, p));
         continue;
       }
       final full = _pinBox(s, d, p);
@@ -1690,12 +1713,14 @@ class _SpotMapState extends State<SpotMap> {
       inView = located.toList();
     } else {
       final latSpan = (b.northeast.latitude - b.southwest.latitude).abs();
-      final north = b.northeast.latitude - latSpan * ((pad.top + 80) / size.height);
+      // Home: Punkte sind klein, sie brauchen weniger Rand als Pillen.
+      final edgeTop = widget.compact ? 24.0 : 80.0, edgeSide = widget.compact ? 24.0 : 70.0;
+      final north = b.northeast.latitude - latSpan * ((pad.top + edgeTop) / size.height);
       final south = b.southwest.latitude + latSpan * (pad.bottom / size.height);
       // Links/rechts Rand frei lassen, damit Text-Pins nicht abgeschnitten werden.
       final lngSpan = (b.northeast.longitude - b.southwest.longitude).abs();
-      final west = b.southwest.longitude + lngSpan * (70 / size.width);
-      final east = b.northeast.longitude - lngSpan * (70 / size.width);
+      final west = b.southwest.longitude + lngSpan * (edgeSide / size.width);
+      final east = b.northeast.longitude - lngSpan * (edgeSide / size.width);
       inView = located.where((s) => b.contains(gm.LatLng(s.lat!, s.lng!)) && s.lat! <= north && s.lat! >= south && s.lng! >= west && s.lng! <= east).toList();
     }
     final rank = widget.rank;

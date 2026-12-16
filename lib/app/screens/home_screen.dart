@@ -481,9 +481,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       highlight: highlight,
       still: _mapStill,
       padding: padding,
-      // Belal 15.12.: aufgeräumt wie die Liste. Höchstens 8 Pins, und zwar
+      // Belal 15.12.: aufgeräumt wie die Liste. Höchstens 10 Pins (Top 10), und zwar
       // zuerst genau die Orte aus dem Blatt.
-      maxPins: 8,
+      maxPins: 10,
       prefer: _homeIds,
       onSpotTap: _pickSpot,
       // Ist wenig los, stehen die besten Ziele der Gegend vorne (Sterne mal
