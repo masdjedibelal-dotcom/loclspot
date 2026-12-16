@@ -1,7 +1,5 @@
-import '../data/share_track.dart';
 import 'package:flutter/material.dart';
 import '../data/cached_http.dart';
-import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
@@ -9,7 +7,7 @@ import '../routes.dart';
 import '../widgets/cards.dart' show TabHeader;
 import '../widgets/common.dart';
 import '../widgets/event_kinds.dart';
-import 'lists_screen.dart' show EventTile;
+import 'lists_screen.dart' show EventTile, askFriendsForEvent;
 import 'shell_screen.dart';
 
 /// Alle Events (Belal 13.12.): eigene Seite wie die anderen, darunter große
@@ -95,8 +93,7 @@ class _EventsScreenState extends State<EventsScreen> {
   }
 
   void _ask(LoclEvent e) {
-    final s = context.store.spot(e.spotId);
-    SharePlus.instance.shareAs('event', ShareParams(text: 'Kommst du mit? ${e.title}, ${e.whenOn(DateTime.now())}${s != null && s.hasName ? ' · ${s.name}' : ''}'));
+    askFriendsForEvent(e, spot: context.store.spot(e.spotId), store: context.store);
   }
 
   @override
