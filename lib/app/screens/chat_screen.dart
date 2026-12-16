@@ -49,7 +49,22 @@ class _ChatScreenState extends State<ChatScreen> {
   final _scroll = ScrollController();
   List<ChatMessage> _messages = [];
   bool _loading = true;
+
+  /// Erster Abruf seit dem Öffnen (auch wenn schon Nachrichten aus dem
+  /// Zwischenspeicher stehen).
+  bool _first = true;
   bool _sending = false;
+
+  /// Belal 16.12. nachts (Video 23:30): Jeder Chat öffnete mit grauen
+  /// Platzhalter-Blasen, die dann in die Nachrichten überblendeten. Jetzt
+  /// steht beim erneuten Öffnen sofort der letzte Stand da, der Abruf
+  /// ergänzt nur Neues.
+  static final Map<String, List<ChatMessage>> _cache = {};
+  String get _cacheKey => widget.partner != null
+      ? 'p${widget.partner!.id}'
+      : widget.meetup != null
+          ? 'm${widget.meetup!.id}'
+          : 'g${widget.group!.id}';
   static const _quick = ['❤️', '😂', '👍', '😮', '🔥', '🙏'];
   ChatMessage? _replying;
   ChatMessage? _editing;
@@ -65,6 +80,11 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    if (_cache[_cacheKey] case final c? when c.isNotEmpty) {
+      _messages = c;
+      _loading = false;
+      _toEnd();
+    }
     _focus.addListener(_stickToEnd);
     // 15.12.: oben angekommen -> ältere Nachrichten nachladen.
     _scroll.addListener(() {
@@ -161,13 +181,15 @@ class _ChatScreenState extends State<ChatScreen> {
         ...latest,
       ];
       if (!mounted) return;
-      if (_loading) _olderMore = raw.length >= chatPage && latest.length == raw.length;
+      if (_first) _olderMore = raw.length >= chatPage && latest.length == raw.length;
       final grew = list.length != _messages.length || (list.isNotEmpty && list.last.id != _messages.last.id);
       // Gelesen nur melden, wenn es etwas Neues gibt (nicht alle 5 s).
-      if (_loading || grew) {
+      if (_first || grew) {
         if (widget.partner != null) unawaited(api.markRead(widget.partner!.id).catchError((_) {}));
         if (widget.meetup != null) unawaited(api.markMeetupRead(widget.meetup!.id).catchError((_) {}));
       }
+      _first = false;
+      _cache[_cacheKey] = latest;
       setState(() {
         _messages = list;
         _loading = false;
@@ -407,7 +429,21 @@ class _ChatScreenState extends State<ChatScreen> {
 
   /// "+" im Eingabefeld: Kamera, Mediathek, Spot teilen, Aktivität vorschlagen.
   Future<void> _plus(BuildContext anchor) async {
-    FocusScope.of(context).unfocus();
+    // Belal 16.12. nachts (Video 23:30): Mit offener Tastatur sprang die
+    // Eingabezeile, das Menü erschien an der alten Stelle, und nach dem
+    // Schließen kam die Tastatur ruckartig zurück (das Menü merkte sich das
+    // Textfeld als Fokus). Jetzt erst die Tastatur in Ruhe einfahren lassen,
+    // dann das Menü an der richtigen Stelle öffnen.
+    final view = View.of(context);
+    final hadKeyboard = view.viewInsets.bottom > 0;
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (hadKeyboard) {
+      for (var i = 0; i < 30 && mounted && view.viewInsets.bottom > 0; i++) {
+        await Future.delayed(const Duration(milliseconds: 20));
+      }
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted || !anchor.mounted) return;
+    }
     // Belal 14.12.: alle Menüs im gleichen iOS-Kontextmenü-Stil.
     final pick = await showGlassMenu<String>(anchor, [
       if (_extras) ...const [
@@ -1497,7 +1533,11 @@ class _InboxScreenState extends State<InboxScreen> {
                                 unawaited(context.store.api.setChatPref(c.partner.id, unread: false).catchError((_) {}));
                               }
                               await LoclRoutes.dm(context, c.partner);
-                              _load();
+                              // Erst nach dem Zurück-Wischen neu laden: vorher
+                              // baute die Liste mitten in der Bewegung neu auf
+                              // und die Animation verschluckte Bilder.
+                              await Future.delayed(const Duration(milliseconds: 450));
+                              if (mounted) _load();
                             },
                           ),
                         );
