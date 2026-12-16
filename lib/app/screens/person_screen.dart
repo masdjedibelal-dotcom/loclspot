@@ -6,9 +6,12 @@ import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/detail_parts.dart';
+import '../widgets/people_parts.dart';
 import '../widgets/report_sheet.dart';
 
-/// Profil einer anderen Person: folgen, Listen, besuchte Spots.
+/// Profil einer anderen Person. People (Belal 16.12.): anfangs geschlossen,
+/// "Zusammen was erleben?" zeigt Gemeinsames; nach gegenseitigem 🙌 High Five
+/// sind Momente, War hier und Listen offen.
 class PersonScreen extends StatefulWidget {
   const PersonScreen({super.key, required this.person});
   final LoclPerson person;
@@ -24,6 +27,8 @@ class _PersonScreenState extends State<PersonScreen> {
   String _tab = 'War hier'; // Belal 14.12.: War hier zuerst, dann Listen
   int _visitedShown = 12;
   bool _loading = true;
+  PeopleCommon? _common;
+  bool _commonLoaded = false;
 
   @override
   void initState() {
@@ -33,12 +38,20 @@ class _PersonScreenState extends State<PersonScreen> {
 
   Future<void> _load() async {
     final store = context.store;
+    // Gemeinsames + High-Five-Stand (wirft nie, liefert null ohne Server-Teil).
+    store.api.peopleCommon(_p.id).then((common) {
+      if (mounted) setState(() {
+        _common = common;
+        _commonLoaded = true;
+      });
+    });
     try {
       final results = await Future.wait([
         store.api.profile(_p.id),
         store.api.listsOf(_p.id),
         store.api.visitedSpotIds(_p.id),
       ]);
+
       final visitedIds = (results[2] as List<String>).take(40).toList();
       final spots = await store.fetchSpots(visitedIds);
       await store.ensureInfo(spots);
@@ -63,11 +76,34 @@ class _PersonScreenState extends State<PersonScreen> {
     context.store.ensureCovers(_visited.skip(from).take(12).toList());
   }
 
-  Future<void> _follow() async {
-    if (!await ensureSignedIn(context)) return;
-    if (!mounted) return;
-    await context.store.toggleFollow(_p.id);
-    _load();
+  Future<void> _highFive() async {
+    final c = _common;
+    final gave = c?.iGave ?? context.store.isFollowing(_p.id);
+    if (gave) {
+      // Zurücknehmen nur mit Rückfrage (bei "Verbunden" schließt sich das Profil wieder).
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(c?.connected == true ? 'Verbindung lösen?' : 'High Five zurücknehmen?'),
+          content: Text(c?.connected == true
+              ? 'Du siehst dann Momente, War hier und Listen von ${_p.displayName} nicht mehr.'
+              : '${_p.displayName} sieht dein High Five dann nicht mehr.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
+            TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ja')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+      try {
+        await context.store.highFive(_p.id, give: false);
+      } catch (e) {
+        if (mounted) showLoclSnack(context, errorText(e));
+      }
+    } else {
+      if (!await giveHighFive(context, _p, theyGave: c?.theyGave ?? false)) return;
+    }
+    if (mounted) _load();
   }
 
   void _menu() {
@@ -102,6 +138,11 @@ class _PersonScreenState extends State<PersonScreen> {
     final store = context.store;
     final me = store.userId == _p.id;
     final following = store.isFollowing(_p.id);
+    final c = _common;
+    // Ohne Antwort vom Server (z. B. ältere Datenbank) bleibt das Profil wie bisher offen.
+    final connected = me || (_commonLoaded && c == null) || (c?.connected ?? false);
+    final iGave = c?.iGave ?? following;
+    final theyGave = c?.theyGave ?? false;
     final stats = store.statsOf(_p.id);
     final mine = store.myInterests;
     final shared = _p.interests.where(mine.contains).toList();
@@ -134,7 +175,8 @@ class _PersonScreenState extends State<PersonScreen> {
             Expanded(
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
                 // Belal 14.12.: Freunde · Momente · Aktivitäten.
-                _Stat(value: stats.friends, label: stats.friends == 1 ? 'Freund' : 'Freunde'),
+                // Belal 16.12.: "People" statt Freunde.
+                _Stat(value: stats.friends, label: 'People'),
                 _Stat(value: stats.moments, label: stats.moments == 1 ? 'Moment' : 'Momente'),
                 _Stat(value: stats.activities, label: stats.activities == 1 ? 'Aktivität' : 'Aktivitäten'),
               ]),
@@ -142,7 +184,7 @@ class _PersonScreenState extends State<PersonScreen> {
           ]),
           const SizedBox(height: 12),
           Row(children: [
-            Flexible(child: Text(_p.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 19))),
+            Flexible(child: Text(c?.age != null ? '${_p.displayName}, ${c!.age}' : _p.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 19))),
             if (_p.isDemo) ...[const SizedBox(width: 6), const DemoBadge()] else LevelBadge(person: _p),
           ]),
           if (_p.bio != null && _p.bio!.trim().isNotEmpty)
@@ -150,8 +192,11 @@ class _PersonScreenState extends State<PersonScreen> {
               padding: const EdgeInsets.only(top: 4),
               child: Text('„${_p.bio!.trim()}“', style: LoclType.text.copyWith(fontSize: 14, color: LoclColors.ink.withValues(alpha: 0.8))),
             ),
-          // 2) Gemeinsamkeiten: nur Gemeinsames ist farbig, der Rest neutral.
-          if (_p.interests.isNotEmpty) ...[
+          // 2) People: "Zusammen was erleben?" mit gemeinsamen Bekannten, Interessen, Lieblingsspots.
+          if (!me && c != null && !c.isEmpty) ...[
+            const SizedBox(height: 14),
+            TogetherCard(common: c),
+          ] else if (_p.interests.isNotEmpty && (me || c == null)) ...[
             const SizedBox(height: 12),
             if (!me && shared.isNotEmpty)
               Padding(
@@ -170,27 +215,33 @@ class _PersonScreenState extends State<PersonScreen> {
             Row(children: [
               Expanded(
                 child: LoclButton(
-                  label: following ? 'Folgst du' : 'Folgen',
+                  label: highFiveLabel(iGave: iGave, theyGave: theyGave),
                   height: 40,
-                  variant: following ? LoclButtonVariant.soft : LoclButtonVariant.primary,
+                  variant: iGave ? LoclButtonVariant.soft : LoclButtonVariant.primary,
                   expand: true,
-                  onPressed: _follow,
+                  onPressed: _highFive,
                 ),
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: LoclButton(
-                  label: 'Nachricht',
-                  height: 40,
-                  variant: following ? LoclButtonVariant.primary : LoclButtonVariant.soft,
-                  expand: true,
-                  onPressed: message,
+              // Nachrichten erst nach gegenseitigem High Five (gegen Dating-Spam).
+              if (connected) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: LoclButton(
+                    label: 'Nachricht',
+                    height: 40,
+                    variant: LoclButtonVariant.primary,
+                    expand: true,
+                    onPressed: message,
+                  ),
                 ),
-              ),
+              ],
             ]),
           ],
-          // 4) Inhalte als Tabs.
+          // 4) Inhalte als Tabs, erst nach gegenseitigem High Five.
           const SizedBox(height: 18),
+          if (!connected)
+            LockedProfileBox(name: _p.displayName.split(' ').first, iGave: iGave)
+          else ...[
           Row(children: [
             for (final t in const ['War hier', 'Listen'])
               Expanded(
@@ -234,6 +285,7 @@ class _PersonScreenState extends State<PersonScreen> {
                         children: [for (final s in _visited.take(_visitedShown)) _SpotTile(spot: s)],
                       )),
           ),
+          ],
         ]),
       ),
     );

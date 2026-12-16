@@ -184,7 +184,7 @@ class _StarterScreenState extends State<StarterScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              _progress(context, 1, '2 von 2', widget.onBack),
+              _progress(context, 1, '3 von 3', widget.onBack),
               const SizedBox(height: 18),
               Text('Mach gleich mit', style: LoclType.title),
               const SizedBox(height: 8),

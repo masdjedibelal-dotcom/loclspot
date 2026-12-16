@@ -1,0 +1,239 @@
+import 'package:flutter/material.dart';
+import '../../design/locl_design.dart';
+import '../data/models.dart';
+import '../routes.dart';
+import 'auth_gate.dart';
+import 'avatar_stack.dart';
+import 'cards.dart';
+import 'common.dart';
+
+/// People (Belal 16.12.): Leute zum gemeinsamen Erleben finden.
+/// Geste = 🙌 High Five, beidseitig = verbunden. Sprache schlicht:
+/// "Gemeinsame Bekannte", "Gemeinsame Interessen", "Gemeinsame Lieblingsspots".
+
+/// Karte "Zusammen was erleben?" im Profil einer anderen Person.
+class TogetherCard extends StatelessWidget {
+  const TogetherCard({super.key, required this.common});
+  final PeopleCommon common;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = common;
+    final names = c.people.map((p) => p.displayName.split(' ').first).toList();
+    final more = c.peopleCount - names.length;
+    final peopleText = names.isEmpty
+        ? ''
+        : more > 0
+            ? '${names.join(', ')} und $more weitere'
+            : names.length == 1
+                ? names.first
+                : '${names.sublist(0, names.length - 1).join(', ')} und ${names.last}';
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+      decoration: BoxDecoration(
+        color: LoclColors.cream,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Zusammen was erleben?', style: LoclType.textStrong.copyWith(fontSize: 15)),
+        if (c.peopleCount > 0) ...[
+          const SizedBox(height: 10),
+          _Label('Gemeinsame Bekannte'),
+          const SizedBox(height: 6),
+          Row(children: [
+            AvatarStack(people: c.people, total: c.peopleCount, size: 28, max: 3),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(peopleText, maxLines: 2, overflow: TextOverflow.ellipsis,
+                  style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
+            ),
+          ]),
+        ],
+        if (c.interests.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _Label('Gemeinsame Interessen'),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [for (final i in c.interests) PeopleChip(i, highlight: true)]),
+        ],
+        if (c.activities > 0) ...[
+          const SizedBox(height: 12),
+          _Label('Schon zusammen erlebt'),
+          const SizedBox(height: 4),
+          Text(c.activities == 1 ? 'Ihr wart schon bei 1 Aktivität zusammen.' : 'Ihr wart schon bei ${c.activities} Aktivitäten zusammen.',
+              style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
+        ],
+        if (c.events.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _Label('Gemeinsame Events'),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [for (final e in c.events) PeopleChip('🎟 ${e.$2}')]),
+        ],
+        if (c.groups.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _Label('Gemeinsame Gruppen'),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [for (final g in c.groups) PeopleChip(g.$2)]),
+        ],
+        if (c.spots.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _Label('Gemeinsame Lieblingsspots'),
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final s in c.spots)
+              PeopleChip('📍 ${s.$2}', onTap: () async {
+                final found = await context.store.fetchSpots([s.$1]);
+                if (found.isNotEmpty && context.mounted) LoclRoutes.spot(context, found.first);
+              }),
+          ]),
+        ],
+      ]),
+    );
+  }
+}
+
+class _Label extends StatelessWidget {
+  const _Label(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) =>
+      Text(text, style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey, fontWeight: FontWeight.w600));
+}
+
+/// Kleine Pille für Interessen und Spots.
+class PeopleChip extends StatelessWidget {
+  const PeopleChip(this.text, {super.key, this.highlight = false, this.onTap});
+  final String text;
+  final bool highlight;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) {
+    final chip = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+      decoration: BoxDecoration(
+        color: highlight ? LoclColors.blush : LoclColors.card,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: highlight ? LoclColors.blush : LoclColors.line),
+      ),
+      child: Text(text,
+          style: LoclType.meta.copyWith(
+              fontSize: 12.5,
+              color: highlight ? LoclColors.pink : LoclColors.ink,
+              fontWeight: highlight ? FontWeight.w700 : FontWeight.w500)),
+    );
+    return onTap == null ? chip : GestureDetector(onTap: onTap, child: chip);
+  }
+}
+
+/// Text auf dem High-Five-Knopf je nach Stand.
+String highFiveLabel({required bool iGave, required bool theyGave}) {
+  if (iGave && theyGave) return 'Verbunden';
+  if (iGave) return '🙌 High Five gegeben';
+  if (theyGave) return '🙌 High Five zurück';
+  return '🙌 High Five';
+}
+
+/// Gibt ein High Five (mit Login-Prüfung und verständlichen Fehlern).
+/// Liefert true, wenn es geklappt hat.
+Future<bool> giveHighFive(BuildContext context, LoclPerson p, {bool theyGave = false}) async {
+  if (!await ensureSignedIn(context)) return false;
+  if (!context.mounted) return false;
+  try {
+    await context.store.highFive(p.id);
+    if (context.mounted) {
+      showLoclSnack(
+          context,
+          theyGave
+              ? '¡dale! Du und ${p.displayName.split(' ').first} seid jetzt verbunden.'
+              : '🙌 High Five an ${p.displayName.split(' ').first}. Gibt es eins zurück, seid ihr verbunden.');
+    }
+    return true;
+  } catch (e) {
+    if (context.mounted) showLoclSnack(context, errorText(e));
+    return false;
+  }
+}
+
+/// Hinweis im geschlossenen Profil.
+class LockedProfileBox extends StatelessWidget {
+  const LockedProfileBox({super.key, required this.name, required this.iGave});
+  final String name;
+  final bool iGave;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: LoclColors.line),
+        ),
+        child: Column(children: [
+          Icon(Icons.lock_outline_rounded, color: LoclColors.grey, size: 26),
+          const SizedBox(height: 8),
+          Text(
+            iGave
+                ? 'Momente, War hier und Listen siehst du, sobald $name dir auch ein High Five gibt.'
+                : 'Momente, War hier und Listen siehst du, wenn ihr euch gegenseitig ein High Five gebt.',
+            textAlign: TextAlign.center,
+            style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.grey),
+          ),
+        ]),
+      );
+}
+
+/// Ein Vorschlag aus "Heute für dich" (People-Seite und Home-Karte).
+class PeopleSuggestionTile extends StatelessWidget {
+  const PeopleSuggestionTile({super.key, required this.s});
+  final PeopleSuggestion s;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final p = s.person;
+    final c = s.common;
+    final gave = store.isFollowing(p.id);
+    final reason = c.peopleLine ??
+        (c.events.isNotEmpty
+            ? 'Ihr seid beide bei ${c.events.first.$2}'
+            : c.groups.isNotEmpty
+                ? 'Ihr seid beide in ${c.groups.first.$2}'
+                : c.spots.isNotEmpty
+            ? 'Ihr mögt beide ${c.spots.first.$2}'
+            : c.interests.isNotEmpty
+                ? 'Ihr mögt beide ${c.interests.first}'
+                : null);
+    final chips = [
+      ...c.interests.take(2),
+      for (final sp in c.spots.take(c.peopleCount > 0 ? 1 : 0)) '📍 ${sp.$2}',
+    ];
+    return InkWell(
+      onTap: () => LoclRoutes.person(context, p),
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(children: [
+          personAvatarOf(p, size: 52),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(c.age != null ? '${p.displayName}, ${c.age}' : p.displayName,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15)),
+              if (reason != null)
+                Text(reason, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12.5)),
+              if (chips.isNotEmpty) ...[
+                const SizedBox(height: 5),
+                Wrap(spacing: 5, runSpacing: 5, children: [for (final t in chips) PeopleChip(t, highlight: !t.startsWith('📍'))]),
+              ],
+            ]),
+          ),
+          const SizedBox(width: 8),
+          LoclButton(
+            label: gave ? '🙌 Gegeben' : '🙌 High Five',
+            height: 36,
+            variant: gave ? LoclButtonVariant.soft : LoclButtonVariant.primary,
+            onPressed: gave ? null : () => giveHighFive(context, p, theyGave: c.theyGave),
+          ),
+        ]),
+      ),
+    );
+  }
+}

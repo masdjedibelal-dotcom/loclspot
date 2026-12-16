@@ -878,6 +878,7 @@ String errorText(Object e) {
   final m = e.toString();
   if (m.contains('limit_')) {
     Analytics.capture('limit_hit', {'limit': RegExp(r'limit_[a-z_]+').firstMatch(m)?.group(0)});
+    if (m.contains('limit_fav_spots')) return 'Du hast schon sehr viele Lieblingsspots. Nimm erst einen raus.';
     if (m.contains('limit_dm_requests')) return 'Du hast heute schon viele neue Leute angeschrieben. Morgen geht es weiter.';
     return 'Für heute ist das Limit erreicht. Morgen geht es weiter.';
   }
