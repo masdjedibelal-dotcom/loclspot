@@ -84,10 +84,10 @@ class _PersonScreenState extends State<PersonScreen> {
       final ok = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(c?.connected == true ? 'Verbindung lösen?' : 'High Five zurücknehmen?'),
+          title: Text(c?.connected == true ? 'Nicht mehr connected sein?' : 'Anfrage zurücknehmen?'),
           content: Text(c?.connected == true
               ? 'Du siehst dann Momente, War hier und Listen von ${_p.displayName} nicht mehr.'
-              : '${_p.displayName} sieht dein High Five dann nicht mehr.'),
+              : '${_p.displayName} sieht deine Anfrage dann nicht mehr.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
             TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Ja')),
@@ -178,7 +178,7 @@ class _PersonScreenState extends State<PersonScreen> {
               child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
                 // Belal 14.12.: Freunde · Momente · Aktivitäten.
                 // Belal 16.12.: "People" statt Freunde.
-                _Stat(value: stats.friends, label: 'People'),
+                _Stat(value: stats.friends, label: 'Connections'),
                 _Stat(value: stats.moments, label: stats.moments == 1 ? 'Moment' : 'Momente'),
                 _Stat(value: stats.activities, label: stats.activities == 1 ? 'Aktivität' : 'Aktivitäten'),
               ]),

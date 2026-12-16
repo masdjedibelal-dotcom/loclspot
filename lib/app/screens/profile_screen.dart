@@ -88,7 +88,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Expanded(child: Text(me?.handle.isNotEmpty == true ? me!.handle : 'Dein Profil', style: LoclType.textStrong.copyWith(fontSize: 16))),
               RoundIconButton(icon: Icons.ios_share_rounded, label: 'Profil teilen', onPressed: () => shareProfile(context)),
               const SizedBox(width: 8),
-              RoundIconButton(icon: Icons.person_add_alt_1_rounded, label: 'People finden', onPressed: () => LoclRoutes.friends(context)),
+              RoundIconButton(icon: Icons.person_add_alt_1_rounded, label: 'Leute finden', onPressed: () => LoclRoutes.friends(context)),
               const SizedBox(width: 8),
               RoundIconButton(icon: Icons.settings_outlined, label: 'Einstellungen', onPressed: () => LoclRoutes.settings(context)),
             ]),
@@ -112,7 +112,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               const SizedBox(width: 14),
               // Belal 16.12.: People haben hier ihren festen Platz (Verbundene
               // und darunter Vorschläge), nicht mehr im Postfach.
-              _stat(friends == null ? '–' : '${friends.length}', 'People', () async {
+              _stat(friends == null ? '–' : '${friends.length}', 'Connections', () async {
                 await LoclRoutes.friends(context);
                 if (mounted) _loadFriends();
               }),
@@ -185,7 +185,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: ListView(padding: EdgeInsets.fromLTRB(20, 30, 20, tabBarSpace(context)), children: [
             Text('Mach mit', style: LoclType.title),
             const SizedBox(height: 10),
-            Text('Mit Konto machst du bei Aktivitäten mit, trittst Gruppen bei und findest People.',
+            Text('Mit Konto machst du bei Aktivitäten mit, trittst Gruppen bei und connectest dich mit Leuten.',
                 style: LoclType.text),
             const SizedBox(height: 20),
             LoginOptions(onDone: () {}),

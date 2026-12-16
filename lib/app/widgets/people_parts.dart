@@ -8,6 +8,7 @@ import 'auth_gate.dart';
 import 'avatar_stack.dart';
 import 'cards.dart';
 import 'common.dart';
+import 'meetup_card.dart' show startMeetupAnywhere;
 
 /// People (Belal 16.12.): Leute zum gemeinsamen Erleben finden.
 /// Geste = 🙌 High Five, beidseitig = verbunden. Sprache schlicht:
@@ -40,7 +41,7 @@ class TogetherCard extends StatelessWidget {
         Text('Zusammen was erleben?', style: LoclType.textStrong.copyWith(fontSize: 15)),
         if (c.peopleCount > 0) ...[
           const SizedBox(height: 10),
-          _Label('Gemeinsame Bekannte'),
+          _Label('Ihr kennt beide'),
           const SizedBox(height: 6),
           Row(children: [
             AvatarStack(people: c.people, total: c.peopleCount, size: 28, max: 3),
@@ -128,10 +129,10 @@ class PeopleChip extends StatelessWidget {
 
 /// Text auf dem High-Five-Knopf je nach Stand.
 String highFiveLabel({required bool iGave, required bool theyGave}) {
-  if (iGave && theyGave) return 'Verbunden';
-  if (iGave) return '🙌 High Five gegeben';
-  if (theyGave) return '🙌 High Five zurück';
-  return '🙌 High Five';
+  if (iGave && theyGave) return 'Connected';
+  if (iGave) return '🙌 Angefragt';
+  if (theyGave) return '🙌 Zurück connecten';
+  return '🙌 Connecten';
 }
 
 /// Gibt ein High Five (mit Login-Prüfung und verständlichen Fehlern).
@@ -145,11 +146,12 @@ Future<bool> giveHighFive(BuildContext context, LoclPerson p, {bool theyGave = f
   try {
     await context.store.highFive(p.id);
     if (context.mounted) {
-      showLoclSnack(
-          context,
-          theyGave
-              ? '¡dale! Du und ${p.displayName.split(' ').first} seid jetzt verbunden.'
-              : '🙌 High Five an ${p.displayName.split(' ').first}. Gibt es eins zurück, seid ihr verbunden.');
+      if (theyGave) {
+        // Belal 17.12.: beide gedrückt -> direkt zusammen was starten.
+        await _connectedSheet(context, p);
+      } else {
+        showLoclSnack(context, '🙌 Anfrage an ${p.firstName}. Connectet ${p.firstName} zurück, seid ihr connected.');
+      }
     }
     return true;
   } catch (e) {
@@ -158,10 +160,40 @@ Future<bool> giveHighFive(BuildContext context, LoclPerson p, {bool theyGave = f
   }
 }
 
-const highFiveExplainer =
-    'Gebt euch beide ein High Five, dann seid ihr verbunden. Dann seht ihr Momente, War hier und Listen und könnt euch schreiben.';
+/// Beide haben gedrückt (Belal 17.12.): "¡dale! Ihr seid connected" und
+/// direkt "Aktivität starten".
+Future<void> _connectedSheet(BuildContext context, LoclPerson p) => showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            personAvatarOf(p, size: 72),
+            const SizedBox(height: 12),
+            Text('¡dale! Ihr seid connected', style: LoclType.card.copyWith(fontSize: 20), textAlign: TextAlign.center),
+            const SizedBox(height: 6),
+            Text('Du und ${p.firstName} seht jetzt Momente, War hier und Listen. Lust, gleich was zusammen zu machen?',
+                textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 14)),
+            const SizedBox(height: 16),
+            LoclButton(
+              label: 'Aktivität starten',
+              expand: true,
+              onPressed: () {
+                Navigator.pop(ctx);
+                startMeetupAnywhere(context);
+              },
+            ),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Später', style: LoclType.textStrong.copyWith(color: LoclColors.grey))),
+          ]),
+        ),
+      ),
+    );
 
-const _explainedKey = 'high_five_explained';
+const highFiveExplainer =
+    'Drückt ihr beide auf Connecten, seid ihr connected. Dann seht ihr Momente, War hier und Listen und könnt zusammen was unternehmen.';
+
+const _explainedKey = 'connect_explained';
 
 /// Zeigt beim allerersten High Five ein kurzes Info-Blatt. Liefert false,
 /// wenn die Person abbricht.
@@ -181,12 +213,12 @@ Future<bool> _explainHighFiveOnce(BuildContext context, LoclPerson p) async {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('So verbindet ihr euch', style: LoclType.card.copyWith(fontSize: 20)),
+          Text('So connectet ihr euch', style: LoclType.card.copyWith(fontSize: 20)),
           const SizedBox(height: 14),
           for (final (i, t) in const [
-            ('1', 'Du gibst ein 🙌 High Five.'),
-            ('2', 'Gibt die andere Person dir auch eins, seid ihr verbunden.'),
-            ('3', 'Dann seht ihr Momente, War hier und Listen und könnt euch schreiben.'),
+            ('1', 'Du drückst auf 🙌 Connecten.'),
+            ('2', 'Drückt die andere Person auch, seid ihr connected.'),
+            ('3', 'Dann seht ihr Momente, War hier und Listen, schreibt euch und startet zusammen was.'),
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -204,7 +236,7 @@ Future<bool> _explainHighFiveOnce(BuildContext context, LoclPerson p) async {
           Text('Bis dahin seht ihr nur, was ihr gemeinsam habt.', style: LoclType.meta.copyWith(fontSize: 13)),
           const SizedBox(height: 16),
           LoclButton(
-            label: '🙌 High Five an ${p.firstName}',
+            label: '🙌 Mit ${p.firstName} connecten',
             expand: true,
             onPressed: () => Navigator.pop(ctx, true),
           ),
@@ -233,10 +265,10 @@ class HighFivePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = iGave
-        ? 'Wartet auf das High Five von $name'
+        ? 'Wartet darauf, dass $name auch connectet'
         : theyGave
-            ? '$name hat dir ein High Five gegeben'
-            : 'Noch nicht verbunden';
+            ? '$name will sich mit dir connecten'
+            : 'Noch nicht connected';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Container(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
@@ -339,7 +371,7 @@ class LockedGrid extends StatelessWidget {
                   Icon(Icons.lock_outline_rounded, color: LoclColors.ink, size: 28),
                   const SizedBox(height: 8),
                   Text(
-                    iGave ? 'Sichtbar, sobald $name dir auch ein High Five gibt' : 'Sichtbar, sobald ihr verbunden seid',
+                    iGave ? 'Sichtbar, sobald $name auch connectet' : 'Sichtbar, sobald ihr connected seid',
                     textAlign: TextAlign.center,
                     style: LoclType.textStrong.copyWith(fontSize: 14),
                   ),
@@ -398,7 +430,7 @@ class PeopleSuggestionTile extends StatelessWidget {
           ),
           const SizedBox(width: 8),
           LoclButton(
-            label: gave ? '🙌 Gegeben' : '🙌 High Five',
+            label: gave ? '🙌 Angefragt' : '🙌 Connecten',
             height: 36,
             variant: gave ? LoclButtonVariant.soft : LoclButtonVariant.primary,
             onPressed: gave ? null : () => giveHighFive(context, p, theyGave: c.theyGave),
@@ -437,7 +469,7 @@ class _PeopleCarouselState extends State<PeopleCarousel> {
       Padding(
         padding: widget.padding.copyWith(top: 14, bottom: 8),
         child: Row(children: [
-          Expanded(child: Text('Leute, mit denen du was erleben könntest', style: LoclType.textStrong.copyWith(fontSize: 16))),
+          Expanded(child: Text('Leute, die du kennen könntest', style: LoclType.textStrong.copyWith(fontSize: 16))),
           AllLink(label: 'Alle', onPressed: () => LoclRoutes.friends(context)),
         ]),
       ),
@@ -496,7 +528,7 @@ class _PeopleCard extends StatelessWidget {
               style: LoclType.meta.copyWith(fontSize: 12)),
           const Spacer(),
           LoclButton(
-            label: gave ? '🙌 Gegeben' : '🙌 High Five',
+            label: gave ? '🙌 Angefragt' : '🙌 Connecten',
             height: 34,
             expand: true,
             variant: gave ? LoclButtonVariant.soft : LoclButtonVariant.primary,

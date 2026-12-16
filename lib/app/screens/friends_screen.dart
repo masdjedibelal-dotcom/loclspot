@@ -123,7 +123,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                 Icon(Icons.chevron_right_rounded, color: LoclColors.grey)
               else
                 LoclButton(
-                  label: store.isFollowing(p.id) ? '🙌 Gegeben' : '🙌 High Five',
+                  label: store.isFollowing(p.id) ? '🙌 Angefragt' : '🙌 Connecten',
                   height: 36,
                   variant: store.isFollowing(p.id) ? LoclButtonVariant.soft : LoclButtonVariant.primary,
                   onPressed: store.isFollowing(p.id) ? null : () => _follow(p),
@@ -134,7 +134,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
     return Scaffold(
       backgroundColor: LoclColors.white,
-      appBar: loclAppBar('People', actions: [
+      appBar: loclAppBar('Connections', actions: [
         RoundIconButton(icon: Icons.ios_share_rounded, label: 'Einladung teilen', onPressed: _invite),
       ]),
       body: Column(children: [
@@ -146,7 +146,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
             onChanged: _onChanged,
             textInputAction: TextInputAction.search,
             onSubmitted: _search,
-            decoration: loclInput('People oder neue Leute suchen', hint: 'Name oder @nutzername')
+            decoration: loclInput('Connections oder neue Leute suchen', hint: 'Name oder @nutzername')
                 .copyWith(prefixIcon: const Icon(Icons.search_rounded), counterText: '', isDense: true),
           ),
         ),
@@ -157,14 +157,14 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                     child: Text(
-                      _friends!.isEmpty ? 'Noch niemand verbunden' : 'Deine People · ${_friends!.length}',
+                      _friends!.isEmpty ? 'Noch niemand connected' : 'Deine Connections · ${_friends!.length}',
                       style: LoclType.meta.copyWith(fontSize: 13),
                     ),
                   ),
                   if (_friends!.isEmpty && q.isEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: Text('Gebt euch beide ein 🙌 High Five, dann seid ihr verbunden.', style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
+                      child: Text('Drückt ihr beide auf 🙌 Connecten, seid ihr connected.', style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
                     ),
                   for (final p in friends) row(p),
                   // Darunter die Vorschläge (nur ohne Suche).
@@ -172,7 +172,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   if (pending.isNotEmpty) ...[
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
-                      child: Text('Du hast ein High Five gegeben · ${pending.length}', style: LoclType.meta.copyWith(fontSize: 13)),
+                      child: Text('Angefragt · ${pending.length}', style: LoclType.meta.copyWith(fontSize: 13)),
                     ),
                     for (final p in pending) row(p),
                   ],
@@ -220,9 +220,9 @@ class _TodayForYou extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Heute für dich', style: LoclType.textStrong.copyWith(fontSize: 16)),
+        Text('Leute, die du kennen könntest', style: LoclType.textStrong.copyWith(fontSize: 16)),
         const SizedBox(height: 2),
-        Text('Leute, mit denen du was erleben könntest.', style: LoclType.meta.copyWith(fontSize: 13)),
+        Text('Noch keine Connections, aber ihr habt was gemeinsam.', style: LoclType.meta.copyWith(fontSize: 13)),
         const SizedBox(height: 6),
         if (list.isEmpty)
           Padding(
