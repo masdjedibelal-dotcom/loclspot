@@ -277,6 +277,14 @@ class FakeLoclApi implements LoclApi {
   final Map<String, String> favs = {};
   @override
   Future<Map<String, String>> favSpots() async => {...favs};
+  List<LoclSpot> tastePool = [];
+  Map<String, dynamic>? taste;
+  @override
+  Future<void> saveTaste(Map<String, dynamic> t) async => taste = t;
+  @override
+  Future<Map<String, dynamic>?> myTaste() async => taste;
+  @override
+  Future<List<LoclSpot>> tasteSpotPool(Set<String> kinds) async => tastePool;
   @override
   Future<void> setFavSpot(String spotId, String? kind) async => kind == null ? favs.remove(spotId) : favs[spotId] = kind;
   @override

@@ -237,3 +237,102 @@ class PeopleSuggestionTile extends StatelessWidget {
     );
   }
 }
+
+/// "Leute, mit denen du was erleben könntest" als Karussell zum Wischen
+/// (Belal 16.12.: in Entdecken und im Postfach, nicht im Home).
+class PeopleCarousel extends StatefulWidget {
+  const PeopleCarousel({super.key, this.padding = const EdgeInsets.symmetric(horizontal: 16)});
+  final EdgeInsets padding;
+
+  @override
+  State<PeopleCarousel> createState() => _PeopleCarouselState();
+}
+
+class _PeopleCarouselState extends State<PeopleCarousel> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && context.store.signedIn) context.store.loadPeopleToday();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final list = store.peopleToday;
+    if (!store.signedIn || list.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Padding(
+        padding: widget.padding.copyWith(top: 14, bottom: 8),
+        child: Row(children: [
+          Expanded(child: Text('Leute, mit denen du was erleben könntest', style: LoclType.textStrong.copyWith(fontSize: 16))),
+          AllLink(label: 'Alle', onPressed: () => LoclRoutes.friends(context)),
+        ]),
+      ),
+      SizedBox(
+        height: textScaled(context, 212),
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: widget.padding,
+          clipBehavior: Clip.none,
+          itemCount: list.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 10),
+          itemBuilder: (_, i) => _PeopleCard(s: list[i]),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _PeopleCard extends StatelessWidget {
+  const _PeopleCard({required this.s});
+  final PeopleSuggestion s;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final p = s.person;
+    final c = s.common;
+    final gave = store.isFollowing(p.id);
+    final reason = c.peopleLine ??
+        (c.events.isNotEmpty
+            ? 'Beide bei ${c.events.first.$2}'
+            : c.groups.isNotEmpty
+                ? 'Beide in ${c.groups.first.$2}'
+                : c.spots.isNotEmpty
+                    ? 'Mögt beide ${c.spots.first.$2}'
+                    : c.interests.isNotEmpty
+                        ? 'Mögt beide ${c.interests.first}'
+                        : null);
+    return Pressable(
+      onTap: () => LoclRoutes.person(context, p),
+      child: Container(
+        width: 168,
+        padding: const EdgeInsets.fromLTRB(12, 14, 12, 12),
+        decoration: BoxDecoration(
+          color: LoclColors.card,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: LoclColors.line),
+        ),
+        child: Column(children: [
+          personAvatarOf(p, size: 64),
+          const SizedBox(height: 8),
+          Text(c.age != null ? '${p.displayName}, ${c.age}' : p.displayName,
+              maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: LoclType.textStrong.copyWith(fontSize: 14)),
+          const SizedBox(height: 2),
+          Text(reason ?? ' ', maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+              style: LoclType.meta.copyWith(fontSize: 12)),
+          const Spacer(),
+          LoclButton(
+            label: gave ? '🙌 Gegeben' : '🙌 High Five',
+            height: 34,
+            expand: true,
+            variant: gave ? LoclButtonVariant.soft : LoclButtonVariant.primary,
+            onPressed: gave ? null : () => giveHighFive(context, p, theyGave: c.theyGave),
+          ),
+        ]),
+      ),
+    );
+  }
+}

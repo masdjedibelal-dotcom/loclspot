@@ -15,6 +15,7 @@ import 'screens/onboarding_spots.dart';
 import 'screens/shell_screen.dart';
 import 'screens/waitlist_screen.dart';
 import 'widgets/common.dart';
+import 'widgets/event_kinds.dart';
 
 /// Die neue locl-App: Login → Interessen → Tabs.
 /// Merkt sich den Modus beim Start, damit ein Umschalten nicht wieder
@@ -29,6 +30,8 @@ class LoclApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = store ?? LoclStore.instance;
+    // Event-Arten für "Diese Events nicht zeigen" (Onboarding, Einstellungen).
+    s.eventKindOf ??= (e) => EventKind.of(e).id;
     return StoreScope(
       store: s,
       child: ValueListenableBuilder<bool>(
