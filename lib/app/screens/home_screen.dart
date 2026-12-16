@@ -14,7 +14,6 @@ import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
-import '../widgets/people_parts.dart';
 import '../widgets/coach.dart';
 import '../widgets/home_parts.dart';
 import '../widgets/today_parts.dart';
@@ -64,18 +63,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// Umkreis des Jetzt-Feeds (km), änderbar im Abschnittskopf.
   final double _radius = feedRadiusKm;
 
-  /// People-Karte in der aufgeklappten Liste: höchstens einmal am Tag (Belal 16.12.).
-  bool _peopleCard = false;
-
-  Future<void> _checkPeopleCard() async {
-    final store = context.store;
-    if (store.userId == null || !await store.peopleCardDue()) return;
-    await store.loadPeopleToday();
-    if (!mounted || store.peopleToday.isEmpty) return;
-    setState(() => _peopleCard = true);
-    await store.markPeopleCardShown();
-  }
-
   @override
   void initState() {
     super.initState();
@@ -88,7 +75,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       unawaited(store.loadWeather());
       if (!mounted) return;
       _loadReach();
-      unawaited(_checkPeopleCard());
     });
   }
 
@@ -1023,10 +1009,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             builder: (_, open, child) => open || entries.length < 2 ? child! : const SizedBox.shrink(),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (entries.length > 1)
-                for (var i = 0; i < entries.length; i++) ...[
-                  card(entries[i]),
-                  if (_peopleCard && i == math.min(2, entries.length - 1)) const _PeopleHomeCard(),
-                ],
+                for (final e in entries) card(e),
               if (entries.length > 1)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
@@ -1154,28 +1137,3 @@ class _HereSheet extends StatelessWidget {
   }
 }
 
-
-/// Einmal am Tag in der Liste: "Leute, mit denen du was erleben könntest"
-/// (wie Vorschläge im Feed bei Instagram, aber dezent: höchstens 3).
-class _PeopleHomeCard extends StatelessWidget {
-  const _PeopleHomeCard();
-
-  @override
-  Widget build(BuildContext context) {
-    final list = context.store.peopleToday;
-    if (list.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-        decoration: BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(20)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Leute, mit denen du was erleben könntest', style: LoclType.textStrong.copyWith(fontSize: 15)),
-          const SizedBox(height: 2),
-          for (final s in list) PeopleSuggestionTile(s: s),
-          Center(child: AllLink(label: 'Alle People', onPressed: () => LoclRoutes.friends(context))),
-        ]),
-      ),
-    );
-  }
-}

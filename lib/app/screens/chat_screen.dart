@@ -16,6 +16,7 @@ import '../widgets/invite.dart';
 import '../widgets/activity_list.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/people_parts.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/report_sheet.dart';
 import '../widgets/meetup_card.dart' show activitySurface, activityIcon, meetupText, meetupWhen;
@@ -1260,6 +1261,7 @@ class _InboxScreenState extends State<InboxScreen> {
           const Expanded(child: ActivityList())
         else ...[
           if (!_requests) _friendsRow(),
+          if (!_requests) const PeopleCarousel(),
           if (!_requests) _meetupChats(),
           Expanded(child: _body()),
         ],

@@ -84,9 +84,9 @@ class _StarterScreenState extends State<StarterScreen> {
         await store.ensureCovers(evSpots).timeout(const Duration(seconds: 3));
       } catch (_) {}
     }
-    final mine = store.interests;
     final groups = [...store.publicGroups.where((g) => !store.isMember(g.id))]
-      ..sort((a, b) => groupInterests(b).intersection(mine).length.compareTo(groupInterests(a).intersection(mine).length));
+      // Belal 16.12.: passend zu Interessen und Lieblingsspots.
+      ..sort((a, b) => store.groupScore(groupInterests(b)).compareTo(store.groupScore(groupInterests(a))));
     if (mounted) {
       setState(() {
         _groups = groups.take(2).toList();

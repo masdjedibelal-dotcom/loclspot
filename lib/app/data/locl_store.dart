@@ -12,6 +12,7 @@ import 'cached_http.dart';
 import 'locl_api.dart';
 import 'interests.dart';
 import 'models.dart';
+import 'taste.dart';
 import 'quiet_picks.dart' show Weather, isGoodPlace, sightseeingWeight, openMinutesLeft;
 import 'levels.dart';
 import 'push.dart';
@@ -226,7 +227,51 @@ class LoclStore extends ChangeNotifier {
   List<LoclMoment> _moments = [];
   List<LoclMoment> get moments => demoHidden ? [for (final m in _moments) if (!_isBot(m.author)) m] : _moments;
   set moments(List<LoclMoment> v) => _moments = v;
-  List<LoclEvent> events = [];
+  /// Alle geladenen Events; [events] lässt ungeliebte Event-Arten weg
+  /// (Belal 16.12.: wer keine Weihnachtsmärkte mag, sieht sie nicht überall).
+  List<LoclEvent> _allEvents = [];
+  List<LoclEvent>? _visibleEvents;
+  List<LoclEvent> get events {
+    final test = eventKindOf;
+    if (hiddenEventKinds.isEmpty || test == null) return _allEvents;
+    return _visibleEvents ??= [for (final e in _allEvents) if (!hiddenEventKinds.contains(test(e))) e];
+  }
+
+  set events(List<LoclEvent> v) {
+    _allEvents = v;
+    _visibleEvents = null;
+  }
+
+  /// Ordnet ein Event seiner Art zu (setzt die App, siehe EventKind.of).
+  String Function(LoclEvent)? eventKindOf;
+  Set<String> hiddenEventKinds = {};
+  static const _hiddenKindsKey = 'hidden_event_kinds';
+
+  Future<void> setEventKindHidden(String kind, bool hidden) async {
+    hidden ? hiddenEventKinds.add(kind) : hiddenEventKinds.remove(kind);
+    _visibleEvents = null;
+    notifyListeners();
+    (await SharedPreferences.getInstance()).setStringList(_hiddenKindsKey, hiddenEventKinds.toList());
+    _syncTaste();
+  }
+
+  void _syncTaste() => unawaited(api.saveTaste({
+        'hidden_event_kinds': hiddenEventKinds.toList()..sort(),
+        'cuisines': cuisinesLiked.toList()..sort(),
+        'interests': tasteInterests.toList()..sort(),
+      }).catchError((_) {}));
+
+  /// Geschmack vom Server übernehmen (z. B. neues Gerät), falls lokal leer.
+  Future<void> pullTaste() async {
+    final t = await api.myTaste();
+    if (t == null) return;
+    List<String> l(String k) => [for (final x in (t[k] as List? ?? const [])) '$x'];
+    if (hiddenEventKinds.isEmpty) hiddenEventKinds = l('hidden_event_kinds').toSet();
+    if (cuisinesLiked.isEmpty) cuisinesLiked = l('cuisines').toSet();
+    if (tasteInterests.isEmpty) tasteInterests = l('interests').toSet();
+    _visibleEvents = null;
+    notifyListeners();
+  }
 
   LoclPerson? me;
   Set<String> following = {};
@@ -370,6 +415,10 @@ class LoclStore extends ChangeNotifier {
   Future<void> loadSeen() async {
     final prefs = await SharedPreferences.getInstance();
     seenMoments = (prefs.getStringList(_seenKey) ?? const []).toSet();
+    tasteInterests = (prefs.getStringList(_tasteKey) ?? const []).toSet();
+    cuisinesLiked = (prefs.getStringList(_cuisineKey) ?? const []).toSet();
+    hiddenEventKinds = (prefs.getStringList(_hiddenKindsKey) ?? const []).toSet();
+    _visibleEvents = null;
     for (final e in prefs.getStringList(_hereNoKey) ?? const <String>[]) {
       final i = e.lastIndexOf('|');
       if (i > 0) _hereNo[e.substring(0, i)] = int.tryParse(e.substring(i + 1)) ?? 0;
@@ -893,6 +942,23 @@ class LoclStore extends ChangeNotifier {
   /// Wie gut passt etwas zu meinen Interessen (Anzahl Überschneidungen).
   int interestScore(Set<String> tags) => tags.intersection(myInterests).length;
 
+  /// Für Gruppen-Vorschläge: eigene Interessen zählen doppelt, dazu, was zu
+  /// den Lieblingsspots passt (Belal 16.12.: Gruppen passend zu den Spots).
+  int groupScore(Set<String> tags) => tags.intersection(myInterests).length * 2 + tags.intersection(tasteInterests).length;
+
+  /// Interessen aus den Lieblingsspots (Onboarding) und gewählte Küchen.
+  Set<String> tasteInterests = {};
+  Set<String> cuisinesLiked = {};
+  static const _tasteKey = 'taste_interests';
+  static const _cuisineKey = 'taste_cuisines';
+
+  Future<void> toggleCuisine(String key) async {
+    cuisinesLiked.contains(key) ? cuisinesLiked.remove(key) : cuisinesLiked.add(key);
+    notifyListeners();
+    (await SharedPreferences.getInstance()).setStringList(_cuisineKey, cuisinesLiked.toList());
+    await _saveTasteInterests();
+  }
+
   /// Im Onboarding erst nach der Erklärung nach dem Standort fragen.
   bool deferLocation = false;
 
@@ -987,6 +1053,7 @@ class LoclStore extends ChangeNotifier {
     unawaited(_refreshRegions());
     await _dropDemoSwitch();
     await loadSeen();
+    if (signedIn) unawaited(pullTaste().catchError((_) {}));
     // Vor dem Abo setzen: sonst lädt das erste Anmelde-Ereignis alles doppelt.
     _wasSignedIn = signedIn;
     _authSub ??= api.authChanges.listen((_) => _onAuthChanged());
@@ -1559,15 +1626,9 @@ class LoclStore extends ChangeNotifier {
   // People (Belal 16.12.): High Five 🙌, beidseitig = verbunden. Vorschläge
   // dezent (3 pro Tag, um 9 Uhr neu). Kein Tageslimit für High Fives
   // (Belal: nicht wie Swipen bei Dating-Apps).
-  static const _peopleCardKey = 'people_card_day';
   List<PeopleSuggestion> peopleToday = [];
   bool peopleLoaded = false;
 
-  static String _today() {
-    // Der People-Tag beginnt um 9 Uhr (wie die Vorschläge auf dem Server).
-    final d = DateTime.now().subtract(const Duration(hours: 9));
-    return '${d.year}-${d.month}-${d.day}';
-  }
 
   Future<void> loadPeopleToday({bool force = false}) async {
     if (peopleLoaded && !force) return;
@@ -1591,15 +1652,6 @@ class LoclStore extends ChangeNotifier {
     if (give) Analytics.capture('high_five');
   }
 
-  /// Home-Karte "Leute, mit denen du was erleben könntest": höchstens einmal am Tag.
-  Future<bool> peopleCardDue() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_peopleCardKey) != _today();
-  }
-
-  Future<void> markPeopleCardShown() async =>
-      (await SharedPreferences.getInstance()).setString(_peopleCardKey, _today());
-
   /// Eigene Lieblingsspots (Onboarding "War ich schon / Will ich hin"): id -> kind.
   Map<String, String> favSpots = {};
 
@@ -1614,6 +1666,7 @@ class LoclStore extends ChangeNotifier {
     final next = switch (before) { null => 'been', 'been' => 'want', _ => null };
     next == null ? favSpots.remove(spotId) : favSpots[spotId] = next;
     notifyListeners();
+    unawaited(_saveTasteInterests());
     try {
       await api.setFavSpot(spotId, next);
     } catch (_) {
@@ -1623,18 +1676,53 @@ class LoclStore extends ChangeNotifier {
     }
   }
 
-  /// Kuratierte Münchner Top Spots je Kategorie (für das Onboarding), nur mit Namen.
-  Map<String, List<LoclSpot>> topSpotsByCategory({int per = 6}) {
-    final out = <String, List<(int, LoclSpot)>>{};
-    for (final e in _top.entries) {
-      final s = _spots[e.key];
-      if (s == null || !s.hasName || !_curatedTop.contains(e.key)) continue;
-      (out[e.value.$2] ??= []).add((e.value.$1, s));
+  /// Lieblingsspots fürs Onboarding nach feinen Abschnitten (siehe taste.dart):
+  /// zuerst kuratierte Top Spots, dann Bestenliste der Viertel, dann Bekanntheit.
+  Map<String, List<LoclSpot>> tasteGroups = {};
+  final Map<String, String> _tasteSectionById = {};
+
+  Future<void> loadTasteGroups({int per = 6}) async {
+    await loadTopSpots();
+    final pool = await api.tasteSpotPool(tasteKinds);
+    for (final p in pool) {
+      _remember(p);
     }
-    return {
-      for (final e in out.entries)
-        e.key: [for (final x in (e.value..sort((a, b) => a.$1.compareTo(b.$1))).take(per)) x.$2],
-    };
+    final order = <String, double>{};
+    for (var i = 0; i < pool.length; i++) {
+      order.putIfAbsent(pool[i].id, () => 1000.0 + i);
+    }
+    for (final e in _top.entries) {
+      order[e.key] = (_curatedTop.contains(e.key) ? 0 : 100) + e.value.$1.toDouble();
+    }
+    final candidates = <LoclSpot>[
+      for (final id in order.keys)
+        if (_spots[id] case final sp? when sp.hasName && !sp.hidden) sp,
+    ]..sort((a, b) => order[a.id]!.compareTo(order[b.id]!));
+    final out = <String, List<LoclSpot>>{};
+    final seenNames = <String>{};
+    for (final sp in candidates) {
+      final sec = tasteSectionOf(sp, curatedSight: _curatedTop.contains(sp.id) && _top[sp.id]?.$2 == 'culture');
+      if (sec == null) continue;
+      final list = out[sec] ??= [];
+      if (list.length >= per) continue;
+      if (!seenNames.add(sp.name.toLowerCase().trim())) continue;
+      list.add(sp);
+      _tasteSectionById[sp.id] = sec;
+    }
+    tasteGroups = out;
+    notifyListeners();
+  }
+
+  Future<void> _saveTasteInterests() async {
+    final t = <String>{};
+    for (final id in favSpots.keys) {
+      final sec = _tasteSectionById[id];
+      if (sec != null) t.addAll(tasteInterestsOf(sec));
+    }
+    if (cuisinesLiked.isNotEmpty) t.add('Essen gehen');
+    tasteInterests = t;
+    (await SharedPreferences.getInstance()).setStringList(_tasteKey, t.toList());
+    _syncTaste();
   }
 
   Future<void> toggleFollow(String personId) async {

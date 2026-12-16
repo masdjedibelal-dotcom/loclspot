@@ -125,7 +125,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     final rest = store.publicGroups.where((g) => !mineIds.contains(g.id) && !rankedIds.contains(g.id)).toList();
     final base = [...ranked, ...rest];
     final discover = [...base]..sort((a, b) {
-        final d = store.interestScore(groupInterests(b)) - store.interestScore(groupInterests(a));
+        final d = store.groupScore(groupInterests(b)) - store.groupScore(groupInterests(a));
         return d != 0 ? d : base.indexOf(a) - base.indexOf(b);
       });
     final mineShown = mine.where((g) => _matches(g, friendsIn)).toList();

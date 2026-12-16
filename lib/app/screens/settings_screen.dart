@@ -9,6 +9,7 @@ import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
+import '../widgets/event_kinds.dart';
 import '../widgets/username_field.dart';
 import 'onboarding_screen.dart' show loclInterests;
 import '../widgets/legal_links.dart';
@@ -186,6 +187,31 @@ class SettingsScreen extends StatelessWidget {
         _Section('Mitteilungen', [
           _Tile(Icons.notifications_none_rounded, 'Mitteilungen', null,
               () => _SubPage.open(context, 'Mitteilungen', (_) => [const _HereTile(), const _PrefTiles(push: true)])),
+        ]),
+        // Belal 16.12.: ungeliebte Event-Arten (z. B. Weihnachtsmärkte) ausblenden.
+        _Section('Events', [
+          _Tile(
+              Icons.event_note_outlined,
+              'Event-Arten',
+              null,
+              () => _SubPage.open(context, 'Event-Arten', (context) {
+                    final store = context.store;
+                    return [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                        child: Text('Was du ausschaltest, zeigen wir dir in Home, Entdecken und bei Events nicht mehr.', style: LoclType.meta),
+                      ),
+                      for (final k in EventKind.all)
+                        if (k != EventKind.sonst)
+                          SwitchListTile(
+                            secondary: EventKindBadge(k, size: 28),
+                            title: Text(k.label, style: LoclType.textStrong),
+                            value: !store.hiddenEventKinds.contains(k.id),
+                            activeTrackColor: LoclColors.ink,
+                            onChanged: (v) => store.setEventKindHidden(k.id, !v),
+                          ),
+                    ];
+                  })),
         ]),
         _Section('Privatsphäre', [
           _Tile(
