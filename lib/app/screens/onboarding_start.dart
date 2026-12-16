@@ -9,6 +9,9 @@ import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/invite.dart' show inviteToDale;
 import '../widgets/detail_parts.dart' show LoadReveal, DetailGrow;
+import '../widgets/cards.dart' show ListCard;
+import '../widgets/home_parts.dart' show groupTheme;
+import 'groups_screen.dart' show NearGroupRow;
 import 'lists_screen.dart' show EventTile, EventRowSkeleton, askFriendsForEvent, eventRowHeight;
 
 Widget _progress(BuildContext context, double value, String label, VoidCallback? onBack) => Row(children: [
@@ -37,6 +40,22 @@ class StarterScreen extends StatefulWidget {
 
 class _StarterScreenState extends State<StarterScreen> {
   List<LoclGroup> _groups = const [];
+
+  /// Belal 17.12.: nach 26 Lieblingsspots kamen nur 2 Gruppen. Darum oben
+  /// "Listen für dich": Listen mit deinen Spots zuerst, dann ähnliche.
+  List<LoclList> _lists = const [];
+
+  static List<LoclList> _pickLists(LoclStore store) {
+    final favs = store.favSpots.keys.toSet();
+    final base = store.forYouLists.where((l) => l.spotIds.isNotEmpty && l.owner.id != store.userId).toList();
+    int hits(LoclList l) => l.spotIds.where(favs.contains).length;
+    // forYouLists ist schon nach Geschmack sortiert; Treffer mit deinen Spots zählen zuerst.
+    final out = [...base]..sort((a, b) {
+        final d = hits(b).compareTo(hits(a));
+        return d != 0 ? d : base.indexOf(a) - base.indexOf(b);
+      });
+    return out.take(6).toList();
+  }
 
   /// Belal 15.12.: Events kamen ohne Ladezustand nachgesprungen. Bis
   /// Aktivitäten, Events und deren Ortsfotos da sind, steht unter
@@ -84,12 +103,24 @@ class _StarterScreenState extends State<StarterScreen> {
         await store.ensureCovers(evSpots).timeout(const Duration(seconds: 3));
       } catch (_) {}
     }
+    final lists = _pickLists(store);
+    final listSpots = [
+      for (final l in lists)
+        for (final id in l.spotIds.take(2))
+          if (store.spot(id) case final sp?) sp,
+    ];
+    if (listSpots.isNotEmpty) {
+      try {
+        await store.ensureCovers(listSpots).timeout(const Duration(seconds: 3));
+      } catch (_) {}
+    }
     final groups = [...store.publicGroups.where((g) => !store.isMember(g.id))]
       // Belal 16.12.: passend zu Interessen und Lieblingsspots.
       ..sort((a, b) => store.groupScore(groupInterests(b)).compareTo(store.groupScore(groupInterests(a))));
     if (mounted) {
       setState(() {
-        _groups = groups.take(2).toList();
+        _groups = groups.take(4).toList();
+        _lists = lists;
         _loading = false;
       });
     }
@@ -105,62 +136,62 @@ class _StarterScreenState extends State<StarterScreen> {
     }
   }
 
-  /// Gruppe als Bildkarte (wie in Community).
-  Widget _groupCard(LoclGroup g) {
-    final member = context.store.isMember(g.id);
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(22),
-      child: SizedBox(
-        height: textScaled(context, 120),
-        child: Stack(fit: StackFit.expand, children: [
-          Container(color: g.color),
-          if (g.coverUrl != null)
-            Image.network(g.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox.shrink())
-          else
-            Align(alignment: const Alignment(0.85, -0.6), child: DaleIcon(DaleIcons.groups, size: 64, color: Colors.white.withValues(alpha: 0.5))),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0xB3000000)]),
-            ),
+  Future<void> _saveList(LoclList l) async {
+    HapticFeedback.lightImpact();
+    try {
+      await context.store.toggleListFollow(l);
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) showLoclSnack(context, errorText(e));
+    }
+  }
+
+  /// Liste als Kachel mit Speichern-Knopf oben rechts.
+  Widget _listCard(LoclList l) {
+    final saved = context.store.followsList(l.id);
+    return SizedBox(
+      width: 150,
+      child: Stack(children: [
+        ListCard(list: l, height: 168),
+        Positioned(
+          right: 8, top: 8,
+          child: RoundIconButton(
+            icon: saved ? Icons.check_rounded : Icons.add_rounded,
+            label: saved ? 'Gespeichert' : 'Liste speichern',
+            background: saved ? LoclColors.pink : Colors.white,
+            foreground: saved ? Colors.white : LoclColors.ink,
+            onPressed: () => _saveList(l),
           ),
-          Positioned(
-            left: 14,
-            right: 14,
-            bottom: 12,
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 17, color: Colors.white)),
-                  const SizedBox(height: 2),
-                  g.memberCount < 5
-                      ? Text(groupSizeText(g.memberCount), style: LoclType.meta.copyWith(fontSize: 13, color: Colors.white70))
-                      : Row(children: [
-                          const Icon(Icons.person_rounded, size: 14, color: Colors.white70),
-                          const SizedBox(width: 4),
-                          Text('${g.memberCount}', style: LoclType.meta.copyWith(fontSize: 13, color: Colors.white70)),
-                        ]),
-                ]),
-              ),
-              Material(
-                color: member ? LoclColors.mint : Colors.white,
-                shape: const StadiumBorder(),
-                child: InkWell(
-                  customBorder: const StadiumBorder(),
-                  onTap: member ? null : () => _join(g),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                    child: member
-                        ? const Icon(Icons.check_rounded, size: 18, color: Colors.white)
-                        : Text('Beitreten', style: LoclType.textStrong.copyWith(fontSize: 14, color: const Color(0xFF111111))),
-                  ),
-                ),
-              ),
-            ]),
-          ),
-        ]),
+        ),
+      ]),
+    );
+  }
+
+  /// Gruppe als schlanke Zeile mit "+" (wie in der Community, Belal 17.12.).
+  Widget _groupRow(LoclGroup g) {
+    final store = context.store;
+    final member = store.isMember(g.id);
+    final common = groupInterests(g).where(store.interests.contains).firstOrNull;
+    final meta = [groupSizeText(g.memberCount), if (common != null) 'Ihr mögt beide $common'].join(' · ');
+    return NearGroupRow(
+      group: g,
+      theme: groupTheme(g),
+      meta: meta,
+      join: RoundIconButton(
+        icon: member ? Icons.check_rounded : Icons.add_rounded,
+        label: member ? 'Dabei' : 'Beitreten',
+        background: member ? LoclColors.mint : null,
+        foreground: member ? Colors.white : null,
+        onPressed: member ? null : () => _join(g),
       ),
     );
   }
+
+  Widget _heading(IconData icon, String t) => Row(children: [
+        DaleIcon(icon, size: 18, color: LoclColors.pink),
+        const SizedBox(width: 6),
+        Text(t, style: LoclType.textStrong.copyWith(fontSize: 16)),
+      ]);
 
   @override
   Widget build(BuildContext context) {
@@ -206,15 +237,25 @@ class _StarterScreenState extends State<StarterScreen> {
                 ),
                 const SizedBox(height: 18),
                 const Padding(padding: side, child: _InviteRow()),
+                // Belal 17.12.: zuerst Listen, die zu deinen Lieblingsspots passen.
+                if (_lists.isNotEmpty) ...[
+                  const SizedBox(height: 20),
+                  Padding(padding: side, child: _heading(DaleIcons.foryou, 'Listen für dich')),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 168,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      clipBehavior: Clip.none,
+                      padding: side,
+                      itemCount: _lists.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      itemBuilder: (_, i) => _listCard(_lists[i]),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 20),
-                Padding(
-                  padding: side,
-                  child: Row(children: [
-                    const DaleIcon(DaleIcons.crowd, size: 18, color: LoclColors.pink),
-                    const SizedBox(width: 6),
-                    Text('Diese Woche', style: LoclType.textStrong.copyWith(fontSize: 16)),
-                  ]),
-                ),
+                Padding(padding: side, child: _heading(DaleIcons.crowd, 'Diese Woche')),
                 const SizedBox(height: 10),
                 LoadReveal(
                   loading: _loading,
@@ -245,13 +286,9 @@ class _StarterScreenState extends State<StarterScreen> {
                   child: DetailGrow(
                     show: _groups.isNotEmpty,
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Row(children: [
-                        const DaleIcon(DaleIcons.groups, size: 18, color: LoclColors.pink),
-                        const SizedBox(width: 6),
-                        Text('Gruppen für dich', style: LoclType.textStrong.copyWith(fontSize: 16)),
-                      ]),
+                      _heading(DaleIcons.groups, 'Gruppen für dich'),
                       const SizedBox(height: 10),
-                      for (final g in _groups) Padding(padding: const EdgeInsets.only(bottom: 12), child: _groupCard(g)),
+                      for (final g in _groups) Padding(padding: const EdgeInsets.only(bottom: 8), child: _groupRow(g)),
                     ]),
                   ),
                 ),
