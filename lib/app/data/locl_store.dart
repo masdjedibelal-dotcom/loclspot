@@ -2136,9 +2136,20 @@ class LoclStore extends ChangeNotifier {
     ]).timeout(const Duration(seconds: 12), onTimeout: () => const []);
   }
 
-  Future<TripPlan> planTrip(String prompt, {double km = 2, Set<String> focus = const {}, double? from, double? to}) async {
+  Future<TripPlan> planTrip(
+    String prompt, {
+    double km = 2,
+    Set<String> focus = const {},
+    double? from,
+    double? to,
+    List<String> likes = const [],
+    Map<String, int> fine = const {},
+    String mode = 'Zu Fuß',
+    DateTime? day,
+  }) async {
     await loadTripPool(km);
-    lastTrip = await TripPlanner(this).plan(prompt, km: km, focus: focus, from: from, to: to);
+    lastTrip = await TripPlanner(this)
+        .plan(prompt, km: km, focus: focus, from: from, to: to, likes: likes, fine: fine, mode: mode, day: day);
     notifyListeners();
     return lastTrip!;
   }
