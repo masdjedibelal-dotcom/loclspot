@@ -4,7 +4,7 @@ import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../data/locl_store.dart';
 import '../routes.dart';
-import 'bell_screen.dart' show MyPlans;
+import 'bell_screen.dart' show MyPlans, PlansList;
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/login_options.dart';
@@ -158,8 +158,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             // Eigene und zugesagte Aktivitäten (Belal 13.12.: gehören ins Profil, nicht in die Glocke).
             // "Demnächst": oben zählen nur erlebte Aktivitäten, sonst wirkte
             // "0 Aktivitäten" über einer Liste mit Aktivität falsch (Simulator-Test 14.12.).
-            _heading('Demnächst'),
-            const MyPlans(),
+            // Belal 17.12.: Profil einheitlich, wie bei den Listen ein Abschnitt
+            // mit zwei Chips: selbst gestartet / dabei.
+            _heading('Aktivitäten'),
+            const _ProfilePlans(),
             _heading('War hier', action: store.visited.isEmpty ? null : 'Alle ansehen',
                 onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
             _WhereIWas(store: store),
@@ -283,6 +285,36 @@ class _WhereIWasState extends State<_WhereIWas> {
   }
 }
 
+
+/// Profil-Aktivitäten: "Gestartet" (selbst gestartet) und "Dabei"
+/// (zugesagt, auch Events). Nur kommende, wie bisher bei "Demnächst".
+class _ProfilePlans extends StatefulWidget {
+  const _ProfilePlans();
+  @override
+  State<_ProfilePlans> createState() => _ProfilePlansState();
+}
+
+class _ProfilePlansState extends State<_ProfilePlans> {
+  bool _started = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final plans = PlansList.plansOf(context);
+    final started = plans.where((x) => MyPlans.isStarted(context, x)).length;
+    final joined = plans.length - started;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 12),
+        child: Row(children: [
+          LoclChip(label: started == 0 ? 'Gestartet' : 'Gestartet · $started', height: 36, selected: _started, onTap: () => setState(() => _started = true)),
+          const SizedBox(width: 8),
+          LoclChip(label: joined == 0 ? 'Dabei' : 'Dabei · $joined', height: 36, selected: !_started, onTap: () => setState(() => _started = false)),
+        ]),
+      ),
+      MyPlans(started: _started),
+    ]);
+  }
+}
 
 /// Profil-Listen: "Eigene" (selbst erstellt, mit "Neue Liste") und
 /// "Gespeichert" (Listen anderer, mit Autor auf der Karte).
