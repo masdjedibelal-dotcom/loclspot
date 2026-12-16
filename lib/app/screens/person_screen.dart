@@ -140,7 +140,9 @@ class _PersonScreenState extends State<PersonScreen> {
     final following = store.isFollowing(_p.id);
     final c = _common;
     // Ohne Antwort vom Server (z. B. ältere Datenbank) bleibt das Profil wie bisher offen.
-    final connected = me || (_commonLoaded && c == null) || (c?.connected ?? false);
+    // dale-Team-Profile (is_demo) geben nie ein High Five zurück und sind
+    // deshalb immer offen (Belal 16.12.: Leon war gesperrt).
+    final connected = me || _p.isDemo || (_commonLoaded && c == null) || (c?.connected ?? false);
     final iGave = c?.iGave ?? following;
     final theyGave = c?.theyGave ?? false;
     final stats = store.statsOf(_p.id);
@@ -209,38 +211,39 @@ class _PersonScreenState extends State<PersonScreen> {
               if (!me) for (final i in rest) _Interest(i),
             ]),
           ],
-          // 3) Aktionen: zwei schlanke Knöpfe. Bei Freunden ist "Nachricht" der Hauptknopf.
-          if (!me) ...[
+          // 3) Aktionen. Nicht verbunden: "Zwei Hände" mit Erklärung (Belal 16.12.,
+          // Variante A). Verbunden oder dale-Team: High Five + Nachricht.
+          if (!me && !connected) ...[
+            const SizedBox(height: 14),
+            HighFivePanel(name: _p.firstName, iGave: iGave, theyGave: theyGave, onTap: _highFive),
+          ] else if (!me) ...[
             const SizedBox(height: 14),
             Row(children: [
               Expanded(
                 child: LoclButton(
-                  label: highFiveLabel(iGave: iGave, theyGave: theyGave),
+                  label: highFiveLabel(iGave: iGave, theyGave: !_p.isDemo && theyGave),
                   height: 40,
                   variant: iGave ? LoclButtonVariant.soft : LoclButtonVariant.primary,
                   expand: true,
                   onPressed: _highFive,
                 ),
               ),
-              // Nachrichten erst nach gegenseitigem High Five (gegen Dating-Spam).
-              if (connected) ...[
-                const SizedBox(width: 8),
-                Expanded(
-                  child: LoclButton(
-                    label: 'Nachricht',
-                    height: 40,
-                    variant: LoclButtonVariant.primary,
-                    expand: true,
-                    onPressed: message,
-                  ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: LoclButton(
+                  label: 'Nachricht',
+                  height: 40,
+                  variant: LoclButtonVariant.primary,
+                  expand: true,
+                  onPressed: message,
                 ),
-              ],
+              ),
             ]),
           ],
           // 4) Inhalte als Tabs, erst nach gegenseitigem High Five.
           const SizedBox(height: 18),
           if (!connected)
-            LockedProfileBox(name: _p.displayName.split(' ').first, iGave: iGave)
+            LockedGrid(name: _p.firstName, iGave: iGave)
           else ...[
           Row(children: [
             for (final t in const ['War hier', 'Listen'])

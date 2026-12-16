@@ -1,4 +1,6 @@
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
@@ -137,6 +139,9 @@ String highFiveLabel({required bool iGave, required bool theyGave}) {
 Future<bool> giveHighFive(BuildContext context, LoclPerson p, {bool theyGave = false}) async {
   if (!await ensureSignedIn(context)) return false;
   if (!context.mounted) return false;
+  // Belal 16.12.: beim ersten High Five einmal kurz erklären, wie man sich verbindet.
+  if (!await _explainHighFiveOnce(context, p)) return false;
+  if (!context.mounted) return false;
   try {
     await context.store.highFive(p.id);
     if (context.mounted) {
@@ -153,31 +158,197 @@ Future<bool> giveHighFive(BuildContext context, LoclPerson p, {bool theyGave = f
   }
 }
 
-/// Hinweis im geschlossenen Profil.
-class LockedProfileBox extends StatelessWidget {
-  const LockedProfileBox({super.key, required this.name, required this.iGave});
-  final String name;
-  final bool iGave;
-  @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: LoclColors.line),
-        ),
-        child: Column(children: [
-          Icon(Icons.lock_outline_rounded, color: LoclColors.grey, size: 26),
-          const SizedBox(height: 8),
-          Text(
-            iGave
-                ? 'Momente, War hier und Listen siehst du, sobald $name dir auch ein High Five gibt.'
-                : 'Momente, War hier und Listen siehst du, wenn ihr euch gegenseitig ein High Five gebt.',
-            textAlign: TextAlign.center,
-            style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.grey),
+const highFiveExplainer =
+    'Gebt euch beide ein High Five, dann seid ihr verbunden. Dann seht ihr Momente, War hier und Listen und könnt euch schreiben.';
+
+const _explainedKey = 'high_five_explained';
+
+/// Zeigt beim allerersten High Five ein kurzes Info-Blatt. Liefert false,
+/// wenn die Person abbricht.
+Future<bool> _explainHighFiveOnce(BuildContext context, LoclPerson p) async {
+  SharedPreferences? prefs;
+  try {
+    prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_explainedKey) == true) return true;
+  } catch (_) {
+    return true;
+  }
+  if (!context.mounted) return false;
+  final ok = await showModalBottomSheet<bool>(
+    context: context,
+    showDragHandle: true,
+    builder: (ctx) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 18),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('So verbindet ihr euch', style: LoclType.card.copyWith(fontSize: 20)),
+          const SizedBox(height: 14),
+          for (final (i, t) in const [
+            ('1', 'Du gibst ein 🙌 High Five.'),
+            ('2', 'Gibt die andere Person dir auch eins, seid ihr verbunden.'),
+            ('3', 'Dann seht ihr Momente, War hier und Listen und könnt euch schreiben.'),
+          ])
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Container(
+                  width: 26, height: 26, alignment: Alignment.center,
+                  decoration: BoxDecoration(color: LoclColors.blush, shape: BoxShape.circle),
+                  child: Text(i, style: LoclType.meta.copyWith(color: LoclColors.pink, fontWeight: FontWeight.w800)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(t, style: LoclType.text.copyWith(fontSize: 15))),
+              ]),
+            ),
+          const SizedBox(height: 4),
+          Text('Bis dahin seht ihr nur, was ihr gemeinsam habt.', style: LoclType.meta.copyWith(fontSize: 13)),
+          const SizedBox(height: 16),
+          LoclButton(
+            label: '🙌 High Five an ${p.firstName}',
+            expand: true,
+            onPressed: () => Navigator.pop(ctx, true),
           ),
         ]),
+      ),
+    ),
+  );
+  if (ok == true) {
+    try {
+      await prefs.setBool(_explainedKey, true);
+    } catch (_) {}
+  }
+  return ok == true;
+}
+
+/// Belal 16.12., Variante A "Zwei Hände": beide Hälften des High Fives
+/// nebeneinander, damit klar ist, dass es beide braucht. Darunter der Knopf
+/// und eine Zeile, wie man sich verbindet.
+class HighFivePanel extends StatelessWidget {
+  const HighFivePanel({super.key, required this.name, required this.iGave, required this.theyGave, required this.onTap});
+  final String name;
+  final bool iGave;
+  final bool theyGave;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = iGave
+        ? 'Wartet auf das High Five von $name'
+        : theyGave
+            ? '$name hat dir ein High Five gegeben'
+            : 'Noch nicht verbunden';
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Container(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+        decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(18)),
+        child: Column(children: [
+          Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _Hand(label: 'Du', done: iGave),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 21, 10, 0),
+              child: SizedBox(width: 54, child: Divider(height: 2, thickness: 2, color: iGave && theyGave ? LoclColors.pink : LoclColors.line)),
+            ),
+            _Hand(label: name, done: theyGave),
+          ]),
+          const SizedBox(height: 10),
+          Text(status, textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink, fontWeight: FontWeight.w600)),
+        ]),
+      ),
+      const SizedBox(height: 10),
+      LoclButton(
+        label: highFiveLabel(iGave: iGave, theyGave: theyGave),
+        height: 44,
+        variant: iGave ? LoclButtonVariant.soft : LoclButtonVariant.primary,
+        expand: true,
+        onPressed: onTap,
+      ),
+      const SizedBox(height: 8),
+      Text(highFiveExplainer, textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 12.5)),
+    ]);
+  }
+}
+
+class _Hand extends StatelessWidget {
+  const _Hand({required this.label, required this.done});
+  final String label;
+  final bool done;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: 84,
+        child: Column(children: [
+          Container(
+            width: 44, height: 44, alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: done ? LoclColors.pink : LoclColors.card,
+              shape: BoxShape.circle,
+              border: Border.all(color: done ? LoclColors.pink : LoclColors.line, width: 2),
+            ),
+            child: Opacity(opacity: done ? 1 : 0.35, child: const Text('🙌', style: TextStyle(fontSize: 20))),
+          ),
+          const SizedBox(height: 4),
+          Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: done ? LoclColors.ink : LoclColors.grey)),
+        ]),
       );
+}
+
+/// Geschlossenes Profil (Belal 16.12.): das Raster ist zu sehen, aber
+/// verschwommen und mit Schloss, bis ihr verbunden seid. Zeigt nur Farben
+/// als Platzhalter, keine echten Inhalte.
+class LockedGrid extends StatelessWidget {
+  const LockedGrid({super.key, required this.name, required this.iGave});
+  final String name;
+  final bool iGave;
+  static const _tints = [Color(0xFFE7C9A9), Color(0xFFB9CBD9), Color(0xFFD7B8C6), Color(0xFFC6D8BE), Color(0xFFE2D3A8), Color(0xFFBFB5D9)];
+
+  @override
+  Widget build(BuildContext context) => Column(children: [
+        Row(children: [
+          for (final t in const ['War hier', 'Listen'])
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  border: Border(bottom: BorderSide(color: t == 'War hier' ? LoclColors.ink : LoclColors.line, width: t == 'War hier' ? 2 : 1)),
+                ),
+                alignment: Alignment.center,
+                child: Text(t, style: LoclType.textStrong.copyWith(fontSize: 14, color: t == 'War hier' ? LoclColors.ink : LoclColors.grey)),
+              ),
+            ),
+        ]),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: Stack(children: [
+            ImageFiltered(
+              imageFilter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
+              child: GridView.count(
+                crossAxisCount: 3, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
+                mainAxisSpacing: 4, crossAxisSpacing: 4,
+                children: [
+                  for (final c in _tints)
+                    DecoratedBox(decoration: BoxDecoration(color: LoclColors.soft(c), borderRadius: BorderRadius.circular(8))),
+                ],
+              ),
+            ),
+            Positioned.fill(
+              child: Container(
+                color: LoclColors.white.withValues(alpha: 0.4),
+                padding: const EdgeInsets.symmetric(horizontal: 28),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.lock_outline_rounded, color: LoclColors.ink, size: 28),
+                  const SizedBox(height: 8),
+                  Text(
+                    iGave ? 'Sichtbar, sobald $name dir auch ein High Five gibt' : 'Sichtbar, sobald ihr verbunden seid',
+                    textAlign: TextAlign.center,
+                    style: LoclType.textStrong.copyWith(fontSize: 14),
+                  ),
+                ]),
+              ),
+            ),
+          ]),
+        ),
+      ]);
 }
 
 /// Ein Vorschlag aus "Heute für dich" (People-Seite und Home-Karte).
