@@ -198,6 +198,33 @@ jobs:
         if: ${{ inputs.diagnose }}
         run: |
           set +e
+          # Vor dem Export: steckt der leere Name schon im Archiv, oder
+          # entsteht er erst beim Export (Symbole entfernen)?
+          ARB="$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app/Runner"
+          echo "=== Archiv (vor Export) ==="
+          echo "objc (null): $(xcrun dyld_info -objc "$ARB" 2>&1 | grep -c "(null)")"
+          xcrun dyld_info -objc "$ARB" 2>&1 | grep -B4 -A8 "@interface (null)" | head -40
+          echo "Klassen gesamt: $(xcrun dyld_info -objc "$ARB" 2>&1 | grep -c "@interface")"
+          echo "Name im Binary: $(strings -a "$ARB" | grep -c "GTMOAuth2Compatibility")"
+          strings -a "$ARB" | grep "GTMOAuth2Compatibility" | sort | uniq -c | head
+          nm "$ARB" 2>/dev/null | grep -i "GTMOAuth2Compatibility" | head -12
+          xcrun dyld_info -objc "$ARB" 2>&1 | grep -E "@interface (GTM|_TtC10GTMAppAuth)" | head -12
+          echo "=== Export ohne Symbol-Entfernung ==="
+          sed -e 's#<string>upload</string>#<string>export</string>#' \
+              -e 's#<key>uploadSymbols</key>#<key>stripSwiftSymbols</key><false/><key>uploadSymbols</key>#' \
+              ios/ExportOptions.plist > "$RUNNER_TEMP/ExportNoStrip.plist"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportNoStrip.plist" \
+            -exportPath "$RUNNER_TEMP/nostrip" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/asc/AuthKey.p8" \
+            -authenticationKeyID "$ASC_KEY_ID" \
+            -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -3
+          mkdir -p "$RUNNER_TEMP/y" && (cd "$RUNNER_TEMP/y" && unzip -q "$RUNNER_TEMP"/nostrip/*.ipa)
+          NSB=$(ls "$RUNNER_TEMP"/y/Payload/*.app/Runner)
+          echo "objc (null) ohne Symbol-Entfernung: $(xcrun dyld_info -objc "$NSB" 2>&1 | grep -c "(null)")"
+          echo "=== Export wie beim Hochladen ==="
           sed 's#<string>upload</string>#<string>export</string>#' ios/ExportOptions.plist > "$RUNNER_TEMP/ExportLocal.plist"
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
