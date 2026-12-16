@@ -83,7 +83,7 @@ class Tour {
   // Belal 15.12.: Home ist die Karte mit Blatt. Die Tour zeigt die zwei
   // Aktionen (Lust-Feld oben, Karte mit "Wer kommt mit?" unten), dann den
   // Kamera-Knopf, Entdecken und Community.
-  static const _lust = TourStep('plan', 'Worauf hast du Lust?', 'Keine Idee? Tipp hier, und dale schlägt dir was für heute vor.', preview: 'none');
+  static const _lust = TourStep('plan', 'Tag planen', 'Keine Idee? Tipp hier, und dale schlägt dir was für heute vor.', preview: 'none');
   static const _today = TourStep('today', 'Heute in deiner Nähe', 'Jeder Pin auf der Karte hat hier seine Karte. Zieh das Blatt hoch für alle und tipp „Wer kommt mit?“.', preview: 'none');
   static const _camera = TourStep('tabs', 'Zeig, was los ist', 'Ein Foto von da, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.', preview: 'post', slot: 2, slots: 5);
 

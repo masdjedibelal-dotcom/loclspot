@@ -156,15 +156,19 @@ class BackButtonRound extends StatelessWidget {
 
 /// Weißer Kasten mit weichem Schatten.
 class SoftCard extends StatelessWidget {
-  SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), Color? color, this.onTap, this.radius = 22})
+  SoftCard({super.key, required this.child, this.padding = const EdgeInsets.all(14), Color? color, this.onTap, this.onLongPress, this.radius = 22})
       : color = color ?? LoclColors.card; // Belal 14.12.: im Dunkeln erhöhtes Grau statt Schwarz
   final Widget child;
   final EdgeInsets padding;
   final Color color;
   final VoidCallback? onTap;
+  /// Lang drücken (z. B. "Nicht mein Ding", Personalisierung 16.12.).
+  final VoidCallback? onLongPress;
   final double radius;
   @override
-  Widget build(BuildContext context) => Pressable(
+  Widget build(BuildContext context) => onLongPress == null ? _card() : GestureDetector(onLongPress: onLongPress, child: _card());
+
+  Widget _card() => Pressable(
         onTap: onTap,
         scale: 0.975,
         child: Container(

@@ -5,6 +5,7 @@ import '../data/locl_store.dart' show distanceKm;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../data/quiet_picks.dart';
+import '../data/scoring.dart';
 import '../data/start_areas.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
@@ -194,7 +195,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// EINE Regel für Feed und Karte: welche Spots überhaupt in Frage kommen
   /// (Filter, Name bekannt, keine Ketten/Fast Food, keine Kinos ohne Grund).
   /// Der Feed nimmt davon die in Reichweite, die Karte die im Ausschnitt.
-  List<LoclSpot> _pool(LiveNow live) => context.store.located.where((s) => s.hasName && (live.showsUp(s) || !s.isVenue) && _spotOk(s, live)).toList();
+  List<LoclSpot> _pool(LiveNow live) {
+    final store = context.store;
+    // "Nicht mein Ding" (Personalisierung 16.12.) kommt nirgends mehr.
+    return store.located.where((s) => s.hasName && !store.isDismissed(s.id) && (live.showsUp(s) || !s.isVenue) && _spotOk(s, live)).toList();
+  }
 
   /// Größere Reichweite (Auto): Spots bis dorthin aus der Datenbank holen und
   /// für die nächsten Kandidaten Name/Bewertung laden.
@@ -219,7 +224,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (quiet) {
       // Belal 15.12. abends: im Karussell standen spätabends nur 2 Orte.
       // Jetzt immer 5-7: erst nah, dann weiter weg auffüllen.
-      final list = _fillTo(_quietTop10(skip, _reach), skip, 7);
+      final list = _personal(_fillTo(_quietTop10(skip, _reach), skip, 7));
       return (list, null, {for (final s in list) s.id});
     }
     final pool = _pool(live).where((s) => !skip.contains(s.id)).toList();
@@ -260,7 +265,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         list = more;
       }
     }
-    return (list.take(12).toList(), note, best);
+    return (_personal(list.take(12).toList()), note, best);
+  }
+
+  /// Personalisierung (16.12.): höchstens 2 gleiche Unterarten
+  /// hintereinander, und einer der ersten 5 Plätze ist "Mal was Neues"
+  /// (guter Ort außerhalb deines Geschmacks), sobald das Profil trägt.
+  List<LoclSpot> _personal(List<LoclSpot> list) {
+    final store = context.store;
+    final taste = store.taste;
+    store.tasteNovel = {};
+    if (taste.isEmpty) return list;
+    var out = diversify(list, (s) => tasteSub(s.info?.type, s.info?.typeLabel));
+    if (taste.signals >= 5 && out.length >= 5 && !out.take(5).any((s) => taste.fitSpot(s) < 1.5)) {
+      final i = out.indexWhere((s) => taste.fitSpot(s) < 1.5 && !taste.knows(s), 5);
+      if (i > 0) {
+        final n = out.removeAt(i);
+        out = [...out]..insert(4, n);
+        store.tasteNovel = {n.id};
+      }
+    }
+    return out;
   }
 
   /// Füllt [list] mit den besten offenen Orten auf [n] auf, Umkreis wächst
@@ -291,7 +316,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final l = store.cityList(cat, n: 12, maxKm: cat == 'outdoor' ? (km < 5 ? 5 : km) : km, walk: true);
       for (var i = 0; i < l.length; i++) {
         if (skip.contains(l[i].id)) continue;
-        rank.putIfAbsent(l[i].id, () => (12 - i).toDouble());
+        if (store.isDismissed(l[i].id)) continue;
+        rank.putIfAbsent(l[i].id, () => (12 - i).toDouble() + store.taste.fitSpot(l[i]) * TasteWeights.homeQuiet);
         pool.add(l[i]);
       }
     }
@@ -621,32 +647,39 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final store = context.store;
     final now = store.now;
     var list = <TodayEntry>[];
-    if (_mood != null && _moodCats != null) {
-      // Belal 15.12. (Build 86): mit Filter immer mindestens 8 Orte, dieselbe
-      // Rangfolge wie die Top Spots in Entdecken. Der Umkreis wächst, bis
-      // genug da sind (um die Kartenmitte, wenn du die Karte verschoben hast).
+    if (_mood == LustBar.events) {
+      // Belal 16.12.: "Events" als eigener Filter: die besten Events von
+      // heute (gibt es kaum welche, der Woche), höchstens 10.
+      list = [
+        for (final e in _quietEvents().$1)
+          if (store.spot(e.spotId) case final sp? when sp.hasName) TodayEntry.event(e, sp)
+      ].take(10).toList();
+    } else if (_mood != null && _moodCats != null) {
+      // Belal 16.12.: ein Filter zeigt die Top Spots der Kategorie, in der
+      // Reihenfolge der Top Spots (mit deinem Geschmack gewichtet), 10 Stück.
+      // Der Umkreis wächst, bis genug da sind (um die Kartenmitte, wenn du
+      // die Karte verschoben hast).
       final (la, ln) = _explored && _area != null ? _area! : (store.lat, store.lng);
-      final events = [
-        for (final e in _quietEvents().$1.take(10))
-          if (eventInRange(e, 'Heute', now))
-            if (store.spot(e.spotId) case final sp? when sp.hasName && _moodOk(sp)) (e, sp)
-      ];
-      final spots = [for (final c in _moodCats!) ...store.bestNear(c, la, ln, n: 10)];
-      list = todayEntries(meetups: acts, events: events, spots: spots, spotOf: store.spot);
+      final seen = <String>{};
+      list = [
+        for (final c in _moodCats!)
+          for (final s in store.bestNear(c, la, ln, n: 10))
+            if (seen.add(s.id)) TodayEntry.spot(s)
+      ].take(10).toList();
     } else if (_explored && (_shown?.isNotEmpty ?? false)) {
       list = [
-        for (final id in _shown!.take(8))
+        for (final id in _shown!.take(10))
           if (store.spot(id) case final s? when s.hasName) _entryFor(s)
       ];
       // Belal 15.12.: Nach dem Verschieben standen nur 2-3 Orte im Blatt, weil
       // nur die Pins mit Foto im freien Kartenstück zählten. Jetzt füllen die
       // besten offenen Orte rund um die Kartenmitte auf 8 auf.
-      if (list.length < 8 && _area != null) {
+      if (list.length < 10 && _area != null) {
         final (la, ln) = _area!;
         final have = {for (final e in list) if (e.spot != null) e.spot!.id};
         final near = _pool(live).where((s) => s.lat != null && distanceKm(la, ln, s.lat!, s.lng!) <= 1.2);
-        final extra = quietTopSpots(near, now, skip: have, max: 8 - list.length, weather: store.weather, allowLook: true,
-            base: (s) => destinationScore(s) + (s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0));
+        final extra = quietTopSpots(near, now, skip: have, max: 10 - list.length, weather: store.weather, allowLook: true,
+            base: (s) => destinationScore(s) + (s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0) + store.taste.fitSpot(s) * TasteWeights.homeQuiet);
         list = [...list, for (final s in extra) _entryFor(s)];
       }
     } else {
@@ -661,7 +694,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // wenig Leben): der Moment ist nur noch hier und im Pin zu sehen.
       final withMoment = _pool(live).where((s) => live.momentsToday(s.id) > 0 && (s.distanceKm ?? 99) <= 3).toList()
         ..sort((a, b) => live.rank(b).compareTo(live.rank(a)));
-      list = todayEntries(meetups: acts, events: events, spots: [...withMoment.take(3), ...places], spotOf: store.spot);
+      // Belal 16.12.: ohne Filter die aktuellen Top 10.
+      list = todayEntries(meetups: acts, events: events, spots: [...withMoment.take(3), ...places], spotOf: store.spot, max: 10);
     }
     // Belal 15.12. abends: Reihenfolge bleibt fest, damit man im zugeklappten
     // Blatt seitlich Ort für Ort weiterwischen kann. Nur ein ausgewählter Pin,
@@ -961,7 +995,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 child: Text('Heute in ${district ?? 'deiner Nähe'}',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 19, height: 1.25)),
               ),
-              if (entries.length > 1) Text('Alle ${entries.length}', style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
+              // Belal 16.12.: "Events" führt zu allen Events, sonst steht hier,
+              // dass es die aktuellen Top-Orte sind.
+              if (_mood == LustBar.events)
+                AllLink(label: 'Alle Events', onPressed: () => LoclRoutes.events(context))
+              else if (entries.length > 1)
+                Text('Top ${entries.length}', style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700)),
             ]),
           ]),
         ),
@@ -986,6 +1025,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Padding(
                     padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
                     child: SkeletonBox(width: double.infinity, height: TodayCard.height(context), radius: 20))
+              else if (entries.isEmpty && _mood == LustBar.events)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                  child: EmptyCard(
+                      title: 'Heute keine Events in deiner Nähe.',
+                      action: 'Alle Events',
+                      onAction: () => LoclRoutes.events(context)),
+                )
               else if (entries.isEmpty && _mood != null)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
@@ -1026,7 +1073,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
                   child: Center(
-                    child: AllLink(label: 'Mehr in Entdecken', onPressed: () => ShellScreen.goTo(context, ShellTab.discover)),
+                    child: _mood == LustBar.events
+                        ? AllLink(label: 'Alle Events', onPressed: () => LoclRoutes.events(context))
+                        : AllLink(label: 'Mehr in Entdecken', onPressed: () => ShellScreen.goTo(context, ShellTab.discover)),
                   ),
                 ),
               // Quellen (OSM, Fotos) stehen in Einstellungen > Quellen &

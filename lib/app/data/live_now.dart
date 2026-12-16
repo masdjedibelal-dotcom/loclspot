@@ -2,6 +2,7 @@ import '../widgets/spot_map.dart';
 import 'locl_store.dart';
 import 'interests.dart';
 import 'models.dart';
+import 'scoring.dart';
 import 'start_areas.dart';
 
 /// "6 Min. zu Fuß" (bis 2 km), sonst "3,4 km".
@@ -312,7 +313,8 @@ class LiveNow {
       busy: e.going ~/ 3 + e.interested ~/ 5,
       km: s?.distanceKm,
       freshMinutes: soon,
-      personal: s == null ? 0 : store.interestScore(spotInterests(s)),
+      personal: s == null || !store.taste.isEmpty ? 0 : store.interestScore(spotInterests(s)),
+      fit: store.taste.fitEvent(e, s) * TasteWeights.events,
     );
   }
 
@@ -348,7 +350,10 @@ class LiveNow {
       busy: present(s.id) * 2 + momentsToday(s.id),
       km: s.distanceKm,
       freshMinutes: freshMin,
-      personal: (store.isSaved(s.id) ? 1 : 0) + (store.interestScore(spotInterests(s)) > 0 ? 2 : 0),
+      personal: (store.isSaved(s.id) ? 1 : 0) + (store.taste.isEmpty && store.interestScore(spotInterests(s)) > 0 ? 2 : 0),
+      // Personalisierung (16.12.): "Passt zu dir" etwa so stark wie Qualität.
+      // Bekannte Orte (war ich schon) als Empfehlung etwas weniger.
+      fit: store.taste.fitSpot(s) * TasteWeights.home * (store.taste.knows(s) ? 0.6 : 1),
       unseen: unseen > 0,
       base: store.daleScore(s),
       quality: quality(s),
@@ -378,7 +383,9 @@ class LiveNow {
         (inGroup ? 24 : 0) +
         soon * 12 +
         (scarce ? 6 : 0) +
-        store.interestScore(meetupInterests(m)).clamp(0, 3) * 3.0 +
+        (store.taste.isEmpty
+            ? store.interestScore(meetupInterests(m)).clamp(0, 3) * 3.0
+            : store.taste.fitMeetup(m, m.spotId == null ? null : store.spot(m.spotId!)) * TasteWeights.meetups) +
         m.joiners.length.clamp(0, 6) * 0.8 -
         d * 1.2;
   }
@@ -429,13 +436,17 @@ class LiveNow {
             moments: momentsToday(s.id),
             joins: _meetups(s.id).fold(0, (n, m) => n + m.joiners.length),
             // Belal 14.12.: "Beliebt" nur als kleine Pille, nie an einer Foto-Kachel.
-            line: pinLine(s) ?? (_tip(s) && photo[s.id] == null ? 'Beliebt' : null),
-            tip: !showsUp(s) && _tip(s),
+            // Personalisierung (16.12.): "Will ich hin" steht am Pin und bekommt
+            // auch ohne Leben eine Kachel.
+            line: pinLine(s) ?? (_want(s) ? 'Will ich hin' : _tip(s) && photo[s.id] == null ? 'Beliebt' : null),
+            tip: !showsUp(s) && (_tip(s) || _want(s)),
           ),
       };
 
   /// Richtig gute Orte (viele Bewertungen, hohe Bewertung): auch ohne
   /// Aktivität eine Kachel auf der Karte. Sterne werden nie gezeigt.
+  bool _want(LoclSpot s) => !store.taste.off && store.taste.want.contains(s.id);
+
   bool _tip(LoclSpot s) => s.isTop || ((s.info?.ratingCount ?? 0) >= 300 && (s.info?.rating ?? 0) >= 4.5 && !s.isVenue);
 
   /// Kurze Zeile am Pin (Umbau 13.12.): Aktivität bald > Event heute >
@@ -481,11 +492,12 @@ class Ranking {
     bool unseen = false,
     double base = 0,
     double quality = 0,
+    double fit = 0,
   }) {
     // Entfernung zählt wenig: alles in der gewählten Erreichbarkeit ist
     // "erreichbar", die Qualität entscheidet (Belal 13.12.).
     final d = (km ?? 5).clamp(0, 30).toDouble();
     final fresh = freshMinutes == null ? 0.0 : (1 - (freshMinutes.clamp(0, 240) / 240)) * 3;
-    return friends * 40.0 + acts.clamp(0, 3) * 14.0 + (event ? 10.0 : 0) + (busy.clamp(0, 12)) * 4.0 + quality * 2.5 - d * 0.4 + fresh + personal * 1.5 + (unseen ? 2 : 0) + base * 0.3;
+    return friends * 40.0 + acts.clamp(0, 3) * 14.0 + (event ? 10.0 : 0) + (busy.clamp(0, 12)) * 4.0 + quality * 2.5 - d * 0.4 + fresh + personal * 1.5 + (unseen ? 2 : 0) + base * 0.3 + fit;
   }
 }

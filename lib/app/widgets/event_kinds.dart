@@ -45,9 +45,11 @@ class EventKind {
 
   /// Art eines Events. Titel schlägt die grobe Quell-Kategorie, weil
   /// destination.one z. B. Tollwood oder Eisbahnen als "Markt" liefert.
-  static EventKind of(LoclEvent e) {
-    final t = e.title;
-    final c = e.category ?? '';
+  static EventKind of(LoclEvent e) => ofTitle(e.title, e.category, month: e.start.month);
+
+  /// Wie [of], nur aus Titel und Quell-Kategorie (für das Geschmacksprofil).
+  static EventKind ofTitle(String t, String? category, {int? month}) {
+    final c = category ?? '';
     // Dult ist Markt mit Fahrgeschäften, bleibt "Markt & Dult".
     if (t.toLowerCase().contains('dult')) return markt;
     if (_festival.hasMatch(t) || (t.toLowerCase().contains('tollwood') && c != 'konzert' && c != 'party')) return festival;
@@ -65,7 +67,7 @@ class EventKind {
       'comedy' => comedy,
       'fest' => fest,
       // Märkte im Winter sind fast immer Weihnachtsmärkte.
-      'markt' => (e.start.month == 12 || e.start.month == 11) ? weihnachten : markt,
+      'markt' => (month == 12 || month == 11) ? weihnachten : markt,
       _ => sonst,
     };
   }

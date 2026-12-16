@@ -49,7 +49,7 @@ async function apnsJwt(): Promise<string | null> {
 const CATEGORY: Record<string, string> = {
   dm: "messages", dm_request: "messages", meetup_msg: "messages",
   meetup_join: "activity", meetup_reminder: "activity", meetup_after: "activity", weekend: "activity",
-  follow: "follows", nearby: "nearby", activity_nearby: "nearby",
+  follow: "follows", nearby: "nearby", activity_nearby: "nearby", want_nearby: "nearby",
   gesuch_request: "activity", gesuch_accepted: "activity",
   list_update: "lists",
 };
@@ -215,9 +215,11 @@ async function cron() {
       const host = await person(m.host_id);
       if (!host || host.is_demo) continue;
       let lat = m.area_lat as number | null, lng = m.area_lng as number | null;
+      let cat: string | null = null;
       if (m.spot_id) {
-        const { data: sp } = await db.from("spots").select("lat, lng").eq("id", m.spot_id).maybeSingle();
+        const { data: sp } = await db.from("spots").select("lat, lng, category").eq("id", m.spot_id).maybeSingle();
         if (sp?.lat) { lat = sp.lat; lng = sp.lng; }
+        cat = (sp?.category as string | null) ?? null;
       }
       if (lat == null || lng == null) continue;
       const { count: going } = await db.from("meetup_joins").select("user_id", { count: "exact", head: true })
@@ -232,7 +234,9 @@ async function cron() {
         if (km(d.last_lat, d.last_lng, lat, lng) > 2) continue;
         const { data: prof } = await db.from("profiles").select("interests").eq("id", u).maybeSingle();
         const ints = ((prof?.interests ?? []) as string[]).map((x) => x.toLowerCase());
-        if (!ints.some((i) => i.length > 2 && act.includes(i))) continue;
+        // Personalisierung (16.12.): passt auch, wenn die Art des Ortes zu
+        // deinem Geschmack gehört (taste_profile, nur wenn eingeschaltet).
+        if (!ints.some((i) => i.length > 2 && act.includes(i)) && !(await tasteLikes(u, cat))) continue;
         if (await recently(u, "activity_nearby", 24 * 60)) continue;
         if (await blocked(u, m.host_id)) continue;
         done.add(u);
@@ -244,6 +248,52 @@ async function cron() {
         }, m.id);
       }
     }
+  }
+}
+
+// Personalisierung (16.12.): mag die Person diese Kategorie deutlich?
+// Fehlt die Tabelle oder ist der Schalter aus: nein.
+async function tasteLikes(userId: string, cat: string | null) {
+  if (!cat) return false;
+  try {
+    const { data: st } = await db.from("user_settings").select("personalize").eq("user_id", userId).maybeSingle();
+    if (st && st.personalize === false) return false;
+    const { data } = await db.from("taste_profile").select("cats").eq("user_id", userId).maybeSingle();
+    return Number((data?.cats as Record<string, number> | null)?.[cat] ?? 0) >= 6;
+  } catch (_) {
+    return false;
+  }
+}
+
+// 6) "Will ich hin" in der Nähe (Personalisierung 16.12.): wer gerade
+//    höchstens 500 m von einem Ort auf seiner Will-ich-hin-Liste ist, bekommt
+//    einen Hinweis. Höchstens einmal pro Woche, 10 bis 21 Uhr.
+async function wantNearby(now: number) {
+  const hr = Number(berlin(new Date(now), { hour: "2-digit", hour12: false }));
+  if (hr < 10 || hr > 21) return;
+  const since = new Date(now - 20 * 60 * 1000).toISOString();
+  const { data: devs } = await db.from("push_devices").select("user_id, last_lat, last_lng")
+    .gte("seen_at", since).not("last_lat", "is", null);
+  const done = new Set<string>();
+  for (const d of devs ?? []) {
+    const u = d.user_id as string;
+    if (done.has(u)) continue;
+    done.add(u);
+    const { data: st } = await db.from("user_settings").select("personalize").eq("user_id", u).maybeSingle();
+    if (st && st.personalize === false) continue;
+    const { data: want } = await db.from("fav_spots").select("spot_id, spots(name, lat, lng)").eq("user_id", u).eq("kind", "want").limit(80);
+    const near = (want ?? []).map((w: any) => ({ id: w.spot_id as string, s: w.spots }))
+      .filter((w) => w.s?.lat != null && w.s?.name && km(d.last_lat, d.last_lng, w.s.lat, w.s.lng) <= 0.5)
+      .sort((a, b) => km(d.last_lat, d.last_lng, a.s.lat, a.s.lng) - km(d.last_lat, d.last_lng, b.s.lat, b.s.lng));
+    if (!near.length) continue;
+    if (await recently(u, "want_nearby", 7 * 24 * 60)) continue;
+    const w = near[0];
+    const mins = Math.max(1, Math.round(km(d.last_lat, d.last_lng, w.s.lat, w.s.lng) * 12));
+    await sendTo(u, "want_nearby", {
+      title: `${w.s.name} ist ${mins} Min. von dir`,
+      body: "Steht auf deiner Will-ich-hin-Liste. Heute hin?",
+      data: { type: "spot", id: w.id },
+    }, w.id);
   }
 }
 
@@ -447,6 +497,11 @@ Deno.serve(async (req) => {
         await listUpdates(Date.now());
       } catch (e) {
         console.error("push-dispatch listUpdates", e);
+      }
+      try {
+        await wantNearby(Date.now());
+      } catch (e) {
+        console.error("push-dispatch wantNearby", e);
       }
       return Response.json({ ok: true });
     }

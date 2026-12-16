@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../data/quiet_picks.dart' show openMinutesLeft;
 import '../routes.dart';
 import 'common.dart';
+import 'taste_parts.dart';
 import 'home_parts.dart';
 import 'meetup_card.dart';
 import 'spot_map.dart' show categoryIcon;
@@ -27,13 +28,18 @@ class LustBar extends StatelessWidget {
   final String? mood;
 
   /// Belal 15.12. abends: Stimmungen filtern direkt Karte und Blatt (zweiter
-  /// Tipp hebt auf). Nur "Tag planen" öffnet die Planung. Ohne Rückruf
+  /// Tipp hebt auf). Nur das Feld "Tag planen" öffnet die Planung. Ohne Rückruf
   /// öffnen die Stimmungen wie früher die Planung.
   final ValueChanged<String?>? onMood;
 
   /// Belal 15.12. (Build 86): dieselben Filter wie die Top Spots in
   /// Entdecken (systemLists), je genau eine Kategorie.
+  /// Belal 16.12.: "Events" ist ein eigener Filter (Events von heute, sonst
+  /// der Woche), ohne Ort-Kategorie.
+  static const events = 'Events';
+
   static const moods = [
+    (events, 'Plan mir einen Abend mit einem guten Event'),
     ('Kaffee', 'Plan mir einen Tag mit gutem Kaffee'),
     ('Essen', 'Plan mir einen Abend mit gutem Essen'),
     ('Drinks', 'Plan mir einen Abend mit Drinks in einer guten Bar'),
@@ -99,7 +105,7 @@ class LustBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14),
         child: Semantics(
           button: true,
-          label: 'Worauf hast du Lust? dale schlägt dir was vor.',
+          label: 'Tag planen. dale schlägt dir was vor.',
           excludeSemantics: true,
           child: Pressable(
             onTap: () => LoclRoutes.trip(context),
@@ -111,7 +117,7 @@ class LustBar extends StatelessWidget {
                 const Icon(Icons.auto_awesome_rounded, size: 21, color: LoclColors.pink),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text('Worauf hast du Lust?',
+                  child: Text('Tag planen',
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 17, color: ink.withValues(alpha: 0.62))),
                 ),
               ]),
@@ -123,7 +129,8 @@ class LustBar extends StatelessWidget {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.fromLTRB(14, 8, 6, 10),
         child: Row(children: [
-          _chip(context, 'Tag planen', strong: true),
+          // Belal 16.12.: kein eigener "Tag planen"-Chip mehr, das Feld oben
+          // heißt jetzt so.
           for (final (label, prompt) in moods) _chip(context, label, prompt: prompt),
         ]),
       ),
@@ -196,7 +203,9 @@ List<TodayEntry> todayEntries({
     return ('Event · ${e.isMultiDay || e.timeUnknown ? e.badgeOn(now) : whenText(e.start, now)}', e.title);
   }
   final sp = entry.spot!;
-  return ('Top Spot · ${sp.categoryLabel}', sp.name);
+  // Personalisierung (16.12.): der stärkste Grund statt "Top Spot", z. B.
+  // "Weil du Italienisch magst", "Will ich hin", "Mal was Neues".
+  return (spotReason(context, sp) ?? 'Top Spot · ${sp.categoryLabel}', sp.name);
 }
 
 /// Karte der Heute-Liste: Bild links, Art, Name, eine Infozeile, EIN Knopf.
@@ -281,7 +290,10 @@ class TodayCard extends StatelessWidget {
       final sp = s!;
       final (bg, fg) = placeColors(sp.category);
       tint = bg;
-      accent = fg;
+      // Personalisierung (16.12.): der stärkste Grund statt "Top Spot",
+      // z. B. "Weil du Italienisch magst", "Will ich hin" (lila), "Mal was Neues".
+      final why = spotReason(context, sp);
+      accent = reasonColor(why) ?? fg;
       icon = categoryIcon(sp.category);
       final label = todayLabel(context, entry);
       kind = label.$1;
@@ -334,6 +346,7 @@ class TodayCard extends StatelessWidget {
             onSelect?.call();
             onTap();
           },
+          onLongPress: s == null || m != null ? null : () => showSpotTasteSheet(context, s),
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
             if (onPicture == null)
               picture
@@ -386,7 +399,7 @@ class _TodayButton extends StatelessWidget {
 }
 
 
-/// Kleines "Worauf hast du Lust?"-Feld für die Logo-Zeile im Home (Belal
+/// Kleines "Tag planen"-Feld (Belal 16.12., vorher "Worauf hast du Lust?") für die Logo-Zeile im Home (Belal
 /// 15.12.: mehr Platz für die Karte). Öffnet die Planung wie das große Feld.
 class LustField extends StatelessWidget {
   const LustField({super.key});
@@ -394,7 +407,7 @@ class LustField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
-        label: 'Worauf hast du Lust? dale schlägt dir was vor.',
+        label: 'Tag planen. dale schlägt dir was vor.',
         excludeSemantics: true,
         child: Pressable(
           onTap: () => LoclRoutes.trip(context),
@@ -406,7 +419,7 @@ class LustField extends StatelessWidget {
               const Icon(Icons.auto_awesome_rounded, size: 18, color: LoclColors.pink),
               const SizedBox(width: 7),
               Expanded(
-                child: Text('Worauf hast du Lust?',
+                child: Text('Tag planen',
                     maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14.5, color: LoclColors.ink.withValues(alpha: 0.62))),
               ),
             ]),
