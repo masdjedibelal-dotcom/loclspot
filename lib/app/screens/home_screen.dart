@@ -61,6 +61,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// Spots, die gerade als Pin auf der Karte stehen (Reihenfolge der Karte).
   List<String>? _shown;
 
+  /// Reihenfolge des Blatts in der zuletzt gesuchten Gegend (bleibt fest).
+  List<String> _areaOrder = const [];
+
   /// Umkreis des Jetzt-Feeds (km), änderbar im Abschnittskopf.
   final double _radius = feedRadiusKm;
 
@@ -482,13 +485,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         // dieses Ausschnitts, Auswahl zurück auf den ersten.
         final reset = _newArea;
         _newArea = false;
+        // Belal 16.12. nachts (Video 23:26): Nach "In diesem Bereich suchen"
+        // sprang das Karussell beim Wischen zurück. Jede Auswahl legt die
+        // Pins neu (ausgewählter Ort zuerst), das meldete hier eine "neue"
+        // Reihenfolge, das Blatt sortierte sich um und das Karussell sprang
+        // auf die neue Stelle der Auswahl. Jetzt stellt nur die Suche selbst
+        // das Blatt um; danach bleibt die Liste fest, bis du wieder suchst.
+        if (!reset) return;
         final ids = v.map((s) => s.id).take(8).toList();
-        if (!reset && _shown?.join(',') == ids.join(',')) return;
-        final lostFocus = _explored && _focus != null && !ids.contains(_focus);
         setState(() {
           _shown = ids;
-          if (reset) _explored = true;
-          if (reset || lostFocus) _focus = null;
+          _areaOrder = const [];
+          _explored = true;
+          _focus = null;
         });
       },
     );
@@ -649,6 +658,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             base: (s) => destinationScore(s) + (s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0));
         list = [...list, for (final s in extra) _entryFor(s)];
       }
+      // Feste Reihenfolge in der gesuchten Gegend: was schon im Blatt stand,
+      // bleibt an seiner Stelle, Neues (z. B. sobald Namen geladen sind)
+      // kommt hinten dazu. Sonst rutscht die Karte unter dem Finger weg.
+      final ids = [for (final e in list) e.spot!.id];
+      final order = [for (final id in _areaOrder) if (ids.contains(id)) id, for (final id in ids) if (!_areaOrder.contains(id)) id];
+      _areaOrder = order;
+      list.sort((a, b) => order.indexOf(a.spot!.id).compareTo(order.indexOf(b.spot!.id)));
     } else {
       final (qEvents, _) = _quietEvents();
       final events = [
