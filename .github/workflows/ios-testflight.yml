@@ -22,7 +22,8 @@ concurrency:
 
 jobs:
   testflight:
-    runs-on: macos-26
+    # Diagnose braucht kein neues Xcode und nimmt den besser verfügbaren Runner.
+    runs-on: ${{ inputs.diagnose && 'macos-15' || 'macos-26' }}
     timeout-minutes: 60
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
