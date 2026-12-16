@@ -130,6 +130,11 @@ abstract class LoclApi {
   Future<void> setPersonalize(bool on) async {}
   /// Profil zurücksetzen (RPC reset_taste).
   Future<void> resetTaste() async {}
+  /// Kennzahlen (Belal 16.12.): je Ort bzw. Event, wie viele Personen es
+  /// gespeichert und empfohlen haben. Schlüssel 'spot:<id>' / 'event:<id>'.
+  Future<Map<String, (int, int)>> itemStats() async => {};
+  /// Über das Teilen-Blatt geteilt (zählt als "empfohlen").
+  Future<void> logShare(String kind, String id) async {}
   /// Auswahl fürs Onboarding (Lieblingsspots nach feinen Arten), nach Bekanntheit sortiert.
   Future<List<LoclSpot>> tasteSpotPool(Set<String> kinds) async => [];
   /// Geschmack (abgewählte Event-Arten, Küchen, Interessen aus Lieblingsspots)
@@ -1241,6 +1246,28 @@ class SupabaseLoclApi implements LoclApi {
       debugPrint('my_taste: $e');
       return null;
     }
+  }
+
+  @override
+  Future<Map<String, (int, int)>> itemStats() async {
+    try {
+      final rows = await _db.from('item_stats').select('kind, ref, saves, recs').or('saves.gte.2,recs.gte.2').limit(10000);
+      return {
+        for (final r in rows) '${r['kind']}:${r['ref']}': ((r['saves'] as num?)?.toInt() ?? 0, (r['recs'] as num?)?.toInt() ?? 0),
+      };
+    } catch (e) {
+      // Datenbank noch ohne Migration item_stats: ohne Zahlen weiter.
+      debugPrint('item_stats: $e');
+      return {};
+    }
+  }
+
+  @override
+  Future<void> logShare(String kind, String id) async {
+    if (userId == null) return;
+    try {
+      await _db.from('share_log').insert({'kind': kind, 'ref': id});
+    } catch (_) {}
   }
 
   @override

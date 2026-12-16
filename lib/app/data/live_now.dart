@@ -314,7 +314,8 @@ class LiveNow {
       km: s?.distanceKm,
       freshMinutes: soon,
       personal: s == null || !store.taste.isEmpty ? 0 : store.interestScore(spotInterests(s)),
-      fit: store.taste.fitEvent(e, s) * TasteWeights.events,
+      // Belal 16.12.: oft gespeichert / empfohlen zählt mit.
+      fit: store.taste.fitEvent(e, s) * TasteWeights.events + store.socialScore('event', e.id),
     );
   }
 
@@ -353,7 +354,7 @@ class LiveNow {
       personal: (store.isSaved(s.id) ? 1 : 0) + (store.taste.isEmpty && store.interestScore(spotInterests(s)) > 0 ? 2 : 0),
       // Personalisierung (16.12.): "Passt zu dir" etwa so stark wie Qualität.
       // Bekannte Orte (war ich schon) als Empfehlung etwas weniger.
-      fit: store.taste.fitSpot(s) * TasteWeights.home * (store.taste.knows(s) ? 0.6 : 1),
+      fit: store.taste.fitSpot(s) * TasteWeights.home * (store.taste.knows(s) ? 0.6 : 1) + store.socialScore('spot', s.id),
       unseen: unseen > 0,
       base: store.daleScore(s),
       quality: quality(s),

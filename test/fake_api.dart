@@ -304,6 +304,13 @@ class FakeLoclApi implements LoclApi {
     tasteProfile = null;
     dismissed.clear();
   }
+  /// Kennzahlen (gespeichert, empfohlen) je 'spot:<id>' / 'event:<id>'.
+  Map<String, (int, int)> stats = {};
+  final List<String> shared = [];
+  @override
+  Future<Map<String, (int, int)>> itemStats() async => stats;
+  @override
+  Future<void> logShare(String kind, String id) async => shared.add('$kind:$id');
   @override
   Future<int> followerCount(String personId) async => 4;
   @override

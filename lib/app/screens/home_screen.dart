@@ -317,7 +317,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       for (var i = 0; i < l.length; i++) {
         if (skip.contains(l[i].id)) continue;
         if (store.isDismissed(l[i].id)) continue;
-        rank.putIfAbsent(l[i].id, () => (12 - i).toDouble() + store.taste.fitSpot(l[i]) * TasteWeights.homeQuiet);
+        rank.putIfAbsent(l[i].id, () => (12 - i).toDouble() + store.taste.fitSpot(l[i]) * TasteWeights.homeQuiet + store.socialScore('spot', l[i].id));
         pool.add(l[i]);
       }
     }
@@ -679,7 +679,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final have = {for (final e in list) if (e.spot != null) e.spot!.id};
         final near = _pool(live).where((s) => s.lat != null && distanceKm(la, ln, s.lat!, s.lng!) <= 1.2);
         final extra = quietTopSpots(near, now, skip: have, max: 10 - list.length, weather: store.weather, allowLook: true,
-            base: (s) => destinationScore(s) + (s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0) + store.taste.fitSpot(s) * TasteWeights.homeQuiet);
+            base: (s) => destinationScore(s) + (s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0) + store.taste.fitSpot(s) * TasteWeights.homeQuiet + store.socialScore('spot', s.id));
         list = [...list, for (final s in extra) _entryFor(s)];
       }
     } else {

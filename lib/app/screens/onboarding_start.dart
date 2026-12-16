@@ -227,7 +227,7 @@ class _StarterScreenState extends State<StarterScreen> {
                         height: eventRowHeight(context),
                         child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, padding: side, children: [
                           for (final e in events.take(8))
-                            Padding(padding: const EdgeInsets.only(right: 10), child: EventTile(event: e, onAsk: () => askFriendsForEvent(e, spot: store.spot(e.spotId)))),
+                            Padding(padding: const EdgeInsets.only(right: 10), child: EventTile(event: e, onAsk: () => askFriendsForEvent(e, spot: store.spot(e.spotId), store: store))),
                         ]),
                       ),
                     ],
