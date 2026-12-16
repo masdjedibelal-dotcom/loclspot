@@ -218,7 +218,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (quiet) {
       // Belal 15.12. abends: im Karussell standen spätabends nur 2 Orte.
       // Jetzt immer 5-7: erst nah, dann weiter weg auffüllen.
-      final list = _fillTo(_quietTop10(skip, 1.6), skip, 7);
+      final list = _fillTo(_quietTop10(skip, _reach), skip, 7);
       return (list, null, {for (final s in list) s.id});
     }
     final pool = _pool(live).where((s) => !skip.contains(s.id)).toList();
@@ -245,7 +245,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final have = {for (final s in list) s.id};
       // Belal 15.12. (Build 86): "Entdecken ist besser als hier vorne". Darum
       // dieselbe Quelle wie die Top Spots in Entdecken (cityList je Kategorie).
-      final reach = _radius < 1.6 ? 1.6 : _radius;
+      final reach = _reach;
       var extra = _quietTop10({...skip, ...have}, reach).take(n).toList();
       if (extra.length < 5) extra = _quietTop10({...skip, ...have}, 3.75).take(n).toList();
       for (final s in extra) {
@@ -277,13 +277,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// Top Spots je Kategorie wie in Entdecken (store.cityList, ohne neue
   /// Google-Abfragen), dann gemischt nach Tageszeit, Wetter und "noch offen".
   /// Draußen zählt wie in Entdecken weiter (bis 5 km mit dem Rad).
+  /// Umkreis für die Gesamtliste: so weit, bis genug wirklich gute Orte
+  /// darin liegen (dichtes Viertel klein, Stadtrand größer).
+  double get _reach => context.store.reachKm(context.store.lat, context.store.lng, want: 12);
+
   List<LoclSpot> _quietTop10(Set<String> skip, double km) {
     final store = context.store;
     final rank = <String, double>{};
     final pool = <LoclSpot>[];
     for (final cat in const ['cafe', 'food', 'bar', 'nightlife', 'culture', 'sport', 'outdoor']) {
       if (!(_moodCats?.contains(cat) ?? true)) continue;
-      final l = store.cityList(cat, n: 12, maxKm: cat == 'outdoor' ? (km < 5 ? 5 : km) : km);
+      final l = store.cityList(cat, n: 12, maxKm: cat == 'outdoor' ? (km < 5 ? 5 : km) : km, walk: true);
       for (var i = 0; i < l.length; i++) {
         if (skip.contains(l[i].id)) continue;
         rank.putIfAbsent(l[i].id, () => (12 - i).toDouble());
