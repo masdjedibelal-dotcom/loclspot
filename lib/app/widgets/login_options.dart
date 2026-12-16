@@ -103,6 +103,8 @@ class _EmailCodeSheetState extends State<_EmailCodeSheet> {
   bool _busy = false;
   String? _error;
 
+  bool get _review => _email.text.trim().toLowerCase() == 'review@daleapp.de';
+
   bool get _validEmail =>
       RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(_email.text.trim());
 
@@ -179,11 +181,13 @@ class _EmailCodeSheetState extends State<_EmailCodeSheet> {
               TextField(
                 controller: _code,
                 autofocus: true,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                autofillHints: const [AutofillHints.oneTimeCode],
+                // Prüf-Zugang (App-Store-Prüfung): fester Code mit Buchstaben
+                // und mehr als 6 Zeichen, darum dort freie Eingabe.
+                keyboardType: _review ? TextInputType.visiblePassword : TextInputType.number,
+                maxLength: _review ? 40 : 6,
+                autofillHints: _review ? null : const [AutofillHints.oneTimeCode],
                 onChanged: (v) {
-                  if (v.trim().length == 6) _verify();
+                  if (!_review && v.trim().length == 6) _verify();
                 },
                 decoration: loclInput('Code').copyWith(counterText: ''),
               ),
