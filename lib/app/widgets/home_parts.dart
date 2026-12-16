@@ -311,15 +311,18 @@ String editorialLine(LoclSpot s) {
           : r >= 4.6
               ? pick(['Kleiner Geheimtipp$where: ', 'Noch nicht überlaufen$where: ', 'Lohnt den Umweg$where: '])
               : pick(['Solide Wahl$where: ', 'Gute Adresse$where: ']);
+  // Zweiter Satzteil mit eigenem Würfel: sonst hatten alle Orte mit
+  // gleichem Anfang auch dasselbe Ende (Abschlussprüfung 16.12.).
+  String pick2(List<String> o) => o[(h ~/ 7) % o.length];
   final tail = switch (s.category) {
-    'cafe' => pick(['guter Kaffee, Zeit zum Bleiben.', 'für eine Pause zu zweit.', 'zum Ankommen und Quatschen.']),
-    'bar' => pick(['für den Drink nach der Arbeit.', 'zum Anstoßen mit Freunden.', 'hier wird der Abend lang.']),
-    'nightlife' => pick(['wenn der Abend weitergehen soll.', 'hier wird getanzt.']),
-    'food' => pick(['hier isst man gern in Runde.', 'gutes Essen ohne Umwege.', 'für ein Essen mit Freunden.']),
-    'outdoor' => pick(['zum Durchatmen und Leute treffen.', 'zum Spazieren und Sitzenbleiben.', 'geht fast immer.']),
-    'sport' => pick(['zum Auspowern mit anderen.', 'zusammen trainiert es sich leichter.']),
-    'culture' => pick(['zum Anschauen und Reden danach.', 'gut für einen Nachmittag zu zweit.']),
-    _ => pick(['einen Abstecher wert.']),
+    'cafe' => pick2(['guter Kaffee, Zeit zum Bleiben.', 'für eine Pause zu zweit.', 'zum Ankommen und Quatschen.']),
+    'bar' => pick2(['für den Drink nach der Arbeit.', 'zum Anstoßen mit Freunden.', 'hier wird der Abend lang.']),
+    'nightlife' => pick2(['wenn der Abend weitergehen soll.', 'hier wird getanzt.']),
+    'food' => pick2(['hier isst man gern in Runde.', 'gutes Essen ohne Umwege.', 'für ein Essen mit Freunden.']),
+    'outdoor' => pick2(['zum Durchatmen und Leute treffen.', 'zum Spazieren und Sitzenbleiben.', 'geht fast immer.']),
+    'sport' => pick2(['zum Auspowern mit anderen.', 'zusammen trainiert es sich leichter.']),
+    'culture' => pick2(['zum Anschauen und Reden danach.', 'gut für einen Nachmittag zu zweit.']),
+    _ => pick2(['einen Abstecher wert.']),
   };
   final open = s.info?.openNow == true ? ' Gerade offen.' : '';
   return kind.isEmpty ? '$lead$tail$open' : '$lead$kind, $tail$open';

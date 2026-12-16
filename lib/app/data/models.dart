@@ -735,7 +735,8 @@ class LoclEvent {
 
   /// "täglich bis 23.12." / "bis 23.12." / "ab 20.12." (noch nicht gestartet).
   String _spanOn(DateTime now) {
-    if (_day(now).isBefore(_day(start))) return 'ab ${start.day}.${start.month}.';
+    // Mit Jahr, wenn es nicht dieses Jahr ist (sonst wirkt "Ab 16.10." im Dezember veraltet).
+    if (_day(now).isBefore(_day(start))) return 'ab ${start.day}.${start.month}.${start.year != now.year && start.difference(now).inDays > 180 ? start.year : ''}';
     return everyDay ? 'täglich $untilText' : untilText!;
   }
 
