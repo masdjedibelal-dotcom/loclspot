@@ -90,6 +90,21 @@ function score(h: Hit, m: number, c: number) {
   return stars + Math.log10(h.count);
 }
 
+/** Gleicher Ort dem Namen nach: ohne Art-Wörter, Akzente und Satzzeichen. */
+function norm(s: string): string[] {
+  return s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ß/g, "ss")
+    .replace(/[^a-z0-9 ]+/g, " ").split(/\s+/)
+    .filter((w) => w.length > 1 && !/^(cafe|caffe|coffee|restaurant|ristorante|trattoria|bar|pub|wirtshaus|gasthaus|muenchen|munchen|munich|gmbh|the|der|die|das|und|and|im|am|in)$/.test(w));
+}
+function sameName(a: string, b: string): boolean {
+  const x = norm(a), y = norm(b);
+  if (!x.length || !y.length) return false;
+  const xs = x.join(""), ys = y.join("");
+  if (xs.length >= 4 && ys.length >= 4 && (xs.includes(ys) || ys.includes(xs))) return true;
+  const both = x.filter((w) => y.includes(w)).length;
+  return both / Math.min(x.length, y.length) >= 0.67 && both >= 1 && x.filter((w) => y.includes(w)).join("").length >= 4;
+}
+
 Deno.serve(async (req) => {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const demo = req.headers.get("x-demo-secret") ?? "";
@@ -158,6 +173,46 @@ Deno.serve(async (req) => {
     if (error) return Response.json({ error: error.message }, { status: 500 });
     for (const r of data ?? []) known.set(r.google_place_id, r.id);
   }
+  // Eigene Namen (Belal 16.12.): ohne Google darf kein guter Ort namenlos
+  // sein. Google-Namen speichern wir nicht. Der Name aus der Suche dient nur
+  // zum Abgleich: liegt ein eigener Ort (OSM/Overture) mit gleichem Namen
+  // direkt daneben, zeigt die Bestenliste auf ihn bzw. bekommt unser Ort
+  // dessen Namen.
+  let named = 0;
+  {
+    const freshIds = new Set(fresh.map((p) => known.get(p.hit.id)));
+    const sids = [...new Set(picks.map((p) => known.get(p.hit.id)).filter(Boolean))] as string[];
+    const hasName = new Set<string>();
+    for (let i = 0; i < sids.length; i += 100) {
+      const { data } = await db.from("spots").select("id").in("id", sids.slice(i, i + 100)).not("name", "is", null);
+      for (const r of data ?? []) hasName.add(r.id);
+    }
+    const todo = [...new Map(picks.filter((p) => !hasName.has(known.get(p.hit.id)!)).map((p) => [p.hit.id, p])).values()];
+    for (let i = 0; i < todo.length; i += 8) {
+      await Promise.all(todo.slice(i, i + 8).map(async (p) => {
+        const sid = known.get(p.hit.id);
+        if (!sid) return;
+        const box = (q: any) => q.gte("lat", p.hit.lat - 0.0007).lte("lat", p.hit.lat + 0.0007)
+          .gte("lng", p.hit.lng - 0.001).lte("lng", p.hit.lng + 0.001);
+        const { data: own } = await box(db.from("spots").select("id,name").eq("hidden", false).not("name", "is", null));
+        const twin = (own ?? []).find((r: any) => r.id !== sid && sameName(r.name, p.hit.name));
+        if (twin) {
+          known.set(p.hit.id, twin.id);
+          // Die eben angelegte namenlose Zeile wäre nur ein Doppel.
+          if (freshIds.has(sid)) await db.from("spots").update({ hidden: true }).eq("id", sid);
+          named++;
+          return;
+        }
+        const { data: ov } = await box(db.from("overture_places").select("name"));
+        const o = (ov ?? []).find((r: any) => sameName(r.name, p.hit.name));
+        if (o) {
+          await db.from("spots").update({ name: o.name }).eq("id", sid).is("name", null);
+          named++;
+        }
+      }));
+    }
+  }
+
   // Ausgeblendete Orte (dauerhaft zu, von Hand versteckt) wieder ausschließen.
   const { data: hidden } = await db.from("spots").select("id").in("id", [...known.values()]).eq("hidden", true);
   const skip = new Set((hidden ?? []).map((r: any) => r.id));
@@ -171,5 +226,5 @@ Deno.serve(async (req) => {
   const { error } = await db.from("local_top").insert(uniq);
   await flush();
   if (error) return Response.json({ error: error.message }, { status: 500 });
-  return Response.json({ ok: true, areas: areas.length, picks: uniq.length, newSpots: fresh.length, report });
+  return Response.json({ ok: true, areas: areas.length, picks: uniq.length, newSpots: fresh.length, named, report });
 });

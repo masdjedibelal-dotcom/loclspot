@@ -1875,7 +1875,17 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<void> verifyEmailCode(String email, String code) async {
-    await _db.auth.verifyOTP(email: email, token: code, type: OtpType.email);
+    try {
+      await _db.auth.verifyOTP(email: email, token: code, type: OtpType.email);
+    } on AuthException {
+      // Prüf-Zugang (App-Store-Prüfung): Konto mit festem Code, der als
+      // Passwort hinterlegt ist, weil der Prüfer keine Mail empfangen kann.
+      try {
+        await _db.auth.signInWithPassword(email: email, password: code);
+      } catch (_) {
+        rethrow;
+      }
+    }
     _trackSignIn('email');
   }
 
