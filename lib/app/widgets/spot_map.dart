@@ -2041,7 +2041,9 @@ class _SpotMapState extends State<SpotMap> {
       Positioned.fill(child: shown2),
       Positioned(
         // Belal 14.12.: nicht mitten in der Karte, sondern direkt unter dem Ticker.
-        top: math.max(0, widget.padding.top - 16),
+        // Belal 16.12. nachts: der Knopf verdeckte die Filter-Chips. Jetzt
+        // mit Abstand darunter.
+        top: widget.padding.top + 10,
         left: 0,
         right: 0,
         child: Center(
