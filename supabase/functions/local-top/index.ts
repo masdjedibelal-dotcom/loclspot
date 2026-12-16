@@ -3,14 +3,15 @@
 // Einmal im Monat (Cron local_top_cron, täglich 03:15 UTC, macht aber nur etwas,
 // wenn der letzte Durchlauf über 28 Tage her ist) fragt die Funktion für jedes
 // zentrale Viertel bei Google Text Search die Bars, Restaurants, Cafés und
-// Erlebnisse ab, wählt nach Bewertung x Anzahl (Bayes) die besten 15 und
+// Erlebnisse ab, wählt nach Beliebtheit (viele Bewertungen zählen stark, Belal
+// 16.12.: "angesagt" statt "Geheimtipp") die besten gut 25 und
 // speichert NUR die Auswahl in local_top (Ort + Rang). Bewertungen und Namen
 // werden nicht gespeichert (Google-Bedingungen), nur die place_id in spots.
 //
 // Aufruf: Cron über x-push-secret (push_hook_ok), von Hand über x-demo-secret.
 // Body: {"force":true} ignoriert die 28 Tage, {"dry":true} schreibt nichts,
 // {"areas":["lehel"]} nur diese Viertel.
-// Kosten: 18 Viertel x 4 Suchen x 3,5 ct ≈ 2,50 € je Durchlauf.
+// Kosten: 18 Viertel x 6 Suchen (Bar und Restaurant je 2 Seiten) x 3,5 ct ≈ 3,80 €.
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { category } from "./cats.ts";
 import { budget, flush, meter } from "../_shared/budget.ts";
@@ -42,37 +43,51 @@ const AREAS: { key: string; lat: number; lng: number }[] = [
 // Was wir je Viertel suchen und wie viele davon in die Bestenliste kommen.
 // Erlebnis: Dinge, die man abends/zusammen machen kann (Belal: Essen, Drinks,
 // Aktivitäten vor Sehenswürdigkeiten).
-const SLOTS: { slot: string; q: string; take: number; cats: string[] }[] = [
-  { slot: "bar", q: "Bar", take: 4, cats: ["bar", "nightlife"] },
-  { slot: "food", q: "Restaurant", take: 5, cats: ["food"] },
-  { slot: "cafe", q: "Café", take: 3, cats: ["cafe"] },
-  { slot: "do", q: "Kino Theater Livemusik Bouldern Bowling Club", take: 3, cats: ["culture", "nightlife", "sport"] },
+// min: so viele Bewertungen braucht ein Ort mindestens. pages: Trefferseiten
+// (je 20) bei Google.
+const SLOTS: { slot: string; q: string; take: number; cats: string[]; min: number; pages: number }[] = [
+  { slot: "bar", q: "Bar", take: 8, cats: ["bar", "nightlife"], min: 300, pages: 2 },
+  { slot: "food", q: "Restaurant", take: 10, cats: ["food"], min: 300, pages: 2 },
+  { slot: "cafe", q: "Café", take: 6, cats: ["cafe"], min: 300, pages: 1 },
+  { slot: "do", q: "Kino Theater Livemusik Bouldern Bowling Club", take: 4, cats: ["culture", "nightlife", "sport"], min: 150, pages: 1 },
 ];
 
-const MASK = "places.id,places.location,places.primaryType,places.types,places.rating,places.userRatingCount,places.businessStatus,places.displayName";
+const MASK = "nextPageToken,places.id,places.location,places.primaryType,places.types,places.rating,places.userRatingCount,places.businessStatus,places.displayName";
 const CHAIN = /\b(mc ?donald'?s|burger king|kfc|subway|starbucks|vapiano|l'?osteria|hans im gl(ü|ue)ck|dean ?(&|and|und) ?david|backwerk|coffee fellows|espresso house|balzac|five guys|peter pane|block house|nordsee|sausalitos|cinemaxx|cineplex|mathäser|bowling world)\b/i;
 
 type Hit = { id: string; lat: number; lng: number; type?: string; types: string[]; rating: number; count: number; name: string };
 
-async function search(q: string, a: { lat: number; lng: number }): Promise<Hit[]> {
+async function search(q: string, a: { lat: number; lng: number }, pages = 1): Promise<Hit[]> {
   const d = 0.008, e = 0.012;
-  const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Goog-Api-Key": Deno.env.get("GOOGLE_PLACES_KEY")!, "X-Goog-FieldMask": MASK },
-    body: JSON.stringify({ textQuery: q, languageCode: "de", pageSize: 20,
-      locationRestriction: { rectangle: { low: { latitude: a.lat - d, longitude: a.lng - e }, high: { latitude: a.lat + d, longitude: a.lng + e } } } }),
-  });
-  const j = await res.json();
-  if (!res.ok || j.error) throw new Error(j.error?.message ?? `HTTP ${res.status}`);
-  return (j.places ?? [])
-    .filter((p: any) => p.businessStatus === "OPERATIONAL" && p.location && p.rating && p.userRatingCount)
-    .map((p: any) => ({ id: p.id, lat: p.location.latitude, lng: p.location.longitude, type: p.primaryType, types: p.types ?? [],
-      rating: p.rating, count: p.userRatingCount, name: p.displayName?.text ?? "" }));
+  const out: Hit[] = [];
+  let token: string | undefined;
+  for (let page = 0; page < pages; page++) {
+    const res = await fetch("https://places.googleapis.com/v1/places:searchText", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Goog-Api-Key": Deno.env.get("GOOGLE_PLACES_KEY")!, "X-Goog-FieldMask": MASK },
+      body: JSON.stringify({ textQuery: q, languageCode: "de", pageSize: 20, ...(token ? { pageToken: token } : {}),
+        locationRestriction: { rectangle: { low: { latitude: a.lat - d, longitude: a.lng - e }, high: { latitude: a.lat + d, longitude: a.lng + e } } } }),
+    });
+    const j = await res.json();
+    if (!res.ok || j.error) throw new Error(j.error?.message ?? `HTTP ${res.status}`);
+    out.push(...(j.places ?? [])
+      .filter((p: any) => p.businessStatus === "OPERATIONAL" && p.location && p.rating && p.userRatingCount)
+      .map((p: any) => ({ id: p.id, lat: p.location.latitude, lng: p.location.longitude, type: p.primaryType, types: p.types ?? [],
+        rating: p.rating, count: p.userRatingCount, name: p.displayName?.text ?? "" })));
+    token = j.nextPageToken;
+    if (!token) break;
+  }
+  return out;
 }
 
-/** Bayes-Mittel: wenige Stimmen ziehen zur Mitte, viele zählen voll. */
+/** Beliebtheit (Belal 16.12.): Früher zählte fast nur die Sternezahl, dadurch
+ *  stand der kleine Laden mit 4,9 bei 120 Stimmen vor dem Lokal mit 4,6 bei
+ *  3.000. Jetzt zählt die Zahl der Bewertungen stark: jede Verzehnfachung
+ *  wiegt so viel wie ein ganzer Stern. Die Sterne werden vorher zur Mitte
+ *  gezogen (Bayes), damit wenige Stimmen nicht blenden. */
 function score(h: Hit, m: number, c: number) {
-  return (h.count * h.rating + m * c) / (h.count + m);
+  const stars = (h.count * h.rating + m * c) / (h.count + m);
+  return stars + Math.log10(h.count);
 }
 
 Deno.serve(async (req) => {
@@ -102,12 +117,12 @@ Deno.serve(async (req) => {
       const used = new Set<string>();
       report[a.key] = [];
       for (const s of SLOTS) {
-        const hits = (await search(s.q, a))
+        const hits = (await search(s.q, a, s.pages))
           .map((h) => ({ h, cat: category(h.type, h.types) }))
-          .filter(({ h, cat }) => s.cats.includes(cat) && h.count >= 80 && h.rating >= 4.3 && !CHAIN.test(h.name) && !used.has(h.id));
+          .filter(({ h, cat }) => s.cats.includes(cat) && h.count >= s.min && h.rating >= 4.2 && !CHAIN.test(h.name) && !used.has(h.id));
         if (!hits.length) continue;
         const counts = hits.map(({ h }) => h.count).sort((x, y) => x - y);
-        const m = Math.max(100, counts[Math.floor(counts.length / 2)]);
+        const m = Math.max(300, counts[Math.floor(counts.length / 2)]);
         const c = hits.reduce((sum, { h }) => sum + h.rating, 0) / hits.length;
         hits.sort((x, y) => score(y.h, m, c) - score(x.h, m, c));
         hits.slice(0, s.take).forEach(({ h, cat }, i) => {
