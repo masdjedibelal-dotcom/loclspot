@@ -71,11 +71,11 @@ final systemLists = <(String, String, String, Color, IconData)>[
 ];
 
 /// "Alle" bei den Listen von Leuten: alle Listen (dale und Creator), plus
-/// Favoriten (gespeicherte Listen). Eigene Listen stehen im Profil.
+/// "Gespeichert" (gespeicherte Listen). Eigene Listen stehen im Profil.
 class PeopleListsScreen extends StatefulWidget {
   const PeopleListsScreen({super.key, this.mine = false});
 
-  /// Mit "Favoriten" öffnen statt "Neu".
+  /// Mit "Gespeichert" öffnen statt "Neu".
   final bool mine;
 
   @override
@@ -83,7 +83,7 @@ class PeopleListsScreen extends StatefulWidget {
 }
 
 class _PeopleListsScreenState extends State<PeopleListsScreen> {
-  late String _tab = widget.mine ? 'Favoriten' : 'Neu';
+  late String _tab = widget.mine ? 'Gespeichert' : 'Neu';
 
   @override
   Widget build(BuildContext context) {
@@ -102,14 +102,14 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
             actions: [AddButtonRound(label: 'Neue Liste', onPressed: () => createNewList(context))],
           ),
           Row(children: [
-            for (final t in ['Neu', 'Favoriten'])
+            for (final t in ['Neu', 'Gespeichert'])
               Padding(padding: const EdgeInsets.only(right: 8), child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t))),
           ]),
           const SizedBox(height: 14),
           if (_tab == 'Neu')
             ...listGrid(all, empty: 'Noch keine Listen von anderen')
           else if (favorites.isEmpty)
-            const EmptyLine('Noch keine Favoriten', icon: Icons.bookmark_border_rounded)
+            const EmptyLine('Noch keine gespeicherten Listen', icon: Icons.bookmark_border_rounded)
           else
             ...listGrid(favorites),
         ]),

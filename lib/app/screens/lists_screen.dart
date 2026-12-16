@@ -131,9 +131,9 @@ class _ListsScreenState extends State<ListsScreen> {
               padding: pad,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  // Belal 15.12.: kein "Deine & gemochte" mehr, nur Favoriten =
-                  // die Listen, die ich mir gespeichert habe. Eigene Listen stehen im Profil.
-                  for (final t in ['Neu', 'Favoriten'])
+                  // Belal 15.12.: kein "Deine & gemochte" mehr. Belal 17.12.: heißt
+                  // "Gespeichert" (wie im Profil), die Listen, die ich mir gespeichert habe.
+                  for (final t in ['Neu', 'Gespeichert'])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
                       child: LoclChip(label: t, selected: _tab == t, onTap: () => setState(() => _tab = t)),
@@ -146,7 +146,7 @@ class _ListsScreenState extends State<ListsScreen> {
                 else if (favorites.isEmpty)
                   EmptyCard(
                       icon: Icons.bookmark_border_rounded,
-                      title: 'Noch keine Favoriten',
+                      title: 'Noch keine gespeicherten Listen',
                       action: 'Listen ansehen',
                       onAction: () => setState(() => _tab = 'Neu'))
                 else

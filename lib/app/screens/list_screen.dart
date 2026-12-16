@@ -293,7 +293,7 @@ class _ListScreenState extends State<ListScreen> {
     setState(() => _likeDelta += was ? -1 : 1);
     // Belal 15.12.: Gespeicherte Listen sind wie Playlists. Wer speichert,
     // bekommt Bescheid, wenn neue Orte dazukommen.
-    showLoclSnack(context, was ? 'Aus deinen Favoriten entfernt.' : 'Gespeichert. Wir sagen dir Bescheid, wenn neue Orte dazukommen.');
+    showLoclSnack(context, was ? 'Nicht mehr gespeichert.' : 'Gespeichert. Wir sagen dir Bescheid, wenn neue Orte dazukommen.');
   }
 
   /// Bis zu drei Bilder der Liste: groß links, zwei klein rechts. Tipp
