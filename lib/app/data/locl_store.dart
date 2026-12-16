@@ -18,6 +18,7 @@ import 'push.dart';
 import 'here.dart';
 import 'trip_planner.dart';
 import 'regions.dart';
+import 'scoring.dart';
 
 typedef Locator = Future<(double, double)?> Function();
 
@@ -237,7 +238,27 @@ class LoclStore extends ChangeNotifier {
   List<LoclList> myLists = [];
   List<LoclList> followedLists = [];
   List<LoclList> _forYouLists = [];
-  List<LoclList> get forYouLists => demoHidden ? [for (final l in _forYouLists) if (!_isBot(l.owner)) l] : _forYouLists;
+  List<LoclList> get forYouLists {
+    final l = demoHidden ? [for (final l in _forYouLists) if (!_isBot(l.owner)) l] : _forYouLists;
+    return _personalLists(l);
+  }
+
+  /// Personalisierung (16.12.): Listen, deren Orte zu dir passen, nach vorne.
+  /// Die Server-Reihenfolge (Likes, Frische) zählt weiter mit.
+  List<LoclList> _personalLists(List<LoclList> l) {
+    if (taste.isEmpty || l.length < 2) return l;
+    final key = (version, l.length, identical(l, _forYouLists));
+    if (_listsMemo?.$1 == key) return _listsMemo!.$2;
+    final n = l.length;
+    final sc = <String, double>{
+      for (var i = 0; i < n; i++) l[i].id: (1 - i / (n - 1)) * 10 + taste.fitList(l[i], spot) * TasteWeights.lists,
+    };
+    final out = [...l]..sort((a, b) => sc[b.id]!.compareTo(sc[a.id]!));
+    _listsMemo = (key, out);
+    return out;
+  }
+
+  ((int, int, bool), List<LoclList>)? _listsMemo;
   set forYouLists(List<LoclList> v) => _forYouLists = v;
   List<LoclGroup> myGroups = [];
   List<LoclGroup> _publicGroups = [];
@@ -637,7 +658,7 @@ class LoclStore extends ChangeNotifier {
         .where((s) => s.category == category &&
             (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm &&
             (minKm <= 0 || (s.distanceKm ?? 0) > minKm) &&
-            !s.isVenue && !s.isJunk && s.hasName &&
+            !s.isVenue && !s.isJunk && s.hasName && !isDismissed(s.id) &&
             // Belal 14.12.: bei Draußen nur Größeres (keine Mini-Grünflächen,
             // Spielplätze): bekannte Orte mit vielen Bewertungen.
             (category != 'outdoor' || ((s.info?.ratingCount ?? 0) >= 300 && s.info?.type != 'playground')))
@@ -648,7 +669,8 @@ class LoclStore extends ChangeNotifier {
       ..sort((a, b) {
         final w = category == 'outdoor' ? 0.05 : (walk ? (maxKm <= 2 ? 0.8 : 0.5) : (maxKm <= 2 ? 0.8 : 0.05));
         // Reine Anschau-Orte (Kirche, Denkmal) rutschen nach hinten.
-        double sc(LoclSpot s) => topScore(s) + _topBoost(s) + daleScore(s) * 0.3 - (s.distanceKm ?? maxKm) * w + math.min(0.0, s.doFit(12));
+        double sc(LoclSpot s) => topScore(s) + _topBoost(s) + daleScore(s) * 0.3 - (s.distanceKm ?? maxKm) * w + math.min(0.0, s.doFit(12)) +
+            taste.fitSpot(s) * TasteWeights.discover;
         return sc(b).compareTo(sc(a));
       });
     if (maxKm > 2 && minKm <= 0 && !walk) {
@@ -683,7 +705,7 @@ class LoclStore extends ChangeNotifier {
     final now = this.now;
     final all = <(LoclSpot, double)>[
       for (final s in _spots.values)
-        if (s.category == category && s.lat != null && s.lng != null && s.hasName && !s.isVenue && !s.isJunk &&
+        if (s.category == category && s.lat != null && s.lng != null && s.hasName && !s.isVenue && !s.isJunk && !isDismissed(s.id) &&
             !(category == 'outdoor' && s.info?.type == 'playground'))
           (s, distanceKm(la, ln, s.lat!, s.lng!)),
     ];
@@ -698,7 +720,8 @@ class LoclStore extends ChangeNotifier {
     }
     double sc((LoclSpot, double) x) =>
         topScore(x.$1) + _topBoost(x.$1) + daleScore(x.$1) * 0.3 - x.$2 * 0.4 + math.min(0.0, x.$1.doFit(now.hour)) +
-        ((openMinutesLeft(x.$1, now) ?? 0) >= 60 ? 2 : 0);
+        ((openMinutesLeft(x.$1, now) ?? 0) >= 60 ? 2 : 0) +
+        taste.fitSpot(x.$1) * TasteWeights.discover;
     out.sort((a, b) => sc(b).compareTo(sc(a)));
     return [for (final x in out.take(n)) x.$1];
   }
@@ -849,6 +872,7 @@ class LoclStore extends ChangeNotifier {
   /// 'going', 'interested' oder null. Beides schließt sich aus.
   Future<void> setMeetupStatus(LoclMeetup m, String? status) async {
     await api.setMeetupStatus(m.id, status);
+    tasteChanged();
     final others = m.joiners.where((p) => p.id != userId).toList();
     final otherInt = m.interested.where((p) => p.id != userId).toList();
     // Bei "Ich wähle aus" wird aus der Zusage eine Anfrage (DB-Trigger).
@@ -1287,6 +1311,11 @@ class LoclStore extends ChangeNotifier {
     } catch (e) {
       debugPrint('LoclStore: Listen/Gruppen: $e');
     }
+    if (uid != null) {
+      unawaited(loadTaste());
+    } else {
+      taste = Taste.empty;
+    }
     notifyListeners();
   }
 
@@ -1548,6 +1577,7 @@ class LoclStore extends ChangeNotifier {
     now ? visited.add(spotId) : visited.remove(spotId);
     notifyListeners();
     await api.setVisited(spotId, now, quote: quote);
+    tasteChanged();
   }
 
   Future<void> refreshFollowing() async {
@@ -1616,11 +1646,127 @@ class LoclStore extends ChangeNotifier {
     notifyListeners();
     try {
       await api.setFavSpot(spotId, next);
+      tasteChanged();
     } catch (_) {
       before == null ? favSpots.remove(spotId) : favSpots[spotId] = before;
       notifyListeners();
       rethrow;
     }
+  }
+
+  // ---------------------------------------------------------------------
+  // Personalisierung (Belal 16.12.), siehe scoring.dart.
+
+  /// Geschmacksprofil. Leer = neutral (neu, ohne Login, Schalter aus).
+  Taste taste = Taste.empty;
+
+  /// Schalter "Für dich anpassen" in den Einstellungen.
+  bool personalize = true;
+
+  /// "Nicht mein Ding" (sofort lokal, Server folgt).
+  Set<String> _dismissedLocal = {};
+
+  /// Orte angeschaut: id -> (Tage, letzter Tag). Bleibt nur auf dem Handy.
+  Map<String, (int, String)> _views = {};
+  static const _viewsKey = 'taste_views_v1';
+  static const _dismissKey = 'taste_dismissed_v1';
+  Timer? _tasteTimer;
+
+  /// Vom Home gesetzt: Orte, die gerade als "Mal was Neues" im Blatt stehen.
+  Set<String> tasteNovel = {};
+
+  Set<String> get dismissedIds => {..._dismissedLocal, ...taste.dismissed};
+
+  bool isDismissed(String spotId) => _dismissedLocal.contains(spotId) || taste.dismissed.contains(spotId);
+
+  /// Profil laden (beim Start und nach Handlungen, [force] rechnet neu).
+  Future<void> loadTaste({bool force = false}) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _dismissedLocal = {...?prefs.getStringList(_dismissKey)};
+      final raw = prefs.getStringList(_viewsKey) ?? const [];
+      _views = {
+        for (final r in raw)
+          if (r.split('|') case [final id, final n, final d]) id: (int.tryParse(n) ?? 1, d),
+      };
+    } catch (_) {}
+    final on = await api.personalizeOn().catchError((_) => null);
+    if (on != null) personalize = on;
+    if (!personalize) {
+      taste = Taste(off: true);
+      notifyListeners();
+      return;
+    }
+    final j = await api.myTaste(force: force).catchError((_) => null);
+    taste = Taste.fromJson(j,
+        interests: {...myInterests, ...interests},
+        views: {for (final e in _views.entries) e.key: e.value.$1},
+        dismissed: _dismissedLocal,
+        hiddenEventKinds: _hiddenKindsLocal);
+    notifyListeners();
+  }
+
+  /// Abgewählte Event-Arten, solange sie nur lokal liegen (Onboarding-Umbau).
+  Set<String> get _hiddenKindsLocal => const {};
+
+  /// Nach einer Handlung (Speichern, Zusagen, Besuch …) das Profil kurz
+  /// danach neu rechnen lassen. Mehrere Handlungen = ein Aufruf.
+  void tasteChanged() {
+    if (!personalize || !signedIn) return;
+    _tasteTimer?.cancel();
+    _tasteTimer = Timer(const Duration(seconds: 4), () => loadTaste(force: true));
+  }
+
+  /// Ort angeschaut: höchstens einmal am Tag gezählt, nur lokal.
+  void noteSpotView(String spotId) {
+    if (!personalize) return;
+    final day = _today();
+    final v = _views[spotId];
+    if (v != null && v.$2 == day) return;
+    _views[spotId] = ((v?.$1 ?? 0) + 1, day);
+    if (_views.length > 300) {
+      final old = _views.entries.toList()..sort((a, b) => a.value.$2.compareTo(b.value.$2));
+      for (final e in old.take(_views.length - 300)) {
+        _views.remove(e.key);
+      }
+    }
+    SharedPreferences.getInstance()
+        .then((p) => p.setStringList(_viewsKey, [for (final e in _views.entries) '${e.key}|${e.value.$1}|${e.value.$2}']))
+        .catchError((_) => true);
+  }
+
+  /// "Nicht mein Ding": Ort verschwindet aus Home, Listen-Vorschlägen und
+  /// Entdecken; die Art zählt weniger. [on] false nimmt es zurück.
+  Future<void> dismissSpot(String spotId, {bool on = true}) async {
+    on ? _dismissedLocal.add(spotId) : _dismissedLocal.remove(spotId);
+    if (!on) taste.dismissed.remove(spotId);
+    notifyListeners();
+    unawaited(SharedPreferences.getInstance().then((p) => p.setStringList(_dismissKey, _dismissedLocal.toList())).catchError((_) => true));
+    if (signedIn) {
+      await api.setDismissed(spotId, on).catchError((_) {});
+      tasteChanged();
+    }
+  }
+
+  Future<void> setPersonalize(bool on) async {
+    personalize = on;
+    if (!on) taste = Taste(off: true);
+    notifyListeners();
+    await api.setPersonalize(on);
+    if (on) await loadTaste(force: true);
+  }
+
+  /// Alles vergessen, was dale über deinen Geschmack weiß.
+  Future<void> resetTaste() async {
+    _dismissedLocal = {};
+    _views = {};
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.remove(_dismissKey);
+      await p.remove(_viewsKey);
+    } catch (_) {}
+    await api.resetTaste();
+    await loadTaste(force: true);
   }
 
   /// Kuratierte Münchner Top Spots je Kategorie (für das Onboarding), nur mit Namen.
@@ -1656,6 +1802,7 @@ class LoclStore extends ChangeNotifier {
     if (status == 'interested') myInterestedEventIds.add(e.id);
     notifyListeners();
     await api.setEventStatus(e.id, status);
+    tasteChanged();
     final fresh = await api.event(e.id);
     if (fresh != null) {
       events = [for (final x in events) x.id == e.id ? fresh : x];
@@ -1742,6 +1889,7 @@ class LoclStore extends ChangeNotifier {
   Future<void> toggleListFollow(LoclList list) async {
     final follow = !followsList(list.id);
     await api.setListFollow(list.id, follow);
+    tasteChanged();
     followedLists = follow ? [...followedLists, list] : followedLists.where((l) => l.id != list.id).toList();
     notifyListeners();
   }
@@ -1887,6 +2035,7 @@ class LoclStore extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _liveTimer?.cancel();
+    _tasteTimer?.cancel();
     _authSub?.cancel();
     _posSub?.cancel();
     super.dispose();

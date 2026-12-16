@@ -12,6 +12,7 @@ import '../widgets/common.dart';
 import '../widgets/username_field.dart';
 import 'onboarding_screen.dart' show loclInterests;
 import '../widgets/legal_links.dart';
+import '../widgets/taste_parts.dart';
 
 /// Profilbild: Kamera oder Mediathek, dann hochladen.
 Future<void> changeAvatar(BuildContext context) async {
@@ -186,6 +187,10 @@ class SettingsScreen extends StatelessWidget {
         _Section('Mitteilungen', [
           _Tile(Icons.notifications_none_rounded, 'Mitteilungen', null,
               () => _SubPage.open(context, 'Mitteilungen', (_) => [const _HereTile(), const _PrefTiles(push: true)])),
+        ]),
+        // Personalisierung (Belal 16.12.): Schalter, was dale weiß, zurücksetzen.
+        _Section('Für dich', [
+          _Tile(Icons.auto_awesome_outlined, 'Für dich anpassen', store.personalize ? 'An' : 'Aus', () => TasteScreen.open(context)),
         ]),
         _Section('Privatsphäre', [
           _Tile(
@@ -491,7 +496,7 @@ class _PrefTilesState extends State<_PrefTiles> {
     ('messages', DaleIcons.chat, 'Nachrichten', 'Direktnachrichten und Anfragen'),
     ('activity', DaleIcons.walk, 'Aktivitäten', 'Wenn jemand bei deiner Aktivität dabei ist'),
     ('follows', Icons.person_add_alt_outlined, 'Neue High Fives', null),
-    ('nearby', Icons.near_me_outlined, 'Freunde in der Nähe', 'Höchstens einmal pro Stunde'),
+    ('nearby', Icons.near_me_outlined, 'In der Nähe', 'Freunde und Will-ich-hin-Orte, selten'),
     ('lists', Icons.bookmark_border_rounded, 'Gespeicherte Listen', 'Wenn neue Orte dazukommen'),
   ];
 

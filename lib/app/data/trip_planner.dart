@@ -61,8 +61,12 @@ class TripPlanner {
   /// 4-mal so oft wie ein 4,2er mit 100 Stimmen (~3,2); schon Gezeigtes
   /// zählt nur ein Fünftel.
   double _weight(LoclSpot s, Set<String> seen) {
+    // Personalisierung (16.12.): was zu dir passt, kommt öfter (bis ~2x),
+    // "Nicht mein Ding" gar nicht.
+    if (store.isDismissed(s.id)) return 0.001;
     final q = spotQuality(s) + 0.5;
-    return q * q * (seen.contains(s.id) ? 0.2 : 1.0);
+    final fit = 1 + store.taste.fitSpot(s) / 10;
+    return q * q * fit * (seen.contains(s.id) ? 0.2 : 1.0);
   }
 
   /// Gewichtete Zufalls-Reihenfolge ohne Zurücklegen (Efraimidis-Spirakis).
@@ -261,8 +265,10 @@ class TripPlanner {
 
   Future<TripPlan?> _planWithAi(String prompt, List<LoclSpot> spots) async {
     if (spots.length < 2) return null;
+    // Personalisierung (16.12.): Claude bekommt deine Lieblings-Arten mit.
+    final likes = store.taste.isEmpty ? const <String>[] : store.taste.topSubs(n: 5);
     final json = await store.api.planDay(
-      prompt: prompt,
+      prompt: likes.isEmpty ? prompt : '$prompt (Ich mag besonders: ${likes.join(', ')})',
       now: _nowText(),
       spots: [for (final s in spots) _spotJson(s)],
     );

@@ -120,6 +120,16 @@ abstract class LoclApi {
   Future<Map<String, String>> favSpots() async => {};
   /// [kind] 'been' (war ich schon) oder 'want' (will ich hin); null entfernt.
   Future<void> setFavSpot(String spotId, String? kind) async {}
+  /// Geschmacksprofil (RPC my_taste, Personalisierung 16.12.). null = nicht da
+  /// (ohne Login, ohne Migration): dann rankt die App neutral.
+  Future<Map<String, dynamic>?> myTaste({bool force = false}) async => null;
+  /// "Nicht mein Ding" setzen oder zurücknehmen.
+  Future<void> setDismissed(String spotId, bool on) async {}
+  /// Personalisierung an/aus (user_settings.personalize). null = unbekannt.
+  Future<bool?> personalizeOn() async => null;
+  Future<void> setPersonalize(bool on) async {}
+  /// Profil zurücksetzen (RPC reset_taste).
+  Future<void> resetTaste() async {}
   /// Freunde · Momente · Aktivitäten (+ Besuche fürs Level), RPC profile_stats.
   Future<Map<String, ProfileStats>> profileStats(List<String> ids);
   Future<List<String>> visitedSpotIds(String userId);
@@ -1175,6 +1185,50 @@ class SupabaseLoclApi implements LoclApi {
     } else {
       await _db.from('fav_spots').delete().eq('user_id', _uid).eq('spot_id', spotId);
     }
+  }
+
+  @override
+  Future<Map<String, dynamic>?> myTaste({bool force = false}) async {
+    if (userId == null) return null;
+    try {
+      final r = await _db.rpc('my_taste', params: {'p_force': force});
+      return r is Map ? Map<String, dynamic>.from(r) : null;
+    } catch (e) {
+      // Datenbank noch ohne Migration taste: neutral weiter.
+      debugPrint('my_taste: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> setDismissed(String spotId, bool on) async {
+    if (userId == null) return;
+    if (on) {
+      await _db.from('spot_dismiss').upsert({'user_id': _uid, 'spot_id': spotId});
+    } else {
+      await _db.from('spot_dismiss').delete().eq('user_id', _uid).eq('spot_id', spotId);
+    }
+  }
+
+  @override
+  Future<bool?> personalizeOn() async {
+    if (userId == null) return null;
+    try {
+      final r = await _db.from('user_settings').select('personalize').eq('user_id', _uid).maybeSingle();
+      return r == null ? true : r['personalize'] != false;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> setPersonalize(bool on) async {
+    await _db.from('user_settings').upsert({'user_id': _uid, 'personalize': on});
+  }
+
+  @override
+  Future<void> resetTaste() async {
+    await _db.rpc('reset_taste');
   }
 
   @override

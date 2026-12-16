@@ -57,7 +57,11 @@ class LoclRoutes {
     Analytics.capture('spot_opened', {'category': s.category});
     // Paket 1: Supabase-Teile der Seite schon jetzt laden (Google erst auf der Seite).
     final scope = c.getInheritedWidgetOfExactType<StoreScope>();
-    if (scope != null) SpotPageCache.warm(scope.store, s);
+    if (scope != null) {
+      SpotPageCache.warm(scope.store, s);
+      // Personalisierung: angeschaut zählt leicht, bleibt nur auf dem Handy.
+      scope.store.noteSpotView(s.id);
+    }
     return _push(c, SpotScreen(spot: s));
   }
   static Future<void> list(BuildContext c, LoclList l, {bool draft = false}) => _push(c, ListScreen(list: l, draft: draft));

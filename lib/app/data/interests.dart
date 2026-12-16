@@ -56,7 +56,7 @@ const _activityInterest = {
 };
 
 /// Spot-Kategorie → Interessen.
-const _categoryInterests = {
+const categoryInterests = {
   'cafe': {'Kaffee', 'Brunch'},
   'bar': {'Wein & Drinks', 'Pub-Quiz & Spieleabend'},
   'nightlife': {'Clubbing', 'Tanzen', 'Konzerte'},
@@ -79,7 +79,7 @@ Set<String> meetupInterests(LoclMeetup m) => {
       ...interestsInText('${m.activity ?? ''} ${m.note ?? ''}'),
     };
 
-Set<String> spotInterests(LoclSpot s) => _categoryInterests[s.category] ?? const {};
+Set<String> spotInterests(LoclSpot s) => categoryInterests[s.category] ?? const {};
 
 
 /// Passt ein Gesuch zu einer Community?

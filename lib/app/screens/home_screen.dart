@@ -5,6 +5,7 @@ import '../data/locl_store.dart' show distanceKm;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../data/quiet_picks.dart';
+import '../data/scoring.dart';
 import '../data/start_areas.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
@@ -207,7 +208,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// EINE Regel für Feed und Karte: welche Spots überhaupt in Frage kommen
   /// (Filter, Name bekannt, keine Ketten/Fast Food, keine Kinos ohne Grund).
   /// Der Feed nimmt davon die in Reichweite, die Karte die im Ausschnitt.
-  List<LoclSpot> _pool(LiveNow live) => context.store.located.where((s) => s.hasName && (live.showsUp(s) || !s.isVenue) && _spotOk(s, live)).toList();
+  List<LoclSpot> _pool(LiveNow live) {
+    final store = context.store;
+    // "Nicht mein Ding" (Personalisierung 16.12.) kommt nirgends mehr.
+    return store.located.where((s) => s.hasName && !store.isDismissed(s.id) && (live.showsUp(s) || !s.isVenue) && _spotOk(s, live)).toList();
+  }
 
   /// Größere Reichweite (Auto): Spots bis dorthin aus der Datenbank holen und
   /// für die nächsten Kandidaten Name/Bewertung laden.
@@ -232,7 +237,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (quiet) {
       // Belal 15.12. abends: im Karussell standen spätabends nur 2 Orte.
       // Jetzt immer 5-7: erst nah, dann weiter weg auffüllen.
-      final list = _fillTo(_quietTop10(skip, _reach), skip, 7);
+      final list = _personal(_fillTo(_quietTop10(skip, _reach), skip, 7));
       return (list, null, {for (final s in list) s.id});
     }
     final pool = _pool(live).where((s) => !skip.contains(s.id)).toList();
@@ -273,7 +278,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         list = more;
       }
     }
-    return (list.take(12).toList(), note, best);
+    return (_personal(list.take(12).toList()), note, best);
+  }
+
+  /// Personalisierung (16.12.): höchstens 2 gleiche Unterarten
+  /// hintereinander, und einer der ersten 5 Plätze ist "Mal was Neues"
+  /// (guter Ort außerhalb deines Geschmacks), sobald das Profil trägt.
+  List<LoclSpot> _personal(List<LoclSpot> list) {
+    final store = context.store;
+    final taste = store.taste;
+    store.tasteNovel = {};
+    if (taste.isEmpty) return list;
+    var out = diversify(list, (s) => tasteSub(s.info?.type, s.info?.typeLabel));
+    if (taste.signals >= 5 && out.length >= 5 && !out.take(5).any((s) => taste.fitSpot(s) < 1.5)) {
+      final i = out.indexWhere((s) => taste.fitSpot(s) < 1.5 && !taste.knows(s), 5);
+      if (i > 0) {
+        final n = out.removeAt(i);
+        out = [...out]..insert(4, n);
+        store.tasteNovel = {n.id};
+      }
+    }
+    return out;
   }
 
   /// Füllt [list] mit den besten offenen Orten auf [n] auf, Umkreis wächst
@@ -304,7 +329,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final l = store.cityList(cat, n: 12, maxKm: cat == 'outdoor' ? (km < 5 ? 5 : km) : km, walk: true);
       for (var i = 0; i < l.length; i++) {
         if (skip.contains(l[i].id)) continue;
-        rank.putIfAbsent(l[i].id, () => (12 - i).toDouble());
+        if (store.isDismissed(l[i].id)) continue;
+        rank.putIfAbsent(l[i].id, () => (12 - i).toDouble() + store.taste.fitSpot(l[i]) * TasteWeights.homeQuiet);
         pool.add(l[i]);
       }
     }
@@ -649,7 +675,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         final have = {for (final e in list) if (e.spot != null) e.spot!.id};
         final near = _pool(live).where((s) => s.lat != null && distanceKm(la, ln, s.lat!, s.lng!) <= 1.2);
         final extra = quietTopSpots(near, now, skip: have, max: 8 - list.length, weather: store.weather, allowLook: true,
-            base: (s) => destinationScore(s) + (s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0));
+            base: (s) => destinationScore(s) + (s.isTop ? math.max(3.0, 8 - s.topRank! * 0.15) : 0) + store.taste.fitSpot(s) * TasteWeights.homeQuiet);
         list = [...list, for (final s in extra) _entryFor(s)];
       }
     } else {

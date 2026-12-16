@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../data/quiet_picks.dart' show openMinutesLeft;
 import '../routes.dart';
 import 'common.dart';
+import 'taste_parts.dart';
 import 'home_parts.dart';
 import 'meetup_card.dart';
 import 'spot_map.dart' show categoryIcon;
@@ -264,9 +265,12 @@ class TodayCard extends StatelessWidget {
       final sp = s!;
       final (bg, fg) = placeColors(sp.category);
       tint = bg;
-      accent = fg;
+      // Personalisierung (16.12.): der stärkste Grund statt "Top Spot",
+      // z. B. "Weil du Italienisch magst", "Will ich hin" (lila), "Mal was Neues".
+      final why = spotReason(context, sp);
+      accent = reasonColor(why) ?? fg;
       icon = categoryIcon(sp.category);
-      kind = 'Top Spot · ${sp.categoryLabel}';
+      kind = why ?? 'Top Spot · ${sp.categoryLabel}';
       title = sp.name;
       final n = live?.count(sp.id) ?? 0;
       meta = [
@@ -316,6 +320,7 @@ class TodayCard extends StatelessWidget {
             onSelect?.call();
             onTap();
           },
+          onLongPress: s == null || m != null ? null : () => showSpotTasteSheet(context, s),
           child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
             if (onPicture == null)
               picture
