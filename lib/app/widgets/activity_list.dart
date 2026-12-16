@@ -64,7 +64,7 @@ class _ActivityListState extends State<ActivityList> {
   }
 
   String _text(ActivityItem a, [int n = 1]) => switch (a.kind) {
-        'follow' => 'hat dir ein 🙌 High Five gegeben',
+        'follow' => 'will sich mit dir connecten 🙌',
         'join' => 'kommt mit${a.label != null && a.label!.isNotEmpty ? ': ${a.label}' : ''}',
         'reaction' => 'hat auf deinen Moment reagiert ${a.label ?? ''}'.trim(),
         'list_spot' => n > 1

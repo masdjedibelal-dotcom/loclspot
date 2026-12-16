@@ -1446,12 +1446,14 @@ class PeopleCommon {
         theyGave: j['they_gave'] == true,
       );
 
-  /// Kurze Zeile für Vorschläge: "3 gemeinsame Bekannte".
-  String? get peopleLine => peopleCount == 0
-      ? null
-      : peopleCount == 1
-          ? '1 gemeinsame Bekanntschaft'
-          : '$peopleCount gemeinsame Bekannte';
+  /// Kurze Zeile für Vorschläge (Belal 17.12.): "Kennt Max und 2 weitere".
+  String? get peopleLine {
+    if (peopleCount == 0) return null;
+    if (people.isEmpty) return peopleCount == 1 ? 'Kennt 1 Person, die du kennst' : 'Kennt $peopleCount Leute, die du kennst';
+    final first = people.first.firstName;
+    final more = peopleCount - 1;
+    return more <= 0 ? 'Kennt $first' : 'Kennt $first und $more ${more == 1 ? 'weitere Person' : 'weitere'}';
+  }
 }
 
 /// Ein Vorschlag aus "Leute entdecken" (RPC people_suggestions, 3 pro Tag).

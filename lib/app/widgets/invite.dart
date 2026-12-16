@@ -295,7 +295,7 @@ class _InviteSheetState extends State<_InviteSheet> {
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('People fragen', style: LoclType.heading),
+                    Text('Connections fragen', style: LoclType.heading),
                     Text('Schick ${widget.what ?? widget.spot.name} als Einladung.', style: LoclType.meta, maxLines: 1, overflow: TextOverflow.ellipsis),
                   ]),
                 ),
@@ -367,7 +367,7 @@ class _InviteSheetState extends State<_InviteSheet> {
                         if (shown.isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 8, bottom: 4),
-                            child: Text(q.isEmpty ? 'People · zuletzt geschrieben zuerst' : 'People', style: LoclType.meta),
+                            child: Text(q.isEmpty ? 'Connections · zuletzt geschrieben zuerst' : 'Connections', style: LoclType.meta),
                           ),
                         for (final p in shown)
                           _PickRow(

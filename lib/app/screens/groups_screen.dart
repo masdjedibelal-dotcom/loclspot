@@ -49,7 +49,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
   /// Filter nach Gemeinsamkeiten, über Stichwörter in Name und Beschreibung.
   static const filters = <String, List<String>>{
     'Alle': [],
-    'People drin': [],
+    'Connections drin': [],
     'Sport': ['lauf', 'run', 'sport', 'yoga', 'fußball', 'fussball', 'rad', 'bike', 'klettern', 'bouldern', 'fitness', 'tennis', 'schwimm', 'volley'],
     'Essen & Trinken': ['kaffee', 'coffee', 'brunch', 'essen', 'food', 'wein', 'bier', 'koch', 'dinner', 'frühstück'],
     'Ausgehen': ['bar', 'party', 'club', 'feier', 'afterwork', 'nacht', 'techno', 'tanz'],
@@ -60,7 +60,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
 
   bool _matches(LoclGroup g, Map<String, int> friendsIn) {
     if (_filter == 'Alle') return true;
-    if (_filter == 'People drin') return (friendsIn[g.id] ?? 0) > 0;
+    if (_filter == 'Connections drin') return (friendsIn[g.id] ?? 0) > 0;
     if (g.category != null) return g.category == _filter;
     final text = '${g.name} ${g.about ?? ''}'.toLowerCase();
     return filters[_filter]!.any(text.contains);

@@ -367,7 +367,7 @@ class _GroupScreenState extends State<GroupScreen> {
   String? _common(BuildContext context) {
     final store = context.store;
     final fr = _members.where((p) => p.id != store.userId && store.following.contains(p.id)).toList();
-    if (fr.isNotEmpty) return fr.length == 1 ? '${fr[0].firstName} ist auch drin' : '${fr[0].firstName} und ${fr.length - 1} weitere People sind drin';
+    if (fr.isNotEmpty) return fr.length == 1 ? '${fr[0].firstName} ist auch drin' : '${fr[0].firstName} und ${fr.length - 1} weitere Connections sind drin';
     final mine = store.interests;
     final both = groupInterests(_group).where(mine.contains).take(2).toList();
     if (both.isEmpty) return null;
