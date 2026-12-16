@@ -179,6 +179,12 @@ jobs:
             perl -0pi -e 's/\@objc\(GTMOAuth2Compatibility\)\n//; s/GTMOAuth2Compatibility: NSObject \{/GTMOAuth2Compatibility {/; s/\@available\(\*, unavailable\)\n\s*override init\(\) \{\n\s*super\.init\(\)\n\s*\}/private init() {}/; s/\@objc\(persistenceResponseStringForAuthSession:\)\n\s*//; s/\@objc static public func/static public func/g' "$F"
             echo "Übrige @objc in der Datei: $(grep -c '@objc' "$F" || true)"
             grep -n "class GTMOAuth2Compatibility" "$F"
+            # Einziger Objective-C-Aufrufer: Übernahme von Anmeldungen aus
+            # uralten GoogleSignIn-Versionen. Die gab es in dale nie.
+            M="$SPM/checkouts/GoogleSignIn-iOS/GoogleSignIn/Sources/GIDAuthStateMigration/Implementation/GIDAuthStateMigration.m"
+            chmod u+w "$M"
+            perl -0pi -e 's/\[GTMOAuth2Compatibility authSessionForPersistenceString:persistenceString.*?error:nil\];/nil; (void)persistenceString; (void)redirectURI;/s' "$M"
+            grep -n "authSession =" -A1 "$M" | head -4
           else
             echo "GTMOAuth2Compatibility.swift nicht gefunden, nichts geändert"
             ls "$SPM/checkouts" || true
