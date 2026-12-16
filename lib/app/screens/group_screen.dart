@@ -1,5 +1,6 @@
 import '../data/share_track.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../data/interests.dart';
@@ -376,18 +377,21 @@ class _GroupScreenState extends State<GroupScreen> {
   Widget _cover(BuildContext context) {
     final store = context.store;
     final member = store.isMember(_group.id);
-    return SizedBox(
-      height: _coverH,
-      child: Stack(fit: StackFit.expand, children: [
+    // Der Kopf wächst mit dem Text, statt ihn unter Zurück/Mehr zu schieben
+    // (Belal 16.12., "Neu in der Stadt": AUSGEHEN lag unter dem Zurück-Knopf).
+    final top = MediaQuery.paddingOf(context).top + 64;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: _coverH),
+      child: Stack(children: [
         // Ohne Titelbild: Farbe und Symbol des Themas (wie Pins und Karten).
-        Container(
+        Positioned.fill(child: Container(
           color: placeColors(groupTheme(_group)).$1,
           alignment: const Alignment(0.7, -0.3),
           child: Icon(groupTheme(_group) == 'other' ? DaleIcons.groups : categoryIcon(groupTheme(_group)),
               size: 120, color: placeColors(groupTheme(_group)).$2.withValues(alpha: 0.35)),
-        ),
-        if (_group.coverUrl != null) NetImage(_group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-        DecoratedBox(
+        )),
+        if (_group.coverUrl != null) Positioned.fill(child: NetImage(_group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
+        Positioned.fill(child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter, end: Alignment.bottomCenter,
@@ -395,10 +399,14 @@ class _GroupScreenState extends State<GroupScreen> {
               colors: [Colors.black.withValues(alpha: 0.35), Colors.black.withValues(alpha: 0.05), Colors.black.withValues(alpha: 0.8)],
             ),
           ),
-        ),
-        Positioned(
-          left: 20, right: 20, bottom: 18,
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        )),
+        Padding(
+          padding: EdgeInsets.fromLTRB(20, top, 20, 18),
+          child: ConstrainedBox(
+           constraints: BoxConstraints(minHeight: math.max(0, _coverH - top - 18)),
+           child: Align(
+           alignment: Alignment.bottomLeft,
+           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (_group.category != null || _group.womenOnly)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
@@ -457,6 +465,8 @@ class _GroupScreenState extends State<GroupScreen> {
                 ),
             ]),
           ]),
+          ),
+          ),
         ),
       ]),
     );
@@ -627,7 +637,7 @@ class _GroupScreenState extends State<GroupScreen> {
                             Container(
                               height: 96, width: 130, clipBehavior: Clip.antiAlias,
                               decoration: BoxDecoration(color: spotTileColor, borderRadius: BorderRadius.circular(16)),
-                              child: store.coverFor(sp) == null ? null : NetImage(store.coverFor(sp)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+                              child: store.coverFor(sp) == null ? SpotFallback(sp, iconSize: 28) : NetImage(store.coverFor(sp)!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => SpotFallback(sp, iconSize: 28)),
                             ),
                             const SizedBox(height: 6),
                             Text(sp.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14)),
