@@ -1120,7 +1120,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: Center(
                     child: _mood == LustBar.events
                         ? AllLink(label: 'Alle Events', onPressed: () => LoclRoutes.events(context))
-                        : AllLink(label: 'Mehr in Entdecken', onPressed: () => ShellScreen.goTo(context, ShellTab.discover)),
+                        // Belal 17.12.: mit Filter direkt die Top 10 der Kategorie.
+                        : (_moodCats?.isNotEmpty ?? false)
+                            ? AllLink(
+                                label: 'Alle Top 10 ansehen',
+                                onPressed: () => LoclRoutes.cityList(context,
+                                    title: 'Top 10 $_mood', category: _moodCats!.first, color: placeColors(_moodCats!.first).$2))
+                            : AllLink(label: 'Mehr in Entdecken', onPressed: () => ShellScreen.goTo(context, ShellTab.discover)),
                   ),
                 ),
               // Quellen (OSM, Fotos) stehen in Einstellungen > Quellen &

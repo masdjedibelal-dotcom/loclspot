@@ -301,7 +301,7 @@ const _darkStyle = '[{"elementType":"geometry","stylers":[{"color":"#1b1b1d"}]},
     '{"featureType":"transit","stylers":[{"visibility":"off"}]},'
     '{"featureType":"water","elementType":"geometry","stylers":[{"color":"#16222c"}]}]';
 
-class _SpotMapState extends State<SpotMap> {
+class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
   gm.GoogleMapController? _ctrl;
 
   /// Belal 15.12.: Ausschnitt liegt außerhalb des dale-Gebiets (München).
@@ -370,10 +370,8 @@ class _SpotMapState extends State<SpotMap> {
   gm.BitmapDescriptor? _meIcon;
   String? _meKey;
   (double, double)? _lastCenter;
-  Timer? _pulse;
   Timer? _rotTimer;
   int _rot = 0;
-  double _phase = 0;
   final Map<String, gm.BitmapDescriptor> _bubbleIcons = {};
   final Set<String> _bubbleAsked = {};
   final Map<String, gm.BitmapDescriptor> _friendIcons = {};
@@ -389,8 +387,10 @@ class _SpotMapState extends State<SpotMap> {
   final Map<String, gm.BitmapDescriptor> _popIcons = {};
   Timer? _popEnd;
 
-  /// Atem-Hof: Sekunden seit Start (läuft nur, wenn die Karte taktet).
-  double _breath = 0;
+  /// Puls-Ebene über der Karte (siehe initState) und die Kamera, nach der
+  /// sie ihre Ringe ausrichtet.
+  AnimationController? _glowAnim;
+  final _cam = ValueNotifier<gm.CameraPosition?>(null);
 
   @override
   void initState() {
@@ -405,24 +405,12 @@ class _SpotMapState extends State<SpotMap> {
       });
     }
     if (SpotMap.useGoogle && widget.animate) {
-      // Belebte Spots pulsieren, die Heatmap atmet langsam.
-      // Paket 1 (15.12.): alle 160 ms gingen alle Kreise an die native Karte,
-      // die große Karte lief beim Wischen nur mit 15-20 Bildern pro Sekunde.
-      // Jetzt seltener und nie während einer Kamerafahrt.
-      _pulse = Timer.periodic(const Duration(milliseconds: 450), (_) {
-        if (!mounted || isCovered(context) || !routeSettled(ModalRoute.of(context))) return;
-        if (DateTime.now().isBefore(_frozenUntil)) return;
-        // Unter dem Standbild sieht den Puls niemand.
-        if (!_liveNow) return;
-        // Senior-Check 14.12.: Jeder Takt schickt alle Kreise neu an die
-        // Google-Karte. Nur takten, wenn wirklich etwas pulsiert und
-        // niemand gerade die Karte bewegt.
-        if (_userMoving || !_hasMotion) return;
-        setState(() {
-          _phase = (_phase + 0.22) % 1;
-          _breath += 0.45;
-        });
-      });
+      // Belal 17.12. (Puls "langsam und billig", Karte hängt): Der Puls lief
+      // als Kreise der Google-Karte, alle 450 ms neu an die native Karte
+      // geschickt (samt allen Pins). Jetzt malt Flutter ihn selbst in einer
+      // Ebene über der Karte, mit 60 Bildern pro Sekunde auf der GPU. Die
+      // native Karte bekommt dafür gar nichts mehr geschickt.
+      _glowAnim = AnimationController(vsync: this, duration: const Duration(seconds: 36))..repeat();
     }
   }
 
@@ -629,7 +617,7 @@ class _SpotMapState extends State<SpotMap> {
   bool _wasCovered = false;
   DateTime _revealUntil = DateTime(2000);
 
-  Widget _withShot(BuildContext context, Widget map) {
+  Widget _withShot(BuildContext context, Widget map, [List<_GlowItem> glows = const []]) {
     final live = _shouldBeLive(context);
     _liveNow = live;
     final covered = isCovered(context);
@@ -650,6 +638,25 @@ class _SpotMapState extends State<SpotMap> {
         child: _shot == null ? const SizedBox.shrink() : Image.memory(_shot!, fit: BoxFit.cover, gaplessPlayback: true, filterQuality: FilterQuality.medium),
       ),
       Positioned.fill(key: const ValueKey('live'), child: Offstage(offstage: !live, child: map)),
+      // Puls-Ebene: nur über der echten Karte, das Standbild bleibt still.
+      Positioned.fill(
+        key: const ValueKey('glow'),
+        child: IgnorePointer(
+          child: _glowAnim == null || glows.isEmpty || !live
+              ? const SizedBox.shrink()
+              : RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _GlowPainter(
+                      items: glows,
+                      anim: _glowAnim!,
+                      cam: _cam,
+                      padding: widget.padding,
+                      dark: LoclTheme.dark.value,
+                    ),
+                  ),
+                ),
+        ),
+      ),
       Positioned.fill(
         key: const ValueKey('reveal'),
         child: IgnorePointer(
@@ -690,7 +697,8 @@ class _SpotMapState extends State<SpotMap> {
     _iconFlush?.cancel();
     _warmTimer?.cancel();
     _motion.detach();
-    _pulse?.cancel();
+    _glowAnim?.dispose();
+    _cam.dispose();
     _popEnd?.cancel();
     _rotTimer?.cancel();
     _fadeTimer?.cancel();
@@ -747,16 +755,6 @@ class _SpotMapState extends State<SpotMap> {
 
   /// Belal 14.12.: groß (Bild-Kachel) nur, wenn es dort aktuelle Momente gibt.
   static bool _isPhoto(SpotPinData d) => !d.dot && d.moment && d.image != null;
-
-  /// Eigener Puls-Takt pro Pin: voller = schneller (bis 2,2x), versetzt je Ort.
-  bool get _hasMotion {
-    if (widget.bubbles.isNotEmpty) return true;
-    // Home: die Punkte atmen leise, damit die Karte nicht tot wirkt.
-    if (widget.compact && widget.spots.isNotEmpty) return true;
-    if (widget.pins.values.any((d) => d.pulse > 0)) return true;
-    final now = DateTime.now();
-    return _popUntil.values.any((t) => t.isAfter(now));
-  }
 
   /// Wie hoch die Mitte des Pins über der Spitze liegt (für den Puls).
   static double _pillHOf(SpotPinData d) => d.sub != null ? 44 : _pillH;
@@ -1262,35 +1260,36 @@ class _SpotMapState extends State<SpotMap> {
   /// Höhe des Pin-Inhalts über der Spitze (für das Neu-Schild).
   static double _topUp(SpotPinData d) => _isPhoto(d) ? _h - 10 : _isPill(d) ? _stem + _pillHOf(d) : _stem + 32;
 
-  List<gm.Circle> _glow(LoclSpot s, SpotPinData d) {
-    final k = d.pulse / 15;
-    final period = d.trending ? 2.4 : 3.6;
-    final off = (s.id.hashCode % 100) / 100;
-    final b = 0.5 + 0.5 * math.sin(2 * math.pi * (_breath / period + off));
-    final color = d.trending ? const Color(0xFFF0783C) : LoclColors.pink;
-    final m = _mPerPx(s.lat!);
-    final center = gm.LatLng(s.lat! + m * _centerUp(d) / 111320, s.lng!);
-    final r0 = (_isPhoto(d) ? _tileH / 2 : _isPill(d) ? _pillHOf(d) / 2 : 16) + 4;
-    final amp = 5 + 1.2 * d.pulse;
-    final dark = LoclTheme.dark.value;
-    return [
-      gm.Circle(
-        circleId: gm.CircleId('p_${s.id}'),
-        center: center,
-        radius: m * (r0 + 14 + amp * b),
-        fillColor: color.withValues(alpha: (dark ? 0.16 : 0.12) + 0.12 * k + 0.06 * b),
-        strokeWidth: 0,
-        zIndex: 1,
-      ),
-      gm.Circle(
-        circleId: gm.CircleId('pi_${s.id}'),
-        center: center,
-        radius: m * (r0 + 5 + amp * 0.45 * b),
-        fillColor: color.withValues(alpha: (dark ? 0.22 : 0.16) + 0.14 * k + 0.06 * b),
-        strokeWidth: 0,
-        zIndex: 1,
-      ),
-    ];
+  /// Ein Ring für die Puls-Ebene: Form des Pins (Punkt, Pille, Kachel)
+  /// relativ zur Pin-Spitze, Farbe und Takt.
+  _GlowItem _glow(LoclSpot s, SpotPinData d) {
+    final up = _centerUp(d);
+    double w, h, r;
+    if (_isPhoto(d)) {
+      w = _tileW;
+      h = _tileH;
+      r = 14;
+    } else if (_isPill(d)) {
+      w = math.max(_pillW(_pinText(s, d)!), d.sub == null ? 0.0 : _pillW(d.sub!, size: 10.5));
+      h = _pillHOf(d);
+      r = h / 2;
+    } else {
+      w = h = 32;
+      r = 16;
+    }
+    return _GlowItem(
+      lat: s.lat!,
+      lng: s.lng!,
+      body: RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(0, -up), width: w + 2, height: h + 2), Radius.circular(r + 1)),
+      color: d.trending ? const Color(0xFFF0783C) : LoclColors.pink,
+      // Voller = kräftiger; beliebter werdend = schneller (2,4 s statt 3,6 s).
+      strength: (d.pulse / 15).clamp(0.0, 1.0),
+      period: d.trending ? 2.4 : 3.6,
+      offset: (s.id.hashCode % 100) / 100,
+      // Ruhige Orte atmen nur, belebte senden zusätzlich feine Wellen aus.
+      ripple: d.pulse > 0 || s.id == widget._hl,
+      pop: _popUntil[s.id]?.isAfter(DateTime.now()) ?? false,
+    );
   }
 
   /// Neu-Schild: weiße Pille mit pinkem Punkt und kurzem Text.
@@ -1899,6 +1898,11 @@ class _SpotMapState extends State<SpotMap> {
       padding: widget.padding,
       onMapCreated: (c) {
         _ctrl = c;
+        // Startposition für die Puls-Ebene, bis die erste Bewegung kommt.
+        _cam.value ??= gm.CameraPosition(
+          target: center != null ? gm.LatLng(center.$1, center.$2) : gm.LatLng(located.first.lat!, located.first.lng!),
+          zoom: 14.5,
+        );
         // Auf iOS setzt das SDK den Stil nach dem ersten Laden teils zurück:
         // deshalb nach dem Start noch einmal direkt setzen.
         _reapplyStyle(c);
@@ -1909,6 +1913,7 @@ class _SpotMapState extends State<SpotMap> {
       },
       onCameraMove: (p) {
         _zoom = p.zoom;
+        _cam.value = p;
         _movedSinceShot = true;
       },
       onCameraMoveStarted: () {
@@ -1929,9 +1934,9 @@ class _SpotMapState extends State<SpotMap> {
           gm.Circle(
             circleId: gm.CircleId('b_${b.id}'),
             center: gm.LatLng(b.lat, b.lng),
-            radius: 220 + 140 * _phase,
-            fillColor: LoclColors.violet.withValues(alpha: 0.16 * (1 - _phase) + 0.04),
-            strokeColor: LoclColors.violet.withValues(alpha: 0.35 * (1 - _phase)),
+            radius: 280,
+            fillColor: LoclColors.violet.withValues(alpha: 0.12),
+            strokeColor: LoclColors.violet.withValues(alpha: 0.3),
             strokeWidth: 1,
             zIndex: 0,
           ),
@@ -1946,25 +1951,7 @@ class _SpotMapState extends State<SpotMap> {
             strokeWidth: 1,
             zIndex: 0,
           ),
-        // Neuer Moment: kräftiger Extra-Ring.
-        for (final s in shown)
-          if (_popUntil[s.id]?.isAfter(DateTime.now()) ?? false)
-            gm.Circle(
-              circleId: gm.CircleId('pop_${s.id}'),
-              center: gm.LatLng(s.lat!, s.lng!),
-              radius: 40 + 160 * _phase,
-              fillColor: LoclColors.pink.withValues(alpha: 0.35 * (1 - _phase)),
-              strokeColor: LoclColors.pink.withValues(alpha: 0.9 * (1 - _phase)),
-              strokeWidth: 3,
-              zIndex: 3,
-            ),
-        // Atem-Hof (Belal 15.12. abends, ersetzt den springenden Ring): ein
-        // weicher Schein unter dem Pin, der langsam atmet. Je mehr los ist,
-        // desto größer und kräftiger. Wird der Ort gerade beliebter: wärmer
-        // (orange) und etwas schneller. Zwei Kreise ohne Rand wirken wie ein
-        // Verlauf. Kleine Ausschläge, damit der 450-ms-Takt nicht springt.
-        for (final s in shown)
-          if (widget.compact || (widget.pins[s.id]?.pulse ?? 0) > 0) ..._glow(s, _shape(s.id)),
+        // Puls, Atem-Hof und Neu-Ring malt jetzt die Puls-Ebene (_GlowPainter).
       },
       // Heatmap als weiche Fläche (wie eine Wärmekarte über der Stadt):
       // alle Spots mit Aktivität, nicht nur die mit Pin.
@@ -2066,7 +2053,15 @@ class _SpotMapState extends State<SpotMap> {
     // Immer derselbe Baum (Stack > Positioned.fill > GoogleMap): sonst baut
     // Flutter die Karte neu, sobald der Knopf erscheint, und sie springt
     // auf den Startpunkt zurück.
-    final shown2 = _withShot(context, map);
+    final glows = [
+      for (final s in shown)
+        if (_readyToShow(s) &&
+            (widget.compact || (widget.pins[s.id]?.pulse ?? 0) > 0 || (_popUntil[s.id]?.isAfter(DateTime.now()) ?? false)) &&
+            // Die ausgewählte Pille im Home ist schon groß genug, kein Hof darüber.
+            !(widget.compact && s.id == widget._hl))
+          _glow(s, _shape(s.id)),
+    ];
+    final shown2 = _withShot(context, map, glows);
     if (!widget.searchButton) return shown2;
     return Stack(children: [
       Positioned.fill(child: shown2),
@@ -2311,4 +2306,102 @@ void paintDaleIcon(Canvas canvas, IconData icon, Offset center, double size, Col
     )..layout();
     tp.paint(canvas, center - Offset(tp.width / 2, tp.height / 2));
   }
+}
+
+
+/// Ein pulsierender Ort für [_GlowPainter].
+class _GlowItem {
+  const _GlowItem({
+    required this.lat,
+    required this.lng,
+    required this.body,
+    required this.color,
+    required this.strength,
+    required this.period,
+    required this.offset,
+    required this.ripple,
+    required this.pop,
+  });
+  final double lat, lng;
+
+  /// Umriss des Pins in Bildschirm-Punkten, relativ zur Pin-Spitze.
+  final RRect body;
+  final Color color;
+  final double strength, period, offset;
+  final bool ripple, pop;
+}
+
+/// Puls der Karte (Belal 17.12.): weicher Atem-Hof um jeden Pin, feine
+/// Wellen an belebten Orten und ein kräftiger Doppelring bei Neuem. Läuft
+/// mit 60 Bildern pro Sekunde in Flutter über der nativen Karte und rechnet
+/// die Lage der Pins selbst aus der Kamera (Web-Mercator, 256 pt je Kachel).
+class _GlowPainter extends CustomPainter {
+  _GlowPainter({required this.items, required this.anim, required this.cam, required this.padding, required this.dark})
+      : super(repaint: Listenable.merge([anim, cam]));
+  final List<_GlowItem> items;
+  final AnimationController anim;
+  final ValueNotifier<gm.CameraPosition?> cam;
+  final EdgeInsets padding;
+  final bool dark;
+
+  static Offset _world(double lat, double lng, double scale) {
+    final r = math.sin(lat.clamp(-85.0, 85.0) * math.pi / 180);
+    return Offset((lng + 180) / 360 * scale, (0.5 - math.log((1 + r) / (1 - r)) / (4 * math.pi)) * scale);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = cam.value;
+    if (c == null) return;
+    final scale = 256 * math.pow(2, c.zoom).toDouble();
+    final t0 = _world(c.target.latitude, c.target.longitude, scale);
+    // Die Kamera zielt auf die Mitte des freien Bereichs (Karten-Padding).
+    final mid = Offset(padding.left + (size.width - padding.left - padding.right) / 2,
+        padding.top + (size.height - padding.top - padding.bottom) / 2);
+    final rot = -c.bearing * math.pi / 180;
+    final cs = math.cos(rot), sn = math.sin(rot);
+    // Zeit in Sekunden innerhalb des 36-s-Umlaufs (teilbar durch alle Takte).
+    final t = anim.value * 36;
+    final screen = Offset.zero & size;
+    for (final g in items) {
+      final d = _world(g.lat, g.lng, scale) - t0;
+      final tip = mid + Offset(d.dx * cs - d.dy * sn, d.dx * sn + d.dy * cs);
+      final body = g.body.shift(tip);
+      if (!screen.inflate(80).overlaps(body.outerRect)) continue;
+      // Atem: sanfte Sinuskurve, je Ort versetzt.
+      final ph = (t / g.period + g.offset) % 1.0;
+      final b = 0.5 - 0.5 * math.cos(2 * math.pi * ph);
+      final base = (dark ? 0.30 : 0.24) + 0.22 * g.strength;
+      // Weicher Schein außen um den Pin (Unschärfe auf der GPU).
+      final halo = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 7 + 4 * b
+        ..color = g.color.withValues(alpha: base * (0.55 + 0.45 * b))
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 + 3 * b);
+      canvas.drawRRect(body.inflate(4 + 3 * b + 3 * g.strength), halo);
+      // Feine Welle: wandert nach außen und verblasst (ease-out).
+      if (g.ripple) _ring(canvas, body, (t / (g.period * 0.9) + g.offset) % 1.0, g.color, 0.55 + 0.3 * g.strength, 26 + 10 * g.strength, 1.4);
+      // Neues am Ort: zwei kräftige Ringe kurz hintereinander.
+      if (g.pop) {
+        final p = (t / 1.1) % 1.0;
+        _ring(canvas, body, p, g.color, 0.95, 44, 2.6);
+        _ring(canvas, body, (p + 0.5) % 1.0, g.color, 0.75, 44, 2.0);
+      }
+    }
+  }
+
+  void _ring(Canvas canvas, RRect body, double p, Color color, double alpha, double reach, double width) {
+    final e = 1 - math.pow(1 - p, 3).toDouble();
+    final fade = (1 - p) * (1 - p);
+    canvas.drawRRect(
+      body.inflate(3 + reach * e),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width * (1 - 0.5 * p)
+        ..color = color.withValues(alpha: alpha * fade),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_GlowPainter old) => !identical(old.items, items) || old.padding != padding || old.dark != dark;
 }
