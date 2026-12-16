@@ -56,6 +56,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _moodOk(LoclSpot? s) => _moodCats == null || (s != null && _moodCats!.contains(s.category));
 
   List<String> _homeIds = const [];
+  List<TodayEntry> _homeEntries = const [];
 
   /// Spots, die gerade als Pin auf der Karte stehen (Reihenfolge der Karte).
   List<String>? _shown;
@@ -402,10 +403,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // Belal 15.12. (Build 86): Pins und Blatt zeigen immer dieselben Orte.
       // Vorher kam z. B. der Königsplatz als "Beliebt"-Pin dazu, stand aber
       // nicht im Blatt. Neue Gegenden kommen über das Blatt (Kartenmitte).
+      // Belal 16.12. nachts (Build 107): Das Blatt zeigte "Alle 8", auf der
+      // Karte stand nur "Du". Die Orte kamen aus _pool, und dort fehlen z. B.
+      // Event-Orte (Alte Utting) und Top Spots, die nur übers Blatt kommen.
+      // Jetzt stehen genau die Orte aus dem Blatt drauf, direkt aus dem Store.
       spots: [
-        for (final s in _pool(live))
-          if (_homeIds.contains(s.id) || s.id == _focus) s
+        for (final id in {..._homeIds, if (_focus != null) _focus!})
+          if (store.spot(id) case final s? when s.lat != null && s.lng != null) s
       ],
+      // Alle Orte als kleine Punkte mit Atem-Hof, nur der ausgewählte groß
+      // mit Titel und Art (wie oben auf seiner Karte im Blatt).
+      labels: {
+        for (final e in _homeEntries)
+          if (e.spot != null) e.spot!.id: todayLabel(context, e),
+      },
       pins: live.pins,
       heat: store.heat,
       bubbles: [
@@ -680,6 +691,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       for (final e in entries)
         if (e.spot != null) e.spot!.id
     ];
+    _homeEntries = entries;
     final selected = _focus ?? _homeIds.firstOrNull;
     final district = districtAt(store.lat, store.lng, nearbyCities: [
       for (final s in store.located)

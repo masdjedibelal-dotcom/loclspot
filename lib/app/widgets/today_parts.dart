@@ -183,6 +183,22 @@ List<TodayEntry> todayEntries({
   return out;
 }
 
+/// Art und Titel einer Karte der Heute-Liste, z. B. ("Event · Täglich bis
+/// 23.12.", "Sternenflotte auf der Alten Utting"). Dieselben Worte stehen im
+/// Home auf dem ausgewählten Pin (Belal 16.12.).
+(String kind, String title) todayLabel(BuildContext context, TodayEntry entry) {
+  final now = context.store.now;
+  if (entry.meetup case final m?) {
+    final dale = m.host.username == 'dale';
+    return ('${dale ? 'dale-Treffen' : 'Aktivität'} · ${meetupWhen(m, now)}', meetupText(context, m));
+  }
+  if (entry.event case final e?) {
+    return ('Event · ${e.isMultiDay || e.timeUnknown ? e.badgeOn(now) : whenText(e.start, now)}', e.title);
+  }
+  final sp = entry.spot!;
+  return ('Top Spot · ${sp.categoryLabel}', sp.name);
+}
+
 /// Karte der Heute-Liste: Bild links, Art, Name, eine Infozeile, EIN Knopf.
 class TodayCard extends StatelessWidget {
   const TodayCard({super.key, required this.entry, this.live, this.selected = false, this.onShow, this.onSelect});
@@ -222,13 +238,13 @@ class TodayCard extends StatelessWidget {
     Widget button;
 
     if (m != null) {
-      final dale = m.host.username == 'dale';
       final base = activityColor(m.activity);
       tint = Color.lerp(base, Colors.white, 0.25)!;
       accent = LoclColors.activity;
       icon = activityIcon(m.activity ?? '');
-      kind = '${dale ? 'dale-Treffen' : 'Aktivität'} · ${meetupWhen(m, now)}';
-      title = meetupText(context, m);
+      final label = todayLabel(context, entry);
+      kind = label.$1;
+      title = label.$2;
       final people = 1 + m.joiners.length;
       meta = [
         if (meetupWhere(context, m) case final w when w != 'Ort offen') w,
@@ -254,8 +270,9 @@ class TodayCard extends StatelessWidget {
       accent = fg;
       icon = categoryIcon(s.category);
       // Heute-Liste: "heute 18:00" statt Wochentag; Mehrtägige "Jetzt offen".
-      kind = 'Event · ${e.isMultiDay || e.timeUnknown ? e.badgeOn(now) : whenText(e.start, now)}';
-      title = e.title;
+      final label = todayLabel(context, entry);
+      kind = label.$1;
+      title = label.$2;
       meta = [if (s.hasName) s.name, if (s.distanceKm != null) walkText(s.distanceKm)].join(' · ');
       img = e.imageUrl ?? store.coverFor(s);
       onTap = () => LoclRoutes.event(context, e);
@@ -266,8 +283,9 @@ class TodayCard extends StatelessWidget {
       tint = bg;
       accent = fg;
       icon = categoryIcon(sp.category);
-      kind = 'Top Spot · ${sp.categoryLabel}';
-      title = sp.name;
+      final label = todayLabel(context, entry);
+      kind = label.$1;
+      title = label.$2;
       final n = live?.count(sp.id) ?? 0;
       meta = [
         if (n >= 2) '$n Leute da' else if (openUntilText(sp, now) case final t?) t,
