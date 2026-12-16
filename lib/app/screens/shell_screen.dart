@@ -101,6 +101,18 @@ class ShellScreenState extends State<ShellScreen> {
             ),
           ),
         ),
+        // Belal 16.12.: Karten, die unter der Tab-Leiste durchlaufen, haben
+        // neben und unter der Leiste noch auf Tipps reagiert. Der Streifen
+        // schluckt alles, was dort ankommt. Auf der großen Karte bleibt er weg,
+        // damit man sie auch am unteren Rand verschieben kann.
+        if (!keyboard && !(homeMapOpen.value && _tab == 0))
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: (_small ? 8 + 54 : 14 + 64) + MediaQuery.paddingOf(context).bottom * 0.5,
+            child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: () {}),
+          ),
         if (!keyboard)
           AnimatedPositioned(
             duration: const Duration(milliseconds: 260),
