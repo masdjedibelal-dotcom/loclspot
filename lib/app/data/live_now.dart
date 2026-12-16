@@ -56,9 +56,6 @@ String reachTextFor(double? km, String mode) {
 String reachMode(List<(double, String, String)> options, double km) =>
     options.where((o) => o.$1 == km).firstOrNull?.$3 ?? (km > 2 ? 'car' : 'walk');
 
-/// Zeitraum-Filter für Events (Entdecken, Events-Seite).
-const eventRanges = ['Heute', 'Wochenende', 'Diese Woche', 'Diesen Monat', 'Alle'];
-
 /// Zeit-Auswahl der Events-Seite (Belal 15.12.: als Menü wie überall).
 const eventWhenFilters = ['Jederzeit', 'Heute', 'Morgen', 'Wochenende', 'Diese Woche', 'Diesen Monat'];
 bool eventInRange(LoclEvent e, String range, DateTime now) {
@@ -318,7 +315,6 @@ class LiveNow {
       personal: s == null ? 0 : store.interestScore(spotInterests(s)),
     );
   }
-
 
   /// Offene Aktivitäten am Spot (nicht voll, nicht vorbei).
   int openActs(String spotId) {

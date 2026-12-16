@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
-import '../routes.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import 'lists_screen.dart' show createNewList;
@@ -70,103 +69,6 @@ final systemLists = <(String, String, String, Color, IconData)>[
   ('Kultur', 'Museen & Kunst', 'culture', LoclColors.sky, DaleIcons.culture),
   ('Nachts', 'Clubs', 'nightlife', LoclColors.ink, DaleIcons.nightlife),
 ];
-
-/// "Alle" bei den Top-Listen: alle System-Listen als Kacheln.
-class TopListsScreen extends StatefulWidget {
-  const TopListsScreen({super.key, required this.maxKm});
-  final double maxKm;
-
-  @override
-  State<TopListsScreen> createState() => _TopListsScreenState();
-}
-
-class _TopListsScreenState extends State<TopListsScreen> {
-  late double maxKm = widget.maxKm;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.store;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      store.ensureCovers([for (final l in systemLists) ...store.cityList(l.$3, maxKm: maxKm).take(1)]);
-    });
-    return Scaffold(
-      backgroundColor: LoclColors.white,
-      body: SafeArea(
-        bottom: false,
-        child: ListView(padding: const EdgeInsets.only(bottom: 32), children: [
-          // Kurzer Titel in einer Zeile, Umschalter rechts (Belal 13.12.).
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 16, 14),
-            child: Row(children: [
-              const BackButtonRound(),
-              const SizedBox(width: 10),
-              Expanded(child: Text('Top-Listen', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.title.copyWith(fontSize: 26))),
-              ReachSelect(km: maxKm, onChanged: (v) async {
-                setState(() => maxKm = v);
-                if (v > 2) await store.loadArea(v);
-                if (mounted) setState(() {});
-              }),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: GridView.count(
-              crossAxisCount: 2,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-              childAspectRatio: 0.95,
-              children: [
-                for (final (_, title, cat, color, icon) in systemLists)
-                  TopListTile(key: ValueKey('$cat$maxKm'), title: title, category: cat, color: color, icon: icon, maxKm: maxKm),
-              ],
-            ),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
-/// Kachel einer System-Liste (Titelbild = bester Ort).
-class TopListTile extends StatelessWidget {
-  const TopListTile({super.key, required this.title, required this.category, required this.color, required this.icon, required this.maxKm});
-  final String title;
-  final String category;
-  final Color color;
-  final IconData icon;
-  final double maxKm;
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.store;
-    final top = store.cityList(category, maxKm: maxKm);
-    final img = top.isEmpty ? null : store.coverFor(top.first);
-    final fg = img != null ? LoclColors.white : LoclColors.onColor(color);
-    final near = maxKm < 25;
-    return Pressable(
-      onTap: () => LoclRoutes.cityList(context, title: near ? '$title in der Nähe' : title, category: category, color: color, maxKm: maxKm),
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(22),
-          image: img == null
-              ? null
-              : DecorationImage(
-                  image: NetworkImage(img), fit: BoxFit.cover, onError: (_, __) {}, colorFilter: const ColorFilter.mode(Color(0x66000000), BlendMode.darken)),
-        ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          DaleIcon(icon, color: fg),
-          const Spacer(),
-          Text(title, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 16, color: fg)),
-          Text(top.isEmpty ? 'Wird gerade gesammelt' : 'Top ${top.length}', style: LoclType.meta.copyWith(color: fg, fontSize: 12)),
-        ]),
-      ),
-    );
-  }
-}
 
 /// "Alle" bei den Listen von Leuten: alle Listen (dale und Creator), plus
 /// Favoriten (gespeicherte Listen). Eigene Listen stehen im Profil.

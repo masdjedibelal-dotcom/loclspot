@@ -252,14 +252,14 @@ void main() {
         await _tap(find.text('Weiter'), 'Nutzername Weiter');
         await _wait(2500);
       }
-      if (find.text('Worauf hast du Lust?').evaluate().isNotEmpty) {
+      if (_shell.evaluate().isEmpty && find.text('Worauf hast du Lust?').evaluate().isNotEmpty) {
         await _shot('02-interessen');
         for (final i in ['Laufen', 'Bouldern', 'Kaffee', 'Biergarten', 'Konzerte']) {
           final f = find.text(i);
           if (f.evaluate().isNotEmpty) await _tap(f, 'Interesse $i');
         }
         await _shot('02b-interessen-gewaehlt', settleMs: 500);
-        await _tap(find.text('Weiter'), 'Interessen Weiter');
+        await _tap(find.textContaining(RegExp(r'^Weiter')), 'Interessen Weiter');
         await _wait(3000);
       }
       if (find.text('Mach gleich mit').evaluate().isNotEmpty) {
@@ -306,16 +306,12 @@ void main() {
     _log('Leer: ${store.nearby.length} Spots, ${store.allMeetups.length} Aktivitäten, ${store.events.length} Events, '
         '${store.publicGroups.length} Gruppen, ${store.forYouLists.length} Listen, ${store.moments.length} Momente');
     await _tour(store, full: false);
-    _mode = 'leer-dunkel';
-    LoclTheme.dark.value = true;
-    await _wait(1500);
-    await _tour(store, full: false);
-    LoclTheme.dark.value = false;
     await store.setDemoHidden(false);
     _mode = 'hell';
     await _wait(1000);
-    // Senior-Prüfung: lange Listen, langsames Netz, offline, Neustart, große Schrift (zuletzt).
-    await _checks(store);
+    // Schnelllauf vor dem Hochladen (Belal 15.12.): ohne Senior-Prüfung
+    // (_checks), die kostet viele Places-Aufrufe und ~1 Std.
+    if (const bool.fromEnvironment('TOUR_CHECKS')) await _checks(store);
     // Zum Schluss, weil iOS dabei nach der Kamera fragt.
     await _step('Kamera', () async {
       unawaited(LoclRoutes.camera(_ctx));
@@ -340,39 +336,48 @@ void main() {
 LoclMeetup? _joined;
 
 Future<void> _tour(LoclStore store, {required bool full}) async {
-  await _step('Home Feed', () async {
+  // Home ist seit 15.12. nur noch Karte + Blatt "Heute in …" (PR 70/82).
+  final sheetHead = find.bySemanticsLabel(RegExp('^Heute in .*auf- oder zuklappen'));
+  await _step('Home Karte', () async {
     await _tab('Home');
-    if (find.bySemanticsLabel('Feed').evaluate().isNotEmpty) await _tap(find.bySemanticsLabel('Feed').last, 'Feed');
-    await _shot('10-home', settleMs: 2500);
-    await _scroll(600);
-    await _shot('11-home-2');
-    // Reihen ans Ende wischen: letzte Kacheln ("Mehr sehen", "Alle") mitprüfen.
-    await swipeCarouselsToEnd(_t, settle: () => _wait(800));
-    await _shot('11b-home-reihen-ende');
+    await _shot('10-home', settleMs: 6000);
     if (full) {
+      // Karussell seitlich wischen.
+      final pv = find.byType(PageView);
+      if (pv.evaluate().isNotEmpty) {
+        await _t.drag(pv.first, const Offset(-300, 0));
+        await _shot('10b-home-karussell', settleMs: 2000);
+      }
+    }
+    // Blatt aufklappen: ganze Liste.
+    if (await _tap(sheetHead, 'Blatt Heute in')) {
+      await _shot('11-home-liste', settleMs: 1500);
       await _scroll(700);
-      await _shot('12-home-3');
-      await _scroll(900);
-      await _shot('13-home-4');
+      await _shot('12-home-liste-2');
+      if (full) {
+        await _scroll(900);
+        await _shot('13-home-liste-ende');
+      }
+      await _home();
+      if (sheetHead.evaluate().isNotEmpty) await _tap(sheetHead, 'Blatt zuklappen');
     }
   });
 
-  await _step('Home Karte', () async {
-    await _tab('Home');
-    await _tap(find.bySemanticsLabel('Karte').last, 'Umschalter Karte');
-    await _shot('14-karte', settleMs: 6000);
-    if (full) {
-      // Ein Ort aus dem Karussell antippen.
-      final card = find.byWidgetPredicate((w) => w.runtimeType.toString() == 'PlaceCard');
-      if (card.evaluate().isNotEmpty) {
-        await _t.tap(card.first, warnIfMissed: false);
-        await _shot('15-karte-ort', settleMs: 2500);
+  if (full) {
+    await _step('Home Lust-Leiste', () async {
+      await _tab('Home');
+      for (final mood in ['Draußen', 'Essen']) {
+        final f = find.text(mood);
+        if (f.evaluate().isNotEmpty) {
+          await _tap(f, 'Stimmung $mood');
+          await _shot('14-home-${mood == 'Draußen' ? 'draussen' : 'essen'}', settleMs: 3000);
+          await _tap(find.text(mood), 'Stimmung $mood aus');
+        } else {
+          _log('NICHT GEFUNDEN [$_mode]: Stimmung $mood');
+        }
       }
-    }
-    Navigator.of(_ctx, rootNavigator: true).popUntil((r) => r.isFirst);
-    await _wait(500);
-    if (find.bySemanticsLabel('Feed').evaluate().isNotEmpty) await _tap(find.bySemanticsLabel('Feed').last, 'Feed');
-  });
+    });
+  }
 
   await _step('Spot', () async {
     final spots = [...store.namedNearby]..sort((a, b) => (store.live[b.id] ?? 0).compareTo(store.live[a.id] ?? 0));
@@ -441,6 +446,15 @@ Future<void> _tour(LoclStore store, {required bool full}) async {
     }
   });
 
+  await _step('Events-Seite', () async {
+    unawaited(LoclRoutes.events(_ctx));
+    await _shot('42-events', settleMs: 3000);
+    if (full) {
+      await _scroll(900);
+      await _shot('43-events-2');
+    }
+  });
+
   await _step('Entdecken', () async {
     await _tab('Entdecken');
     await _shot('50-entdecken', settleMs: 2500);
@@ -461,6 +475,15 @@ Future<void> _tour(LoclStore store, {required bool full}) async {
     await _shot('54-liste', settleMs: 3500);
     await _scroll(600);
     await _shot('55-liste-2');
+  });
+
+  await _step('Meine Listen', () async {
+    unawaited(LoclRoutes.lists(_ctx));
+    await _shot('58-listen', settleMs: 2500);
+    if (full) {
+      await _scroll(800);
+      await _shot('59-listen-2');
+    }
   });
 
   if (full) {
@@ -562,7 +585,7 @@ void _write() {
 
 final _loader = find.byWidgetPredicate((w) {
   final n = w.runtimeType.toString();
-  return w is CircularProgressIndicator || n == 'CupertinoActivityIndicator' || n.contains('Skeleton') || n == '_LoadingRow' || n == 'StartLoading';
+  return w is CircularProgressIndicator || n == 'CupertinoActivityIndicator' || n.contains('Skeleton') || n == 'StartLoading';
 });
 
 /// Wartet, bis keine Ladeanzeige mehr zu sehen ist, und notiert die Zeit.

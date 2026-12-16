@@ -743,6 +743,9 @@ class _SpotMapState extends State<SpotMap> {
   /// Sonst keine Zeile (kein "1 da"); Freunde stehen als Figur daneben.
   static String? _pinText(LoclSpot? s, SpotPinData d) {
     if (d.dot) return null;
+    // Abschlussprüfung 16.12.: gute Orte ohne Leben hießen alle "Beliebt",
+    // drei gleiche Pillen nebeneinander sagten nichts. Jetzt der Name.
+    if (_isTipLine(d) && s != null && s.name.trim().isNotEmpty) return _shortName(s.name);
     if (d.line != null) return d.line!;
     if (d.acts > 0) return d.acts == 1 ? '1 Aktivität' : '${d.acts} Aktivitäten';
     // Nur echte Leute (count ohne dale-Team), nicht die Gesichter am Pin.
@@ -752,8 +755,14 @@ class _SpotMapState extends State<SpotMap> {
 
   /// Farbe der Text-Zeile: Event schwarz, Andrang orange, Aktivitäten lila
   /// (Belal 14.12.), sonst weiß.
-  static (Color, Color) _pinColors(String? text) {
-    if (text == null) return (Colors.white, const Color(0xFF111111));
+  static bool _isTipLine(SpotPinData d) => d.line == 'Beliebt';
+  static String _shortName(String name) {
+    final n = name.trim();
+    return n.length <= 20 ? n : '${n.substring(0, 19).trimRight()}…';
+  }
+
+  static (Color, Color) _pinColors(String? text, {bool tip = false}) {
+    if (text == null || tip) return (Colors.white, const Color(0xFF111111));
     if (text.startsWith('★')) return (const Color(0xFF111111), Colors.white);
     if (text == 'Wird voll' || text == 'Richtig voll') return (const Color(0xFFF0783C), Colors.white);
     if (text == 'Beliebt' || text.endsWith('Leute da')) return (Colors.white, const Color(0xFF111111));
@@ -772,7 +781,7 @@ class _SpotMapState extends State<SpotMap> {
     final img = d.image != null ? await _load(d.image!) : null;
     final (bg, fg) = placeColors(s.category);
     final text = _pinText(s, d);
-    final (lbg, lfg) = _pinColors(text);
+    final (lbg, lfg) = _pinColors(text, tip: _isTipLine(d));
     const shadow = Color(0x38000000);
     // Stiel
     canvas.drawRect(Rect.fromLTWH(_w / 2 - 1, _h - _stem, 2, _stem), Paint()..color = const Color(0xFF111111));

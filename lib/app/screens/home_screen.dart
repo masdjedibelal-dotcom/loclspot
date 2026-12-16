@@ -241,7 +241,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // was jetzt offen ist und noch mindestens 1 Std. offen bleibt, gewichtet
     // nach Tageszeit (um 22 Uhr kein Museum). Siehe quiet_picks.dart.
     if (list.length < 10 && (_filter == HomeFilter.forYou || _filter == HomeFilter.alone)) {
-      final now = context.store.now;
       final n = 10 - list.length;
       final have = {for (final s in list) s.id};
       // Belal 15.12. (Build 86): "Entdecken ist besser als hier vorne". Darum
@@ -1024,45 +1023,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 }
 
-class _LoadingRow extends StatefulWidget {
-  const _LoadingRow();
-  @override
-  State<_LoadingRow> createState() => _LoadingRowState();
-}
-
-class _LoadingRowState extends State<_LoadingRow> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-        opacity: Tween(begin: 1.0, end: 0.45).animate(_c),
-        child: Container(
-          height: 80,
-          decoration: BoxDecoration(color: LoclColors.white, borderRadius: BorderRadius.circular(24)),
-          padding: const EdgeInsets.all(8),
-          child: Row(children: [
-            Container(width: 64, height: 64, decoration: BoxDecoration(color: LoclColors.line, borderRadius: BorderRadius.circular(14))),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                FractionallySizedBox(
-                    widthFactor: 0.6, child: Container(height: 12, decoration: BoxDecoration(color: LoclColors.line, borderRadius: BorderRadius.circular(6)))),
-                const SizedBox(height: 8),
-                FractionallySizedBox(
-                    widthFactor: 0.8, child: Container(height: 10, decoration: BoxDecoration(color: LoclColors.line, borderRadius: BorderRadius.circular(5)))),
-              ]),
-            ),
-          ]),
-        ),
-      );
-}
-
 /// "Bist du gerade hier?": automatisch, wenn man an einem Spot steht.
 class _HereSheet extends StatelessWidget {
   const _HereSheet({required this.spot, required this.live});
@@ -1170,23 +1130,5 @@ class _HereSheet extends StatelessWidget {
         ]),
       ),
     );
-  }
-}
-
-/// Hält die Mini-Karte im Feed am Leben, auch wenn sie aus dem Bild scrollt.
-class _KeepMapAlive extends StatefulWidget {
-  const _KeepMapAlive({required this.child});
-  final Widget child;
-  @override
-  State<_KeepMapAlive> createState() => _KeepMapAliveState();
-}
-
-class _KeepMapAliveState extends State<_KeepMapAlive> with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
-  @override
-  Widget build(BuildContext context) {
-    super.build(context);
-    return widget.child;
   }
 }

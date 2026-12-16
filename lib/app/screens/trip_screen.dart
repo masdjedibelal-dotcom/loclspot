@@ -153,7 +153,8 @@ class _TripScreenState extends State<TripScreen> {
     return list;
   }
 
-  String get _sortedFor => _range.start < 11.5 ? 'Morgen' : _range.start < 17 ? 'Mittag' : 'Abend';
+  // "den Vormittag" statt "Morgen": das las sich neben dem Knopf "Morgen" wie der nächste Tag.
+  String get _sortedFor => _range.start < 11.5 ? 'den Vormittag' : _range.start < 17 ? 'den Mittag' : 'den Abend';
 
   @override
   void initState() {

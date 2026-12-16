@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/live_now.dart';
 import '../data/models.dart';
+import '../data/quiet_picks.dart' show openMinutesLeft;
 import '../routes.dart';
 import 'common.dart';
 import 'home_parts.dart';
 import 'meetup_card.dart';
-import 'quiet_parts.dart' show openUntilText;
 import 'spot_map.dart' show categoryIcon;
 
 /// Home = Karte mit Blatt (Belal 15.12.): oben schwebt "Worauf hast du
@@ -395,4 +395,12 @@ class LustField extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// "Offen bis 23:00" aus Googles Zeiten, sonst null (Faustregel zeigen wir nicht).
+String? openUntilText(LoclSpot s, DateTime now) {
+  final c = s.info?.closesAt?.toLocal();
+  if (c != null && c.isAfter(now)) return 'Offen bis ${hm(c)}';
+  if ((openMinutesLeft(s, now) ?? 0) >= 1440 && s.info?.hoursKnown == true) return 'Rund um die Uhr offen';
+  return null;
 }

@@ -12,12 +12,10 @@ import 'screens/friends_screen.dart';
 import 'screens/group_screen.dart';
 import 'screens/list_screen.dart';
 import 'screens/lists_screen.dart';
-import 'screens/map_screen.dart';
 import 'screens/moment_viewer.dart';
 import 'screens/person_screen.dart';
 import 'screens/post_moment_screen.dart';
 import 'screens/search_screen.dart';
-import 'screens/shell_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/spot_screen.dart';
 import 'screens/trip_screen.dart';
@@ -43,7 +41,6 @@ class LoclRoutes {
         PersonScreen() => 'person',
         PostMomentScreen() => 'post_moment',
         SearchScreen() => 'search',
-        MapScreen() => 'map',
         TripScreen() => 'day_plan',
         CityListScreen() => 'city_list',
         ListsScreen() => 'lists',
@@ -87,11 +84,6 @@ class LoclRoutes {
   static Future<void> camera(BuildContext c, {LoclSpot? spot}) => _push(c, PostMomentScreen(preselected: spot), fullscreen: true);
   static Future<void> search(BuildContext c) => _push(c, const SearchScreen());
 
-  /// Karte: im Tab, wenn wir in der Hauptansicht sind, sonst als eigene Seite.
-  static Future<void> map(BuildContext c) async {
-    if (ShellScreen.goTo(c, ShellTab.home)) return;
-    await _push(c, const MapScreen());
-  }
 
   static Future<void> trip(BuildContext c, {String? prompt}) => _push(c, TripScreen(prompt: prompt));
   static Future<void> cityList(BuildContext c, {required String title, required String category, required Color color, double maxKm = 25, double minKm = 0}) =>

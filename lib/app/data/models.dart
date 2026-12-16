@@ -735,7 +735,8 @@ class LoclEvent {
 
   /// "täglich bis 23.12." / "bis 23.12." / "ab 20.12." (noch nicht gestartet).
   String _spanOn(DateTime now) {
-    if (_day(now).isBefore(_day(start))) return 'ab ${start.day}.${start.month}.';
+    // Mit Jahr, wenn es nicht dieses Jahr ist (sonst wirkt "Ab 16.10." im Dezember veraltet).
+    if (_day(now).isBefore(_day(start))) return 'ab ${start.day}.${start.month}.${start.year != now.year && start.difference(now).inDays > 180 ? start.year : ''}';
     return everyDay ? 'täglich $untilText' : untilText!;
   }
 
@@ -893,12 +894,20 @@ class LoclList {
   /// Wann ein Ort in die Liste kam, nach Spot-ID (für "neu" bei gespeicherten Listen).
   final Map<String, DateTime> addedAt;
 
-  /// Orte, die in den letzten [days] Tagen dazugekommen sind.
-  int newSpots(DateTime now, {int days = 7}) =>
-      addedAt.values.where((t) => now.difference(t).inDays < days).length;
+  /// Orte, die in den letzten [days] Tagen dazugekommen sind. Nur was
+  /// mindestens einen Tag nach dem Anlegen der Liste kam: eine frisch
+  /// angelegte Liste ist nicht "alles neu" (Abschlussprüfung 15.12.: sonst
+  /// stand zum Start bei jeder dale-Liste jeder Ort auf NEU).
+  DateTime? get _firstAdded => addedAt.isEmpty ? null : addedAt.values.reduce((a, b) => a.isBefore(b) ? a : b);
+  bool _isNew(DateTime t, DateTime now, int days) {
+    final first = _firstAdded;
+    return first != null && t.difference(first).inHours >= 24 && now.difference(t).inDays < days;
+  }
+
+  int newSpots(DateTime now, {int days = 7}) => addedAt.values.where((t) => _isNew(t, now, days)).length;
   bool isNewSpot(String spotId, DateTime now, {int days = 7}) {
     final t = addedAt[spotId];
-    return t != null && now.difference(t).inDays < days;
+    return t != null && _isNew(t, now, days);
   }
   final String? description;
   final List<String> spotIds;
