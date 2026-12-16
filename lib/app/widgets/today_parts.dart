@@ -285,6 +285,7 @@ class TodayCard extends StatelessWidget {
       final label = todayLabel(context, entry);
       kind = label.$1;
       title = label.$2;
+      if (s == null) return const SizedBox.shrink();
       meta = [if (s.hasName) s.name, if (s.distanceKm != null) walkText(s.distanceKm)].join(' · ');
       img = e.imageUrl ?? store.coverFor(s);
       onTap = () => LoclRoutes.event(context, e);
