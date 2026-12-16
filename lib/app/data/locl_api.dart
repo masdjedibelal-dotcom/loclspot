@@ -112,6 +112,14 @@ abstract class LoclApi {
   Future<List<LoclPerson>> followingPeople();
   Future<void> setFollow(String personId, bool follow);
   Future<int> followerCount(String personId);
+  /// People (Belal 16.12.): was ich mit jemandem gemeinsam habe, inkl. High-Five-Stand.
+  Future<PeopleCommon?> peopleCommon(String personId) async => null;
+  /// "Leute entdecken": 3 Vorschläge pro Tag (für den Tag fest).
+  Future<List<PeopleSuggestion>> peopleSuggestions() async => [];
+  /// Eigene Lieblingsspots (Onboarding), nur selbst lesbar.
+  Future<Map<String, String>> favSpots() async => {};
+  /// [kind] 'been' (war ich schon) oder 'want' (will ich hin); null entfernt.
+  Future<void> setFavSpot(String spotId, String? kind) async {}
   /// Freunde · Momente · Aktivitäten (+ Besuche fürs Level), RPC profile_stats.
   Future<Map<String, ProfileStats>> profileStats(List<String> ids);
   Future<List<String>> visitedSpotIds(String userId);
@@ -1095,7 +1103,15 @@ class SupabaseLoclApi implements LoclApi {
   Future<UserSettings> mySettings() async {
     if (userId == null) return const UserSettings();
     try {
-      final r = await _db.from('user_settings').select('dm_from, push_prefs, quiet_start, quiet_end').eq('user_id', _uid).maybeSingle();
+      Map<String, dynamic>? r;
+      try {
+        r = await _db.from('user_settings')
+            .select('dm_from, push_prefs, quiet_start, quiet_end, show_people, suggest_me, share_spots, show_age')
+            .eq('user_id', _uid).maybeSingle();
+      } catch (_) {
+        // Datenbank noch ohne People-Spalten (Migration people): alte Auswahl.
+        r = await _db.from('user_settings').select('dm_from, push_prefs, quiet_start, quiet_end').eq('user_id', _uid).maybeSingle();
+      }
       return r == null ? const UserSettings() : UserSettings.fromJson(r);
     } catch (_) {
       return const UserSettings();
@@ -1104,7 +1120,61 @@ class SupabaseLoclApi implements LoclApi {
 
   @override
   Future<void> saveSettings(UserSettings s) async {
-    await _db.from('user_settings').upsert({'user_id': _uid, ...s.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()});
+    final row = {'user_id': _uid, ...s.toJson(), 'updated_at': DateTime.now().toUtc().toIso8601String()};
+    try {
+      await _db.from('user_settings').upsert(row);
+    } on PostgrestException catch (e) {
+      // Datenbank noch ohne People-Spalten: ohne sie speichern.
+      if (!'${e.message}'.contains('column')) rethrow;
+      for (final k in const ['show_people', 'suggest_me', 'share_spots', 'show_age']) {
+        row.remove(k);
+      }
+      await _db.from('user_settings').upsert(row);
+    }
+  }
+
+  @override
+  Future<PeopleCommon?> peopleCommon(String personId) async {
+    if (userId == null || personId == userId) return null;
+    try {
+      final r = await _db.rpc('people_common', params: {'p_other': personId});
+      return r is Map ? PeopleCommon.fromJson(Map<String, dynamic>.from(r)) : null;
+    } catch (e) {
+      debugPrint('people_common: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<List<PeopleSuggestion>> peopleSuggestions() async {
+    if (userId == null) return [];
+    try {
+      final r = await _db.rpc('people_suggestions');
+      return [for (final j in (r as List? ?? const [])) PeopleSuggestion.fromJson(Map<String, dynamic>.from(j as Map))];
+    } catch (e) {
+      debugPrint('people_suggestions: $e');
+      return [];
+    }
+  }
+
+  @override
+  Future<Map<String, String>> favSpots() async {
+    if (userId == null) return {};
+    try {
+      final data = await _db.from('fav_spots').select('spot_id, kind').eq('user_id', _uid).limit(200);
+      return {for (final r in _rows(data)) '${r['spot_id']}': '${r['kind']}'};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  @override
+  Future<void> setFavSpot(String spotId, String? kind) async {
+    if (kind != null) {
+      await _db.from('fav_spots').upsert({'user_id': _uid, 'spot_id': spotId, 'kind': kind});
+    } else {
+      await _db.from('fav_spots').delete().eq('user_id', _uid).eq('spot_id', spotId);
+    }
   }
 
   @override

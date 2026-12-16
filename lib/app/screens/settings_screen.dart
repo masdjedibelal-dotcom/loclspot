@@ -490,7 +490,7 @@ class _PrefTilesState extends State<_PrefTiles> {
   static const _pushKinds = [
     ('messages', DaleIcons.chat, 'Nachrichten', 'Direktnachrichten und Anfragen'),
     ('activity', DaleIcons.walk, 'Aktivitäten', 'Wenn jemand bei deiner Aktivität dabei ist'),
-    ('follows', Icons.person_add_alt_outlined, 'Neue Follower', null),
+    ('follows', Icons.person_add_alt_outlined, 'Neue High Fives', null),
     ('nearby', Icons.near_me_outlined, 'Freunde in der Nähe', 'Höchstens einmal pro Stunde'),
     ('lists', Icons.bookmark_border_rounded, 'Gespeicherte Listen', 'Wenn neue Orte dazukommen'),
   ];
@@ -606,6 +606,21 @@ class _PrefTilesState extends State<_PrefTiles> {
                 },
         ),
       ),
+      // People (Belal 16.12.): was andere über dich sehen und ob du vorgeschlagen wirst.
+      for (final (icon, title, sub, value, make) in <(IconData, String, String, bool?, UserSettings Function(UserSettings, bool))>[
+        (Icons.groups_outlined, 'Deine People zeigen', 'Andere sehen, wen ihr beide kennt.', s?.showPeople, (x, v) => x.copyWith(showPeople: v)),
+        (Icons.waving_hand_outlined, 'In Vorschlägen zeigen', 'Du tauchst bei "Heute für dich" auf (höchstens 3 Leute am Tag).', s?.suggestMe, (x, v) => x.copyWith(suggestMe: v)),
+        (Icons.place_outlined, 'Lieblingsspots teilen', 'Zeigt gemeinsame Lieblingsspots, nur wenn ihr beide das an habt. Nie Zeiten.', s?.shareSpots, (x, v) => x.copyWith(shareSpots: v)),
+        (Icons.cake_outlined, 'Alter zeigen', 'Dein Alter neben deinem Namen.', s?.showAge, (x, v) => x.copyWith(showAge: v)),
+      ])
+        SwitchListTile(
+          secondary: Icon(icon),
+          title: Text(title, style: LoclType.textStrong),
+          subtitle: Text(sub, style: LoclType.meta),
+          value: value ?? false,
+          activeTrackColor: LoclColors.ink,
+          onChanged: s == null ? null : (v) => _save(make(s, v)),
+        ),
     ]);
   }
 }

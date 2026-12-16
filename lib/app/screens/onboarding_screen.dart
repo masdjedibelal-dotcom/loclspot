@@ -48,13 +48,13 @@ class _InterestsScreenState extends State<InterestsScreen> {
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(4),
                     child: LinearProgressIndicator(
-                      value: 0.5, minHeight: 8,
+                      value: 1 / 3, minHeight: 8,
                       backgroundColor: LoclColors.lilac, color: LoclColors.pink,
                     ),
                   ),
                 ),
                 const SizedBox(width: 12),
-                Text('1 von 2', style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
+                Text('1 von 3', style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
               ]),
               const SizedBox(height: 18),
               Text('Worauf hast du Lust?', style: LoclType.title),

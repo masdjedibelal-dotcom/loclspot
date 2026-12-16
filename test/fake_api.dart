@@ -270,6 +270,16 @@ class FakeLoclApi implements LoclApi {
   @override
   Future<void> setFollow(String personId, bool follow) async => follow ? follows.add(personId) : follows.remove(personId);
   @override
+  Future<PeopleCommon?> peopleCommon(String personId) async => common;
+  PeopleCommon? common;
+  @override
+  Future<List<PeopleSuggestion>> peopleSuggestions() async => [];
+  final Map<String, String> favs = {};
+  @override
+  Future<Map<String, String>> favSpots() async => {...favs};
+  @override
+  Future<void> setFavSpot(String spotId, String? kind) async => kind == null ? favs.remove(spotId) : favs[spotId] = kind;
+  @override
   Future<int> followerCount(String personId) async => 4;
   @override
   Future<Map<String, ProfileStats>> profileStats(List<String> ids) async =>

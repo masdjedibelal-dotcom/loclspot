@@ -1218,7 +1218,19 @@ class TripPlan {
 
 /// Eigene Einstellungen (Tabelle user_settings, nur selbst lesbar).
 class UserSettings {
-  const UserSettings({this.dmFrom = 'all', this.push = const {}, this.quietStart, this.quietEnd, this.momentsFrom = 'all'});
+  const UserSettings({
+    this.dmFrom = 'all', this.push = const {}, this.quietStart, this.quietEnd, this.momentsFrom = 'all',
+    this.showPeople = true, this.suggestMe = true, this.shareSpots = false, this.showAge = true,
+  });
+
+  /// People (Belal 16.12.): andere sehen meine People / gemeinsame Bekannte.
+  final bool showPeople;
+  /// Ich erscheine in "Leute entdecken".
+  final bool suggestMe;
+  /// Lieblingsspots für Gemeinsamkeiten nutzen (Standard aus).
+  final bool shareSpots;
+  /// Alter neben dem Namen zeigen.
+  final bool showAge;
   /// Wer meine Momente sieht: 'all' oder 'friends'.
   final String momentsFrom;
   /// 'all' oder 'friends'
@@ -1238,6 +1250,10 @@ class UserSettings {
         quietStart: (j['quiet_start'] as num?)?.toInt(),
         quietEnd: (j['quiet_end'] as num?)?.toInt(),
         momentsFrom: '${j['moments_audience'] ?? 'all'}',
+        showPeople: j['show_people'] != false,
+        suggestMe: j['suggest_me'] != false,
+        shareSpots: j['share_spots'] == true,
+        showAge: j['show_age'] != false,
       );
   Map<String, dynamic> toJson() => {
         'dm_from': dmFrom,
@@ -1246,9 +1262,18 @@ class UserSettings {
         'quiet_end': quietEnd,
         'tz_offset_min': DateTime.now().timeZoneOffset.inMinutes,
         'moments_audience': momentsFrom,
+        'show_people': showPeople,
+        'suggest_me': suggestMe,
+        'share_spots': shareSpots,
+        'show_age': showAge,
       };
-  UserSettings copyWith({String? dmFrom, Map<String, bool>? push, int? quietStart, int? quietEnd, bool clearQuiet = false, String? momentsFrom}) => UserSettings(
+  UserSettings copyWith({String? dmFrom, Map<String, bool>? push, int? quietStart, int? quietEnd, bool clearQuiet = false, String? momentsFrom,
+          bool? showPeople, bool? suggestMe, bool? shareSpots, bool? showAge}) => UserSettings(
         dmFrom: dmFrom ?? this.dmFrom,
+        showPeople: showPeople ?? this.showPeople,
+        suggestMe: suggestMe ?? this.suggestMe,
+        shareSpots: shareSpots ?? this.shareSpots,
+        showAge: showAge ?? this.showAge,
         momentsFrom: momentsFrom ?? this.momentsFrom,
         push: push ?? this.push,
         quietStart: clearQuiet ? null : quietStart ?? this.quietStart,
@@ -1364,3 +1389,79 @@ const _typeDe = {
   'zoo': 'Zoo',
   'aquarium': 'Aquarium',
 };
+
+/// Was ich mit einer anderen Person gemeinsam habe (RPC people_common,
+/// Belal 16.12.): gemeinsame Bekannte, Interessen, Lieblingsspots.
+/// Gemeinsame Bekannte nur, wenn niemand seine People verbirgt; Lieblingsspots
+/// nur, wenn beide "Lieblingsspots teilen" an haben. Nur Orte, nie Zeiten.
+class PeopleCommon {
+  const PeopleCommon({
+    this.people = const [],
+    this.peopleCount = 0,
+    this.interests = const [],
+    this.spots = const [],
+    this.groups = const [],
+    this.events = const [],
+    this.activities = 0,
+    this.age,
+    this.iGave = false,
+    this.theyGave = false,
+  });
+
+  /// Bis zu drei gemeinsame Bekannte (für die Bilder).
+  final List<LoclPerson> people;
+  final int peopleCount;
+  final List<String> interests;
+  /// (id, Name, Viertel)
+  final List<(String, String, String?)> spots;
+  /// Gemeinsame Gruppen (id, Name), bis 3.
+  final List<(String, String)> groups;
+  /// Gemeinsame Events (id, Titel), bis 3.
+  final List<(String, String)> events;
+  /// Aktivitäten, bei denen beide dabei waren.
+  final int activities;
+  /// Alter der anderen Person, null wenn verborgen.
+  final int? age;
+  /// Ich habe ein High Five gegeben / sie mir.
+  final bool iGave;
+  final bool theyGave;
+
+  /// Gegenseitiges High Five: Profil ist offen.
+  bool get connected => iGave && theyGave;
+  bool get isEmpty => peopleCount == 0 && interests.isEmpty && spots.isEmpty && groups.isEmpty && events.isEmpty && activities == 0;
+
+  factory PeopleCommon.fromJson(Map<String, dynamic> j) => PeopleCommon(
+        people: [for (final p in (j['people'] as List? ?? const [])) LoclPerson.fromJson(Map<String, dynamic>.from(p as Map))],
+        peopleCount: (j['people_count'] as num?)?.toInt() ?? 0,
+        interests: [for (final i in (j['interests'] as List? ?? const [])) '$i'],
+        spots: [
+          for (final s in (j['spots'] as List? ?? const []))
+            ('${(s as Map)['id']}', '${s['name'] ?? ''}', s['district'] as String?),
+        ],
+        groups: [for (final g in (j['groups'] as List? ?? const [])) ('${(g as Map)['id']}', '${g['name'] ?? ''}')],
+        events: [for (final e in (j['events'] as List? ?? const [])) ('${(e as Map)['id']}', '${e['title'] ?? ''}')],
+        activities: (j['activities'] as num?)?.toInt() ?? 0,
+        age: (j['age'] as num?)?.toInt(),
+        iGave: j['i_gave'] == true,
+        theyGave: j['they_gave'] == true,
+      );
+
+  /// Kurze Zeile für Vorschläge: "3 gemeinsame Bekannte".
+  String? get peopleLine => peopleCount == 0
+      ? null
+      : peopleCount == 1
+          ? '1 gemeinsame Bekanntschaft'
+          : '$peopleCount gemeinsame Bekannte';
+}
+
+/// Ein Vorschlag aus "Leute entdecken" (RPC people_suggestions, 3 pro Tag).
+class PeopleSuggestion {
+  const PeopleSuggestion({required this.person, required this.common});
+  final LoclPerson person;
+  final PeopleCommon common;
+
+  factory PeopleSuggestion.fromJson(Map<String, dynamic> j) => PeopleSuggestion(
+        person: LoclPerson.fromJson(j),
+        common: PeopleCommon.fromJson(Map<String, dynamic>.from((j['common'] as Map?) ?? const {})),
+      );
+}

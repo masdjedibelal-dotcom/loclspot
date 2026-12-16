@@ -5,6 +5,8 @@ import 'package:mingalive/app/widgets/today_parts.dart';
 import 'package:mingalive/app/data/locl_store.dart';
 import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
+import 'package:mingalive/app/screens/person_screen.dart';
+import 'package:mingalive/app/widgets/common.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dark_check.dart';
 import 'fake_api.dart';
@@ -196,7 +198,27 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     await settle(tester);
     expect(find.text('Lena'), findsOneWidget);
-    await tester.tap(find.text('Folgen'));
+    await tester.tap(find.text('🙌 High Five'));
+    await settle(tester);
+    expect(api.follows.contains('u2'), isTrue);
+  });
+
+  testWidgets('People: Profil geschlossen, Gemeinsames sichtbar, High Five', (tester) async {
+    store = makeStore(uid: 'u1');
+    api.common = PeopleCommon(
+      people: [FakeLoclApi.me], peopleCount: 2, interests: ['Bouldern'],
+      groups: [('g1', 'Bouldern Ost')], events: [('e1', 'Jazz im Park')], activities: 1, age: 29);
+    await phone(tester);
+    await tester.pumpWidget(MaterialApp(theme: LoclTheme.light(), home: StoreScope(store: store, child: PersonScreen(person: FakeLoclApi.lena))));
+    await settle(tester);
+    expect(find.text('Zusammen was erleben?'), findsOneWidget);
+    expect(find.text('Lena, 29'), findsOneWidget);
+    expect(find.text('Gemeinsame Bekannte'), findsOneWidget);
+    expect(find.text('Gemeinsame Gruppen'), findsOneWidget);
+    expect(find.text('🎟 Jazz im Park'), findsOneWidget);
+    expect(find.text('Nachricht'), findsNothing);
+    expect(find.textContaining('wenn ihr euch gegenseitig ein High Five gebt'), findsOneWidget);
+    await tester.tap(find.text('🙌 High Five'));
     await settle(tester);
     expect(api.follows.contains('u2'), isTrue);
   });

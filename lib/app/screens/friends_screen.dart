@@ -4,13 +4,14 @@ import 'package:flutter/services.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
 import '../routes.dart';
-import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/invite.dart';
+import '../widgets/people_parts.dart';
 
-/// Freunde: alle, denen du folgst (durchsuchbar, auch bei 1000), darunter neue
-/// Leute per Nutzername. Einladen klein oben rechts.
+/// People (Belal 16.12.): oben "Heute für dich" (3 Vorschläge pro Tag),
+/// darunter alle, denen du ein High Five gegeben hast (durchsuchbar),
+/// dann neue Leute per Nutzername. Einladen klein oben rechts.
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
 
@@ -29,7 +30,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
   void initState() {
     super.initState();
     _q.addListener(() => setState(() {}));
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadFriends());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadFriends();
+      if (mounted) context.store.loadPeopleToday();
+    });
   }
 
   void _loadFriends() {
@@ -75,10 +79,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
   void _invite() => inviteToDale(context);
 
   Future<void> _follow(LoclPerson p) async {
-    if (!await ensureSignedIn(context)) return;
-    if (!mounted) return;
-    await context.store.toggleFollow(p.id);
-    setState(() {});
+    await giveHighFive(context, p);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -104,14 +106,15 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   if (p.handle.isNotEmpty) Text(p.handle, maxLines: 1, style: LoclType.meta),
                 ]),
               ),
+              // Nachrichten laufen übers Profil (erst nach gegenseitigem High Five).
               if (friend)
-                RoundIconButton(icon: DaleIcons.chat, label: 'Nachricht', onPressed: () => LoclRoutes.dm(context, p))
+                Icon(Icons.chevron_right_rounded, color: LoclColors.grey)
               else
                 LoclButton(
-                  label: store.isFollowing(p.id) ? 'Folgst du' : 'Folgen',
+                  label: store.isFollowing(p.id) ? '🙌 Gegeben' : '🙌 High Five',
                   height: 36,
                   variant: store.isFollowing(p.id) ? LoclButtonVariant.soft : LoclButtonVariant.primary,
-                  onPressed: () => _follow(p),
+                  onPressed: store.isFollowing(p.id) ? null : () => _follow(p),
                 ),
             ]),
           ),
@@ -119,7 +122,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
 
     return Scaffold(
       backgroundColor: LoclColors.white,
-      appBar: loclAppBar('Freunde', actions: [
+      appBar: loclAppBar('People', actions: [
         RoundIconButton(icon: Icons.ios_share_rounded, label: 'Einladung teilen', onPressed: _invite),
       ]),
       body: Column(children: [
@@ -131,7 +134,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
             onChanged: _onChanged,
             textInputAction: TextInputAction.search,
             onSubmitted: _search,
-            decoration: loclInput('Freunde oder neue Leute suchen', hint: 'Name oder @nutzername')
+            decoration: loclInput('People oder neue Leute suchen', hint: 'Name oder @nutzername')
                 .copyWith(prefixIcon: const Icon(Icons.search_rounded), counterText: '', isDense: true),
           ),
         ),
@@ -140,14 +143,17 @@ class _FriendsScreenState extends State<FriendsScreen> {
               ? const SingleChildScrollView(child: SkeletonList(count: 8))
               : ListView.builder(
                   padding: const EdgeInsets.only(bottom: 40),
-                  itemCount: friends.length + others.length + 3,
-                  itemBuilder: (context, i) {
+                  itemCount: friends.length + others.length + 4,
+                  itemBuilder: (context, index) {
+                    // Ganz oben: Heute für dich (nur ohne Suche).
+                    if (index == 0) return q.isEmpty ? const _TodayForYou() : const SizedBox();
+                    final i = index - 1;
                     // 0: Kopf Freunde, dann Freunde, dann Kopf Neue Leute, dann Treffer, zuletzt Einladen-Zeile.
                     if (i == 0) {
                       return Padding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                         child: Text(
-                          _friends!.isEmpty ? 'Du folgst noch niemandem' : 'Deine Freunde · ${_friends!.length}',
+                          _friends!.isEmpty ? 'Noch keine High Fives gegeben' : 'Deine People · ${_friends!.length}',
                           style: LoclType.meta.copyWith(fontSize: 13),
                         ),
                       );
@@ -173,7 +179,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                           onPressed: _invite,
                           icon: const Icon(Icons.ios_share_rounded, size: 18),
                           label: Text(
-                            q.length >= 2 && others.isEmpty && friends.isEmpty && !_searching ? 'Niemand gefunden. Person einladen' : 'Freunde zu dale einladen',
+                            q.length >= 2 && others.isEmpty && friends.isEmpty && !_searching ? 'Niemand gefunden. Person einladen' : 'Leute zu dale einladen',
                             style: LoclType.textStrong.copyWith(fontSize: 14),
                           ),
                         ),
@@ -182,6 +188,44 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   },
                 ),
         ),
+      ]),
+    );
+  }
+}
+
+
+/// "Heute für dich": 3 Vorschläge pro Tag, um 9 Uhr neu (Belal 16.12.: dezent,
+/// kein Dating-Überschuss).
+class _TodayForYou extends StatelessWidget {
+  const _TodayForYou();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.store;
+    final list = store.peopleToday;
+    if (!store.peopleLoaded) return const SizedBox();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('Heute für dich', style: LoclType.textStrong.copyWith(fontSize: 16)),
+        const SizedBox(height: 2),
+        Text('Leute, mit denen du was erleben könntest.', style: LoclType.meta.copyWith(fontSize: 13)),
+        const SizedBox(height: 6),
+        if (list.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Text(
+              'Heute haben wir niemanden für dich. Je mehr Interessen und Lieblingsspots du angibst, desto besser passen die Vorschläge.',
+              style: LoclType.meta.copyWith(fontSize: 13),
+            ),
+          )
+        else
+          for (final s in list) PeopleSuggestionTile(s: s),
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 8),
+          child: Text('Morgen um 9 Uhr kommen 3 neue Vorschläge.', style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
+        ),
+        Divider(color: LoclColors.line, height: 1),
       ]),
     );
   }

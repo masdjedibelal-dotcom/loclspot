@@ -11,6 +11,7 @@ import 'screens/age_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/onboarding_start.dart';
+import 'screens/onboarding_spots.dart';
 import 'screens/shell_screen.dart';
 import 'screens/waitlist_screen.dart';
 import 'widgets/common.dart';
@@ -71,7 +72,7 @@ void _rebuildAll(BuildContext context) {
   if (context is Element && context.mounted) context.visitChildren(mark);
 }
 
-enum _Step { loading, login, interests, starter, app }
+enum _Step { loading, login, interests, spots, starter, app }
 
 class _Gate extends StatefulWidget {
   const _Gate({required this.skipIntro});
@@ -187,13 +188,19 @@ class _GateState extends State<_Gate> {
             onBack: () => setState(() => _step = _Step.login),
             onDone: () {
               unawaited(store.relocate());
-              setState(() => _step = _Step.starter);
+              setState(() => _step = _Step.spots);
             },
+          ),
+        // People (Belal 16.12.): Lieblingsspots je Kategorie.
+        _Step.spots => FavSpotsScreen(
+            key: const ValueKey('spots'),
+            onBack: () => setState(() => _step = _Step.interests),
+            onDone: () => setState(() => _step = _Step.starter),
           ),
         // K18: keine Tour mehr, stattdessen ein Hinweis am Plus (CoachMark, nur beim ersten Mal).
         _Step.starter => StarterScreen(
             key: const ValueKey('start'),
-            onBack: () => setState(() => _step = _Step.interests),
+            onBack: () => setState(() => _step = _Step.spots),
             onDone: _finishIntro,
           ),
         _Step.app => Stack(key: const ValueKey('app'), children: [

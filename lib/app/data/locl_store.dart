@@ -7,6 +7,7 @@ import 'package:flutter/scheduler.dart';
 import 'home_widget_sync.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'analytics.dart';
 import 'cached_http.dart';
 import 'locl_api.dart';
 import 'interests.dart';
@@ -527,6 +528,7 @@ class LoclStore extends ChangeNotifier {
   /// in Entdecken und im Home-Blatt auftauchen, auch wenn die Umgebungs-Abfrage
   /// sie nicht liefert.
   Map<String, (int, String)> _top = const {};
+  Set<String> _curatedTop = const {};
   Future<void>? _topRun;
 
   Future<void> loadTopSpots() => _topRun ??= _loadTopSpots();
@@ -544,6 +546,7 @@ class LoclStore extends ChangeNotifier {
         if (had == null || r.$2 < had.$1) top[r.$1] = (r.$2, r.$3);
       }
       _top = top;
+      _curatedTop = {for (final r in rows) r.$1};
       for (final s in _spots.values) {
         final t = _top[s.id];
         if (t != null) {
@@ -1550,6 +1553,88 @@ class LoclStore extends ChangeNotifier {
   Future<void> refreshFollowing() async {
     following = await api.followingIds();
     notifyListeners();
+  }
+
+  // ---------------------------------------------------------------------------
+  // People (Belal 16.12.): High Five 🙌, beidseitig = verbunden. Vorschläge
+  // dezent (3 pro Tag, um 9 Uhr neu). Kein Tageslimit für High Fives
+  // (Belal: nicht wie Swipen bei Dating-Apps).
+  static const _peopleCardKey = 'people_card_day';
+  List<PeopleSuggestion> peopleToday = [];
+  bool peopleLoaded = false;
+
+  static String _today() {
+    // Der People-Tag beginnt um 9 Uhr (wie die Vorschläge auf dem Server).
+    final d = DateTime.now().subtract(const Duration(hours: 9));
+    return '${d.year}-${d.month}-${d.day}';
+  }
+
+  Future<void> loadPeopleToday({bool force = false}) async {
+    if (peopleLoaded && !force) return;
+    peopleToday = await api.peopleSuggestions();
+    peopleLoaded = true;
+    notifyListeners();
+  }
+
+  /// High Five geben (oder zurücknehmen). Wirft bei Fehlern, Zustand wird dann zurückgesetzt.
+  Future<void> highFive(String personId, {bool give = true}) async {
+    final before = following.contains(personId);
+    give ? following.add(personId) : following.remove(personId);
+    notifyListeners();
+    try {
+      await api.setFollow(personId, give);
+    } catch (_) {
+      before ? following.add(personId) : following.remove(personId);
+      notifyListeners();
+      rethrow;
+    }
+    if (give) Analytics.capture('high_five');
+  }
+
+  /// Home-Karte "Leute, mit denen du was erleben könntest": höchstens einmal am Tag.
+  Future<bool> peopleCardDue() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_peopleCardKey) != _today();
+  }
+
+  Future<void> markPeopleCardShown() async =>
+      (await SharedPreferences.getInstance()).setString(_peopleCardKey, _today());
+
+  /// Eigene Lieblingsspots (Onboarding "War ich schon / Will ich hin"): id -> kind.
+  Map<String, String> favSpots = {};
+
+  Future<void> loadFavSpots() async {
+    favSpots = await api.favSpots();
+    notifyListeners();
+  }
+
+  /// Tippen wechselt: nichts -> war ich schon -> will ich hin -> nichts.
+  Future<void> cycleFavSpot(String spotId) async {
+    final before = favSpots[spotId];
+    final next = switch (before) { null => 'been', 'been' => 'want', _ => null };
+    next == null ? favSpots.remove(spotId) : favSpots[spotId] = next;
+    notifyListeners();
+    try {
+      await api.setFavSpot(spotId, next);
+    } catch (_) {
+      before == null ? favSpots.remove(spotId) : favSpots[spotId] = before;
+      notifyListeners();
+      rethrow;
+    }
+  }
+
+  /// Kuratierte Münchner Top Spots je Kategorie (für das Onboarding), nur mit Namen.
+  Map<String, List<LoclSpot>> topSpotsByCategory({int per = 6}) {
+    final out = <String, List<(int, LoclSpot)>>{};
+    for (final e in _top.entries) {
+      final s = _spots[e.key];
+      if (s == null || !s.hasName || !_curatedTop.contains(e.key)) continue;
+      (out[e.value.$2] ??= []).add((e.value.$1, s));
+    }
+    return {
+      for (final e in out.entries)
+        e.key: [for (final x in (e.value..sort((a, b) => a.$1.compareTo(b.$1))).take(per)) x.$2],
+    };
   }
 
   Future<void> toggleFollow(String personId) async {
