@@ -17,6 +17,7 @@ import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/coach.dart';
 import '../widgets/home_parts.dart';
+import '../widgets/event_kinds.dart';
 import '../widgets/today_parts.dart';
 import '../widgets/spot_map.dart';
 import 'shell_screen.dart';
@@ -446,6 +447,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         for (final e in _homeEntries)
           if (e.spot != null) e.spot!.id: todayLabel(context, e),
       },
+      // Event-Orte zeigen das Bild der Event-Art (Festival, Weihnachtsmarkt …).
+      iconFor: (s) {
+        for (final e in _homeEntries) {
+          if (e.event != null && e.spot?.id == s.id) return EventKind.of(e.event!).icon;
+        }
+        return null;
+      },
       pins: live.pins,
       heat: store.heat,
       bubbles: [
@@ -621,8 +629,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   final _mapStill = ValueNotifier<bool>(false);
 
   void _onSheet() {
-    if (_sheet.isAttached) _mapStill.value = _sheet.size > _peek + 0.02;
+    if (!_sheet.isAttached) return;
+    final open = _sheet.size > _peek + 0.02;
+    if (open && !_mapStill.value) _reveal = true;
+    if (!open) _reveal = false;
+    _mapStill.value = open;
+    // Belal 16.12. nachts: Vom Karussell hochgezogen stand die Liste oben,
+    // nicht bei der ausgewählten Karte. Ist das Blatt ganz offen, rollt die
+    // Liste einmal zur Auswahl (nur wenn sie nicht ohnehin oben steht).
+    if (_reveal && _sheet.size >= _sheetMax - 0.01) {
+      _reveal = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = _selKey.currentContext;
+        if (!mounted || c == null) return;
+        Scrollable.ensureVisible(c,
+            alignment: 0.15, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
+      });
+    }
   }
+
+  /// Blatt wurde gerade aufgezogen: einmal zur ausgewählten Karte rollen.
+  bool _reveal = false;
+  final _selKey = GlobalKey(debugLabel: 'home-selected');
 
   ScrollController? _list;
   double _peek = 0.34;
@@ -1084,7 +1112,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             builder: (_, open, child) => open || entries.length < 2 ? child! : const SizedBox.shrink(),
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               if (entries.length > 1)
-                for (final e in entries) card(e),
+                for (final e in entries)
+                  if (e.spot != null && e.spot!.id == selected) KeyedSubtree(key: _selKey, child: card(e)) else card(e),
               if (entries.length > 1)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 6, 18, 0),
@@ -1133,8 +1162,8 @@ class _HereSheet extends StatelessWidget {
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18)),
               child: photo == null
-                  ? DaleIcon(categoryIcon(spot.category), color: fg, size: 28)
-                  : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(categoryIcon(spot.category), color: fg, size: 28)),
+                  ? DaleIcon(spotIcon(spot), color: fg, size: 28)
+                  : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(spotIcon(spot), color: fg, size: 28)),
             ),
             const SizedBox(width: 14),
             Expanded(

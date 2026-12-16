@@ -169,8 +169,8 @@ class PlaceCard extends StatelessWidget {
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(16)),
                 child: photo == null
-                    ? DaleIcon(categoryIcon(spot.category), color: fg, size: 30)
-                    : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(categoryIcon(spot.category), color: fg, size: 30)),
+                    ? DaleIcon(spotIcon(spot), color: fg, size: 30)
+                    : NetImage(photo, fit: BoxFit.cover, errorBuilder: (_, __, ___) => DaleIcon(spotIcon(spot), color: fg, size: 30)),
               ),
               // Belal 14.12.: keine Zahl-Plakette am Bild (verwechselt man mit dem Rang), die Aktivitätszeile reicht.
               if (onStart != null)

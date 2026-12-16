@@ -8,7 +8,8 @@ import 'common.dart';
 import 'taste_parts.dart';
 import 'home_parts.dart';
 import 'meetup_card.dart';
-import 'spot_map.dart' show categoryIcon;
+import 'event_kinds.dart';
+import 'spot_map.dart' show spotIcon;
 
 /// Home = Karte mit Blatt (Belal 15.12.): oben schwebt "Worauf hast du
 /// Lust?" mit der Leiste "Tag planen" und Stimmungen, unten liegt das Blatt
@@ -274,14 +275,17 @@ class TodayCard extends StatelessWidget {
                   onTap: () => toggleJoinMeetup(context, m, joined),
                 );
     } else if (e != null) {
-      final (bg, fg) = placeColors(s!.category);
-      tint = bg;
-      accent = fg;
-      icon = categoryIcon(s.category);
+      // Belal 16.12. nachts: Bild nach Event-Art (Festival, Weihnachtsmarkt,
+      // Konzert …), nicht nach dem Ort (Theresienwiese war ein Tannenbaum).
+      final k = EventKind.of(e);
+      tint = k.surface;
+      accent = k.ink;
+      icon = k.icon;
       // Heute-Liste: "heute 18:00" statt Wochentag; Mehrtägige "Jetzt offen".
       final label = todayLabel(context, entry);
       kind = label.$1;
       title = label.$2;
+      if (s == null) return const SizedBox.shrink();
       // Belal 16.12.: "42× gespeichert · 9× empfohlen" (erst ab 10) statt Weg.
       final stats = store.statsText('event', e.id);
       meta = [if (s.hasName) s.name, if (stats != null) stats else if (s.distanceKm != null) walkText(s.distanceKm)].join(' · ');
@@ -296,7 +300,7 @@ class TodayCard extends StatelessWidget {
       // z. B. "Weil du Italienisch magst", "Will ich hin" (lila), "Mal was Neues".
       final why = spotReason(context, sp);
       accent = reasonColor(why) ?? fg;
-      icon = categoryIcon(sp.category);
+      icon = spotIcon(sp);
       final label = todayLabel(context, entry);
       kind = label.$1;
       title = label.$2;
