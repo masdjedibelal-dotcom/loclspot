@@ -629,7 +629,7 @@ class LoclStore extends ChangeNotifier {
 
   /// Automatische Stadt-Liste einer Kategorie ("Top Kaffee in deiner Stadt"):
   /// alle bekannten Orte bis 25 km, nach dale-Ranking, ohne Kino/Theater.
-  List<LoclSpot> cityList(String category, {int n = 10, double maxKm = 25, double minKm = 0}) {
+  List<LoclSpot> cityList(String category, {int n = 10, double maxKm = 25, double minKm = 0, bool walk = false}) {
     final pool = _spots.values
         .where((s) => s.category == category &&
             (s.distanceKm ?? (maxKm < 25 ? 99 : 0)) <= maxKm &&
@@ -643,18 +643,34 @@ class LoclStore extends ChangeNotifier {
       // Belal 13.12.: Anzahl der Bewertungen zählt am meisten, dann Sterne,
       // dazu etwas Leben bei dale. Entfernung nur leicht.
       ..sort((a, b) {
-        final w = category == 'outdoor' ? 0.05 : (maxKm <= 2 ? 0.8 : 0.05);
+        final w = category == 'outdoor' ? 0.05 : (walk ? (maxKm <= 2 ? 0.8 : 0.5) : (maxKm <= 2 ? 0.8 : 0.05));
         // Reine Anschau-Orte (Kirche, Denkmal) rutschen nach hinten.
         double sc(LoclSpot s) => topScore(s) + _topBoost(s) + daleScore(s) * 0.3 - (s.distanceKm ?? maxKm) * w + math.min(0.0, s.doFit(12));
         return sc(b).compareTo(sc(a));
       });
-    if (maxKm > 2 && minKm <= 0) {
+    if (maxKm > 2 && minKm <= 0 && !walk) {
       // Mit dem Auto: höchstens 2 Orte, die man auch zu Fuß erreicht, damit
       // sich die Listen spürbar unterscheiden (Belal 13.12.).
       final near = pool.where((s) => (s.distanceKm ?? 99) <= 1.6).take(2).toSet();
       return [...pool.where((s) => near.contains(s) || (s.distanceKm ?? 99) > 1.6)].take(n).toList();
     }
     return pool.take(n).toList();
+  }
+
+  /// Wie weit "in der Nähe" an diesem Punkt reicht (Belal 16.12.): in dichten
+  /// Vierteln liegen viele gute Läden auf engem Raum, am Stadtrand braucht es
+  /// mehr Umkreis. Der Umkreis wächst, bis genug wirklich gute Orte (Top Spots
+  /// und Bestenliste des Viertels) darin liegen, höchstens 6 km.
+  double reachKm(double la, double ln, {String? category, int want = 10}) {
+    final d = [
+      for (final s in _spots.values)
+        if (s.isTop && s.lat != null && s.lng != null && s.hasName && (category == null || s.category == category))
+          distanceKm(la, ln, s.lat!, s.lng!),
+    ];
+    for (final km in const [0.8, 1.2, 1.6, 2.5, 3.75]) {
+      if (d.where((x) => x <= km).length >= want) return km;
+    }
+    return 6;
   }
 
   /// Beste Orte einer Kategorie rund um einen Punkt (Home-Filter, Belal
@@ -668,8 +684,12 @@ class LoclStore extends ChangeNotifier {
             !(category == 'outdoor' && s.info?.type == 'playground'))
           (s, distanceKm(la, ln, s.lat!, s.lng!)),
     ];
+    // Mindestens so weit, dass einige wirklich gute Orte der Kategorie
+    // dabei sind; dann weiter, bis genug Orte da sind.
+    final reach = reachKm(la, ln, category: category, want: 4);
     var out = <(LoclSpot, double)>[];
     for (final km in const [1.2, 2.0, 3.5, 6.0, 12.0, 25.0]) {
+      if (km < reach && km < 6.0) continue;
       out = all.where((x) => x.$2 <= km).toList();
       if (out.length >= n) break;
     }
