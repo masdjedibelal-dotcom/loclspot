@@ -178,9 +178,9 @@ void main() {
     await settle(tester);
     // Community zeigt nur noch Gruppen, kein Umschalter mehr.
     expect(find.text('Aktivitäten'), findsNothing);
-    await tester.ensureVisible(find.text('Beitreten').first);
+    await tester.ensureVisible(find.bySemanticsLabel('Beitreten').first);
     await settle(tester);
-    await tester.tap(find.text('Beitreten').first);
+    await tester.tap(find.bySemanticsLabel('Beitreten').first);
     await settle(tester);
     expect(api.members.contains('g1'), isTrue);
     expect(store.isMember('g1'), isTrue);

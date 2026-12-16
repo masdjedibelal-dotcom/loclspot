@@ -44,28 +44,6 @@ class GroupsScreen extends StatefulWidget {
 class _GroupsScreenState extends State<GroupsScreen> {
   /// Empfehlungen vom Server: (Gruppen-ID, Freunde drin), schon sortiert.
   List<(String, int)>? _rec;
-  String _filter = 'Alle';
-
-  /// Filter nach Gemeinsamkeiten, über Stichwörter in Name und Beschreibung.
-  static const filters = <String, List<String>>{
-    'Alle': [],
-    'Connections drin': [],
-    'Sport': ['lauf', 'run', 'sport', 'yoga', 'fußball', 'fussball', 'rad', 'bike', 'klettern', 'bouldern', 'fitness', 'tennis', 'schwimm', 'volley'],
-    'Essen & Trinken': ['kaffee', 'coffee', 'brunch', 'essen', 'food', 'wein', 'bier', 'koch', 'dinner', 'frühstück'],
-    'Ausgehen': ['bar', 'party', 'club', 'feier', 'afterwork', 'nacht', 'techno', 'tanz'],
-    'Kultur': ['kunst', 'museum', 'kino', 'film', 'musik', 'konzert', 'theater', 'lesen', 'buch', 'foto', 'jazz'],
-    'Draußen': ['park', 'see', 'isar', 'wandern', 'natur', 'draußen', 'picknick', 'berg'],
-    'Spiele': ['spiel', 'brett', 'game', 'quiz', 'schach'],
-  };
-
-  bool _matches(LoclGroup g, Map<String, int> friendsIn) {
-    if (_filter == 'Alle') return true;
-    if (_filter == 'Connections drin') return (friendsIn[g.id] ?? 0) > 0;
-    if (g.category != null) return g.category == _filter;
-    final text = '${g.name} ${g.about ?? ''}'.toLowerCase();
-    return filters[_filter]!.any(text.contains);
-  }
-
   bool get embedded => widget.embedded;
 
   @override
@@ -96,10 +74,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
 
   String _theme(LoclGroup g) => groupTheme(g);
 
-  /// "340 Mitglieder · 3 Aktivitäten offen"
-  String _meta(LoclGroup g) {
+  /// "340 Mitglieder · 3 offen · Ihr mögt beide Sauna"
+  String _meta(LoclGroup g, [String? why]) {
     final n = _open(context, g).length;
-    return [groupSizeText(g.memberCount), if (n > 0) n == 1 ? '1 Aktivität offen' : '$n Aktivitäten offen'].join(' · ');
+    return [groupSizeText(g.memberCount), if (n > 0) '$n offen', if (why != null) why].join(' · ');
   }
 
   @override
@@ -128,20 +106,25 @@ class _GroupsScreenState extends State<GroupsScreen> {
         final d = store.groupScore(groupInterests(b)).compareTo(store.groupScore(groupInterests(a)));
         return d != 0 ? d : base.indexOf(a) - base.indexOf(b);
       });
-    final mineShown = mine.where((g) => _matches(g, friendsIn)).toList();
-    final discoverShown = discover.where((g) => _matches(g, friendsIn)).toList();
-    final fits = discoverShown.where((g) => _common(g) != null || (friendsIn[g.id] ?? 0) > 0).toList();
-    final more = discoverShown.where((g) => !fits.contains(g)).toList();
+    // Passende (Connections drin oder gemeinsames Interesse) zuerst.
+    bool fits(LoclGroup g) => _common(g) != null || (friendsIn[g.id] ?? 0) > 0;
+    discover.sort((a, b) => (fits(b) ? 1 : 0) - (fits(a) ? 1 : 0));
+    String? why(LoclGroup g) {
+      final fr = friendsIn[g.id] ?? 0;
+      if (fr > 0) return fr == 1 ? '1 Connection drin' : '$fr Connections drin';
+      final c = _common(g);
+      return c == null ? null : 'Ihr mögt beide $c';
+    }
     final now = store.now;
     final groupIds = store.publicGroups.map((g) => g.id).toSet();
     final groupWeek = [
       for (final m in store.allMeetups)
         if (m.groupId != null && groupIds.contains(m.groupId) && !m.isFull && m.startsAt != null && m.startsAt!.isAfter(now) && m.startsAt!.isBefore(now.add(const Duration(days: 7)))) m
     ]..sort((a, b) => a.startsAt!.compareTo(b.startsAt!));
-    Widget join(LoclGroup g) => LoclButton(
+    // Belal 17.12.: kleiner "+"-Knopf statt schwarzem "Beitreten"-Balken.
+    Widget join(LoclGroup g) => RoundIconButton(
+          icon: Icons.add_rounded,
           label: 'Beitreten',
-          height: 32,
-          variant: LoclButtonVariant.dark,
           onPressed: () async {
             if (!await ensureSignedIn(context)) return;
             if (context.mounted) await context.store.toggleMember(g);
@@ -162,80 +145,48 @@ class _GroupsScreenState extends State<GroupsScreen> {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            // Themen-Filter (Gemeinsamkeiten).
-            SizedBox(
-              height: 36,
-              child: ListView(scrollDirection: Axis.horizontal, clipBehavior: Clip.none, children: [
-                for (final f in filters.keys)
-                  if (f != 'Alle')
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: SmallChip(label: f, selected: _filter == f, onTap: () => setState(() => _filter = _filter == f ? 'Alle' : f)),
-                    ),
-              ]),
-            ),
-            // Leere App (Belal 14.12.): ohne eigene Gruppen kein leerer
-            // "Deine Gruppen"-Block oben, sondern gleich, was diese Woche in
-            // den Gruppen läuft, und die Gruppen zum Mitmachen.
+            // Belal 17.12. ("Community entschlacken"): keine Themen-Chips mehr,
+            // "Deine Gruppen" als kleine runde Reihe, darunter EINE Liste
+            // "Gruppen für dich" (Passt zu dir + In deiner Nähe zusammen).
+            // Leere App (Belal 14.12.): ohne eigene Gruppen zuerst, was diese
+            // Woche in den Gruppen läuft.
             if (mine.isEmpty && groupWeek.isNotEmpty) ...[
               label('Diese Woche in den Gruppen'),
               MeetupRow(meetups: groupWeek, padding: EdgeInsets.zero),
             ],
-            if (mine.isNotEmpty) label('Deine Gruppen'),
-            if (mine.isNotEmpty && mineShown.isEmpty)
-              EmptyLine('Keine deiner Gruppen passt zu „$_filter“'),
-            for (final g in mineShown)
-              Padding(padding: const EdgeInsets.only(bottom: 12), child: _MyGroupCard(group: g, theme: _theme(g))),
-            if (fits.isNotEmpty) ...[
-              label('Passt zu dir'),
+            if (mine.isNotEmpty) ...[
+              label('Deine Gruppen'),
               SizedBox(
-                height: textScaled(context, 236),
+                height: textScaled(context, 98),
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   clipBehavior: Clip.none,
-                  itemCount: fits.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 10),
-                  itemBuilder: (_, i) {
-                    final g = fits[i];
-                    final fr = friendsIn[g.id] ?? 0;
-                    return _FitGroupCard(
-                      group: g,
-                      theme: _theme(g),
-                      why: fr > 0 ? (fr == 1 ? '1 Freund ist drin' : '$fr Freunde sind drin') : 'Ihr mögt beide ${_common(g)}',
-                      meta: _meta(g),
-                      join: join(g),
-                    );
-                  },
+                  itemCount: mine.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 14),
+                  itemBuilder: (_, i) => _MyGroupBubble(group: mine[i], theme: _theme(mine[i])),
                 ),
               ),
             ],
-            if (more.isNotEmpty || (fits.isEmpty && mineShown.isEmpty)) ...[
-              label(mine.isEmpty && fits.isEmpty ? 'Gruppen zum Mitmachen' : 'In deiner Nähe'),
-              if (more.isEmpty)
-                EmptyCard(title: discover.isEmpty ? 'Noch keine Gruppen in deiner Nähe' : 'Keine Gruppen zu „$_filter“'),
-              for (final g in more)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: _NearGroupRow(group: g, theme: _theme(g), meta: _meta(g), join: join(g)),
-                ),
-            ],
-            // Belal 14.12.: "Gruppe vorschlagen" klar als Abbinder ganz unten.
+            label(mine.isEmpty ? 'Gruppen zum Mitmachen' : 'Gruppen für dich'),
+            if (discover.isEmpty) const EmptyCard(title: 'Noch keine Gruppen in deiner Nähe'),
+            for (final g in discover)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _NearGroupRow(group: g, theme: _theme(g), meta: _meta(g, why(g)), join: join(g)),
+              ),
+            // Belal 14.12.: "Gruppe vorschlagen" als Abbinder ganz unten,
+            // seit 17.12. nur noch eine Textzeile.
             Padding(
-              padding: const EdgeInsets.only(top: 28),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(20, 22, 20, 14),
-                decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(22)),
-                child: Column(children: [
-                  DaleIcon(DaleIcons.groups, size: 30, color: LoclColors.ink),
-                  const SizedBox(height: 8),
-                  Text('Fehlt dir eine Gruppe?', textAlign: TextAlign.center, style: LoclType.heading.copyWith(fontSize: 18)),
-                  const SizedBox(height: 4),
-                  Text('Sag uns, was du gern mit anderen machen würdest. Wir legen die Gruppe an.',
-                      textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 14)),
-                  const SizedBox(height: 4),
-                  AllLink(label: 'Gruppe vorschlagen', onPressed: () => create(context)),
-                ]),
+              padding: const EdgeInsets.only(top: 18),
+              child: Center(
+                child: Pressable(
+                  onTap: () => create(context),
+                  child: Text.rich(
+                    TextSpan(text: 'Fehlt dir eine Gruppe? ', style: LoclType.meta.copyWith(fontSize: 14, color: LoclColors.grey), children: [
+                      TextSpan(text: 'Vorschlagen', style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.pink)),
+                    ]),
+                  ),
+                ),
               ),
             ),
           ]),
@@ -287,137 +238,43 @@ class _GroupTile extends StatelessWidget {
   }
 }
 
-/// "Deine Gruppen" (Belal 13.12.: einladender, weniger überladen): großes
-/// Bild der Gruppe mit Name, Mitglieder und Live-Punkt als Symbole, Chat oben
-/// rechts, die nächste Aktivität als kleine weiße Pille. Kein Plus/Bin dabei
-/// mehr auf der Karte (das steht auf der Gruppenseite).
-class _MyGroupCard extends StatelessWidget {
-  const _MyGroupCard({required this.group, required this.theme});
+/// "Deine Gruppen" (Belal 17.12.: entschlackt): rundes Bild mit Name
+/// darunter, pinker Punkt, wenn eine Aktivität offen ist.
+class _MyGroupBubble extends StatelessWidget {
+  const _MyGroupBubble({required this.group, required this.theme});
   final LoclGroup group;
   final String theme;
 
   @override
   Widget build(BuildContext context) {
-    final store = context.store;
-    final (bg, fg) = placeColors(theme);
-    final open = _open(context, group);
-    final next = open.firstOrNull;
-    const white = Colors.white;
-    final meta = LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: white);
+    final open = _open(context, group).isNotEmpty;
     return Pressable(
       onTap: () => LoclRoutes.group(context, group),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(22),
-        child: SizedBox(
-          height: textScaled(context, 150),
-          child: Stack(fit: StackFit.expand, children: [
-            Container(color: bg, alignment: const Alignment(0.8, -0.2), child: Icon(theme == 'other' ? DaleIcons.groups : categoryIcon(theme), color: fg.withValues(alpha: 0.35), size: 90)),
-            if (group.coverUrl != null) NetImage(group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x00000000), Color(0x22000000), Color(0xB0000000)], stops: [0, 0.4, 1]),
+      child: SizedBox(
+        width: 72,
+        child: Column(children: [
+          Stack(clipBehavior: Clip.none, children: [
+            ClipOval(child: _GroupTile(group: group, theme: theme, size: 64)),
+            if (open)
+              Positioned(
+                right: 2,
+                top: 2,
+                child: Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 2)),
+                ),
               ),
-            ),
-            Positioned(
-              left: 14,
-              right: 14,
-              bottom: 12,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.heading.copyWith(fontSize: 20, color: white)),
-                const SizedBox(height: 4),
-                Row(children: [
-                  const DaleIcon(DaleIcons.friends, size: 14, color: white),
-                  const SizedBox(width: 4),
-                  Text('${group.memberCount}', style: meta),
-                  if (open.isNotEmpty) ...[
-                    const SizedBox(width: 10),
-                    const LiveDot(color: Color(0xFFFF5C8A)),
-                    const SizedBox(width: 4),
-                    Text('${open.length} offen', style: meta),
-                  ],
-                  if (group.ownerId == store.userId) ...[
-                    const SizedBox(width: 10),
-                    const Icon(Icons.star_rounded, size: 14, color: white),
-                  ],
-                  const Spacer(),
-                  if (next != null)
-                    Flexible(
-                      flex: 3,
-                      child: Pressable(
-                        onTap: () => showMeetup(context, next),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(color: white, borderRadius: BorderRadius.circular(999)),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(activityIcon(next.activity ?? ''), size: 14, color: const Color(0xFF111111)),
-                            const SizedBox(width: 5),
-                            Flexible(
-                              child: Text(meetupWhen(next, store.now),
-                                  maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 12, color: const Color(0xFF111111))),
-                            ),
-                          ]),
-                        ),
-                      ),
-                    ),
-                ]),
-              ]),
-            ),
           ]),
-        ),
+          const SizedBox(height: 6),
+          Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.ink)),
+        ]),
       ),
     );
   }
 }
 
-/// "Passt zu dir": große Karte mit Bild, Gemeinsamkeit und "Beitreten".
-class _FitGroupCard extends StatelessWidget {
-  const _FitGroupCard({required this.group, required this.theme, required this.why, required this.meta, required this.join});
-  final LoclGroup group;
-  final String theme;
-  final String why;
-  final String meta;
-  final Widget join;
-
-  @override
-  Widget build(BuildContext context) {
-    final (bg, fg) = placeColors(theme);
-    return SizedBox(
-      width: 220,
-      child: Material(
-        color: LoclColors.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: LoclColors.line)),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => LoclRoutes.group(context, group),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Container(
-              height: 96,
-              color: bg,
-              child: Stack(fit: StackFit.expand, children: [
-                Icon(theme == 'other' ? DaleIcons.groups : categoryIcon(theme), color: fg, size: 38),
-                if (group.coverUrl != null) NetImage(group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-              ]),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14)),
-                const SizedBox(height: 2),
-                Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
-                const SizedBox(height: 2),
-                Text(why, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, fontWeight: FontWeight.w700, color: placeTextColor(theme))),
-                const SizedBox(height: 8),
-                join,
-              ]),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-}
-
-/// "In deiner Nähe": kompakte Zeile.
+/// Eine Gruppe in "Gruppen für dich": kompakte Zeile mit "+".
 class _NearGroupRow extends StatelessWidget {
   const _NearGroupRow({required this.group, required this.theme, required this.meta, required this.join});
   final LoclGroup group;
