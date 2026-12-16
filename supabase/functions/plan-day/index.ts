@@ -1,4 +1,4 @@
-// "Tag planen": Claude wählt 3–5 Stopps aus den Spots, die die App mitschickt.
+// "Tag planen": Claude wählt 2–7 Stopps aus den Spots, die die App mitschickt.
 // Der API-Key liegt nur hier als Secret ANTHROPIC_API_KEY, nie in der App.
 // Body: {"prompt": "Entspannter Sonntag mit Brunch", "spots": [{"id","name","category","area","rating"}], "now": "Sa 10:30", "weather": "sonnig 12°"}
 // Mit "replace": {"time","kind","current","plan","dayPrompt"} wird nur ein Stopp ersetzt; prompt ist dann der Wunsch dafür.
@@ -37,9 +37,13 @@ const schema = {
 };
 
 const system = `Du planst Tage für die App dale ("was gerade wirklich in deiner Nähe los ist").
-Wähle 2 bis 6 Stopps (so viele, wie gut in den angegebenen Zeitraum passen, ohne Zeitraum 3 bis 5)
+Wähle 2 bis 7 Stopps (so viele, wie gut in den angegebenen Zeitraum passen, ohne Zeitraum 3 bis 5;
+bei einem ganzen Tag oder "open end" 5 bis 7). Jede genannte Lust (z. B. Brunch, Kaffee, Kultur, Essen, Draußen, Feiern)
+kommt mindestens einmal vor, jeweils zur passenden Tageszeit (Brunch vormittags, Museum tagsüber, Club erst spät).
+Die Art des Orts muss zum Stopp passen: ein Fitnessstudio ist kein Spaziergang, ein Park kein Essen.
 ausschließlich aus der mitgeschickten Spot-Liste und nutze deren id als spotId.
 Was jemand "lieber nicht" will, meidest du sicher; "gern" bevorzugst du.
+Wege passend zum Verkehrsmittel (zu Fuß nah beieinander, mit Rad oder Auto darf es weiter sein).
 Achte auf eine sinnvolle Reihenfolge (Frühstück/Kaffee vor Mittag, Bars am Abend), kurze Wege im selben Viertel
 und auf Tageszeit und Wetter, falls angegeben. Titel kurz, z. B. "Dein Sonntag im Glockenbach".
 Bewertung (Sterne und Anzahl Stimmen) zählt stark: bevorzuge Orte, die vielen Leuten gefallen.

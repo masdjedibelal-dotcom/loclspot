@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../design/locl_colors.dart';
+import 'day_builder.dart';
 import 'locl_store.dart';
 import 'models.dart';
 
@@ -109,20 +110,89 @@ class TripPlanner {
     return pool;
   }
 
-  /// [from]/[to]: Zeitraum in Stunden (nur für den Regelplan ohne KI;
-  /// Claude bekommt ihn im Prompt).
-  Future<TripPlan> plan(String prompt, {double km = 2, Set<String> focus = const {}, double? from, double? to}) async {
-    final pool = await _pool(km, focus: focus);
+  /// [from]/[to]: Zeitraum in Stunden. [likes]/[fine]/[mode]/[day] kommen
+  /// aus dem TripScreen und steuern den Plan ohne KI (und den Mindest-Umfang).
+  Future<TripPlan> plan(
+    String prompt, {
+    double km = 2,
+    Set<String> focus = const {},
+    double? from,
+    double? to,
+    List<String> likes = const [],
+    Map<String, int> fine = const {},
+    String mode = 'Zu Fuß',
+    DateTime? day,
+  }) async {
+    final pool = await _pool(km, n: 60, focus: focus);
+    final rule = await ruleBasedFor(prompt, km: km, from: from, to: to, likes: likes, fine: fine, mode: mode, day: day);
     TripPlan? result;
     try {
       final ai = await _planWithAi(prompt, pool);
-      if (ai != null && ai.stops.isNotEmpty) result = ai;
+      // Belal 16.12.: "nur 3". Liefert Claude deutlich weniger Stopps als
+      // der Regelplan schafft, ist der Regelplan besser.
+      if (ai != null && ai.stops.length >= min(4, rule.stops.length)) result = ai;
     } catch (e) {
       debugPrint('TripPlanner: KI-Plan fehlgeschlagen, nutze Regelplan: $e');
     }
-    result ??= ruleBased(prompt, pool, from, to);
+    result ??= rule.stops.isNotEmpty ? rule : ruleBased(prompt, pool, from, to);
     unawaited(remember(result.stops.map((s) => s.spotId)));
     return result;
+  }
+
+  /// Voller Tagesplan ohne KI aus allen guten Orten im Umkreis
+  /// (siehe [DayBuilder]).
+  Future<TripPlan> ruleBasedFor(
+    String prompt, {
+    double km = 2,
+    double? from,
+    double? to,
+    List<String> likes = const [],
+    Map<String, int> fine = const {},
+    String mode = 'Zu Fuß',
+    DateTime? day,
+  }) async {
+    final seen = (await _loadSeen()).toSet();
+    final now = store.now;
+    final start = from ?? (now.hour + (now.minute < 30 ? 0.5 : 1.0)).toDouble();
+    final spots = [for (final s in store.spotsWithin(km)) if (!store.isDismissed(s.id)) s];
+    final picks = DayBuilder(
+      spots: spots,
+      from: start,
+      to: to ?? start + 6,
+      likes: likes,
+      fine: fine,
+      mode: mode,
+      day: day ?? now,
+      fit: store.taste.isEmpty ? null : store.taste.fitSpot,
+      hasPhoto: (s) => store.coverFor(s) != null,
+      seen: seen,
+      startLat: store.lat,
+      startLng: store.lng,
+      random: _rnd,
+    ).build();
+    final stops = [
+      for (final p in picks)
+        TripStop(time: p.time, kind: p.step.label, title: p.spot.name, spotId: p.spot.id, mood: p.spot.mood, note: _ruleNote(p.spot)),
+    ];
+    final areas = <String, int>{};
+    for (final p in picks) {
+      final a = p.spot.info?.area ?? '';
+      if (a.isNotEmpty) areas[a] = (areas[a] ?? 0) + 1;
+    }
+    final top = areas.entries.where((e) => e.value >= 2).toList()..sort((a, b) => b.value.compareTo(a.value));
+    final where = top.isEmpty ? 'München' : top.first.key;
+    return TripPlan(title: 'Dein Tag in $where', prompt: prompt, stops: stops);
+  }
+
+  /// Kurzer, wahrer Hinweis ohne KI: Art, Viertel, Bewertung.
+  String _ruleNote(LoclSpot s) {
+    final r = s.info?.rating, v = s.info?.ratingCount ?? 0;
+    return [
+      if (s.isTop) 'Top Spot',
+      s.categoryLabel,
+      if ((s.info?.area ?? '').isNotEmpty) s.info!.area,
+      if (r != null && v >= 20) '${r.toStringAsFixed(1).replaceAll('.', ',')} ★ ($v)',
+    ].join(' · ');
   }
 
   /// Einen Stopp ersetzen (Belal 14.12.: einzelne Spots neu mischen;

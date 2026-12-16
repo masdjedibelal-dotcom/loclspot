@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
 import '../data/models.dart';
+import '../data/day_builder.dart' show kmBetween;
+import '../data/live_now.dart' show reachTextFor;
 import '../data/trip_planner.dart';
 import '../routes.dart';
 import '../widgets/auth_gate.dart';
@@ -174,7 +176,7 @@ class _TripScreenState extends State<TripScreen> {
 
   String _prompt() {
     final from = _hhmm(_range.start), to = _hhmm(_range.end);
-    final stops = (_hours / 1.5).round().clamp(2, 6);
+    final stops = (_hours / 1.5).round().clamp(2, 7);
     String fine(String like) {
       final opts = _fineOptions[like] ?? const [];
       final yes = [for (final o in opts) if (_fine['$like/$o'] == 1) o];
@@ -196,9 +198,34 @@ class _TripScreenState extends State<TripScreen> {
       if (_moods.isNotEmpty) 'Stimmung: ${_moods.join(', ')}.',
       'Mit wem: $_with.',
       if (_text.text.trim().isNotEmpty) 'Wunsch: ${_text.text.trim()}.',
+      if (_likes.length > 1) 'Jede genannte Lust mindestens einmal einplanen, jeweils zur passenden Tageszeit.',
       'Etwa $stops Stopps. Erster Stopp um $from, letzter endet spätestens $to, realistische Uhrzeiten in 30-Minuten-Schritten mit Zeit für Wege.',
       'Genauere Wünsche (gern / lieber nicht) nur an Name und Art des Orts erkennen; passt kein Ort sicher, nimm einen gut bewerteten, der nicht widerspricht.',
     ].join(' ');
+  }
+
+  /// Tag des Plans (für Öffnungszeiten): heute, morgen oder der nächste Samstag.
+  DateTime get _planDay {
+    final now = context.store.now;
+    return switch (_when) {
+      'Morgen' => now.add(const Duration(days: 1)),
+      'Wochenende' => now.add(Duration(days: (DateTime.saturday - now.weekday) % 7)),
+      _ => now,
+    };
+  }
+
+  /// Weg zum Stopp passend zum Verkehrsmittel (Belal 16.12.: "29 Min. zu
+  /// Fuß", obwohl Rad gewählt): erster Stopp von dir aus, sonst vom letzten.
+  String _legText(TripPlan plan, int i, LoclSpot spot) {
+    final key = switch (_mode) { 'Rad' => 'bike', 'Auto' => 'car', _ => 'walk' };
+    if (i == 0) {
+      final t = reachTextFor(spot.distanceKm, key);
+      return t.isEmpty ? '' : '$t von dir';
+    }
+    final prev = context.store.spot(plan.stops[i - 1].spotId ?? '');
+    if (prev?.lat == null || spot.lat == null) return '';
+    final km = kmBetween(prev!.lat!, prev.lng!, spot.lat!, spot.lng!);
+    return '${reachTextFor(km, key)} vom letzten Stopp';
   }
 
   /// Kategorien, die der Plan bevorzugt (aus der gewählten Lust).
@@ -209,7 +236,8 @@ class _TripScreenState extends State<TripScreen> {
     setState(() => _phase = _Phase.loading);
     final prompt = widget.prompt != null && _plan == null && _likes.isEmpty ? widget.prompt!.trim() : _prompt();
     try {
-      final plan = await context.store.planTrip(prompt, km: _km, focus: _focus, from: _range.start, to: _range.end);
+      final plan = await context.store.planTrip(prompt,
+          km: _km, focus: _focus, from: _range.start, to: _range.end, likes: [..._likes], fine: Map.of(_fine), mode: _mode, day: _planDay);
       if (mounted) {
         setState(() {
           _plan = plan;
@@ -726,10 +754,10 @@ class _TripScreenState extends State<TripScreen> {
                     padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(s.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 18)),
-                      if (spot?.distanceKm != null)
+                      if (spot != null && _plan != null && _legText(_plan!, i, spot).isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
-                          child: Text(spot!.distanceText, style: LoclType.meta.copyWith(fontSize: 12)),
+                          child: Text(_legText(_plan!, i, spot), style: LoclType.meta.copyWith(fontSize: 12)),
                         ),
                       if (s.note.isNotEmpty) ...[
                         const SizedBox(height: 6),
