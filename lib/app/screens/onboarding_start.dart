@@ -185,20 +185,26 @@ class _StarterScreenState extends State<StarterScreen> {
             padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               _progress(context, 1, '3 von 3', widget.onBack),
-              const SizedBox(height: 18),
-              Text('Mach gleich mit', style: LoclType.title),
-              const SizedBox(height: 8),
-              Text('Das passt zu dir. Ein Tipp reicht, den Rest erlebst du draußen. Absagen geht jederzeit.',
-                  style: LoclType.text.copyWith(color: LoclColors.grey)),
             ]),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           // Belal 15.12.: Inhalt läuft weich unter den festen Knopf aus;
           // Kachel-Reihen gehen bis an den Rand statt an der Kante abzubrechen.
           Expanded(
             child: ScrollFade(
               color: LoclColors.cream,
-              child: ListView(padding: const EdgeInsets.only(top: 10, bottom: 36), children: [
+              child: ListView(padding: const EdgeInsets.only(top: 14, bottom: 36), children: [
+                // Belal 17.12.: Überschrift scrollt mit, fest bleibt nur der Fortschritt.
+                Padding(
+                  padding: side,
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Mach gleich mit', style: LoclType.title),
+                    const SizedBox(height: 8),
+                    Text('Das passt zu dir. Ein Tipp reicht, den Rest erlebst du draußen. Absagen geht jederzeit.',
+                        style: LoclType.text.copyWith(color: LoclColors.grey)),
+                  ]),
+                ),
+                const SizedBox(height: 18),
                 const Padding(padding: side, child: _InviteRow()),
                 const SizedBox(height: 20),
                 Padding(
