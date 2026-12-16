@@ -306,11 +306,14 @@ String editorialLine(LoclSpot s) {
   String pick(List<String> o) => o[h % o.length];
   final lead = v >= 5000
       ? pick(['Ein Klassiker$where: ', 'Kennt hier jeder$where: ', 'Fester Teil der Stadt$where: '])
-      : v >= 1500
+      // Belal 16.12.: "Geheimtipp" stand bei fast jedem Ort. Orte aus der
+      // Bestenliste sind beliebt, kein Geheimtipp. Geheimtipp nur noch bei
+      // sehr gut bewerteten Orten mit wenigen Stimmen.
+      : v >= 1500 || s.isTop
           ? pick(['Sehr beliebt$where: ', 'Viel empfohlen$where: ', 'Ein Liebling$where: '])
-          : r >= 4.6
+          : r >= 4.7 && v > 0 && v < 400
               ? pick(['Kleiner Geheimtipp$where: ', 'Noch nicht überlaufen$where: ', 'Lohnt den Umweg$where: '])
-              : pick(['Solide Wahl$where: ', 'Gute Adresse$where: ']);
+              : pick(['Gute Adresse$where: ', 'Gern besucht$where: ']);
   // Zweiter Satzteil mit eigenem Würfel: sonst hatten alle Orte mit
   // gleichem Anfang auch dasselbe Ende (Abschlussprüfung 16.12.).
   String pick2(List<String> o) => o[(h ~/ 7) % o.length];
