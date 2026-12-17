@@ -20,6 +20,11 @@ on:
         type: boolean
         default: false
 
+      ohne_nur:
+        description: "Test-Build zum Eingrenzen: nur diese eine Erweiterung weglassen (DaleWidget oder DaleShare)"
+        type: string
+        default: ""
+
 concurrency:
   group: ios-testflight
   cancel-in-progress: false
@@ -236,6 +241,20 @@ jobs:
           APP="$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"
           ls "$APP/PlugIns" || true
           rm -rf "$APP/PlugIns"
+
+      - name: Test-Build ohne eine einzelne Erweiterung
+        if: ${{ inputs.ohne_nur != '' }}
+        env:
+          OHNE: ${{ inputs.ohne_nur }}
+        run: |
+          APP="$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"
+          case "$OHNE" in DaleWidget|DaleShare) ;; *) echo "Unbekannt: $OHNE"; exit 1;; esac
+          for x in "$APP"/PlugIns/*.appex; do
+            echo "== $x"; find "$x" -maxdepth 2 | head -40
+            plutil -p "$x/Info.plist"
+          done
+          rm -rf "$APP/PlugIns/$OHNE.appex"
+          ls "$APP/PlugIns"
 
       # Apple setzt die Version nach dem Einreichen ohne Begründung auf
       # "Ungültige Binärdatei". Dieser Lauf lädt nichts hoch, sondern sucht die
