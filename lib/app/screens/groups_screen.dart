@@ -172,7 +172,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             for (final g in discover)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: _NearGroupRow(group: g, theme: _theme(g), meta: _meta(g, why(g)), join: join(g)),
+                child: NearGroupRow(group: g, theme: _theme(g), meta: _meta(g, why(g)), join: join(g)),
               ),
             // Belal 14.12.: "Gruppe vorschlagen" als Abbinder ganz unten,
             // seit 17.12. nur noch eine Textzeile.
@@ -275,8 +275,8 @@ class _MyGroupBubble extends StatelessWidget {
 }
 
 /// Eine Gruppe in "Gruppen für dich": kompakte Zeile mit "+".
-class _NearGroupRow extends StatelessWidget {
-  const _NearGroupRow({required this.group, required this.theme, required this.meta, required this.join});
+class NearGroupRow extends StatelessWidget {
+  const NearGroupRow({required this.group, required this.theme, required this.meta, required this.join});
   final LoclGroup group;
   final String theme;
   final String meta;
