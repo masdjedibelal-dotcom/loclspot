@@ -885,7 +885,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           // Tour Schritt 1 ("Worauf hast du Lust?") zeigt auf das Feld, nicht
           // auf die Filter darunter (Belal 15.12. nachts: dort stand "Tag
           // planen" als Filter im Licht, der Text meinte aber das Feld).
-          const Expanded(child: TourTarget(id: 'plan', child: LustField())),
+          const Spacer(),
+          const TourTarget(id: 'plan', child: LustField()),
           const SizedBox(width: 10),
           _iconBadge(
             icon: DaleIcons.bell,
