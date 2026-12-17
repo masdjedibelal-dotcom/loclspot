@@ -56,21 +56,22 @@ class _InterestsScreenState extends State<InterestsScreen> {
                 const SizedBox(width: 12),
                 Text('1 von 3', style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
               ]),
-              const SizedBox(height: 18),
-              Text('Worauf hast du Lust?', style: LoclType.title),
-              const SizedBox(height: 10),
-              Text('Wähl mindestens drei. Dann findest du hier, was dazu um dich los ist, und erlebst es draußen.',
-                  style: LoclType.text.copyWith(color: LoclColors.grey)),
             ]),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           // Liste läuft weich unter den festen Knopf aus (kein harter Schnitt).
           Expanded(
             child: ScrollFade(
               color: bg,
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 10, 24, 36),
+                padding: const EdgeInsets.fromLTRB(24, 14, 24, 36),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  // Belal 17.12.: Überschrift scrollt mit, fest bleibt nur der Fortschritt.
+                  Text('Worauf hast du Lust?', style: LoclType.title),
+                  const SizedBox(height: 10),
+                  Text('Wähl mindestens drei. Dann findest du hier, was dazu um dich los ist, und erlebst es draußen.',
+                      style: LoclType.text.copyWith(color: LoclColors.grey)),
+                  const SizedBox(height: 18),
                   for (final (group, items) in loclInterestGroups) ...[
                     Padding(
                       padding: const EdgeInsets.only(top: 6, bottom: 10),

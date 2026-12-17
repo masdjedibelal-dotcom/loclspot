@@ -161,26 +161,33 @@ class _FavSpotsScreenState extends State<FavSpotsScreen> {
                 const SizedBox(width: 12),
                 Text('2 von 3', style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
               ]),
-              const SizedBox(height: 18),
-              Text('Deine Lieblingsspots', style: LoclType.title),
-              const SizedBox(height: 10),
-              Text('Tipp an, wo du schon warst. Nochmal tippen heißt "Will ich hin". So findest du passende Gruppen und Leute, die die gleichen Orte mögen.',
-                  style: LoclType.text.copyWith(color: LoclColors.grey)),
-              const SizedBox(height: 10),
+              const SizedBox(height: 14),
+              // Belal 17.12.: fest bleiben nur Zurück, Fortschritt und Legende;
+              // Überschrift und Erklärtext scrollen mit weg (mehr Platz für Spots).
               Wrap(spacing: 16, runSpacing: 6, children: [legend('✓ War ich schon', favColor('been')), legend('★ Will ich hin', favColor('want'))]),
             ]),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           Expanded(
-            child: _loading
-                ? const Center(child: CircularProgressIndicator(color: LoclColors.pink))
-                : ScrollFade(
-                    color: bg,
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(24, 10, 24, 36),
-                      children: [for (final k in _order) ..._section(k), ..._events()],
-                    ),
-                  ),
+            child: ScrollFade(
+              color: bg,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(24, 14, 24, 36),
+                children: [
+                  Text('Deine Lieblingsspots', style: LoclType.title),
+                  const SizedBox(height: 10),
+                  Text('Tipp an, wo du schon warst. Nochmal tippen heißt "Will ich hin". So findest du passende Gruppen und Leute, die die gleichen Orte mögen.',
+                      style: LoclType.text.copyWith(color: LoclColors.grey)),
+                  const SizedBox(height: 18),
+                  if (_loading)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 40),
+                      child: Center(child: CircularProgressIndicator(color: LoclColors.pink)),
+                    )
+                  else ...[for (final k in _order) ..._section(k), ..._events()],
+                ],
+              ),
+            ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
