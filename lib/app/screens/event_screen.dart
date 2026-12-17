@@ -189,7 +189,7 @@ class _EventScreenState extends State<EventScreen> {
                 final gesuche = store.meetups.where((m) => m.eventId == _event.id).toList();
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   DetailHeading(gesuche.isEmpty ? 'Aktivitäten' : '${gesuche.length} ${gesuche.length == 1 ? 'Aktivität' : 'Aktivitäten'}',
-                      icon: DaleIcons.activity, trailing: StartPlusButton(spot: spot, event: _event)),
+                      icon: DaleIcons.activity, trailing: gesuche.isEmpty ? null : StartPlusButton(spot: spot, event: _event, size: 32, soft: true)),
                   // Aktivitäten kommen aus dem Speicher, nicht aus dem Laden:
                   // sofort zeigen (Build 72: Platzhalter fielen hier zu "noch niemand" zusammen).
                   if (gesuche.isEmpty)
