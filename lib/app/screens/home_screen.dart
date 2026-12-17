@@ -1128,7 +1128,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                 label: 'Alle Top 10 ansehen',
                                 onPressed: () => LoclRoutes.cityList(context,
                                     title: 'Top 10 $_mood', category: _moodCats!.first, color: placeColors(_moodCats!.first).$2))
-                            : AllLink(label: 'Mehr in Entdecken', onPressed: () => ShellScreen.goTo(context, ShellTab.discover)),
+                            : AllLink(label: 'Mehr in Picks', onPressed: () => ShellScreen.goTo(context, ShellTab.discover)),
                   ),
                 ),
               // Quellen (OSM, Fotos) stehen in Einstellungen > Quellen &

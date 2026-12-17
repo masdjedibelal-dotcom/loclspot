@@ -103,7 +103,7 @@ class _StoryScreenState extends State<StoryScreen> {
                 _StoryPage(
                   kicker: 'Dazugehören',
                   title: 'Finde deine Leute und Orte.',
-                  body: 'Communitys für deine Hobbys. Listen mit den besten Spots.',
+                  body: 'Communitys für deine Hobbys. Picks mit den besten Spots.',
                   art: _CommunityArt(),
                 ),
               ],
@@ -631,7 +631,7 @@ class _CommunityArt extends StatelessWidget {
               color: LoclColors.dark ? const Color(0xFF1F3A31) : const Color(0xFFDDF4EA),
               padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('Liste · 4 Spots', style: _t(11, FontWeight.w700, color: LoclColors.grey)),
+                Text('Pick · 4 Spots', style: _t(11, FontWeight.w700, color: LoclColors.grey)),
                 const SizedBox(height: 2),
                 Text('Sonntag draußen', style: _t(20, FontWeight.w800, family: LoclType.display)),
                 const SizedBox(height: 10),
@@ -663,7 +663,7 @@ class _CommunityArt extends StatelessWidget {
       Positioned(left: 16, top: 34, child: Transform.rotate(angle: -0.07, child: community)),
       Positioned(right: 16, top: 70, child: Transform.rotate(angle: 0.07, child: list)),
       Positioned(left: 26, top: 340, child: _tag('Communitys', const Color(0xFF111111), LoclColors.pureWhite, size: 13, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7))),
-      Positioned(right: 26, top: 352, child: _tag('Listen', LoclColors.mint, const Color(0xFF111111), size: 13, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7))),
+      Positioned(right: 26, top: 352, child: _tag('Picks', LoclColors.mint, const Color(0xFF111111), size: 13, padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7))),
       _credit(),
     ]);
   }

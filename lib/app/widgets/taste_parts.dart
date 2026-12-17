@@ -75,7 +75,7 @@ class TasteScreen extends StatelessWidget {
                 secondary: const Icon(Icons.auto_awesome_outlined),
                 title: Text('Für dich anpassen', style: LoclType.textStrong),
                 subtitle: Text(
-                    'dale sortiert Orte, Events, Listen und Gruppen nach dem, was du magst. Aus: für alle gleich, dein Profil wird gelöscht.',
+                    'dale sortiert Orte, Events, Picks und Gruppen nach dem, was du magst. Aus: für alle gleich, dein Profil wird gelöscht.',
                     style: LoclType.meta),
                 value: store.personalize,
                 activeTrackColor: LoclColors.ink,
@@ -87,7 +87,7 @@ class TasteScreen extends StatelessWidget {
                 block(
                     'Was dale über dich weiß',
                     Text(
-                        'Aus deinen Interessen, Lieblingsspots, gespeicherten Orten und Listen, Zusagen und Besuchen. '
+                        'Aus deinen Interessen, Lieblingsspots, gespeicherten Orten und Picks, Zusagen und Besuchen. '
                         'Nur du siehst das. Es geht nicht an andere Leute, nicht an Werbung und nicht an unsere Statistik.',
                         style: LoclType.meta.copyWith(fontSize: 14))),
                 if (subs.isNotEmpty) block('Du magst', chips(subs)),
@@ -118,7 +118,7 @@ class TasteScreen extends StatelessWidget {
                   onTap: () async {
                     final ok = await showGlassConfirm(context,
                         title: 'Geschmack zurücksetzen?',
-                        text: 'Gespeichertes, Listen und Zusagen bleiben. dale zählt sie für Vorschläge erst ab jetzt wieder.',
+                        text: 'Gespeichertes, Picks und Zusagen bleiben. dale zählt sie für Vorschläge erst ab jetzt wieder.',
                         action: 'Zurücksetzen');
                     if (!ok || !context.mounted) return;
                     try {

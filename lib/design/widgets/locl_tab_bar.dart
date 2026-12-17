@@ -31,10 +31,10 @@ class LoclTabBar extends StatelessWidget {
   /// Kleinere Leiste beim Scrollen.
   final bool small;
 
-  /// Standard-Tabs: Home · Entdecken · (Kamera) · Community · Profil.
+  /// Standard-Tabs: Home · Picks · (Kamera) · Community · Profil.
   static const defaultItems = [
     LoclTabItem(icon: DaleIcons.home, label: 'Home'),
-    LoclTabItem(icon: DaleIcons.discover, label: 'Entdecken'),
+    LoclTabItem(icon: DaleIcons.discover, label: 'Picks'),
     LoclTabItem(icon: DaleIcons.groups, label: 'Community'),
     LoclTabItem(icon: DaleIcons.profile, label: 'Profil'),
   ];

@@ -173,7 +173,7 @@ Future<void> _connectedSheet(BuildContext context, LoclPerson p) => showModalBot
             const SizedBox(height: 12),
             Text('¡dale! Ihr seid connected', style: LoclType.card.copyWith(fontSize: 20), textAlign: TextAlign.center),
             const SizedBox(height: 6),
-            Text('Du und ${p.firstName} seht jetzt Momente, War hier und Listen. Lust, gleich was zusammen zu machen?',
+            Text('Du und ${p.firstName} seht jetzt Momente, War hier und Picks. Lust, gleich was zusammen zu machen?',
                 textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 14)),
             const SizedBox(height: 16),
             LoclButton(
@@ -191,7 +191,7 @@ Future<void> _connectedSheet(BuildContext context, LoclPerson p) => showModalBot
     );
 
 const highFiveExplainer =
-    'Drückt ihr beide auf Connecten, seid ihr connected. Dann seht ihr Momente, War hier und Listen und könnt zusammen was unternehmen.';
+    'Drückt ihr beide auf Connecten, seid ihr connected. Dann seht ihr Momente, War hier und Picks und könnt zusammen was unternehmen.';
 
 const _explainedKey = 'connect_explained';
 
@@ -218,7 +218,7 @@ Future<bool> _explainHighFiveOnce(BuildContext context, LoclPerson p) async {
           for (final (i, t) in const [
             ('1', 'Du drückst auf 🙌 Connecten.'),
             ('2', 'Drückt die andere Person auch, seid ihr connected.'),
-            ('3', 'Dann seht ihr Momente, War hier und Listen, schreibt euch und startet zusammen was.'),
+            ('3', 'Dann seht ihr Momente, War hier und Picks, schreibt euch und startet zusammen was.'),
           ])
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -336,7 +336,7 @@ class LockedGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(children: [
         Row(children: [
-          for (final t in const ['War hier', 'Listen'])
+          for (final t in const ['War hier', 'Picks'])
             Expanded(
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 10),

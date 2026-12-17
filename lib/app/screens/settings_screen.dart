@@ -204,7 +204,7 @@ class SettingsScreen extends StatelessWidget {
                     return [
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                        child: Text('Was du ausschaltest, zeigen wir dir in Home, Entdecken und bei Events nicht mehr.', style: LoclType.meta),
+                        child: Text('Was du ausschaltest, zeigen wir dir in Home, Picks und bei Events nicht mehr.', style: LoclType.meta),
                       ),
                       for (final k in EventKind.all)
                         if (k != EventKind.sonst)
@@ -307,7 +307,7 @@ class SettingsScreen extends StatelessWidget {
   Future<void> _delete(BuildContext context) async {
     final store = context.store;
     final ok = await showGlassConfirm(context,
-        title: 'Konto löschen?', text: 'Dein Konto, deine Momente, Listen, Nachrichten und Gruppen werden dauerhaft gelöscht.', action: 'Löschen');
+        title: 'Konto löschen?', text: 'Dein Konto, deine Momente, Picks, Nachrichten und Gruppen werden dauerhaft gelöscht.', action: 'Löschen');
     if (ok != true || !context.mounted) return;
     try {
       Navigator.of(context).pop();
@@ -523,7 +523,7 @@ class _PrefTilesState extends State<_PrefTiles> {
     ('activity', DaleIcons.walk, 'Aktivitäten', 'Wenn jemand bei deiner Aktivität dabei ist'),
     ('follows', Icons.person_add_alt_outlined, 'Connect-Anfragen', null),
     ('nearby', Icons.near_me_outlined, 'In der Nähe', 'Connections und Will-ich-hin-Orte, selten'),
-    ('lists', Icons.bookmark_border_rounded, 'Gespeicherte Listen', 'Wenn neue Orte dazukommen'),
+    ('lists', Icons.bookmark_border_rounded, 'Gespeicherte Picks', 'Wenn neue Orte dazukommen'),
   ];
 
   @override
@@ -665,7 +665,7 @@ class _PrivacyExplained extends StatelessWidget {
         appBar: loclAppBar('So schützt dale dich'),
         body: ListView(padding: const EdgeInsets.fromLTRB(8, 4, 8, 40), children: const [
           _Explain(Icons.public_rounded, 'Dein Profil',
-              'Name, Nutzername, Profilbild und Kurzbeschreibung sieht jeder bei dale. Deine Listen sind öffentlich, wenn du sie teilst.', short: 'Name und Profilbild sieht jeder.'),
+              'Name, Nutzername, Profilbild und Kurzbeschreibung sieht jeder bei dale. Deine Picks sind öffentlich, wenn du sie teilst.', short: 'Name und Profilbild sieht jeder.'),
           _Explain(DaleIcons.camera, 'Deine Momente',
               'Deine Momente sehen alle in der Nähe. Unter Privatsphäre stellst du auf „Nur Freunde“ um. Nach 24 Stunden sind sie weg, löschen kannst du sie jederzeit.', short: 'Momente verschwinden nach 24 Stunden.'),
           _Explain(Icons.location_on_outlined, 'Dein Standort',

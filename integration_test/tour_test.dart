@@ -144,7 +144,7 @@ Future<bool> _tap(Finder f, String what) async {
 
 Future<void> _tab(String label) async {
   await _home();
-  const tabs = {'Home': ShellTab.home, 'Entdecken': ShellTab.discover, 'Community': ShellTab.community, 'Profil': ShellTab.profile};
+  const tabs = {'Home': ShellTab.home, 'Picks': ShellTab.discover, 'Community': ShellTab.community, 'Profil': ShellTab.profile};
   // Erst echt antippen (prüft die Tab-Leiste), sonst direkt umschalten.
   final f = find.bySemanticsLabel(label);
   if (f.evaluate().isNotEmpty) {
@@ -456,7 +456,7 @@ Future<void> _tour(LoclStore store, {required bool full}) async {
   });
 
   await _step('Entdecken', () async {
-    await _tab('Entdecken');
+    await _tab('Picks');
     await _shot('50-entdecken', settleMs: 2500);
     await _scroll(700);
     await _shot('51-entdecken-2');
@@ -665,7 +665,7 @@ Future<void> _checks(LoclStore store) async {
     await _scrollToEnd('home');
   });
   await _step('Ende: Entdecken', () async {
-    await _tab('Entdecken');
+    await _tab('Picks');
     await _scrollToEnd('entdecken');
   });
   await _step('Ende: Community', () async {
@@ -794,7 +794,7 @@ Future<void> _checks(LoclStore store) async {
     await _shot('p-gross-spot', settleMs: 2500);
   });
   await _step('Große Schrift: Entdecken', () async {
-    await _tab('Entdecken');
+    await _tab('Picks');
     await _shot('p-gross-entdecken', settleMs: 1500);
   });
   await _step('Große Schrift: Community', () async {

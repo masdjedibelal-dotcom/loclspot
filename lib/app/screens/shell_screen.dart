@@ -16,7 +16,7 @@ import '../widgets/coach.dart';
 enum ShellTab { home, discover, community, profile }
 
 /// Hauptansicht mit der schwebenden Tab-Leiste:
-/// Home (Karte) · Entdecken · (Kamera) · Community · Profil.
+/// Home (Karte) · Picks · (Kamera) · Community · Profil.
 class ShellScreen extends StatefulWidget {
   const ShellScreen({super.key, this.initialTab = 0});
   final int initialTab;
