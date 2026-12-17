@@ -41,6 +41,15 @@ void main() {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store));
     await settle(tester);
+    // Belal 17.12.: beim ersten Start zuerst die App-Story, dann der Login.
+    expect(find.text('Sieh, was um dich los ist.'), findsOneWidget);
+    for (final t in ['Mach bei Aktivitäten mit.', 'Triff Leute, die zu dir passen.', 'Finde deine Leute und Orte.']) {
+      await tester.tap(find.text('Weiter'));
+      await settle(tester);
+      expect(find.text(t), findsOneWidget);
+    }
+    await tester.tap(find.text('Weiter'));
+    await settle(tester);
     // Ohne Konto: nur Login, kein Umschauen als Gast.
     expect(find.bySemanticsLabel('Online finden. Offline erleben.'), findsOneWidget);
     expect(find.text('Erst mal umschauen'), findsNothing);

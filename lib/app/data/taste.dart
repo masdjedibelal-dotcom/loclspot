@@ -97,3 +97,58 @@ Set<String> tasteInterestsOf(String section) {
   }
   return const {};
 }
+
+/// Was zu einem Interesse aus dem Onboarding passt: Spot-Kategorien und
+/// Wörter in Titel oder Beschreibung einer Liste (Belal 17.12.: die Listen
+/// in "Mach gleich mit" sollen besser zu dem passen, was man gewählt hat).
+const interestListHints = <String, (Set<String>, List<String>)>{
+  'Laufen': ({'outdoor'}, ['lauf']),
+  'Padel & Tennis': ({'sport'}, ['padel', 'tennis']),
+  'Bouldern': ({'sport'}, ['boulder', 'kletter']),
+  'Fitness': ({'sport'}, ['sport', 'fitness']),
+  'Yoga': ({'sport'}, ['yoga']),
+  'Ballsport': ({'sport'}, ['sport', 'fußball', 'volleyball']),
+  'Radfahren': ({'outdoor'}, ['rad']),
+  'Tanzen': ({'nightlife'}, ['tanz', 'salsa']),
+  'Wandern': ({'outdoor'}, ['wander', 'berg']),
+  'Baden & Sauna': ({'outdoor'}, ['see', 'baden', 'sauna', 'schwimm']),
+  'Biergarten': ({'outdoor'}, ['biergarten']),
+  'Picknick & Park': ({'outdoor'}, ['park', 'sonne', 'wiese', 'isar']),
+  'Kaffee': ({'cafe'}, ['kaffee', 'café', 'kuchen']),
+  'Brunch': ({'cafe'}, ['brunch', 'frühstück']),
+  'Essen gehen': ({'food'}, ['essen', 'pizza', 'ramen', 'tapas', 'döner', 'vegan', 'teller']),
+  'Wein & Drinks': ({'bar'}, ['wein', 'bars', 'drinks', 'rooftop']),
+  'Clubbing': ({'nightlife'}, ['club', 'techno', 'party']),
+  'Konzerte': ({'nightlife'}, ['konzert', 'musik', 'live']),
+  'Pub-Quiz & Spieleabend': ({'bar'}, ['quiz', 'spiele', 'kneipe']),
+  'Ausstellungen': ({'culture'}, ['museum', 'ausstellung', 'galerie', 'kunst']),
+  'Kino': ({'culture'}, ['kino', 'film']),
+  'Comedy & Open Mic': ({'culture'}, ['comedy', 'open mic']),
+  'Töpfern & Workshops': ({'culture'}, ['kurs', 'workshop', 'töpfer']),
+  'Flohmarkt & Vintage': ({'shopping'}, ['flohmarkt', 'vintage', 'markt']),
+};
+
+/// Wie gut eine Liste zu den gewählten [interests] und Lieblingsspots
+/// [favs] passt. Eigene Lieblingsspots in der Liste zählen am meisten,
+/// dann ein passendes Stichwort im Titel, dann der Anteil passender Orte.
+double onboardingListFit(LoclList l, Set<String> interests, Set<String> favs, LoclSpot? Function(String id) spotOf) {
+  final text = '${l.title} ${l.description ?? ''}'.toLowerCase();
+  final cats = <String>{};
+  var words = 0;
+  for (final i in interests) {
+    final h = interestListHints[i];
+    if (h == null) continue;
+    cats.addAll(h.$1);
+    if (h.$2.any(text.contains)) words++;
+  }
+  final hits = l.spotIds.where(favs.contains).length;
+  var known = 0, fit = 0;
+  for (final id in l.spotIds) {
+    final c = spotOf(id)?.category;
+    if (c == null) continue;
+    known++;
+    if (cats.contains(c)) fit++;
+  }
+  final share = known == 0 ? 0.0 : fit / known;
+  return hits * 3.0 + (words > 0 ? 4.0 + words : 0.0) + share * 3.0;
+}
