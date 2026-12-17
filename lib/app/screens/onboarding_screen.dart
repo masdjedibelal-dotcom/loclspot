@@ -67,10 +67,10 @@ class _InterestsScreenState extends State<InterestsScreen> {
                 padding: const EdgeInsets.fromLTRB(24, 14, 24, 36),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   // Belal 17.12.: Überschrift scrollt mit, fest bleibt nur der Fortschritt.
-                  Text('Worauf hast du Lust?', style: LoclType.title),
+                  Text('Worauf hast du Lust?', style: LoclType.title.copyWith(fontSize: 38, height: 1.02)),
                   const SizedBox(height: 10),
                   Text('Wähl mindestens drei. Dann findest du hier, was dazu um dich los ist, und erlebst es draußen.',
-                      style: LoclType.text.copyWith(color: LoclColors.grey)),
+                      style: LoclType.text.copyWith(fontSize: 18, height: 1.4, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 18),
                   for (final (group, items) in loclInterestGroups) ...[
                     Padding(
