@@ -90,10 +90,10 @@ void main() {
     expect(find.byType(SpotMap), findsOneWidget);
     expect(find.text('Momente'), findsNothing);
     expect(find.text('Gerade offen und gut'), findsNothing);
-    // Aktion 1 (Belal 16.12.): Feld "Tag planen" oben, kein eigener Chip,
+    // Belal 17.12.: "Tag planen" nicht mehr im Home, nur in Entdecken.
     // Filter mit "Events".
     expect(find.text('Worauf hast du Lust?'), findsNothing);
-    expect(find.text('Tag planen'), findsOneWidget);
+    expect(find.text('Tag planen'), findsNothing);
     expect(find.text('Draußen'), findsOneWidget);
     expect(find.text('Events'), findsOneWidget);
     // Blatt: Überschrift und mindestens eine Karte mit Aktion. Belal 17.12.:

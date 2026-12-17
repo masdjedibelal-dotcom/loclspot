@@ -612,7 +612,7 @@ class _ListScreenState extends State<ListScreen> {
                         ),
                       ),
                     ),
-              if (_spots.isNotEmpty) const GoogleAttribution(osm: true),
+              // Belal 17.12.: Quellen stehen in Einstellungen > Quellen & Bildnachweise.
             ]),
           ),
         ]),

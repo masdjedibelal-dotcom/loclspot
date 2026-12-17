@@ -148,7 +148,7 @@ class _CityListScreenState extends State<CityListScreen> {
                   ]),
                 ),
               ),
-          const GoogleAttribution(osm: true),
+          // Belal 17.12.: Quellen stehen in Einstellungen > Quellen & Bildnachweise.
         ]),
         ),
       ),

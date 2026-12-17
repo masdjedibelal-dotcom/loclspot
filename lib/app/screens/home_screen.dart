@@ -23,7 +23,7 @@ import '../widgets/spot_map.dart';
 import 'shell_screen.dart';
 
 /// Home (Belal 15.12.): nur noch die Karte mit Blatt. Oben schweben Logo,
-/// Glocke, Postfach und "Worauf hast du Lust?" mit der Leiste "Tag planen"
+/// Glocke, Postfach und die Filter-Leiste (Tag planen nur in Entdecken)
 /// und Stimmungen. Unten liegt das Blatt "Heute in …": zugeklappt die Karte
 /// zum ausgewählten Pin, hochgezogen die ganze Liste (Aktivitäten, Events,
 /// Spots, höchstens 8). Momente stehen als Foto im Pin und auf der Karte.
@@ -887,12 +887,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: Row(children: [
           const DaleWordmark(size: 28),
           const SizedBox(width: 12),
-          // Tour Schritt 1 ("Worauf hast du Lust?") zeigt auf das Feld, nicht
-          // auf die Filter darunter (Belal 15.12. nachts: dort stand "Tag
-          // planen" als Filter im Licht, der Text meinte aber das Feld).
+          // Belal 17.12.: "Tag planen" gibt es nur noch in Entdecken.
           const Spacer(),
-          const TourTarget(id: 'plan', child: LustField()),
-          const SizedBox(width: 10),
           _iconBadge(
             icon: DaleIcons.bell,
             label: 'Mitteilungen',
