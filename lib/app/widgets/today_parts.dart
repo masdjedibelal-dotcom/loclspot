@@ -8,6 +8,7 @@ import 'common.dart';
 import 'taste_parts.dart';
 import 'home_parts.dart';
 import 'meetup_card.dart';
+import 'plan_icons.dart';
 import 'event_kinds.dart';
 import 'spot_map.dart' show spotIcon;
 
@@ -291,7 +292,9 @@ class TodayCard extends StatelessWidget {
       meta = [if (s.hasName) s.name, if (stats != null) stats else if (s.distanceKm != null) walkText(s.distanceKm)].join(' · ');
       img = e.imageUrl ?? store.coverFor(s);
       onTap = () => LoclRoutes.event(context, e);
-      button = _TodayButton(label: 'Wer kommt mit?', color: LoclColors.pink, textColor: Colors.white, onTap: () => startMeetup(context, s, event: e));
+      // Belal 17.12.: wie in Entdecken die zwei runden Symbole (Freunde fragen,
+      // Aktivität starten) statt des großen "Wer kommt mit?".
+      button = PlanIcons(spot: s, event: e, size: 34);
     } else {
       final sp = s!;
       final (bg, fg) = placeColors(sp.category);
@@ -313,7 +316,7 @@ class TodayCard extends StatelessWidget {
       ].join(' · ');
       img = live?.pins[sp.id]?.image ?? store.coverFor(sp);
       onTap = () => showPlaceSheet(context, sp, onOpen: () => LoclRoutes.spot(context, sp));
-      button = _TodayButton(label: 'Wer kommt mit?', color: LoclColors.pink, textColor: Colors.white, onTap: () => startMeetup(context, sp));
+      button = PlanIcons(spot: sp, size: 34);
     }
     if (img == null && s != null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([s]));
 
@@ -417,19 +420,21 @@ class LustField extends StatelessWidget {
         button: true,
         label: 'Tag planen. dale schlägt dir was vor.',
         excludeSemantics: true,
+        // Belal 17.12.: kein Suchfeld-Schlitz, sondern eine kleine KI-Pille.
         child: Pressable(
           onTap: () => LoclRoutes.trip(context),
           child: Container(
-            height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(color: LoclColors.card, borderRadius: BorderRadius.circular(999), boxShadow: LustBar._shadow),
-            child: Row(children: [
-              const Icon(Icons.auto_awesome_rounded, size: 18, color: LoclColors.pink),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text('Tag planen',
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14.5, color: LoclColors.ink.withValues(alpha: 0.62))),
-              ),
+            height: 36,
+            padding: const EdgeInsets.fromLTRB(11, 0, 14, 0),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: [LoclColors.pink, LoclColors.violet], begin: Alignment.centerLeft, end: Alignment.centerRight),
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: [BoxShadow(color: LoclColors.pink.withValues(alpha: 0.28), blurRadius: 14, offset: const Offset(0, 4))],
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              const Icon(Icons.auto_awesome_rounded, size: 16, color: Colors.white),
+              const SizedBox(width: 6),
+              Text('Tag planen', maxLines: 1, style: LoclType.textStrong.copyWith(fontSize: 14, color: Colors.white)),
             ]),
           ),
         ),

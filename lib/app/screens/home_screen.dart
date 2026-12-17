@@ -481,9 +481,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       highlight: highlight,
       still: _mapStill,
       padding: padding,
-      // Belal 15.12.: aufgeräumt wie die Liste. Höchstens 8 Pins, und zwar
+      // Belal 15.12.: aufgeräumt wie die Liste. Höchstens 10 Pins (Top 10), und zwar
       // zuerst genau die Orte aus dem Blatt.
-      maxPins: 8,
+      maxPins: 10,
       prefer: _homeIds,
       onSpotTap: _pickSpot,
       // Ist wenig los, stehen die besten Ziele der Gegend vorne (Sterne mal
@@ -885,7 +885,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           // Tour Schritt 1 ("Worauf hast du Lust?") zeigt auf das Feld, nicht
           // auf die Filter darunter (Belal 15.12. nachts: dort stand "Tag
           // planen" als Filter im Licht, der Text meinte aber das Feld).
-          const Expanded(child: TourTarget(id: 'plan', child: LustField())),
+          const Spacer(),
+          const TourTarget(id: 'plan', child: LustField()),
           const SizedBox(width: 10),
           _iconBadge(
             icon: DaleIcons.bell,
@@ -1120,7 +1121,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   child: Center(
                     child: _mood == LustBar.events
                         ? AllLink(label: 'Alle Events', onPressed: () => LoclRoutes.events(context))
-                        : AllLink(label: 'Mehr in Entdecken', onPressed: () => ShellScreen.goTo(context, ShellTab.discover)),
+                        // Belal 17.12.: mit Filter direkt die Top 10 der Kategorie.
+                        : (_moodCats?.isNotEmpty ?? false)
+                            ? AllLink(
+                                label: 'Alle Top 10 ansehen',
+                                onPressed: () => LoclRoutes.cityList(context,
+                                    title: 'Top 10 $_mood', category: _moodCats!.first, color: placeColors(_moodCats!.first).$2))
+                            : AllLink(label: 'Mehr in Entdecken', onPressed: () => ShellScreen.goTo(context, ShellTab.discover)),
                   ),
                 ),
               // Quellen (OSM, Fotos) stehen in Einstellungen > Quellen &
