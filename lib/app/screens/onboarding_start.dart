@@ -27,7 +27,7 @@ Widget _progress(BuildContext context, double value, String label, VoidCallback?
       Text(label, style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700)),
     ]);
 
-/// Schritt 2: sofort etwas zum Mitmachen. 3 passende Aktivitäten dieser
+/// Aktivitäten und Events der Woche, bis zu 4 Gruppen, damit niemand in einer leeren App landet.
 /// Woche und 2 Gruppen, damit niemand in einer leeren App landet.
 class StarterScreen extends StatefulWidget {
   const StarterScreen({super.key, required this.onDone, this.onBack});

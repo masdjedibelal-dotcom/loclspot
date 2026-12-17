@@ -408,7 +408,7 @@ class _TripScreenState extends State<TripScreen> {
         Expanded(
           child: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 20), children: [
             const SizedBox(height: 14),
-            Text('Plan mir den Tag', style: LoclType.title.copyWith(fontSize: 34)),
+            Text('Tag planen', style: LoclType.title.copyWith(fontSize: 34)),
             const SizedBox(height: 6),
             Text('Tipp nur an, was du ändern willst. dale plant dir den Tag mit gut bewerteten Spots.',
                 style: LoclType.text.copyWith(fontSize: 15, color: LoclColors.grey)),
