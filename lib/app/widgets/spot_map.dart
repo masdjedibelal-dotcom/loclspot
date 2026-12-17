@@ -813,7 +813,9 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
     final rec = ui.PictureRecorder();
     final canvas = Canvas(rec)..scale(_pr);
     // Belal 13.12.: Fotos statt Symbole. Moment-Foto, sonst Titelbild des Orts.
-    final img = d.image != null ? await _load(d.image!) : null;
+    // Belal 17.12.: im Home zeigt nur die Auswahl ein Bild; die übrigen Punkte
+    // tragen Farbe und Symbol ihrer Kategorie, damit man die Mischung sieht.
+    final img = d.image != null && !(widget.compact && !focused) ? await _load(d.image!) : null;
     final (bg, fg) = placeColors(s.category);
     final text = _pinText(s, d);
     final (lbg, lfg) = _pinColors(text, tip: _isTipLine(d) || d.sub != null);
