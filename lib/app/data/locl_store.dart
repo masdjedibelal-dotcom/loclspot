@@ -1387,7 +1387,42 @@ class LoclStore extends ChangeNotifier {
     } else {
       taste = Taste.empty;
     }
+    _syncOnline();
     notifyListeners();
+  }
+
+  // ---------- Wer ist gerade online (Belal 17.12.) ----------
+  /// Ids aller, die gerade in der App sind (Supabase Presence, ohne
+  /// Datenbank). Eigener Notifier, damit Kommen und Gehen nicht die ganze
+  /// App neu baut.
+  final onlineNow = ValueNotifier<Set<String>>(const {});
+  OnlineRoom? _online;
+  StreamSubscription<Set<String>>? _onlineSub;
+  String? _onlineFor;
+
+  void _syncOnline() {
+    final uid = api.userId;
+    if (uid == _onlineFor && (_online != null || uid == null)) return;
+    _onlineSub?.cancel();
+    _online?.dispose();
+    _online = null;
+    _onlineFor = uid;
+    onlineNow.value = const {};
+    if (uid == null) return;
+    try {
+      _online = api.onlineRoom();
+      _onlineSub = _online!.online.listen((ids) => onlineNow.value = ids);
+    } catch (e) {
+      debugPrint('LoclStore: Online-Status: $e');
+    }
+  }
+
+  /// Grüner Punkt: gerade in der App oder vor kurzem aktiv (Standort mit
+  /// Connections in den letzten 20 Minuten geteilt).
+  bool isOnline(String personId) {
+    if (onlineNow.value.contains(personId)) return true;
+    final now = DateTime.now();
+    return friendLocations.any((f) => f.person.id == personId && now.difference(f.updatedAt).inMinutes < 20);
   }
 
   void _remember(LoclSpot s) {
@@ -2191,6 +2226,9 @@ class LoclStore extends ChangeNotifier {
     _liveTimer?.cancel();
     _authSub?.cancel();
     _posSub?.cancel();
+    _onlineSub?.cancel();
+    _online?.dispose();
+    onlineNow.dispose();
     super.dispose();
   }
 }

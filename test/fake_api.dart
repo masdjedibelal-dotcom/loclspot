@@ -373,6 +373,10 @@ class FakeLoclApi implements LoclApi {
   @override
   TypingRoom typingRoom(String room) => NoTypingRoom();
   @override
+  OnlineRoom onlineRoom() => NoOnlineRoom();
+  @override
+  Future<Map<String, ChatMessage>> lastChatMessages(String kind, List<String> ids) async => {};
+  @override
   Future<Map<String, ChatPref>> chatPrefs() async => {};
   @override
   Future<void> setChatPref(String partnerId, {bool? pinned, DateTime? mutedUntil, bool unmute = false, DateTime? hiddenBefore, bool? unread}) async {}

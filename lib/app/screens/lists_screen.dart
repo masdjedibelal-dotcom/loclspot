@@ -8,7 +8,6 @@ import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
-import '../widgets/people_parts.dart';
 import '../widgets/text_prompt.dart';
 import 'shell_screen.dart';
 import 'package:share_plus/share_plus.dart';
@@ -111,16 +110,15 @@ class _ListsScreenState extends State<ListsScreen> {
                     child: Row(children: [
                       Icon(Icons.search_rounded, color: LoclColors.grey, size: 20),
                       const SizedBox(width: 8),
-                      Expanded(child: Text('Spots, Leute, Gruppen, Listen', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(color: LoclColors.grey))),
+                      Expanded(child: Text('Spots, Listen, Gruppen, Leute', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(color: LoclColors.grey))),
                     ]),
                   ),
                 ),
               ),
             ),
-            // Belal 16.12.: Entdecken = nur noch Listen und People. Top Spots
-            // stehen jetzt in den Home-Filtern, Events als Filter "Events".
-            // People (Belal 16.12.): Leute zum gemeinsamen Erleben, als Karussell.
-            const PeopleCarousel(),
+            // Belal 16.12.: Top Spots stehen in den Home-Filtern, Events als
+            // Filter "Events". Belal 17.12.: "Leute, die du kennen könntest"
+            // nur noch auf der Connections-Seite, nicht in Entdecken.
             // ------------------------------------- Aus der Community
             // Belal 14.12.: "Empfehlungen von dale" und "Listen von Leuten" sind
             // ein Bereich; dale-Listen stehen darin vorne.

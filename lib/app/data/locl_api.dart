@@ -8,6 +8,7 @@ import 'levels.dart';
 import 'regions.dart';
 export 'regions.dart' show DaleRegion;
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver, AppLifecycleState;
 
 /// Alles, was die App vom Backend braucht. Die echte Umsetzung spricht mit
 /// Supabase und den Edge Functions; Tests nutzen eine Attrappe.
@@ -242,6 +243,11 @@ abstract class LoclApi {
   bool get chatEditing;
   /// "schreibt gerade…": flüchtiger Kanal ohne Datenbank.
   TypingRoom typingRoom(String room);
+  /// Wer gerade in der App ist: flüchtiger Kanal ohne Datenbank (Belal 17.12.).
+  OnlineRoom onlineRoom();
+  /// Letzte Nachricht je Gruppen- oder Aktivitäts-Chat (kind: group/meetup),
+  /// für die Zeilen im Postfach.
+  Future<Map<String, ChatMessage>> lastChatMessages(String kind, List<String> ids);
   /// Eigene Chat-Einstellungen (Partner-Id → Einstellung).
   Future<Map<String, ChatPref>> chatPrefs();
   Future<void> setChatPref(String partnerId, {bool? pinned, DateTime? mutedUntil, bool unmute = false, DateTime? hiddenBefore, bool? unread});
@@ -1703,6 +1709,38 @@ class SupabaseLoclApi implements LoclApi {
   }
 
   @override
+  OnlineRoom onlineRoom() {
+    final me = _db.auth.currentUser?.id;
+    if (me == null) return NoOnlineRoom();
+    return _SupabaseOnlineRoom(_db, me);
+  }
+
+  @override
+  Future<Map<String, ChatMessage>> lastChatMessages(String kind, List<String> ids) async {
+    if (ids.isEmpty || userId == null) return {};
+    final table = kind == 'meetup' ? 'meetup_messages' : 'group_messages';
+    final key = kind == 'meetup' ? 'meetup_id' : 'group_id';
+    var q = _db.from(table)
+        .select('id, $key, body, created_at, sender:profiles!${table}_user_id_fkey($_personCols)')
+        .inFilter(key, ids);
+    // Gruppen-Chats sind flüchtig (6 Std.), ältere Nachrichten zeigen wir nicht.
+    if (kind != 'meetup') q = q.gt('created_at', DateTime.now().toUtc().subtract(const Duration(hours: 6)).toIso8601String());
+    final data = await q.order('created_at', ascending: false).limit(ids.length * 4 + 20);
+    final out = <String, ChatMessage>{};
+    for (final r in _rows(data)) {
+      final id = '${r[key]}';
+      if (out.containsKey(id) || r['sender'] is! Map) continue;
+      out[id] = ChatMessage(
+        id: '${r['id']}',
+        sender: LoclPerson.fromJson(Map<String, dynamic>.from(r['sender'] as Map)),
+        body: '${r['body'] ?? ''}',
+        createdAt: DateTime.parse('${r['created_at']}').toLocal(),
+      );
+    }
+    return out;
+  }
+
+  @override
   Future<Map<String, ChatPref>> chatPrefs() async {
     try {
       final data = await _db.from('chat_prefs').select('partner_id, pinned, muted_until, hidden_before, marked_unread').eq('user_id', _uid).limit(500);
@@ -2136,6 +2174,70 @@ class NoTypingRoom implements TypingRoom {
   void ping() {}
   @override
   void dispose() {}
+}
+
+/// Online-Status über Supabase Presence: jedes angemeldete Handy meldet sich
+/// mit seiner Id im Kanal "online", solange die App im Vordergrund ist.
+/// Kein Speichern in der Datenbank.
+abstract class OnlineRoom {
+  Stream<Set<String>> get online;
+  void dispose();
+}
+
+class NoOnlineRoom implements OnlineRoom {
+  @override
+  Stream<Set<String>> get online => const Stream.empty();
+  @override
+  void dispose() {}
+}
+
+class _SupabaseOnlineRoom with WidgetsBindingObserver implements OnlineRoom {
+  _SupabaseOnlineRoom(this._db, this._me) {
+    _ch = _db.channel('online', opts: RealtimeChannelConfig(key: _me));
+    _ch
+        .onPresenceSync((_) => _emit())
+        .onPresenceJoin((_) => _emit())
+        .onPresenceLeave((_) => _emit())
+        .subscribe((status, _) {
+      if (status == RealtimeSubscribeStatus.subscribed) {
+        _joined = true;
+        if (_foreground) _track();
+      }
+    });
+    WidgetsBinding.instance.addObserver(this);
+  }
+  final SupabaseClient _db;
+  final String _me;
+  late final RealtimeChannel _ch;
+  final _out = StreamController<Set<String>>.broadcast();
+  bool _joined = false;
+  bool _foreground = true;
+
+  void _track() => _ch.track({'on': true}).catchError((_) => ChannelResponse.error);
+
+  void _emit() {
+    if (_out.isClosed) return;
+    _out.add({for (final s in _ch.presenceState()) if (s.key != _me) s.key});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final fg = state == AppLifecycleState.resumed;
+    if (fg == _foreground) return;
+    _foreground = fg;
+    if (!_joined) return;
+    fg ? _track() : _ch.untrack().catchError((_) => ChannelResponse.error);
+  }
+
+  @override
+  Stream<Set<String>> get online => _out.stream;
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _out.close();
+    _db.removeChannel(_ch);
+  }
 }
 
 class _SupabaseTypingRoom implements TypingRoom {

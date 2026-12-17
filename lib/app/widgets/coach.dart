@@ -96,7 +96,7 @@ class Tour {
   /// Kleine iPhones oder große Schrift: ohne den Blatt-Schritt.
   static const quietStepsSmall = [_lust, _camera, _discover, _quietCommunity];
 
-  static const _discover = TourStep('tabs', 'Entdecken', 'Top Spots, Events und Listen für ganz München.', preview: 'discover', slot: 1, slots: 5);
+  static const _discover = TourStep('tabs', 'Entdecken', 'Listen mit den besten Spots in ganz München und die Suche nach Spots, Gruppen und Leuten.', preview: 'discover', slot: 1, slots: 5);
   static const _community = TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine, und dann trefft ihr euch draußen.', preview: 'community', slot: 3, slots: 5);
   static const _quietCommunity = TourStep('tabs', 'Community', 'Gruppen von dale zu dem, was du magst. Starte dort eine Aktivität, und andere machen mit.', preview: 'community', slot: 3, slots: 5);
 
