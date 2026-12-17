@@ -1,8 +1,51 @@
 [
-  {"id":"01-home","bg":"#FFD6E4","icon":"place","kicker":"dale","title":"Online finden.<br><em>Offline erleben.</em>","raw":"01-home.png","hint":"Home mit Karte und Aktivitäten"},
-  {"id":"02-aktivitaet","bg":"#FFF0C2","icon":"activity","title":"Mach mit oder<br><em>starte was.</em>","raw":"02-aktivitaet-titel-fix.png","hint":"Aktivität mit Teilnehmern"},
-  {"id":"03-leute","bg":"#D9F7EC","icon":"friends","title":"Freunde und<br><em>neue Leute.</em>","raw":"03-chat.png","hint":"Aktivitäts-Chat"},
-  {"id":"04-gruppen","bg":"#E6DEFF","icon":"groups","title":"Gruppen für<br><em>deine Hobbys.</em>","raw":"04-gruppe.png","hint":"Eine Gruppe"},
-  {"id":"05-listen","bg":"#CFEFFF","icon":"foryou","title":"Listen für<br><em>jeden Plan.</em>","raw":"05-liste.png","hint":"Kuratierte Liste"},
-  {"id":"06-starten","bg":"#FFD6E4","icon":"plus","title":"In einer Minute<br><em>was starten.</em>","raw":"06-starten.png","hint":"Aktivität starten"}
+ {
+  "id": "01-home",
+  "bg": "#FFD6E4",
+  "icon": "place",
+  "kicker": "dale",
+  "title": "Online finden.<br><em>Offline erleben.</em>",
+  "raw": "01-home.png",
+  "hint": "Home-Karte mit Blatt"
+ },
+ {
+  "id": "02-ort",
+  "bg": "#CFEFFF",
+  "icon": "near",
+  "title": "Sieh, was um<br><em>dich los ist.</em>",
+  "raw": "02-ort.png",
+  "hint": "Ort mit Foto und Events"
+ },
+ {
+  "id": "03-mitmachen",
+  "bg": "#FFF0C2",
+  "icon": "activity",
+  "title": "Lust auf was?<br><em>Mach mit.</em>",
+  "raw": "03-mitmachen.png",
+  "hint": "Aktivität"
+ },
+ {
+  "id": "04-connecten",
+  "bg": "#D9F7EC",
+  "icon": "friends",
+  "title": "Neue Leute,<br><em>echte Treffen.</em>",
+  "raw": "04-connecten.png",
+  "hint": "Connecten"
+ },
+ {
+  "id": "05-community",
+  "bg": "#E6DEFF",
+  "icon": "groups",
+  "title": "Finde deine<br><em>Community.</em>",
+  "raw": "05-community.png",
+  "hint": "Community"
+ },
+ {
+  "id": "06-picks",
+  "bg": "#FFD6E4",
+  "icon": "foryou",
+  "title": "Picks mit den<br><em>besten Spots.</em>",
+  "raw": "06-picks.png",
+  "hint": "Picks"
+ }
 ]
