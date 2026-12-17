@@ -8,6 +8,7 @@ import 'common.dart';
 import 'taste_parts.dart';
 import 'home_parts.dart';
 import 'meetup_card.dart';
+import 'plan_icons.dart';
 import 'event_kinds.dart';
 import 'spot_map.dart' show spotIcon;
 
@@ -291,7 +292,9 @@ class TodayCard extends StatelessWidget {
       meta = [if (s.hasName) s.name, if (stats != null) stats else if (s.distanceKm != null) walkText(s.distanceKm)].join(' · ');
       img = e.imageUrl ?? store.coverFor(s);
       onTap = () => LoclRoutes.event(context, e);
-      button = _TodayButton(label: 'Wer kommt mit?', color: LoclColors.pink, textColor: Colors.white, onTap: () => startMeetup(context, s, event: e));
+      // Belal 17.12.: wie in Entdecken die zwei runden Symbole (Freunde fragen,
+      // Aktivität starten) statt des großen "Wer kommt mit?".
+      button = PlanIcons(spot: s, event: e, size: 34);
     } else {
       final sp = s!;
       final (bg, fg) = placeColors(sp.category);
@@ -313,7 +316,7 @@ class TodayCard extends StatelessWidget {
       ].join(' · ');
       img = live?.pins[sp.id]?.image ?? store.coverFor(sp);
       onTap = () => showPlaceSheet(context, sp, onOpen: () => LoclRoutes.spot(context, sp));
-      button = _TodayButton(label: 'Wer kommt mit?', color: LoclColors.pink, textColor: Colors.white, onTap: () => startMeetup(context, sp));
+      button = PlanIcons(spot: sp, size: 34);
     }
     if (img == null && s != null) WidgetsBinding.instance.addPostFrameCallback((_) => store.ensureCovers([s]));
 

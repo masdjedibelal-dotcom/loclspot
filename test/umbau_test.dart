@@ -9,6 +9,7 @@ import 'package:mingalive/app/data/models.dart';
 import 'package:mingalive/app/locl_app.dart';
 import 'package:mingalive/app/widgets/home_parts.dart';
 import 'package:mingalive/app/widgets/meetup_card.dart';
+import 'package:mingalive/app/widgets/plan_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'fake_api.dart';
 
@@ -95,13 +96,16 @@ void main() {
     expect(find.text('Tag planen'), findsOneWidget);
     expect(find.text('Draußen'), findsOneWidget);
     expect(find.text('Events'), findsOneWidget);
-    // Blatt: Überschrift und mindestens eine Karte mit genau einem Knopf.
+    // Blatt: Überschrift und mindestens eine Karte mit Aktion. Belal 17.12.:
+    // Orte und Events haben die zwei Symbole wie in Entdecken, Aktivitäten
+    // "Bin dabei".
     expect(find.textContaining('Heute in'), findsOneWidget);
     expect(find.byType(TodayCard), findsWidgets);
     final first = find.byType(TodayCard).first;
-    final buttons = find.descendant(of: first, matching: find.text('Wer kommt mit?')).evaluate().length +
+    final actions = find.descendant(of: first, matching: find.byType(PlanIcons)).evaluate().length +
         find.descendant(of: first, matching: find.text('Bin dabei')).evaluate().length;
-    expect(buttons, 1);
+    expect(actions, 1);
+    expect(find.descendant(of: first, matching: find.text('Wer kommt mit?')), findsNothing);
     // Hochziehen zeigt die ganze Liste, höchstens 8 Karten.
     final before = find.byType(TodayCard).evaluate().length;
     await tester.tap(find.textContaining('Heute in'));
