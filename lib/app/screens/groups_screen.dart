@@ -124,7 +124,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
     // Belal 17.12.: kleiner "+"-Knopf statt schwarzem "Beitreten"-Balken.
     Widget join(LoclGroup g) => RoundIconButton(
           icon: Icons.add_rounded,
-          label: '${g.name} beitreten',
+          label: 'Beitreten',
           // Liegt auf dem Bild: weißer Kreis wie die Knöpfe auf Fotos.
           background: LoclColors.pureWhite,
           foreground: const Color(0xFF111111),
