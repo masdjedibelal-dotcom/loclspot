@@ -181,6 +181,10 @@ void main() {
       _log('ABBRUCH: Anmeldung fehlgeschlagen: $e');
       return _write();
     }
+    // Einstieg (Interessen, Spots, Start) hat Alex schon hinter sich.
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('locl_intro_done_v2', true);
+    await prefs.setBool('dale_story_seen_v1', true);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(LoclApp(key: UniqueKey(), store: store));
     for (var i = 0; i < 100 && store.loading; i++) {
@@ -193,6 +197,7 @@ void main() {
       await _wait(800);
     }
     if (_shell.evaluate().isEmpty) {
+      await _shot('99-kein-home', settleMs: 500);
       _log('ABBRUCH: Hauptansicht nicht erreicht');
       return _write();
     }
