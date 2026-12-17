@@ -372,7 +372,7 @@ class _SpotScreenState extends State<SpotScreen> {
             LoadReveal(
               loading: _loading && moments.isEmpty,
               child: moments.isEmpty
-                  ? DetailEmptyAction('Heute noch keine Momente von hier.', link: 'Moment posten', onTap: () => LoclRoutes.postMoment(context, spot: s))
+                  ? DetailEmptyAction('Heute noch keine Momente.', link: 'Moment posten', main: false, onTap: () => LoclRoutes.postMoment(context, spot: s))
                   : SizedBox(
                       height: 210,
                       child: ListView(
@@ -388,11 +388,12 @@ class _SpotScreenState extends State<SpotScreen> {
                       ),
                     ),
             ),
-            // Aktivitäten hier, mit dem einen Plus.
+            // Aktivitäten hier. Belal 17.12.: leer kein schwebendes Plus mehr
+            // (doppelt zum Link), mit Aktivitäten nur ein leises Plus.
             heading(acts.isEmpty ? 'Aktivitäten hier' : '${acts.length} ${acts.length == 1 ? 'Aktivität' : 'Aktivitäten'} hier',
-                icon: DaleIcons.activity, trailing: StartPlusButton(spot: s)),
+                icon: DaleIcons.activity, trailing: acts.isEmpty ? null : StartPlusButton(spot: s, size: 32, soft: true)),
             if (acts.isEmpty)
-              DetailEmptyAction('Noch keine Aktivitäten hier.', link: 'Aktivität starten', onTap: () => startMeetup(context, s))
+              DetailEmptyAction('Noch keine Aktivitäten.', link: 'Aktivität starten', onTap: () => startMeetup(context, s))
             else ...[
               MeetupRow(
                   meetups: acts,

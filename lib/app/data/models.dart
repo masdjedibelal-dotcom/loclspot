@@ -1289,6 +1289,9 @@ String niceSpotName(String raw) {
   // Zusatz nach " - ", " | " oder " – " weg, wenn vorne genug Name übrig bleibt.
   final cut = RegExp(r'\s+[-–|·]\s+').firstMatch(n);
   if (cut != null && cut.start >= 3) n = n.substring(0, cut.start).trim();
+  // Stadt-Anhängsel weg ("Yaras Café & Deli / München", "Bar X, Munich").
+  final city = RegExp(r'\s*[/,]\s*(München|Muenchen|Munich)(\b.*)?$', caseSensitive: false).firstMatch(n);
+  if (city != null && city.start >= 3) n = n.substring(0, city.start).trim();
   // Rechtsform und Klammer-Zusätze weg ("Vits Kaffee GmbH & Co.KG" -> "Vits Kaffee").
   final short = n
       .replaceAll(RegExp(r'\s*\([^)]*\)?\s*$'), '')

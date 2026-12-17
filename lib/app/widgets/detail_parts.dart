@@ -131,10 +131,14 @@ class DetailPeople extends StatelessWidget {
 class DetailEmptyAction extends StatelessWidget {
   /// Belal 14.12.: leere Abschnitte ohne grauen Kasten, nur ein Satz wie in
   /// anderen Apps, dahinter höchstens ein Textlink.
-  const DetailEmptyAction(this.text, {super.key, this.link, this.onTap});
+  const DetailEmptyAction(this.text, {super.key, this.link, this.onTap, this.main = true});
   final String text;
   final String? link;
   final VoidCallback? onTap;
+
+  /// Belal 17.12.: Pink nur für die Hauptaktion der Seite. Neben-Links
+  /// ([main] = false) stehen in Tinte.
+  final bool main;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -149,7 +153,7 @@ class DetailEmptyAction extends StatelessWidget {
                 baseline: TextBaseline.alphabetic,
                 child: GestureDetector(
                   onTap: onTap,
-                  child: Text('$link ›', style: LoclType.textStrong.copyWith(fontSize: 15, color: LoclColors.pink)),
+                  child: Text('$link ›', style: LoclType.textStrong.copyWith(fontSize: 15, color: main ? LoclColors.pink : LoclColors.ink)),
                 ),
               ),
             ],
