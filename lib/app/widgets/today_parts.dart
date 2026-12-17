@@ -205,9 +205,9 @@ List<TodayEntry> todayEntries({
     return ('Event · ${e.isMultiDay || e.timeUnknown ? e.badgeOn(now) : whenText(e.start, now)}', e.title);
   }
   final sp = entry.spot!;
-  // Personalisierung (16.12.): der stärkste Grund statt "Top Spot", z. B.
-  // "Weil du Italienisch magst", "Will ich hin", "Mal was Neues".
-  return (spotReason(context, sp) ?? 'Top Spot · ${sp.categoryLabel}', sp.name);
+  // Belal 17.12.: kein "Weil du Kaffee magst" (zu lang), nur die Art des Orts.
+  // Die Personalisierung bestimmt weiter Reihenfolge und Farbe.
+  return (sp.categoryLabel, sp.name);
 }
 
 /// Karte der Heute-Liste: Bild links, Art, Name, eine Infozeile, EIN Knopf.
