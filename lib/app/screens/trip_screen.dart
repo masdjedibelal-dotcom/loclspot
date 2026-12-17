@@ -641,7 +641,7 @@ class _TripScreenState extends State<TripScreen> {
           child: Row(children: [
             Expanded(
               child: LoclButton(
-                label: 'Als Liste speichern',
+                label: 'Als Pick speichern',
                 icon: Icons.bookmark_add_outlined,
                 expand: true,
                 onPressed: () async {

@@ -99,7 +99,7 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
           TabHeader(
             title: 'Empfehlungen aus der Community',
             leading: const BackButtonRound(),
-            actions: [AddButtonRound(label: 'Neue Liste', onPressed: () => createNewList(context))],
+            actions: [AddButtonRound(label: 'Neuer Pick', onPressed: () => createNewList(context))],
           ),
           Row(children: [
             for (final t in ['Neu', 'Gespeichert'])
@@ -107,9 +107,9 @@ class _PeopleListsScreenState extends State<PeopleListsScreen> {
           ]),
           const SizedBox(height: 14),
           if (_tab == 'Neu')
-            ...listGrid(all, empty: 'Noch keine Listen von anderen')
+            ...listGrid(all, empty: 'Noch keine Picks von anderen')
           else if (favorites.isEmpty)
-            const EmptyLine('Noch keine gespeicherten Listen', icon: Icons.bookmark_border_rounded)
+            const EmptyLine('Noch keine gespeicherten Picks', icon: Icons.bookmark_border_rounded)
           else
             ...listGrid(favorites),
         ]),

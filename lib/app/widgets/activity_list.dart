@@ -68,8 +68,8 @@ class _ActivityListState extends State<ActivityList> {
         'join' => 'kommt mit${a.label != null && a.label!.isNotEmpty ? ': ${a.label}' : ''}',
         'reaction' => 'hat auf deinen Moment reagiert ${a.label ?? ''}'.trim(),
         'list_spot' => n > 1
-            ? 'hat $n neue Orte zu „${a.label ?? 'Liste'}“ hinzugefügt'
-            : 'hat einen neuen Ort zu „${a.label ?? 'Liste'}“ hinzugefügt',
+            ? 'hat $n neue Orte zu „${a.label ?? 'Pick'}“ hinzugefügt'
+            : 'hat einen neuen Ort zu „${a.label ?? 'Pick'}“ hinzugefügt',
         _ => '',
       };
 

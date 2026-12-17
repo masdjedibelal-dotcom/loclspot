@@ -157,7 +157,7 @@ class _StarterScreenState extends State<StarterScreen> {
           right: 8, top: 8,
           child: RoundIconButton(
             icon: saved ? Icons.check_rounded : Icons.add_rounded,
-            label: saved ? 'Gespeichert' : 'Liste speichern',
+            label: saved ? 'Gespeichert' : 'Pick speichern',
             background: saved ? LoclColors.pink : Colors.white,
             foreground: saved ? Colors.white : LoclColors.ink,
             onPressed: () => _saveList(l),
@@ -240,7 +240,7 @@ class _StarterScreenState extends State<StarterScreen> {
                 // Belal 17.12.: zuerst Listen, die zu deinen Lieblingsspots passen.
                 if (_lists.isNotEmpty) ...[
                   const SizedBox(height: 20),
-                  Padding(padding: side, child: _heading(DaleIcons.foryou, 'Listen für dich')),
+                  Padding(padding: side, child: _heading(DaleIcons.foryou, 'Picks für dich')),
                   const SizedBox(height: 10),
                   SizedBox(
                     height: 168,

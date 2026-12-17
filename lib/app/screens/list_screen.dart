@@ -55,7 +55,7 @@ class _ListScreenState extends State<ListScreen> {
         );
       });
       unawaited(context.store.refreshMyLists());
-      showLoclSnack(context, _public ? 'Liste ist veröffentlicht.' : 'Liste ist privat gespeichert.');
+      showLoclSnack(context, _public ? 'Pick ist veröffentlicht.' : 'Pick ist privat gespeichert.');
     } catch (_) {
       if (mounted) showLoclSnack(context, 'Das hat nicht geklappt. Versuch es gleich nochmal.');
     }
@@ -94,7 +94,7 @@ class _ListScreenState extends State<ListScreen> {
             ],
           ]),
           const SizedBox(height: 6),
-          Text(_public ? 'Alle sehen die Liste und können sie mögen.' : 'Nur du siehst die Liste.',
+          Text(_public ? 'Alle sehen den Pick und können ihn mögen.' : 'Nur du siehst den Pick.',
               style: LoclType.meta.copyWith(fontSize: 12)),
           const SizedBox(height: 10),
           LoclButton(
@@ -177,7 +177,7 @@ class _ListScreenState extends State<ListScreen> {
 
   Future<void> _deleteList() async {
     final ok = await showGlassConfirm(context,
-        title: 'Liste löschen?', text: '„${_list.title}“ verschwindet für alle, auch für die, die sie mögen.', action: 'Löschen');
+        title: 'Pick löschen?', text: '„${_list.title}“ verschwindet für alle, auch für die, die ihn mögen.', action: 'Löschen');
     if (ok != true || !mounted) return;
     try {
       await context.store.api.deleteList(_list.id);
@@ -203,7 +203,7 @@ class _ListScreenState extends State<ListScreen> {
         padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(c).bottom),
         child: SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('Liste bearbeiten', style: LoclType.pageTitle),
+            Text('Pick bearbeiten', style: LoclType.pageTitle),
             const SizedBox(height: 14),
             TextField(controller: title, maxLength: 60, textCapitalization: TextCapitalization.sentences, decoration: loclInput('Titel')),
             const SizedBox(height: 8),
@@ -214,7 +214,7 @@ class _ListScreenState extends State<ListScreen> {
               maxLines: 8,
               keyboardType: TextInputType.multiline,
               textCapitalization: TextCapitalization.sentences,
-              decoration: loclInput('Beschreibung', hint: 'Worum geht es in der Liste?'),
+              decoration: loclInput('Beschreibung', hint: 'Worum geht es in deinem Pick?'),
             ),
             // Belal 14.12.: öffentlich oder privat (nicht im Entwurf, dort unten wählen).
             if (!_draft)
@@ -226,7 +226,7 @@ class _ListScreenState extends State<ListScreen> {
                   onChanged: (v) => set(() => pub = v),
                   secondary: Icon(pub ? Icons.public_rounded : Icons.lock_outline_rounded),
                   title: Text(pub ? 'Öffentlich' : 'Privat', style: LoclType.menu),
-                  subtitle: Text(pub ? 'Alle sehen die Liste' : 'Nur du siehst die Liste', style: LoclType.meta),
+                  subtitle: Text(pub ? 'Alle sehen den Pick' : 'Nur du siehst den Pick', style: LoclType.meta),
                 ),
               ),
             ListTile(
@@ -241,7 +241,7 @@ class _ListScreenState extends State<ListScreen> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFE5484D)),
-              title: Text('Liste löschen', style: LoclType.menu.copyWith(color: const Color(0xFFE5484D))),
+              title: Text('Pick löschen', style: LoclType.menu.copyWith(color: const Color(0xFFE5484D))),
               onTap: () {
                 Navigator.pop(c, false);
                 _deleteList();
@@ -377,7 +377,7 @@ class _ListScreenState extends State<ListScreen> {
             ),
             padding: EdgeInsets.fromLTRB(20, top + 68, 20, 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('${_draft ? 'Entwurf' : 'Liste'} · ${plural(_list.spotIds.length, 'Spot', 'Spots')}${!_draft && mine && !_list.isPublic ? ' · Privat' : ''}',
+              Text('${_draft ? 'Entwurf' : 'Pick'} · ${plural(_list.spotIds.length, 'Spot', 'Spots')}${!_draft && mine && !_list.isPublic ? ' · Privat' : ''}',
                   style: LoclType.meta.copyWith(fontSize: 13, fontWeight: FontWeight.w700, color: const Color(0xFF555555))),
               const SizedBox(height: 6),
               Text(_list.title, style: LoclType.title.copyWith(fontSize: _list.title.length > 28 ? 28 : 34, color: const Color(0xFF111111), height: 1.08)),
@@ -397,7 +397,7 @@ class _ListScreenState extends State<ListScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(mine ? 'Deine Liste' : _list.owner.displayName, style: LoclType.textStrong),
+                    Text(mine ? 'Dein Pick' : _list.owner.displayName, style: LoclType.textStrong),
                     Text(_likes == 0 ? 'Noch von niemandem gespeichert' : (_likes == 1 ? '1 Person hat sie gespeichert' : '$_likes Leute haben sie gespeichert'), style: LoclType.meta),
                   ]),
                 ),
@@ -408,12 +408,12 @@ class _ListScreenState extends State<ListScreen> {
                     final named = _spots.where((s) => s.hasName).toList();
                     shareAsStory(
                       context,
-                      title: 'Liste teilen',
+                      title: 'Pick teilen',
                       fileName: 'dale-liste',
                       text: '${_list.title} auf dale:\n${named.map((s) => '• ${s.name}').join('\n')}',
                       card: StoryCard(
                         imageUrl: _list.coverUrl ?? (named.isEmpty ? null : context.store.coverFor(named.first)),
-                        kicker: 'Liste von ${_list.owner.firstName}',
+                        kicker: 'Pick von ${_list.owner.firstName}',
                         title: _list.title,
                         subtitle: plural(named.length, 'Spot', 'Spots'),
                         lines: [for (final s in named.take(4)) s.name],
@@ -460,11 +460,11 @@ class _ListScreenState extends State<ListScreen> {
                 mine
                     ? EmptyCard(
                         icon: Icons.add_location_alt_outlined,
-                        title: 'Noch keine Spots in dieser Liste',
+                        title: 'Noch keine Spots in diesem Pick',
                         action: 'Spot hinzufügen',
                         onAction: _addSpots,
                       )
-                    : Text('Diese Liste ist noch leer.', style: LoclType.meta),
+                    : Text('Dieser Pick ist noch leer.', style: LoclType.meta),
               if (_sorting)
                 ReorderableListView(
                   shrinkWrap: true,
@@ -493,7 +493,7 @@ class _ListScreenState extends State<ListScreen> {
                         subtitle: Text(_spots[i].meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
                         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                           IconButton(
-                            tooltip: 'Aus Liste entfernen',
+                            tooltip: 'Aus Pick entfernen',
                             icon: const Icon(Icons.remove_circle_outline_rounded, color: Color(0xFFE5484D)),
                             onPressed: () => _remove(_spots[i]),
                           ),
@@ -621,7 +621,7 @@ class _ListScreenState extends State<ListScreen> {
           Positioned(
             right: 14,
             top: top + 8,
-            child: RoundIconButton(icon: Icons.edit_outlined, label: 'Liste bearbeiten', glass: true, onPressed: _editList),
+            child: RoundIconButton(icon: Icons.edit_outlined, label: 'Pick bearbeiten', glass: true, onPressed: _editList),
           ),
       ]),
     );

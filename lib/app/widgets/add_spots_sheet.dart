@@ -116,7 +116,7 @@ class _AddSpotsSheetState extends State<_AddSpotsSheet> {
     final api = context.store.api;
     final inList = _inList.contains(s.id);
     if (!inList && _inList.length >= kMaxListSpots) {
-      showLoclSnack(context, 'Höchstens $kMaxListSpots Spots pro Liste.');
+      showLoclSnack(context, 'Höchstens $kMaxListSpots Spots pro Pick.');
       return;
     }
     setState(() => _busy.add(s.id));

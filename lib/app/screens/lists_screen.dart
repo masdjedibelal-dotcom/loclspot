@@ -15,7 +15,7 @@ import '../widgets/plan_icons.dart';
 import '../widgets/event_kinds.dart';
 import 'all_lists_screen.dart';
 
-/// Entdecken: Suche, Tag planen, People und Listen (dale und Community).
+/// Picks (vorher Entdecken, Belal 17.12.): Suche, Tag planen, People und Listen (dale und Community).
 /// Belal 16.12.: Top Spots und Top Events sind raus, die stehen jetzt in den
 /// Home-Filtern (Kategorie bzw. "Events").
 class ListsScreen extends StatefulWidget {
@@ -73,7 +73,7 @@ class _ListsScreenState extends State<ListsScreen> {
           color: LoclColors.pink,
           onRefresh: freshThen(store.signedInChanged),
           child: ListView(padding: EdgeInsets.fromLTRB(0, 0, 0, tabBarSpace(context)), children: [
-            TabHeader(title: widget.pushed ? 'Listen' : 'Entdecken', leading: widget.pushed ? const BackButtonRound() : null, actions: [
+            TabHeader(title: 'Picks', leading: widget.pushed ? const BackButtonRound() : null, actions: [
               // KI-Modus als kleiner Knopf statt Banner (Belal 13.12.).
               Semantics(
                 button: true,
@@ -110,7 +110,7 @@ class _ListsScreenState extends State<ListsScreen> {
                     child: Row(children: [
                       Icon(Icons.search_rounded, color: LoclColors.grey, size: 20),
                       const SizedBox(width: 8),
-                      Expanded(child: Text('Spots, Listen, Gruppen, Leute', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(color: LoclColors.grey))),
+                      Expanded(child: Text('Spots, Picks, Gruppen, Leute', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(color: LoclColors.grey))),
                     ]),
                   ),
                 ),
@@ -144,8 +144,8 @@ class _ListsScreenState extends State<ListsScreen> {
                 else if (favorites.isEmpty)
                   EmptyCard(
                       icon: Icons.bookmark_border_rounded,
-                      title: 'Noch keine gespeicherten Listen',
-                      action: 'Listen ansehen',
+                      title: 'Noch keine gespeicherten Picks',
+                      action: 'Picks ansehen',
                       onAction: () => setState(() => _tab = 'Neu'))
                 else
                   ...listGrid(favorites.take(4).toList()),
@@ -300,10 +300,10 @@ Future<void> createNewList(BuildContext context) async {
   if (!await ensureSignedIn(context)) return;
   if (!context.mounted) return;
   if (context.store.myLists.length >= 50) {
-    showLoclSnack(context, 'Höchstens 50 Listen pro Person.');
+    showLoclSnack(context, 'Höchstens 50 Picks pro Person.');
     return;
   }
-  final r = await showTextPrompt(context, title: 'Neue Liste', label: 'Name', hint: 'z. B. Sonntagsbrunch', action: 'Anlegen');
+  final r = await showTextPrompt(context, title: 'Neuer Pick', label: 'Name', hint: 'z. B. Sonntagsbrunch', action: 'Anlegen');
   if (r == null || !context.mounted) return;
   try {
     final l = await context.store.createList(r.$1);

@@ -86,7 +86,7 @@ class _PersonScreenState extends State<PersonScreen> {
         builder: (ctx) => AlertDialog(
           title: Text(c?.connected == true ? 'Nicht mehr connected sein?' : 'Anfrage zurücknehmen?'),
           content: Text(c?.connected == true
-              ? 'Du siehst dann Momente, War hier und Listen von ${_p.displayName} nicht mehr.'
+              ? 'Du siehst dann Momente, War hier und Picks von ${_p.displayName} nicht mehr.'
               : '${_p.displayName} sieht deine Anfrage dann nicht mehr.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Abbrechen')),
@@ -246,7 +246,7 @@ class _PersonScreenState extends State<PersonScreen> {
             LockedGrid(name: _p.firstName, iGave: iGave)
           else ...[
           Row(children: [
-            for (final t in const ['War hier', 'Listen'])
+            for (final t in const ['War hier', 'Picks'])
               Expanded(
                 child: InkWell(
                   onTap: () => setState(() => _tab = t),
@@ -272,9 +272,9 @@ class _PersonScreenState extends State<PersonScreen> {
               mainAxisSpacing: 4, crossAxisSpacing: 4,
               children: [for (var i = 0; i < 3; i++) const SkeletonBox(radius: 6)],
             ),
-            child: _tab == 'Listen'
+            child: _tab == 'Picks'
                 ? (_lists.isEmpty
-                    ? const EmptyCenter('Noch keine öffentlichen Listen')
+                    ? const EmptyCenter('Noch keine öffentlichen Picks')
                     : GridView.count(
                         crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
                         mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.9,

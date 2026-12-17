@@ -45,8 +45,8 @@ void main() {
       ),
     )));
     expect(find.text('Home'), findsOneWidget);
-    expect(find.text('Entdecken'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Entdecken'));
+    expect(find.text('Picks'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Picks'));
     await tester.pumpAndSettle();
     expect(current, 1);
   });

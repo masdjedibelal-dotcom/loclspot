@@ -97,7 +97,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (_kind == _Kind.lists)
         for (final l in lists)
           _Result(icon: Icons.format_list_bulleted_rounded, color: l.color, title: l.title,
-              sub: 'Liste von ${l.owner.displayName} · ${plural(l.spotIds.length, 'Spot', 'Spots')}', onTap: () => LoclRoutes.list(context, l)),
+              sub: 'Pick von ${l.owner.displayName} · ${plural(l.spotIds.length, 'Spot', 'Spots')}', onTap: () => LoclRoutes.list(context, l)),
       if (_kind == _Kind.groups)
         for (final g in groups)
           _Result(icon: DaleIcons.groups, color: g.color, title: g.name,
@@ -120,7 +120,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   onChanged: _changed,
                   onSubmitted: (_) => _run(),
                   decoration: InputDecoration(
-                    hintText: 'Spots, Listen, Gruppen, Leute',
+                    hintText: 'Spots, Picks, Gruppen, Leute',
                     prefixIcon: Icon(Icons.search_rounded, color: LoclColors.ink),
                     filled: true,
                     fillColor: LoclColors.lilac,
@@ -141,7 +141,7 @@ class _SearchScreenState extends State<SearchScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               children: [
-                for (final (k, label) in [(_Kind.spots, 'Spots'), (_Kind.lists, 'Listen'), (_Kind.groups, 'Gruppen'), (_Kind.people, 'Leute')])
+                for (final (k, label) in [(_Kind.spots, 'Spots'), (_Kind.lists, 'Picks'), (_Kind.groups, 'Gruppen'), (_Kind.people, 'Leute')])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: LoclChip(

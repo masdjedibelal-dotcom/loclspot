@@ -144,7 +144,7 @@ void main() {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    await tester.tap(find.bySemanticsLabel('Entdecken').last);
+    await tester.tap(find.bySemanticsLabel('Picks').last);
     await settle(tester);
     expect(find.text('Tag planen'), findsOneWidget);
     // Belal 16.12.: keine Top Events / Top Spots mehr in Entdecken.
@@ -287,7 +287,7 @@ void main() {
     await phone(tester);
     await tester.pumpWidget(LoclApp(store: store, skipIntro: true));
     await settle(tester);
-    await tester.tap(find.bySemanticsLabel('Entdecken').last);
+    await tester.tap(find.bySemanticsLabel('Picks').last);
     await settle(tester);
     expect(find.text('Top Spots'), findsNothing);
     expect(find.text('Top Events'), findsNothing);

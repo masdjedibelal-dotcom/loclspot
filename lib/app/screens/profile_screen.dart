@@ -165,8 +165,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             _heading('War hier', action: store.visited.isEmpty ? null : 'Alle ansehen',
                 onAction: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VisitedScreen()))),
             _WhereIWas(store: store),
-            // Belal 17.12.: "Listen" mit Eigene / Gespeichert, gleiche Wörter wie in Entdecken.
-            _heading('Listen'),
+            // Belal 17.12.: "Meine Picks" (vorher Listen) mit Eigene / Gespeichert, wie im Tab Picks.
+            _heading('Meine Picks'),
             const _ProfileLists(),
           ]),
         ),
@@ -342,7 +342,7 @@ class _ProfileListsState extends State<_ProfileLists> {
         ]),
       ),
       if (_saved && saved.isEmpty)
-        EmptyLine('Noch keine gespeicherten Listen', icon: Icons.bookmark_border_rounded)
+        EmptyLine('Noch keine gespeicherten Picks', icon: Icons.bookmark_border_rounded)
       else
         SizedBox(
           height: 168,
@@ -370,7 +370,7 @@ class _NewTile extends StatelessWidget {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             Icon(Icons.add_rounded, size: 28, color: LoclColors.ink),
             const SizedBox(height: 6),
-            Text('Neue Liste', style: LoclType.textStrong.copyWith(fontSize: 14)),
+            Text('Neuer Pick', style: LoclType.textStrong.copyWith(fontSize: 14)),
           ]),
         ),
       );
