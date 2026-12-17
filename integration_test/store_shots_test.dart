@@ -157,7 +157,7 @@ void main() {
     final auth = Supabase.instance.client.auth;
     await auth.signOut();
     LoclTheme.dark.value = false;
-    final store = LoclStore(locator: () async => _munich);
+    var store = LoclStore(locator: () async => _munich);
 
     // ---------- Story vor dem Login ----------
     await _step('Story', () async {
@@ -185,12 +185,14 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('locl_intro_done_v2', true);
     await prefs.setBool('dale_story_seen_v1', true);
+    // Frischer Store: der erste hat wegen Einstieg den Standort zurückgestellt.
+    store = LoclStore(locator: () async => _munich);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(LoclApp(key: UniqueKey(), store: store));
     for (var i = 0; i < 100 && store.loading; i++) {
       await _wait(250);
     }
-    await _wait(3000);
+    await _wait(8000);
     // Einführungs-Tour wegklicken, falls sie kommt.
     for (var i = 0; i < 6 && find.text('Überspringen').evaluate().isNotEmpty; i++) {
       await _tap(find.text('Überspringen'), 'Tour überspringen');
@@ -262,7 +264,7 @@ void main() {
       await _shot('40-picks-3', settleMs: 2500);
     });
     await _step('Liste', () async {
-      final lists = store.forYouLists.where((l) => l.coverUrl != null).toList();
+      final lists = [...store.forYouLists]..sort((a, b) => (b.coverUrl == null ? 0 : 1).compareTo(a.coverUrl == null ? 0 : 1));
       for (var i = 0; i < lists.length && i < 3; i++) {
         unawaited(LoclRoutes.list(_ctx, lists[i]));
         await _shot('41-liste-${i + 1}', settleMs: 4500);
