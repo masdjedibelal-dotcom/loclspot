@@ -83,20 +83,19 @@ class Tour {
   // Belal 15.12.: Home ist die Karte mit Blatt. Die Tour zeigt die zwei
   // Aktionen (Lust-Feld oben, Karte mit "Wer kommt mit?" unten), dann den
   // Kamera-Knopf, Entdecken und Community.
-  static const _lust = TourStep('plan', 'Tag planen', 'Keine Idee? Tipp hier, und dale schlägt dir was für heute vor.', preview: 'none');
   static const _today = TourStep('today', 'Heute in deiner Nähe', 'Jeder Pin auf der Karte hat hier seine Karte. Zieh das Blatt hoch für alle und tipp „Wer kommt mit?“.', preview: 'none');
   static const _camera = TourStep('tabs', 'Zeig, was los ist', 'Ein Foto von da, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.', preview: 'post', slot: 2, slots: 5);
 
   /// Volle App.
-  static const steps = [_lust, _today, _camera, _discover, _community];
+  static const steps = [_today, _camera, _discover, _community];
 
   /// Leere App (Ruhig-Modus): Community ohne Versprechen, die es noch nicht gibt.
-  static const quietSteps = [_lust, _today, _camera, _discover, _quietCommunity];
+  static const quietSteps = [_today, _camera, _discover, _quietCommunity];
 
   /// Kleine iPhones oder große Schrift: ohne den Blatt-Schritt.
-  static const quietStepsSmall = [_lust, _camera, _discover, _quietCommunity];
+  static const quietStepsSmall = [_camera, _discover, _quietCommunity];
 
-  static const _discover = TourStep('tabs', 'Entdecken', 'Listen mit den besten Spots in ganz München und die Suche nach Spots, Gruppen und Leuten.', preview: 'discover', slot: 1, slots: 5);
+  static const _discover = TourStep('tabs', 'Entdecken', 'Tag planen, Listen mit den besten Spots in ganz München und die Suche nach Spots, Gruppen und Leuten.', preview: 'discover', slot: 1, slots: 5);
   static const _community = TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine, und dann trefft ihr euch draußen.', preview: 'community', slot: 3, slots: 5);
   static const _quietCommunity = TourStep('tabs', 'Community', 'Gruppen von dale zu dem, was du magst. Starte dort eine Aktivität, und andere machen mit.', preview: 'community', slot: 3, slots: 5);
 
