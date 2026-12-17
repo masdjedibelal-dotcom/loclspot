@@ -12,6 +12,7 @@ import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/onboarding_start.dart';
 import 'screens/onboarding_spots.dart';
+import 'screens/story_screen.dart';
 import 'screens/shell_screen.dart';
 import 'screens/waitlist_screen.dart';
 import 'widgets/common.dart';
@@ -75,7 +76,7 @@ void _rebuildAll(BuildContext context) {
   if (context is Element && context.mounted) context.visitChildren(mark);
 }
 
-enum _Step { loading, login, interests, spots, starter, app }
+enum _Step { loading, story, login, interests, spots, starter, app }
 
 class _Gate extends StatefulWidget {
   const _Gate({required this.skipIntro});
@@ -87,6 +88,8 @@ class _Gate extends StatefulWidget {
 
 class _GateState extends State<_Gate> {
   static const _introKey = 'locl_intro_done_v2';
+  // App-Story vor dem Login (Belal 17.12.), nur beim allerersten Start.
+  static const _storyKey = 'dale_story_seen_v1';
   _Step _step = _Step.loading;
 
   // Start-Ladebildschirm (Belal 14.12.): nur, wenn die ersten Daten nach dem
@@ -140,12 +143,23 @@ class _GateState extends State<_Gate> {
     }
     final prefs = await SharedPreferences.getInstance();
     final done = prefs.getBool(_introKey) ?? false;
+    final storySeen = prefs.getBool(_storyKey) ?? false;
     if (!mounted) return;
     // Angemeldet, aber Einstieg nicht fertig: direkt zu den Interessen.
-    setState(() => _step = done ? _Step.app : (context.store.signedIn ? _Step.interests : _Step.login));
+    // Ohne Konto beim ersten Start zuerst die Story, dann der Login.
+    setState(() => _step = done
+        ? _Step.app
+        : (context.store.signedIn ? _Step.interests : (storySeen ? _Step.login : _Step.story)));
     // Standort erst nach den Interessen fragen (dann laden die Vorschläge).
     if (!done) context.store.deferLocation = true;
     context.store.load();
+  }
+
+  Future<void> _finishStory() async {
+    Analytics.capture('story_completed');
+    if (mounted) setState(() => _step = _Step.login);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_storyKey, true);
   }
 
   Future<void> _finishIntro() async {
@@ -183,6 +197,7 @@ class _GateState extends State<_Gate> {
                   ? const WaitlistScreen(key: ValueKey('waitlist'))
               : switch (_step) {
         _Step.loading => Scaffold(key: ValueKey('l'), backgroundColor: LoclColors.cream),
+        _Step.story => StoryScreen(key: const ValueKey('story'), onDone: _finishStory),
         _Step.login => LoginScreen(key: const ValueKey('login'), onDone: () => setState(() => _step = _Step.interests)),
         // K17: keine Erlaubnis-Seite mehr. Standort fragt iOS jetzt beim ersten
         // Laden der Vorschläge, Mitteilungen nach dem ersten "Bin dabei".

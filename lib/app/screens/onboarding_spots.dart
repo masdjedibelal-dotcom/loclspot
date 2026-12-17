@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../design/locl_design.dart';
+import '../data/locl_store.dart';
 import '../data/models.dart';
 import '../data/taste.dart';
 import '../widgets/common.dart';
@@ -22,6 +23,11 @@ class FavSpotsScreen extends StatefulWidget {
 
 class _FavSpotsScreenState extends State<FavSpotsScreen> {
   bool _loading = true;
+
+  /// Belal 17.12.: Auswahl war zu viel (12 Arten × 6 Spots als Raster).
+  /// Offen sind nur die Arten zu deinen Interessen aus Schritt 1, je eine
+  /// Reihe zum Wischen; alle anderen stehen unten als "Mehr Arten" zum Aufklappen.
+  Set<String> _open = {};
 
   /// Reihenfolge auf der Seite; "essen" steht für den Küchen-Block.
   static const _order = ['cafes', 'bars', 'biergarten', 'essen', 'clubs', 'museen', 'theater', 'kino', 'sehens', 'parks', 'seen', 'baeder', 'klettern'];
@@ -46,8 +52,28 @@ class _FavSpotsScreenState extends State<FavSpotsScreen> {
     if (!mounted) return;
     // Nichts zu zeigen (z. B. ohne Netz): Schritt überspringen.
     if (context.store.tasteGroups.isEmpty) return widget.onDone();
-    setState(() => _loading = false);
+    setState(() {
+      _open = _forMe(context.store).toSet();
+      _loading = false;
+    });
   }
+
+  /// Arten, die zu den Interessen aus Schritt 1 passen (höchstens vier).
+  List<String> _forMe(LoclStore store) {
+    final mine = store.interests;
+    bool has(String k) => k == 'essen'
+        ? mine.contains('Essen gehen')
+        : tasteSections.firstWhere((t) => t.key == k).interests.any(mine.contains);
+    final keys = [for (final k in _order) if (_available(store, k) && has(k)) k];
+    if (keys.isEmpty) return [for (final k in _order) if (_available(store, k)) k].take(3).toList();
+    return keys.take(4).toList();
+  }
+
+  bool _available(LoclStore store, String key) => key == 'essen'
+      ? cuisines.any((c) => (store.tasteGroups['kueche:${c.$1}'] ?? const []).isNotEmpty)
+      : (store.tasteGroups[key] ?? const []).isNotEmpty;
+
+  String _label(String key) => key == 'essen' ? 'Essen' : tasteSections.firstWhere((t) => t.key == key).label;
 
   Future<void> _tap(LoclSpot s) async {
     try {
@@ -74,13 +100,38 @@ class _FavSpotsScreenState extends State<FavSpotsScreen> {
         ]),
       );
 
+  /// Eine Reihe zum Wischen statt Raster: weniger Scrollen, man sieht
+  /// sofort, dass es weitergeht.
   Widget _grid(List<LoclSpot> spots) {
     final store = context.store;
-    return GridView.count(
-      crossAxisCount: 2, shrinkWrap: true, physics: const NeverScrollableScrollPhysics(),
-      mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.45,
-      children: [for (final s in spots) _FavTile(spot: s, kind: store.favSpots[s.id], onTap: () => _tap(s))],
+    return SizedBox(
+      height: 112,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none,
+        itemCount: spots.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (_, i) => SizedBox(
+          width: 158,
+          child: _FavTile(spot: spots[i], kind: store.favSpots[spots[i].id], onTap: () => _tap(spots[i])),
+        ),
+      ),
     );
+  }
+
+  /// "Mehr Arten": alle anderen Arten als Chips, Antippen klappt sie auf.
+  List<Widget> _more() {
+    final store = context.store;
+    final rest = [for (final k in _order) if (_available(store, k) && !_open.contains(k)) k];
+    if (rest.isEmpty) return const [];
+    return [
+      _title('Mehr Arten', sub: 'Tipp an, was du noch magst.'),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final k in rest)
+          LoclChip(label: '+ ${_label(k)}', height: 40, onTap: () => setState(() => _open = {..._open, k})),
+      ]),
+      const SizedBox(height: 20),
+    ];
   }
 
   List<Widget> _section(String key) {
@@ -174,17 +225,17 @@ class _FavSpotsScreenState extends State<FavSpotsScreen> {
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(24, 14, 24, 36),
                 children: [
-                  Text('Deine Lieblingsspots', style: LoclType.title),
+                  Text('Deine Lieblingsspots', style: LoclType.title.copyWith(fontSize: 38, height: 1.02)),
                   const SizedBox(height: 10),
-                  Text('Tipp an, wo du schon warst. Nochmal tippen heißt "Will ich hin". So findest du passende Gruppen und Leute, die die gleichen Orte mögen.',
-                      style: LoclType.text.copyWith(color: LoclColors.grey)),
+                  Text('Tipp an, wo du schon warst. Zweimal tippen heißt "Will ich hin". So findest du Leute, die die gleichen Orte mögen.',
+                      style: LoclType.text.copyWith(fontSize: 18, height: 1.4, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 18),
                   if (_loading)
                     const Padding(
                       padding: EdgeInsets.only(top: 40),
                       child: Center(child: CircularProgressIndicator(color: LoclColors.pink)),
                     )
-                  else ...[for (final k in _order) ..._section(k), ..._events()],
+                  else ...[for (final k in _order) if (_open.contains(k)) ..._section(k), ..._more(), ..._events()],
                 ],
               ),
             ),

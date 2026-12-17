@@ -5,6 +5,7 @@ import '../data/interests.dart';
 import '../data/live_now.dart';
 import '../data/locl_store.dart';
 import '../data/models.dart';
+import '../data/taste.dart';
 import '../widgets/common.dart';
 import '../widgets/meetup_card.dart';
 import '../widgets/invite.dart' show inviteToDale;
@@ -47,14 +48,18 @@ class _StarterScreenState extends State<StarterScreen> {
 
   static List<LoclList> _pickLists(LoclStore store) {
     final favs = store.favSpots.keys.toSet();
-    final base = store.forYouLists.where((l) => l.spotIds.isNotEmpty && l.owner.id != store.userId).toList();
-    int hits(LoclList l) => l.spotIds.where(favs.contains).length;
-    // forYouLists ist schon nach Geschmack sortiert; Treffer mit deinen Spots zählen zuerst.
+    final base = store.forYouLists.where((l) => l.spotIds.length >= 3 && l.owner.id != store.userId).toList();
+    // Belal 17.12.: Listen sollen besser zu Interessen und Lieblingsspots
+    // passen. Bewertung siehe onboardingListFit; bei Gleichstand bleibt die
+    // Reihenfolge nach Geschmack (forYouLists).
+    final fit = {for (final l in base) l.id: onboardingListFit(l, store.interests, favs, store.spot)};
     final out = [...base]..sort((a, b) {
-        final d = hits(b).compareTo(hits(a));
+        final d = fit[b.id]!.compareTo(fit[a.id]!);
         return d != 0 ? d : base.indexOf(a) - base.indexOf(b);
       });
-    return out.take(6).toList();
+    // Nur Listen, die wirklich passen; reicht das nicht, auffüllen.
+    final good = [for (final l in out) if (fit[l.id]! >= 2) l];
+    return (good.length >= 3 ? good : out).take(6).toList();
   }
 
   /// Belal 15.12.: Events kamen ohne Ladezustand nachgesprungen. Bis
@@ -229,10 +234,10 @@ class _StarterScreenState extends State<StarterScreen> {
                 Padding(
                   padding: side,
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('Mach gleich mit', style: LoclType.title),
+                    Text('Mach gleich mit', style: LoclType.title.copyWith(fontSize: 38, height: 1.02)),
                     const SizedBox(height: 8),
                     Text('Das passt zu dir. Ein Tipp reicht, den Rest erlebst du draußen. Absagen geht jederzeit.',
-                        style: LoclType.text.copyWith(color: LoclColors.grey)),
+                        style: LoclType.text.copyWith(fontSize: 18, height: 1.4, fontWeight: FontWeight.w600)),
                   ]),
                 ),
                 const SizedBox(height: 18),

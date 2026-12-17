@@ -41,8 +41,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 ])),
               ),
               const SizedBox(height: 12),
-              Text('dale zeigt dir, was um dich herum los ist, und bringt dich mit Leuten zusammen, um es gemeinsam zu erleben.',
-                  style: LoclType.text.copyWith(color: LoclColors.grey, height: 1.4)),
+              // Belal 17.12. (Story): Ziel in einem Satz, groß und klar.
+              Text('Neue Leute. Neue Dinge. Gemeinsam erleben.',
+                  style: LoclType.text.copyWith(fontSize: 20, height: 1.35, fontWeight: FontWeight.w600)),
               const SizedBox(height: 20),
               LoginOptions(onDone: widget.onDone),
             ]),
