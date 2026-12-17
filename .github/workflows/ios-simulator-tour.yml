@@ -19,6 +19,10 @@ on:
         description: 'Simulator'
         required: false
         default: 'iPhone 16 Pro Max'
+      test:
+        description: 'Testdatei (Store-Bilder: integration_test/store_shots_test.dart)'
+        required: false
+        default: 'integration_test/tour_test.dart'
       runner:
         description: 'Mac-Runner (macos-15 oder macos-15-intel, falls arm64 ausgelastet)'
         required: false
@@ -124,7 +128,7 @@ jobs:
           ) &
           HELPER=$!
           set +e
-          flutter test integration_test/tour_test.dart -d "$UDID" \
+          flutter test "${{ github.event.inputs.test || 'integration_test/tour_test.dart' }}" -d "$UDID" \
             --dart-define-from-file="$RUNNER_TEMP/tour_defines.json" 2>&1 | tee tour/log.txt
           RC=${PIPESTATUS[0]}
           sleep 3
