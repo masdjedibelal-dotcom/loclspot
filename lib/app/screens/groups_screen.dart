@@ -26,8 +26,7 @@ class GroupsScreen extends StatefulWidget {
   static Future<void> create(BuildContext context) async {
     if (!await ensureSignedIn(context)) return;
     if (!context.mounted) return;
-    final r = await showTextPrompt(context,
-        title: 'Gruppe vorschlagen', label: 'Name', hint: 'z. B. Laufen am Fluss', secondLabel: 'Worum soll es gehen?', action: 'Vorschlagen');
+    final r = await showTextPrompt(context, title: 'Gruppe vorschlagen', label: 'Name', hint: 'z. B. Laufen am Fluss', secondLabel: 'Worum soll es gehen?', action: 'Vorschlagen');
     if (r == null || !context.mounted) return;
     try {
       await context.store.api.sendFeedback('idea', 'Gruppe vorschlagen: ${r.$1}${r.$2.isEmpty ? '' : ' – ${r.$2}'}');
@@ -115,6 +114,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
       final c = _common(g);
       return c == null ? null : 'Ihr mögt beide $c';
     }
+
     final now = store.now;
     final groupIds = store.publicGroups.map((g) => g.id).toSet();
     final groupWeek = [
@@ -131,7 +131,13 @@ class _GroupsScreenState extends State<GroupsScreen> {
             _loadRec();
           },
         );
-    Widget label(String t) => Padding(padding: const EdgeInsets.fromLTRB(0, 18, 0, 10), child: Text(t, style: LoclType.heading.copyWith(fontSize: 20)));
+    // Belal 17.12.: Bereichstitel wie in Entdecken (gleicher Abstand und Größe).
+    Widget label(String t, {String? count}) => Padding(
+          padding: const EdgeInsets.fromLTRB(0, 24, 0, 10),
+          child: Text.rich(TextSpan(text: t, style: LoclType.heading.copyWith(fontSize: 20), children: [
+            if (count != null) TextSpan(text: '  $count', style: LoclType.heading.copyWith(fontSize: 20, color: LoclColors.grey)),
+          ])),
+        );
     final list = RefreshIndicator(
       color: LoclColors.pink,
       onRefresh: () async {
@@ -142,6 +148,28 @@ class _GroupsScreenState extends State<GroupsScreen> {
       child: ListView(padding: EdgeInsets.fromLTRB(0, embedded ? 8 : 0, 0, tabBarSpace(context)), children: [
         // Belal 14.12.: Kopf scrollt mit, fest ist nur der Mini-Kopf im Home.
         if (!embedded) const TabHeader(title: 'Community'),
+        // Belal 17.12. ("Design ähnlicher zum Rest"): Suchfeld wie in Entdecken.
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Semantics(
+            button: true,
+            label: 'Gruppen suchen',
+            excludeSemantics: true,
+            child: Pressable(
+              onTap: () => LoclRoutes.search(context),
+              child: Container(
+                height: 46,
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(23)),
+                child: Row(children: [
+                  Icon(Icons.search_rounded, color: LoclColors.grey, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('Gruppen suchen', maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.text.copyWith(color: LoclColors.grey))),
+                ]),
+              ),
+            ),
+          ),
+        ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -155,15 +183,18 @@ class _GroupsScreenState extends State<GroupsScreen> {
               MeetupRow(meetups: groupWeek, padding: EdgeInsets.zero),
             ],
             if (mine.isNotEmpty) ...[
-              label('Deine Gruppen'),
+              // Belal 17.12.: Die kleinen Kreise waren als "deine" kaum zu
+              // erkennen. Jetzt Bildkarten wie die Listen in Entdecken, mit
+              // Häkchen "Dabei" und offenen Aktivitäten.
+              label('Deine Gruppen', count: '${mine.length}'),
               SizedBox(
-                height: textScaled(context, 98),
+                height: _MyGroupCard.height,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   clipBehavior: Clip.none,
                   itemCount: mine.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 14),
-                  itemBuilder: (_, i) => _MyGroupBubble(group: mine[i], theme: _theme(mine[i])),
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
+                  itemBuilder: (_, i) => _MyGroupCard(group: mine[i], theme: _theme(mine[i])),
                 ),
               ),
             ],
@@ -171,7 +202,7 @@ class _GroupsScreenState extends State<GroupsScreen> {
             if (discover.isEmpty) const EmptyCard(title: 'Noch keine Gruppen in deiner Nähe'),
             for (final g in discover)
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.only(bottom: 10),
                 child: NearGroupRow(group: g, theme: _theme(g), meta: _meta(g, why(g)), join: join(g)),
               ),
             // Belal 14.12.: "Gruppe vorschlagen" als Abbinder ganz unten,
@@ -207,24 +238,23 @@ class _GroupsScreenState extends State<GroupsScreen> {
 List<LoclMeetup> _open(BuildContext context, LoclGroup g) {
   final store = context.store;
   final now = store.now;
-  return store.allMeetups
-      .where((m) => m.groupId == g.id && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1)))))
-      .toList()
+  return store.allMeetups.where((m) => m.groupId == g.id && !m.isFull && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 1))))).toList()
     ..sort((a, b) => (a.startsAt ?? DateTime(9999)).compareTo(b.startsAt ?? DateTime(9999)));
 }
 
 /// Kachel der Gruppe: Titelbild, sonst Farbe + Symbol des Themas.
 class _GroupTile extends StatelessWidget {
-  const _GroupTile({required this.group, required this.theme, this.size = 48});
+  const _GroupTile({required this.group, required this.theme, this.size = 48, this.radius = 14});
   final LoclGroup group;
   final String theme;
   final double size;
+  final double radius;
 
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = placeColors(theme);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(radius),
       child: Container(
         width: size,
         height: size,
@@ -238,37 +268,90 @@ class _GroupTile extends StatelessWidget {
   }
 }
 
-/// "Deine Gruppen" (Belal 17.12.: entschlackt): rundes Bild mit Name
-/// darunter, pinker Punkt, wenn eine Aktivität offen ist.
-class _MyGroupBubble extends StatelessWidget {
-  const _MyGroupBubble({required this.group, required this.theme});
+/// "Deine Gruppen" (Belal 17.12.): Bildkarte wie eine Liste in Entdecken.
+/// Titelbild bzw. Farbe des Themas, oben das Häkchen "Dabei", unten Name
+/// und offene Aktivitäten. So ist sofort klar: das sind deine.
+class _MyGroupCard extends StatelessWidget {
+  const _MyGroupCard({required this.group, required this.theme});
   final LoclGroup group;
   final String theme;
+  static const double height = 150;
+  static const double width = 150;
 
   @override
   Widget build(BuildContext context) {
-    final open = _open(context, group).isNotEmpty;
-    return Pressable(
-      onTap: () => LoclRoutes.group(context, group),
-      child: SizedBox(
-        width: 72,
-        child: Column(children: [
-          Stack(clipBehavior: Clip.none, children: [
-            ClipOval(child: _GroupTile(group: group, theme: theme, size: 64)),
-            if (open)
+    final open = _open(context, group).length;
+    final (bg, fg) = placeColors(theme);
+    final img = group.coverUrl;
+    // Ohne Titelbild: Farbfläche des Themas, Schrift in der Themenfarbe.
+    final sub = open > 0 ? '$open offen' : groupSizeText(group.memberCount);
+    return Semantics(
+      button: true,
+      label: '${group.name}, du bist dabei, $sub',
+      excludeSemantics: true,
+      child: Pressable(
+        onTap: () => LoclRoutes.group(context, group),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(22),
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: Stack(fit: StackFit.expand, children: [
+              Container(
+                color: bg,
+                alignment: const Alignment(0, -0.25),
+                child: Icon(theme == 'other' ? DaleIcons.groups : categoryIcon(theme), color: fg, size: 44),
+              ),
+              if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+              // Verlauf unten, damit der Name auf jedem Bild lesbar ist.
+              if (img != null)
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0.35, 1],
+                      colors: [Color(0x00000000), Color(0xB3000000)],
+                    ),
+                  ),
+                ),
               Positioned(
-                right: 2,
-                top: 2,
+                left: 10,
+                top: 10,
                 child: Container(
-                  width: 14,
-                  height: 14,
-                  decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle, border: Border.all(color: LoclColors.white, width: 2)),
+                  padding: const EdgeInsets.fromLTRB(6, 4, 9, 4),
+                  decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(999)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.check_circle_rounded, size: 14, color: LoclColors.pink),
+                    const SizedBox(width: 4),
+                    Text('Dabei', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w900, color: const Color(0xFF111111))),
+                  ]),
                 ),
               ),
-          ]),
-          const SizedBox(height: 6),
-          Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.ink)),
-        ]),
+              Positioned(
+                left: 12,
+                right: 12,
+                bottom: 12,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(group.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15, height: 1.15, color: img != null ? LoclColors.pureWhite : fg)),
+                  const SizedBox(height: 2),
+                  Row(children: [
+                    if (open > 0)
+                      Container(
+                        width: 7,
+                        height: 7,
+                        margin: const EdgeInsets.only(right: 5),
+                        decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle),
+                      ),
+                    Flexible(
+                        child: Text(sub,
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: img != null ? const Color(0xE6FFFFFF) : fg.withValues(alpha: 0.8)))),
+                  ]),
+                ]),
+              ),
+            ]),
+          ),
+        ),
       ),
     );
   }
@@ -283,27 +366,24 @@ class NearGroupRow extends StatelessWidget {
   final Widget join;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: LoclColors.card,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: LoclColors.line)),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => LoclRoutes.group(context, group),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Row(children: [
-              _GroupTile(group: group, theme: theme, size: 44),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14)),
-                  Text(meta, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
-                ]),
-              ),
-              const SizedBox(width: 8),
-              join,
+  // Belal 17.12.: weiche Karte mit Schatten wie überall sonst (Entdecken,
+  // Events) statt flacher Rahmen-Zeile; größeres Bild.
+  Widget build(BuildContext context) => SoftCard(
+        padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
+        radius: 22,
+        onTap: () => LoclRoutes.group(context, group),
+        child: Row(children: [
+          _GroupTile(group: group, theme: theme, size: 56, radius: 16),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15)),
+              const SizedBox(height: 2),
+              Text(meta, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
             ]),
           ),
-        ),
+          const SizedBox(width: 8),
+          join,
+        ]),
       );
 }
