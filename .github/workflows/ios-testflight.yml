@@ -15,6 +15,10 @@ on:
         description: "Nur prüfen (kein Upload): Binärdatei untersuchen und bei Apple validieren"
         type: boolean
         default: false
+      ohne_erweiterungen:
+        description: "Test-Build zum Eingrenzen: Widget und Teilen-Erweiterung weglassen (nicht veröffentlichen)"
+        type: boolean
+        default: false
 
 concurrency:
   group: ios-testflight
@@ -218,6 +222,15 @@ jobs:
               /usr/libexec/PlistBuddy -c "Set :MinimumOSVersion 15.0" "$pl" && echo "  -> 15.0"
             fi
           done
+
+      # Eingrenzen der "Ungültigen Binärdatei": Build ohne die beiden
+      # Erweiterungen. Geht er bei Apple durch, liegt die Ursache dort.
+      - name: Test-Build ohne Widget und Teilen-Erweiterung
+        if: ${{ inputs.ohne_erweiterungen }}
+        run: |
+          APP="$RUNNER_TEMP/Runner.xcarchive/Products/Applications/Runner.app"
+          ls "$APP/PlugIns" || true
+          rm -rf "$APP/PlugIns"
 
       # Apple setzt die Version nach dem Einreichen ohne Begründung auf
       # "Ungültige Binärdatei". Dieser Lauf lädt nichts hoch, sondern sucht die
