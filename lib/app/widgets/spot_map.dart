@@ -481,6 +481,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
   }
 
   Timer? _camTimer;
+  Timer? _idleRetry;
 
   // ---------------------------------------------------------- Standbild
   // Paket 1 (15.12.): Eine Google-Karte ist auf dem iPhone eine native
@@ -693,6 +694,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
     widget.still?.removeListener(_stillChanged);
     if (SpotMap.useGoogle) GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     _camTimer?.cancel();
+    _idleRetry?.cancel();
     _shotTimer?.cancel();
     _iconFlush?.cancel();
     _warmTimer?.cancel();
@@ -1347,7 +1349,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
         _pending = null;
       });
       widget.onAreaChanged?.call(c.$1, c.$2);
-      widget.onVisible?.call(_visible());
+      widget.onVisible?.call(_visible(area: true));
       return;
     }
     // Belal 14.12.: erst alles laden (Orte im Ausschnitt, Namen, Titelbilder),
@@ -1369,7 +1371,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
     if (!mounted) return;
     _bounds = p;
     _pending = null;
-    final next = _visible();
+    final next = _visible(area: true);
     await _prepareIcons(next).timeout(const Duration(seconds: 3), onTimeout: () {});
     if (!mounted) return;
     final old = {for (final x in before) x.id};
@@ -1428,9 +1430,21 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
   Future<void> _idle() async {
     final ctrl = _ctrl;
     if (ctrl == null) return;
+    // Belal 17.12. (Build nach PR 109): Kam der Stillstand während der
+    // Sperre (Karussell fährt zum Ort), ging er bisher verloren. Dann blieb
+    // der alte, kleine Ausschnitt gespeichert und fast alle Pins fielen
+    // heraus. Jetzt nach der Sperre noch einmal nachsehen.
+    final now = DateTime.now();
+    if (_loadingArea) return;
+    if (now.isBefore(_frozenUntil)) {
+      _idleRetry?.cancel();
+      _idleRetry = Timer(_frozenUntil.difference(now) + const Duration(milliseconds: 60), () {
+        if (mounted && !_userMoving && !_camBusy) _idle();
+      });
+      return;
+    }
     final bySelf = _moveBySelf;
     _moveBySelf = false;
-    if (DateTime.now().isBefore(_frozenUntil) || _loadingArea) return;
     final b = await ctrl.getVisibleRegion();
     if (!mounted) return;
     final c = ((b.northeast.latitude + b.southwest.latitude) / 2, (b.northeast.longitude + b.southwest.longitude) / 2);
@@ -1697,7 +1711,8 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
     return out;
   }
 
-  List<LoclSpot> _visible() {
+  /// [area]: nur Orte im Ausschnitt (für "In diesem Bereich suchen").
+  List<LoclSpot> _visible({bool area = false}) {
     final located = widget.spots.where((s) => s.lat != null && s.lng != null);
     if (widget.showAll) return located.take(widget.maxPins).toList();
     final b = _bounds;
@@ -1708,7 +1723,9 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
     final size = _size;
     final pad = widget.padding;
     List<LoclSpot> inView;
-    if (b == null) {
+    // Home: ALLE Orte aus dem Blatt stehen auf der Karte, egal welcher
+    // Ausschnitt gerade gespeichert ist (Pins außerhalb sieht man eben nicht).
+    if (b == null || (widget.compact && !area)) {
       inView = located.toList();
     } else {
       final latSpan = (b.northeast.latitude - b.southwest.latitude).abs();
@@ -1768,7 +1785,20 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
       return true;
     }
 
-    if (b != null) {
+    if (widget.compact) {
+      // Home: alle Orte aus dem Blatt, Auswahl immer dabei. Punkte dürfen
+      // sich berühren, die Auswahl liegt per zIndex obenauf.
+      final hl = widget._hl;
+      out.addAll([
+        ...ordered.where((x) => x.id == hl),
+        ...ordered.where((x) => x.id != hl),
+      ].take(limit));
+      if (hl != null && !out.any((x) => x.id == hl)) {
+        final h = located.where((x) => x.id == hl).firstOrNull;
+        if (h != null) out.insert(0, h);
+      }
+      _asDot = const {};
+    } else if (b != null) {
       // Belal 15.12. nachts (Build 87): Titel dürfen sich NIE überlagern, der
       // ausgewählte Pin liegt vorne, und es sollen mehr als 3 Pins sein.
       // Darum echte Kästen in Bildschirm-Punkten statt grober Abstände:
