@@ -124,7 +124,10 @@ class _GroupsScreenState extends State<GroupsScreen> {
     // Belal 17.12.: kleiner "+"-Knopf statt schwarzem "Beitreten"-Balken.
     Widget join(LoclGroup g) => RoundIconButton(
           icon: Icons.add_rounded,
-          label: 'Beitreten',
+          label: '${g.name} beitreten',
+          // Liegt auf dem Bild: weißer Kreis wie die Knöpfe auf Fotos.
+          background: LoclColors.pureWhite,
+          foreground: const Color(0xFF111111),
           onPressed: () async {
             if (!await ensureSignedIn(context)) return;
             if (context.mounted) await context.store.toggleMember(g);
@@ -188,22 +191,31 @@ class _GroupsScreenState extends State<GroupsScreen> {
               // Häkchen "Dabei" und offenen Aktivitäten.
               label('Deine Gruppen', count: '${mine.length}'),
               SizedBox(
-                height: _MyGroupCard.height,
+                height: GroupCover.height,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   clipBehavior: Clip.none,
                   itemCount: mine.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 12),
-                  itemBuilder: (_, i) => _MyGroupCard(group: mine[i], theme: _theme(mine[i])),
+                  itemBuilder: (_, i) => SizedBox(width: 150, child: GroupCover(group: mine[i], theme: _theme(mine[i]))),
                 ),
               ),
             ],
             label(mine.isEmpty ? 'Gruppen zum Mitmachen' : 'Gruppen für dich'),
             if (discover.isEmpty) const EmptyCard(title: 'Noch keine Gruppen in deiner Nähe'),
-            for (final g in discover)
+            // Belal 17.12.: wie die Listen in Entdecken, zweispaltiges Raster
+            // aus Bildkarten (gleiche Karte wie "Deine Gruppen", mit "+").
+            for (var i = 0; i < discover.length; i += 2)
               Padding(
-                padding: const EdgeInsets.only(bottom: 10),
-                child: NearGroupRow(group: g, theme: _theme(g), meta: _meta(g, why(g)), join: join(g)),
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(children: [
+                  for (final k in [i, i + 1]) ...[
+                    if (k == i + 1) const SizedBox(width: 12),
+                    Expanded(
+                      child: k < discover.length ? GroupCover(group: discover[k], theme: _theme(discover[k]), sub: why(discover[k]) ?? _meta(discover[k]), join: join(discover[k])) : const SizedBox(),
+                    ),
+                  ],
+                ]),
               ),
             // Belal 14.12.: "Gruppe vorschlagen" als Abbinder ganz unten,
             // seit 17.12. nur noch eine Textzeile.
@@ -268,86 +280,87 @@ class _GroupTile extends StatelessWidget {
   }
 }
 
-/// "Deine Gruppen" (Belal 17.12.): Bildkarte wie eine Liste in Entdecken.
-/// Titelbild bzw. Farbe des Themas, oben das Häkchen "Dabei", unten Name
-/// und offene Aktivitäten. So ist sofort klar: das sind deine.
-class _MyGroupCard extends StatelessWidget {
-  const _MyGroupCard({required this.group, required this.theme});
+/// Gruppe als Bildkarte im Stil der Listen in Entdecken (Belal 17.12.):
+/// Titelbild bzw. Farbe des Themas, unten Name und Zeile darunter.
+/// Eigene Gruppen tragen oben den Haken "Dabei", andere oben rechts "+".
+class GroupCover extends StatelessWidget {
+  const GroupCover({super.key, required this.group, required this.theme, this.sub, this.join});
   final LoclGroup group;
   final String theme;
+
+  /// Zeile unter dem Namen; ohne: offene Aktivitäten bzw. Mitglieder.
+  final String? sub;
+
+  /// Beitreten-Knopf; ohne ist es eine eigene Gruppe ("Dabei").
+  final Widget? join;
   static const double height = 150;
-  static const double width = 150;
 
   @override
   Widget build(BuildContext context) {
     final open = _open(context, group).length;
     final (bg, fg) = placeColors(theme);
     final img = group.coverUrl;
+    final mine = join == null;
     // Ohne Titelbild: Farbfläche des Themas, Schrift in der Themenfarbe.
-    final sub = open > 0 ? '$open offen' : groupSizeText(group.memberCount);
+    final ink = img != null ? LoclColors.pureWhite : fg;
+    final line = sub ?? (open > 0 ? '$open offen' : groupSizeText(group.memberCount));
     return Semantics(
       button: true,
-      label: '${group.name}, du bist dabei, $sub',
-      excludeSemantics: true,
+      label: '${group.name}${mine ? ', du bist dabei' : ''}, $line',
       child: Pressable(
         onTap: () => LoclRoutes.group(context, group),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(LoclRadius.m),
           child: SizedBox(
-            width: width,
             height: height,
             child: Stack(fit: StackFit.expand, children: [
               Container(
                 color: bg,
-                alignment: const Alignment(0, -0.25),
-                child: Icon(theme == 'other' ? DaleIcons.groups : categoryIcon(theme), color: fg, size: 44),
+                alignment: const Alignment(0, -0.3),
+                child: Icon(theme == 'other' ? DaleIcons.groups : categoryIcon(theme), color: fg, size: 40),
               ),
               if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-              // Verlauf unten, damit der Name auf jedem Bild lesbar ist.
+              // Verlauf unten wie bei den Listen, damit der Name lesbar ist.
               if (img != null)
                 const DecoratedBox(
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0.35, 1],
-                      colors: [Color(0x00000000), Color(0xB3000000)],
-                    ),
+                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.35, 1], colors: [Color(0x00000000), Color(0xD9000000)]),
                   ),
                 ),
+              if (mine)
+                Positioned(
+                  left: 10,
+                  top: 10,
+                  child: ExcludeSemantics(
+                    child: Container(
+                      padding: const EdgeInsets.fromLTRB(6, 4, 9, 4),
+                      decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(999)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.check_circle_rounded, size: 14, color: LoclColors.pink),
+                        const SizedBox(width: 4),
+                        Text('Dabei', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w900, color: const Color(0xFF111111))),
+                      ]),
+                    ),
+                  ),
+                )
+              else
+                Positioned(right: 8, top: 8, child: join!),
               Positioned(
-                left: 10,
-                top: 10,
-                child: Container(
-                  padding: const EdgeInsets.fromLTRB(6, 4, 9, 4),
-                  decoration: BoxDecoration(color: LoclColors.pureWhite, borderRadius: BorderRadius.circular(999)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(Icons.check_circle_rounded, size: 14, color: LoclColors.pink),
-                    const SizedBox(width: 4),
-                    Text('Dabei', style: LoclType.meta.copyWith(fontSize: 11, fontWeight: FontWeight.w900, color: const Color(0xFF111111))),
+                left: 14,
+                right: 14,
+                bottom: 14,
+                child: ExcludeSemantics(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                    Text(group.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.card.copyWith(fontSize: 17, height: 1.1, color: ink)),
+                    const SizedBox(height: 4),
+                    Row(children: [
+                      if (open > 0 && mine) Container(width: 7, height: 7, margin: const EdgeInsets.only(right: 5), decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle)),
+                      Flexible(
+                        child: Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontWeight: FontWeight.w700, color: ink.withValues(alpha: 0.85))),
+                      ),
+                    ]),
                   ]),
                 ),
-              ),
-              Positioned(
-                left: 12,
-                right: 12,
-                bottom: 12,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text(group.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 15, height: 1.15, color: img != null ? LoclColors.pureWhite : fg)),
-                  const SizedBox(height: 2),
-                  Row(children: [
-                    if (open > 0)
-                      Container(
-                        width: 7,
-                        height: 7,
-                        margin: const EdgeInsets.only(right: 5),
-                        decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle),
-                      ),
-                    Flexible(
-                        child: Text(sub,
-                            maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(fontSize: 12, color: img != null ? const Color(0xE6FFFFFF) : fg.withValues(alpha: 0.8)))),
-                  ]),
-                ]),
               ),
             ]),
           ),
