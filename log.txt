@@ -1,0 +1,80 @@
+
+Upgrading AppFrameworkInfo.plist
+Upgrading Podfile
+Adding Swift Package Manager integration...                     
+Xcode is fetching Swift Package Manager dependencies. This may take several minutes...
+Adding Swift Package Manager integration...                       101.6s
+The following plugins do not support Swift Package Manager for ios:
+  - sign_in_with_apple
+  - video_compress
+This will become an error in a future version of Flutter. Please contact the plugin maintainers to request Swift Package Manager adoption.
+Running pod install...                                           1,331ms
+Running Xcode build...                                          
+Xcode build done.                                           378.4s
+::group::✅ Passing tests
+✅ Store-Bilder
+supabase.supabase_flutter: INFO: ***** Supabase init completed ***** 
+supabase.auth: INFO: Signing out user with scope: local 
+TOUR: — Story
+TOUR: Bild s-00-story-1
+TOUR: Bild s-00-story-2
+TOUR: Bild s-00-story-3
+TOUR: Bild s-00-story-4
+TOUR: Bild s-00-login
+TOUR: Geladen: 302 Spots, 108 Events, 13 Gruppen, 37 Listen, 0 Aktivitäten
+TOUR: — Home
+TOUR: Bild s-10-home
+TOUR: Bild s-11-home-kaffee
+TOUR: Bild s-11-home-kaffee-b
+TOUR: Bild s-11-home-essen
+TOUR: Bild s-11-home-essen-b
+TOUR: Bild s-11-home-drinks
+TOUR: Bild s-11-home-drinks-b
+TOUR: Bild s-11-home-draußen
+TOUR: Bild s-11-home-draußen-b
+TOUR: Bild s-11-home-events
+TOUR: Bild s-11-home-events-b
+TOUR: Bild s-12-home-liste
+TOUR: Bild s-12-home-liste-2
+TOUR: — Orte
+TOUR: Orte mit Foto: 122
+TOUR: Bild s-20-spot-1
+TOUR: Bild s-20-spot-2
+TOUR: Bild s-20-spot-3
+TOUR: Bild s-20-spot-4
+TOUR: — Events
+TOUR: Bild s-31-events
+TOUR: — Picks
+TOUR: Bild s-40-picks
+TOUR: Bild s-40-picks-2
+TOUR: Bild s-40-picks-3
+TOUR: — Liste
+TOUR: Bild s-41-liste-1
+TOUR: Bild s-41-liste-2
+TOUR: Bild s-41-liste-3
+TOUR: — Tag planen
+TOUR: Bild s-42-tag-planen
+TOUR: — Community
+TOUR: Bild s-50-community
+TOUR: Bild s-50-community-2
+TOUR: — Gruppe
+TOUR: Bild s-51-gruppe-1
+TOUR: Bild s-51-gruppe-2
+TOUR: Bild s-51-gruppe-3
+TOUR: — Connections
+TOUR: Bild s-60-connections
+TOUR: — Person
+TOUR: KEIN INHALT: keine Person
+TOUR: — Aktivitäten
+TOUR: Bild s-70-aktivitaeten
+TOUR: — Aktivität starten
+TOUR: Bild s-72-starten
+TOUR: Bild s-72-starten-2
+TOUR: — Postfach
+TOUR: Bild s-80-postfach
+TOUR: — Profil
+TOUR: Bild s-81-profil
+TOUR: Fertig
+::endgroup::
+
+🎉 1 test passed.
