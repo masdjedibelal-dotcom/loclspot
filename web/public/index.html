@@ -38,13 +38,11 @@
   <div class="hero-bg" aria-hidden="true">
     <span class="blob b1"></span><span class="blob b2"></span><span class="blob b3"></span>
     <svg class="streets" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice"><path d="M-20 520 C 200 470 330 560 520 500 S 860 380 1220 430"/><path d="M180 -20 C 220 200 160 380 260 820"/><path d="M760 -20 C 700 220 820 470 740 820"/><path d="M-20 200 C 300 240 600 150 1220 230"/><path class="river" d="M940 -20 C 880 160 1010 330 960 520 S 1000 760 1060 820"/></svg>
-    <span class="mapdot" style="left:12%;top:30%"></span><span class="mapdot" style="left:30%;top:78%"></span><span class="mapdot" style="left:86%;top:22%"></span><span class="mapdot" style="left:66%;top:84%"></span>
+    <span class="mapdot" style="left:5%;top:44%"></span><span class="mapdot" style="left:30%;top:78%"></span><span class="mapdot" style="left:86%;top:22%"></span><span class="mapdot" style="left:66%;top:84%"></span>
   </div>
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <div class="kicker"><span class="dot"></span>Startet in München<span class="k-more"> · kostenlos fürs iPhone</span></div>
       <h1>Online finden. <span class="pop">Offline erleben.</span></h1>
-      <p class="say"><span><b>dale</b> (sprich: <b>dá-le</b>), spanisch für <span class="nw">„Los geht’s!“</span></span><button class="say-play" type="button" hidden aria-label="Aussprache anhören"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 4V5L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg></button></p>
       <p class="lead">dale zeigt dir, was um dich herum los ist, und bringt dich mit Leuten zusammen, um es gemeinsam zu erleben. Spots, Events und Aktivitäten auf einer Karte, dazu Leute und Communitys, die zu dir passen.</p>
       <div class="store-row"><a class="badge-store" href="/app"><img src="/img/badge/app-store-de-schwarz.svg" alt="Laden im App Store" width="180" height="60"></a></div>
       <div class="social"><span class="faces"><img src="/img/people/lena.jpg" alt="" loading="lazy"><img src="/img/people/ravi.jpg" alt="" loading="lazy"><img src="/img/people/mia.jpg" alt="" loading="lazy"><img src="/img/people/jonas.jpg" alt="" loading="lazy"><img src="/img/people/ama.jpg" alt="" loading="lazy"></span>Für alle, die öfter rausgehen wollen</div>
@@ -136,30 +134,10 @@
     <div class="sec-head rv" style="text-align:center;margin:0 auto 30px"><h2>Fragen?</h2></div>
     <div class="faq rv">
       <details><summary>Was kostet dale?</summary><p>Nichts. dale ist kostenlos.</p></details>
-      <details><summary>Wo gibt es dale?</summary><p>Zum Start nur in München und im nahen Umland, damit dort von Anfang an wirklich was los ist. Andere Städte kommen danach. <a href="#nicht-muenchen">Trag dich für deine Stadt ein</a>, dann sagen wir dir Bescheid.</p></details>
+      <details><summary>Wo gibt es dale?</summary><p>Zum Start nur in München und im nahen Umland, damit dort von Anfang an wirklich was los ist. Andere Städte kommen danach.</p></details>
       <details><summary>Gibt es dale auch für Android?</summary><p>Zum Start gibt es dale fürs iPhone. Android folgt.</p></details>
       <details><summary>Muss ich Leute schon kennen?</summary><p>Nein. Über Aktivitäten und Communitys triffst du Leute mit gleichen Interessen in deiner Nähe. Wenn es passt, connectet ihr euch. Natürlich kannst du auch mit deinen Freunden losziehen.</p></details>
       <details><summary>Wer sieht meinen Standort?</summary><p>Deinen genauen Standort sieht niemand. Postest du an einem Ort oder checkst ein, sehen andere dort dein Profilbild. Teilst du deine Gegend mit Freunden, sehen nur sie sie, grob gerundet und höchstens 3 Stunden lang.</p></details>
-    </div>
-  </div>
-</section>
-
-<section class="waitlist" id="nicht-muenchen">
-  <div class="wrap">
-    <div class="wl-card rv">
-      <div class="wl-copy">
-        <span class="wl-pin"><img src="/img/dale-glyph-beere.svg" alt=""></span>
-        <h2>Nicht in München?</h2>
-        <p>dale startet in München, Viertel für Viertel. Sag uns, wo du wohnst. Wir melden uns, sobald dale in deine Stadt kommt. Je mehr Leute aus einer Stadt dabei sind, desto früher sind wir da.</p>
-      </div>
-      <form class="wl-form" method="post" action="/api/warteliste" data-waitlist>
-        <label><span>Deine Stadt</span><input name="city" required minlength="2" maxlength="60" autocomplete="address-level2" placeholder="z. B. Hamburg"></label>
-        <label><span>E-Mail</span><input name="email" type="email" required maxlength="200" autocomplete="email" placeholder="du@beispiel.de"></label>
-        <label class="hp" aria-hidden="true">Nicht ausfüllen<input name="website" tabindex="-1" autocomplete="off"></label>
-        <button class="wl-btn" type="submit">Auf die Warteliste</button>
-        <p class="wl-note">Wir schreiben dir nur, wenn dale bei dir startet. Mehr dazu im <a href="/datenschutz#warteliste">Datenschutz</a>.</p>
-        <p class="wl-msg" role="status" aria-live="polite"></p>
-      </form>
     </div>
   </div>
 </section>
