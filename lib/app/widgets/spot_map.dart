@@ -233,7 +233,7 @@ class SpotMap extends StatefulWidget {
   /// Home (Belal 16.12. nachts, Build 107: "nur ein Pin, Karte zu leer"):
   /// Ist das gesetzt, steht jeder Ort aus dem Blatt als kleiner Punkt mit
   /// leisem Atem-Hof auf der Karte. Nur der ausgewählte Ort ([highlight])
-  /// wird groß, als Pille mit Titel und Art (id -> (Titel, Art)).
+  /// wird groß, als Pille mit Titel und Art (id -> (Art, Titel)).
   final Map<String, (String, String)>? labels;
   bool get compact => labels != null;
 
@@ -676,7 +676,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
   bool _readyToShow(LoclSpot s) {
     // Text-Pillen brauchen kein Foto (Symbol im Kreis): sofort zeigen.
     // Vorher warteten auch sie 1,5 s (Belal 15.12.: Pins kommen verzögert).
-    if ((widget.pins[s.id]?.image) != null || _isPill(_pd(s.id))) {
+    if ((widget.pins[s.id]?.image) != null || _isPill(_pd(s.id, s))) {
       _noImgSince.remove(s.id);
       return true;
     }
@@ -1068,17 +1068,29 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
   /// Pin-Daten wie gezeigt: ohne Platz als Punkt (siehe [_visible]).
   IconData _iconOf(LoclSpot s) => widget.iconFor?.call(s) ?? spotIcon(s);
 
-  SpotPinData _pd(String id) {
+  SpotPinData _pd(String id, [LoclSpot? s]) {
     final d = widget.pins[id] ?? const SpotPinData();
     // Home: Titel und Art stehen fest an den Daten, egal ob der Ort gerade
     // ausgewählt ist. So ist der Schlüssel beim Wischen derselbe und beide
     // Fassungen (Punkt, Pille) liegen schon gezeichnet bereit.
-    if (widget.labels?[id] case (final t, final k)) return d.labeled(t, k);
-    return _asDot.contains(id) ? d.asDot : d;
+    // labels = id -> (Art, Titel), wie todayLabel sie liefert.
+    if (widget.labels?[id] case (final k, final t)) return d.labeled(t, k);
+    return _asDot.contains(id) ? d.asDot : _named(d, s);
+  }
+
+  /// Belal 17.12.: In jeder Pille steht fett der Name des Orts, nie die Art
+  /// oder "Will ich hin". Die bisherige Zeile (Event, Andrang, Aktivitäten,
+  /// Geschmack) rutscht klein darunter.
+  static SpotPinData _named(SpotPinData d, LoclSpot? s) {
+    if (s == null || d.dot || d.sub != null || _isPhoto(d) || s.name.trim().isEmpty) return d;
+    final old = _pinText(s, d);
+    final name = _shortName(s.name);
+    if (old == null || old == name) return d;
+    return d.labeled(name, old);
   }
 
   /// Wie der Pin gerade aussieht: im Home ist alles außer der Auswahl ein Punkt.
-  SpotPinData _shape(String id) => widget.compact && id != widget._hl ? _pd(id).asDot : _pd(id);
+  SpotPinData _shape(LoclSpot s) => widget.compact && s.id != widget._hl ? _pd(s.id, s).asDot : _pd(s.id, s);
 
   /// Orte, die gerade nur als Punkt Platz haben.
   Set<String> _asDot = const {};
@@ -1120,7 +1132,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
       return;
     }
     for (final s in list) {
-      final d = _pd(s.id);
+      final d = _pd(s.id, s);
       for (final f in const [true, false]) {
         final k = '${s.id}|${s.name}|${d.key}|$f';
         if (!_pinAsked.add(k)) continue;
@@ -1204,7 +1216,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
       });
     }
     for (final s in shown) {
-      final d = _pd(s.id);
+      final d = _pd(s.id, s);
       final f = s.id == widget._hl;
       final k = '${s.id}|${s.name}|${d.key}|$f';
       if (_pinAsked.add(k)) {
@@ -1404,7 +1416,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
   Future<void> _prepareIcons(List<LoclSpot> shown) async {
     final jobs = <Future<void>>[];
     for (final s in shown) {
-      final d = _pd(s.id);
+      final d = _pd(s.id, s);
       for (final f in [false, true]) {
         final k = '${s.id}|${s.name}|${d.key}|$f';
         if (_pinIcons.containsKey(k) || !_pinAsked.add(k)) continue;
@@ -1666,7 +1678,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
       if (out.length >= limit) break;
       final isHl = s.id == hl;
       if (!isHl && noPhoto(s)) continue;
-      final d = widget.pins[s.id] ?? const SpotPinData();
+      final d = _named(widget.pins[s.id] ?? const SpotPinData(), s);
       final p = at(s.lat!, s.lng!);
       // Home: alle außer der Auswahl als kleiner Punkt. Die Auswahl liegt
       // obenauf (zIndex) und verdrängt keinen Punkt, damit beim Wischen im
@@ -2010,8 +2022,8 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
         for (final s in shown)
           if (_readyToShow(s))
             // Fehlt das Symbol im neuen Zustand noch, das alte zeigen (kein Aufblitzen).
-            if (_pinIcons['${s.id}|${s.name}|${_pd(s.id).key}|${s.id == widget._hl}'] ??
-                    _pinIcons['${s.id}|${s.name}|${_pd(s.id).key}|${s.id != widget._hl}']
+            if (_pinIcons['${s.id}|${s.name}|${_pd(s.id, s).key}|${s.id == widget._hl}'] ??
+                    _pinIcons['${s.id}|${s.name}|${_pd(s.id, s).key}|${s.id != widget._hl}']
                 case final icon?)
               gm.Marker(
                 markerId: gm.MarkerId(s.id),
@@ -2029,7 +2041,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
             if (_popIcons[_popText[s.id] ?? ''] case final icon?)
               gm.Marker(
                 markerId: gm.MarkerId('new_${s.id}'),
-                position: gm.LatLng(s.lat! + _mPerPx(s.lat!) * (_topUp(_shape(s.id)) + 6) / 111320, s.lng!),
+                position: gm.LatLng(s.lat! + _mPerPx(s.lat!) * (_topUp(_shape(s)) + 6) / 111320, s.lng!),
                 icon: icon,
                 anchor: const Offset(0.5, 1),
                 zIndexInt: 12,
@@ -2054,7 +2066,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
                 gm.Marker(
                   markerId: gm.MarkerId('sf_${s.id}_${p.id}'),
                   position: gm.LatLng(s.lat!,
-                      s.lng! + (i == 0 ? -1 : 1) * _mPerPx(s.lat!) * (_isPill(_shape(s.id)) ? 80 : 44) / (111320 * math.cos(s.lat! * math.pi / 180))),
+                      s.lng! + (i == 0 ? -1 : 1) * _mPerPx(s.lat!) * (_isPill(_shape(s)) ? 80 : 44) / (111320 * math.cos(s.lat! * math.pi / 180))),
                   icon: icon,
                   alpha: _alpha(s.id),
                   anchor: const Offset(0.5, 1),
@@ -2091,7 +2103,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
             (widget.compact || (widget.pins[s.id]?.pulse ?? 0) > 0 || (_popUntil[s.id]?.isAfter(DateTime.now()) ?? false)) &&
             // Die ausgewählte Pille im Home ist schon groß genug, kein Hof darüber.
             !(widget.compact && s.id == widget._hl))
-          _glow(s, _shape(s.id)),
+          _glow(s, _shape(s)),
     ];
     final shown2 = _withShot(context, map, glows);
     if (!widget.searchButton) return shown2;
