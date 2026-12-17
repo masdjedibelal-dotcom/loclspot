@@ -1126,6 +1126,10 @@ class _InboxScreenState extends State<InboxScreen> {
   bool _requests = false;
 
   Map<String, ChatPref> _prefs = {};
+  /// Beidseitig connected (oben als runde Reihe).
+  List<LoclPerson> _connections = [];
+  /// Letzte Nachricht je Aktivitäts-Chat.
+  Map<String, ChatMessage> _meetupLast = {};
   /// Briefkasten: Chats oder Aktivität (Glocke).
   bool _activity = false;
 
@@ -1216,11 +1220,17 @@ class _InboxScreenState extends State<InboxScreen> {
       // Parallel statt nacheinander.
       final listF = api.inbox();
       final prefsF = api.chatPrefs();
+      final connF = api.friendPeople().catchError((_) => <LoclPerson>[]);
+      final lastF = api.lastChatMessages('meetup', [for (final m in _myMeetups()) m.id]).catchError((_) => <String, ChatMessage>{});
       final list = await listF;
       final prefs = await prefsF;
+      final conn = await connF;
+      final last = await lastF;
       if (mounted)
         setState(() {
           _all = list;
+          _connections = [for (final p in conn) if (!context.store.hideBot(p)) p];
+          _meetupLast = last;
           _inboxMore = list.length >= inboxPage;
           _prefs = prefs;
           _loading = false;
@@ -1291,117 +1301,162 @@ class _InboxScreenState extends State<InboxScreen> {
         if (_activity)
           const Expanded(child: ActivityList())
         else ...[
-          // Belal 16.12.: Sprechblase = nur Nachrichten. People und Vorschläge
-          // stehen im Profil und in Entdecken, nicht mehr hier.
-          if (!_requests) _meetupChats(),
-          if (!_requests) _groupChats(),
+          // Belal 17.12.: oben die Connections als runde Reihe (grüner Punkt =
+          // gerade online), darunter alle Chats in einer Liste: Direktchats
+          // und Aktivitäts-Chats, nach der letzten Nachricht sortiert.
+          if (!_requests) _connectionsRow(),
           Expanded(child: _body()),
         ],
       ]),
     );
   }
 
-  /// Gruppen-Chats der Aktivitäten, bei denen ich dabei bin oder die ich
-  /// gestartet habe (Belal 13.12.). Nur laufende oder kommende.
-  Widget _meetupChats() {
+  /// Aktivitäten, bei denen ich dabei bin oder die ich gestartet habe
+  /// (Belal 13.12.), inkl. Gesuchen. Nur laufende oder kommende.
+  List<LoclMeetup> _myMeetups() {
     final store = context.store;
     final now = store.now;
     final seen = <String>{};
-    final mine = [
-      // Gesuch-Chats (Leute gesucht) in derselben Reihe; schließen mit dem Gesuch.
+    return [
       for (final m in [...store.meetups, ...store.allMeetups, ...store.gesuche])
         if (store.joinedMeetup(m) && seen.add(m.id) && (m.startsAt == null || m.startsAt!.isAfter(now.subtract(const Duration(hours: 6))))) m
-    ]..sort((a, b) => (a.startsAt ?? now).compareTo(b.startsAt ?? now));
-    if (mine.isEmpty) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 0, 12),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: LoclColors.line))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const LoclSectionLabel('Aktivitäts-Chats'),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 58,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(right: 16),
-            itemCount: mine.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, i) {
-              final m = mine[i];
-              return Pressable(
-                onTap: () => MeetupChatScreen.open(context, m),
-                child: Container(
-                  width: 210,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  decoration: BoxDecoration(color: activitySurface(m.activity), borderRadius: BorderRadius.circular(16)),
-                  child: Row(children: [
-                    Icon(activityIcon(m.activity ?? ''), size: 22, color: LoclColors.ink),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Text(meetupText(context, m), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14, color: LoclColors.ink)),
-                        Text(m.isGesuch ? 'Gesuch · ${m.joiners.length + 1} dabei' : '${meetupWhen(m, now)} · ${m.joiners.length + 1} dabei', maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
+    ];
+  }
+
+  /// Connections (beidseitig connected) als runde Reihe. Online zuerst.
+  Widget _connectionsRow() {
+    final store = context.store;
+    if (_connections.isEmpty) return const SizedBox.shrink();
+    return ValueListenableBuilder<Set<String>>(
+      valueListenable: store.onlineNow,
+      builder: (context, _, __) {
+        final people = [..._connections]..sort((a, b) {
+            final o = (store.isOnline(b.id) ? 1 : 0) - (store.isOnline(a.id) ? 1 : 0);
+            return o != 0 ? o : a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
+          });
+        return Container(
+          padding: const EdgeInsets.only(top: 6, bottom: 10),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: LoclColors.line))),
+          child: SizedBox(
+            height: textScaled(context, 86),
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              itemCount: people.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 14),
+              itemBuilder: (_, i) {
+                final p = people[i];
+                final on = store.isOnline(p.id);
+                return Semantics(
+                  button: true,
+                  label: on ? '${p.firstName}, gerade online. Chat öffnen' : '${p.firstName}. Chat öffnen',
+                  excludeSemantics: true,
+                  child: Pressable(
+                    onTap: () async {
+                      await LoclRoutes.dm(context, p);
+                      await Future.delayed(const Duration(milliseconds: 450));
+                      if (mounted) _load();
+                    },
+                    child: SizedBox(
+                      width: 62,
+                      child: Column(children: [
+                        Stack(clipBehavior: Clip.none, children: [
+                          personAvatarOf(p, size: 58),
+                          if (on)
+                            Positioned(
+                              right: 1,
+                              bottom: 1,
+                              child: Container(
+                                width: 16,
+                                height: 16,
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF34C759),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: LoclColors.white, width: 2.5),
+                                ),
+                              ),
+                            ),
+                        ]),
+                        const SizedBox(height: 5),
+                        Text(p.firstName, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                            style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.ink)),
                       ]),
                     ),
-                    DaleIcon(DaleIcons.chat, size: 18, color: LoclColors.ink),
-                  ]),
-                ),
-              );
-            },
+                  ),
+                );
+              },
+            ),
           ),
-        ),
-      ]),
+        );
+      },
     );
   }
 
-  /// Gruppen-Chats (Belal 16.12.): die eigenen Gruppen als Reihe, ein Tipp
-  /// öffnet die Gruppe, dort steht der Chat für Mitglieder oben.
-  Widget _groupChats() {
-    final groups = context.store.myGroups;
-    if (groups.isEmpty) return const SizedBox.shrink();
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 10, 0, 12),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: LoclColors.line))),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const LoclSectionLabel('Gruppen-Chats'),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 48,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.only(right: 16),
-            itemCount: groups.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (_, i) {
-              final g = groups[i];
-              return Pressable(
-                onTap: () => LoclRoutes.group(context, g),
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 220),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(color: LoclColors.cream, borderRadius: BorderRadius.circular(16)),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    DaleIcon(DaleIcons.groups, size: 18, color: LoclColors.ink),
-                    const SizedBox(width: 8),
-                    Flexible(child: Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong.copyWith(fontSize: 14))),
-                  ]),
-                ),
-              );
-            },
-          ),
-        ),
-      ]),
+  /// Bild für einen Aktivitäts-Chat: Foto der Aktivität, sonst Foto vom Ort,
+  /// sonst das Symbol der Aktivität.
+  Widget _meetupImage(LoclMeetup m) {
+    final store = context.store;
+    final spot = m.spotId == null ? null : store.spot(m.spotId!);
+    final url = m.imageUrl ?? (spot == null ? null : store.coverFor(spot));
+    Widget icon() => ColoredBox(
+          color: activitySurface(m.activity),
+          child: Center(child: Icon(activityIcon(m.activity ?? ''), size: 22, color: LoclColors.ink)),
+        );
+    return ClipOval(
+      child: SizedBox(
+        width: 46,
+        height: 46,
+        child: url == null ? icon() : NetImage(url, fit: BoxFit.cover, errorBuilder: (_, __, ___) => icon()),
+      ),
     );
+  }
+
+  Widget _meetupTile(LoclMeetup m) {
+    final store = context.store;
+    final last = _meetupLast[m.id];
+    final now = store.now;
+    final sub = last == null
+        ? (m.isGesuch ? 'Gesuch · ${m.joiners.length + 1} dabei' : '${meetupWhen(m, now)} · ${m.joiners.length + 1} dabei')
+        : '${last.sender.id == store.userId ? 'Du' : last.sender.firstName}: ${plainMessage(last.body)}';
+    return ListTile(
+      leading: _meetupImage(m),
+      title: Text(meetupText(context, m), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong),
+      subtitle: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.grey)),
+      trailing: last == null ? null : Text(_ago(last.createdAt, now), style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
+      onTap: () async {
+        await MeetupChatScreen.open(context, m);
+        await Future.delayed(const Duration(milliseconds: 450));
+        if (mounted) _load();
+      },
+    );
+  }
+
+  static String _ago(DateTime t, DateTime now) {
+    final d = now.difference(t);
+    if (d.inMinutes < 1) return 'jetzt';
+    if (d.inMinutes < 60) return '${d.inMinutes} Min.';
+    if (d.inHours < 24 && t.day == now.day) return '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+    if (d.inDays < 7) return const ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'][t.weekday - 1];
+    return '${t.day}.${t.month}.';
   }
 
   Widget _body({double bottom = 0}) {
+    // Belal 17.12.: Direkt- und Aktivitäts-Chats in einer Liste, angepinnte
+    // Direktchats oben, sonst nach der letzten Nachricht.
+    final dms = _items;
+    final meetups = _requests || widget.embedded ? const <LoclMeetup>[] : _myMeetups();
+    DateTime at(Object e) => e is Conversation ? e.last.createdAt : (_meetupLast[(e as LoclMeetup).id]?.createdAt ?? DateTime(2000));
+    final entries = <Object>[...dms, ...meetups]..sort((a, b) {
+        final pa = a is Conversation && _pinned(a), pb = b is Conversation && _pinned(b);
+        if (pa != pb) return pa ? -1 : 1;
+        return at(b).compareTo(at(a));
+      });
     // Build 72: Zeilen-Platzhalter wie die echten Chats statt Lade-Kreisel.
     return _loading
           ? SingleChildScrollView(padding: EdgeInsets.only(bottom: bottom), child: const SkeletonList(count: 8))
           : RefreshIndicator(
               onRefresh: _load,
-              child: _items.isEmpty
+              child: entries.isEmpty
                   ? ListView(padding: EdgeInsets.only(bottom: bottom), children: [
                       Padding(
                         padding: const EdgeInsets.all(32),
@@ -1410,12 +1465,14 @@ class _InboxScreenState extends State<InboxScreen> {
                     ])
                   : ListView.separated(
                       padding: EdgeInsets.only(bottom: bottom),
-                      itemCount: _items.length,
+                      itemCount: entries.length,
                       separatorBuilder: (_, __) => Divider(
                           height: 1, color: LoclColors.line, indent: 72),
                       itemBuilder: (_, i) {
-                        _maybeMoreInbox(i);
-                        final c = _items[i];
+                        final e = entries[i];
+                        if (e is LoclMeetup) return _meetupTile(e);
+                        final c = e as Conversation;
+                        _maybeMoreInbox(dms.indexOf(c));
                         final p = _pref(c);
                         final unread = _unread(c);
                         final muted = p.muted(DateTime.now());

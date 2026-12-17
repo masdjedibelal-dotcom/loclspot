@@ -120,7 +120,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   onChanged: _changed,
                   onSubmitted: (_) => _run(),
                   decoration: InputDecoration(
-                    hintText: 'Spots, Leute, Gruppen, Listen',
+                    hintText: 'Spots, Listen, Gruppen, Leute',
                     prefixIcon: Icon(Icons.search_rounded, color: LoclColors.ink),
                     filled: true,
                     fillColor: LoclColors.lilac,
@@ -141,7 +141,7 @@ class _SearchScreenState extends State<SearchScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               children: [
-                for (final (k, label) in [(_Kind.spots, 'Spots'), (_Kind.people, 'Leute'), (_Kind.lists, 'Listen'), (_Kind.groups, 'Gruppen')])
+                for (final (k, label) in [(_Kind.spots, 'Spots'), (_Kind.lists, 'Listen'), (_Kind.groups, 'Gruppen'), (_Kind.people, 'Leute')])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: LoclChip(
