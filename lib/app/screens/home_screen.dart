@@ -219,6 +219,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// Orte für "Was geht gerade?" mit Stufenleiter, damit es nie leer ist:
   /// 1. Orte mit Grund im Umkreis, 2. Umkreis auf 5 km, 3. beste Orte
   /// (eigene Bewertung, offen, keine Ketten) mit kleinem Plus (K4).
+  // ignore: unused_element
   (List<LoclSpot>, String?, Set<String>) _places(LiveNow live, {Set<String> skip = const {}, bool quiet = false}) {
     double d(LoclSpot s) => s.distanceKm ?? 99;
     // Belal 15.12. (Build 76): bei wenig Leben unter "Gerade offen und gut"
@@ -733,7 +734,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           if (eventInRange(e, 'Heute', now))
             if (store.spot(e.spotId) case final sp? when sp.hasName && _moodOk(sp)) (e, sp)
       ];
-      final (places, _, _) = _places(live, skip: {for (final e in store.events) e.spotId}, quiet: quiet);
+      // Belal 17.12.: ohne Filter dieselbe Bewertung wie mit Filter (Bestenliste
+      // je Kategorie), nur gemischt: höchstens 3 je Kategorie, Geschlossenes hinten.
+      // Vorher kamen bis zu 4 beliebige Orte mit Leuten vorne und dann eine
+      // Tageszeit-Mischung, die auch schwache Orte einer Kategorie nahm.
+      final places = store.bestMix(store.lat, store.lng, skip: {for (final e in store.events) e.spotId});
       // Orte mit frischem Moment stehen vor den übrigen Orten (auch bei
       // wenig Leben): der Moment ist nur noch hier und im Pin zu sehen.
       final withMoment = _pool(live).where((s) => live.momentsToday(s.id) > 0 && (s.distanceKm ?? 99) <= 3).toList()

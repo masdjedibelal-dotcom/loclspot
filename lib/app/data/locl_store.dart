@@ -775,6 +775,38 @@ class LoclStore extends ChangeNotifier {
     return [for (final x in out.take(n)) x.$1];
   }
 
+  /// Home ohne Filter (Belal 17.12.: "mit Filter kommen bessere Ergebnisse"):
+  /// die besten Orte ALLER Kategorien mit derselben Bewertung wie die Filter
+  /// ([bestNear]), höchstens [perCat] je Kategorie, Geschlossenes nach hinten.
+  List<LoclSpot> bestMix(double la, double ln, {int n = 10, int perCat = 3, Set<String> skip = const {}}) {
+    final now = this.now;
+    final scored = <(LoclSpot, double)>[];
+    for (final cat in const ['cafe', 'food', 'bar', 'nightlife', 'culture', 'sport', 'outdoor']) {
+      for (final s in bestNear(cat, la, ln, n: 6)) {
+        if (skip.contains(s.id)) continue;
+        final d = distanceKm(la, ln, s.lat!, s.lng!);
+        final open = openMinutesLeft(s, now);
+        // Jetzt zu (oder gleich zu): nicht vorne in "Heute".
+        final shut = open == null || open < 45 ? (cat == 'outdoor' ? 0.0 : 4.0) : 0.0;
+        final sc = topScore(s) + _topBoost(s) + daleScore(s) * 0.3 - d * 0.4 + s.doFit(now.hour) * 0.6 + ((open ?? 0) >= 60 ? 2 : 0) - shut +
+            taste.fitSpot(s) * TasteWeights.discover + socialScore('spot', s.id);
+        scored.add((s, sc));
+      }
+    }
+    scored.sort((a, b) => b.$2.compareTo(a.$2));
+    final perC = <String, int>{};
+    final out = <LoclSpot>[];
+    final seen = <String>{};
+    for (final (s, _) in scored) {
+      if (out.length >= n) break;
+      if (!seen.add(s.id)) continue;
+      if ((perC[s.category] ?? 0) >= perCat) continue;
+      perC[s.category] = (perC[s.category] ?? 0) + 1;
+      out.add(s);
+    }
+    return out;
+  }
+
   /// Top-Listen immer voll (Belal: "immer 10"): fehlen Orte, holt dale per
   /// Google-Textsuche gute Orte der Kategorie im gewählten Umkreis nach.
   final Set<String> _topAsked = {};
