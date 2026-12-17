@@ -240,3 +240,13 @@
   .wl-card { grid-template-columns: 1fr; padding: 30px 22px; border-radius: 30px; gap: 24px; }
 }
 @media (max-width: 600px) { .kicker .k-more { display: none; } }
+
+/* Aussprache unter der Überschrift (Belal 17.12.: einmal zeigen, dá-le statt "Deil") */
+.say { margin: 20px auto 0; font-size: 17px; color: #555; text-align: center; max-width: 34em; }
+.say b { color: var(--ink); font-weight: 800; }
+.say-play { display: inline-grid; vertical-align: middle; margin-left: 8px; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 0; background: var(--cream); color: var(--beere); cursor: pointer; transition: transform .2s; }
+.say-play:hover { transform: scale(1.08); }
+.say-play[hidden] { display: none; }
+.say .nw { white-space: nowrap; }
+@media (max-width: 600px) { .say { font-size: 15px; } .say-play { width: 28px; height: 28px; } }
+.wordmark span:first-child { margin-right: -.2em; } /* Zeichen dicht an „dale“: ¡dale */
