@@ -25,8 +25,8 @@ p { margin: 0; }
 /* Kopf */
 .top { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.86); backdrop-filter: saturate(180%) blur(14px); -webkit-backdrop-filter: saturate(180%) blur(14px); }
 .top .wrap { display: flex; align-items: center; justify-content: space-between; height: 64px; }
-.logo { display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-family: "Bricolage", sans-serif; font-weight: 800; font-size: 28px; letter-spacing: -0.03em; }
-.logo img { width: 34px; height: 34px; }
+.logo { display: inline-flex; align-items: center; gap: 0; text-decoration: none; font-family: "Bricolage", sans-serif; font-weight: 800; font-size: 28px; letter-spacing: -0.03em; }
+.logo img { width: 34px; height: 34px; margin-right: -3px; } /* Zeichen dicht am Wort, damit es als „¡dale“ gelesen wird */
 
 /* Knöpfe */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 52px; padding: 0 24px; border-radius: 999px; border: 0; font: 700 16px "Jakarta", sans-serif; text-decoration: none; cursor: pointer; white-space: nowrap; }

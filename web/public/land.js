@@ -136,3 +136,22 @@
     btn.disabled = false;
   });
 })();
+
+// Aussprache anhören: spanische Stimme des Geräts sagt "dale". Ohne spanische Stimme bleibt der Knopf versteckt.
+(() => {
+  const btn = document.querySelector(".say-play");
+  const synth = window.speechSynthesis;
+  if (!btn || !synth || typeof SpeechSynthesisUtterance === "undefined") return;
+  const pick = () => synth.getVoices().find((v) => /^es(-|_|$)/i.test(v.lang));
+  const show = () => { if (pick()) btn.hidden = false; };
+  show();
+  synth.addEventListener?.("voiceschanged", show);
+  btn.addEventListener("click", () => {
+    const u = new SpeechSynthesisUtterance("¡dale!");
+    const v = pick();
+    if (v) { u.voice = v; u.lang = v.lang; } else u.lang = "es-ES";
+    u.rate = 0.9;
+    synth.cancel();
+    synth.speak(u);
+  });
+})();
