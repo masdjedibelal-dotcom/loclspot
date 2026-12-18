@@ -1,4 +1,6 @@
 Neuer Look: dale sieht jetzt aus wie iOS 26 mit Liquid Glass. Tab-Leiste, Knöpfe und Chat schweben leicht über der Karte.
 Neu: das dale-Widget für deinen Home-Bildschirm zeigt, was gerade in deiner Nähe los ist.
 Neu: Teile Links aus Instagram, TikTok oder Google Maps direkt in dale und mach daraus eine Aktivität.
-Kleine Verbesserungen und Fehlerbehebungen.
+Nachrichten: Suche, neuer Chat mit einem Tipp, Uhrzeit und Ungelesen auf einen Blick.
+Communitys haben jetzt immer ein passendes Bild, der Einstieg in die App ist neu gestaltet.
+Dazu Verbesserungen an der Karte und viele kleine Fehlerbehebungen.
