@@ -9,8 +9,11 @@ import 'legal_links.dart';
 
 /// Anmelde-Knöpfe: Apple, Google (wenn eingerichtet) und E-Mail-Code.
 class LoginOptions extends StatefulWidget {
-  const LoginOptions({super.key, required this.onDone});
+  const LoginOptions({super.key, required this.onDone, this.onPhoto = false});
   final VoidCallback onDone;
+
+  /// Helle Knöpfe auf dunklem Foto (Story-Login).
+  final bool onPhoto;
 
   @override
   State<LoginOptions> createState() => _LoginOptionsState();
@@ -43,7 +46,7 @@ class _LoginOptionsState extends State<LoginOptions> {
             label: 'Mit Apple fortfahren',
             icon: Icons.apple,
             expand: true,
-            variant: LoclButtonVariant.dark,
+            variant: widget.onPhoto ? LoclButtonVariant.light : LoclButtonVariant.dark,
             onPressed: _busy
                 ? null
                 : () => _run(() async {
@@ -57,7 +60,7 @@ class _LoginOptionsState extends State<LoginOptions> {
               label: 'Mit Google fortfahren',
               leading: const GoogleG(size: 20),
               expand: true,
-              variant: LoclButtonVariant.soft,
+              variant: widget.onPhoto ? LoclButtonVariant.glass : LoclButtonVariant.soft,
               onPressed:
                   _busy ? null : () => _run(() => signInWithGoogle(store)),
             ),
@@ -68,7 +71,7 @@ class _LoginOptionsState extends State<LoginOptions> {
               label: 'Mit E-Mail-Code',
               icon: DaleIcons.chat,
               expand: true,
-              variant: LoclButtonVariant.soft,
+              variant: widget.onPhoto ? LoclButtonVariant.glass : LoclButtonVariant.soft,
               onPressed: _busy
                   ? null
                   : () => _run(() async {
@@ -85,7 +88,7 @@ class _LoginOptionsState extends State<LoginOptions> {
             ),
           ],
           const SizedBox(height: 12),
-          const LegalConsentNote(),
+          LegalConsentNote(color: widget.onPhoto ? const Color(0x99FFFFFF) : null),
         ]);
   }
 }

@@ -22,7 +22,10 @@ enum LegalPage {
 
 /// Hinweis unter den Anmelde-Knöpfen: Zustimmung, 18+, Links.
 class LegalConsentNote extends StatefulWidget {
-  const LegalConsentNote({super.key});
+  const LegalConsentNote({super.key, this.color});
+
+  /// Schriftfarbe, z. B. hell auf dem Story-Foto.
+  final Color? color;
   @override
   State<LegalConsentNote> createState() => _LegalConsentNoteState();
 }
@@ -51,7 +54,7 @@ class _LegalConsentNoteState extends State<LegalConsentNote> {
     }
     _taps.clear();
     return Text.rich(
-      TextSpan(style: LoclType.meta.copyWith(fontSize: 12), children: [
+      TextSpan(style: LoclType.meta.copyWith(fontSize: 12, color: widget.color), children: [
         // Kurz (Belal 14.12.): eine Zeile. Community-Regeln sind in den
         // Nutzungsbedingungen verlinkt.
         const TextSpan(text: 'Ab 18 · '),
