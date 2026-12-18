@@ -393,7 +393,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Widget _iconBadge({required IconData icon, required String label, required int count, required VoidCallback onTap, bool dotOnly = false}) =>
       Stack(clipBehavior: Clip.none, children: [
-        RoundIconButton(icon: icon, label: label, onPressed: onTap),
+        RoundIconButton(icon: icon, label: label, onPressed: onTap, background: Colors.transparent, size: 48),
         if (count > 0 && dotOnly)
           Positioned(
             right: 4,
@@ -889,27 +889,38 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           const SizedBox(width: 12),
           // Belal 17.12.: "Tag planen" gibt es nur noch in Entdecken.
           const Spacer(),
-          _iconBadge(
-            icon: DaleIcons.bell,
-            label: 'Mitteilungen',
-            count: store.newActivity,
-            // Glocke: nur ein Punkt, keine Zahl (Belal 14.12.).
-            dotOnly: true,
-            onTap: () async {
-              if (!await ensureSignedIn(context)) return;
-              if (mounted) LoclRoutes.bell(context);
-            },
-          ),
-          const SizedBox(width: 8),
-          _iconBadge(
-            icon: DaleIcons.chat,
-            label: 'Postfach',
-            count: store.unreadChats,
-            onTap: () async {
-              if (!await ensureSignedIn(context)) return;
-              if (mounted) await LoclRoutes.inbox(context);
-              if (mounted) unawaited(context.store.loadBadge());
-            },
+          // Liquid Glass (Belal 18.12.): Glocke und Postfach zusammen in einer
+          // Glas-Kapsel, wie iOS 26 Knöpfe gruppiert.
+          DecoratedBox(
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), boxShadow: LoclTabBar.shadow(LoclColors.dark).map((b) => b.scale(0.6)).toList()),
+            child: LiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              milk: 0.6,
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                _iconBadge(
+                  icon: DaleIcons.bell,
+                  label: 'Mitteilungen',
+                  count: store.newActivity,
+                  // Glocke: nur ein Punkt, keine Zahl (Belal 14.12.).
+                  dotOnly: true,
+                  onTap: () async {
+                    if (!await ensureSignedIn(context)) return;
+                    if (mounted) LoclRoutes.bell(context);
+                  },
+                ),
+                _iconBadge(
+                  icon: DaleIcons.chat,
+                  label: 'Postfach',
+                  count: store.unreadChats,
+                  onTap: () async {
+                    if (!await ensureSignedIn(context)) return;
+                    if (mounted) await LoclRoutes.inbox(context);
+                    if (mounted) unawaited(context.store.loadBadge());
+                  },
+                ),
+              ]),
+            ),
           ),
         ]),
       ),
@@ -1052,13 +1063,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         ),
       ),
     );
-    return Container(
-      decoration: BoxDecoration(
-        color: LoclColors.cream,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-        boxShadow: [BoxShadow(color: const Color(0xFF111111).withValues(alpha: 0.16), blurRadius: 30, offset: const Offset(0, -8))],
-      ),
-      clipBehavior: Clip.antiAlias,
+    // Liquid Glass (Belal 18.12.): Zugeklappt schwebt das Blatt mit Rand und
+    // runden Ecken über der Karte, hochgezogen wird es zur vollen Seite.
+    return AnimatedBuilder(
+      animation: _sheet,
+      builder: (context, child) {
+        final size = _sheet.isAttached ? _sheet.size : _peek;
+        final t = ((size - _peek) / (_sheetMax - _peek)).clamp(0.0, 1.0);
+        final side = 10 * (1 - t);
+        final r = 30.0 - 4 * t;
+        final rb = 44 * (1 - t);
+        final radius = BorderRadius.only(
+          topLeft: Radius.circular(r), topRight: Radius.circular(r),
+          bottomLeft: Radius.circular(rb), bottomRight: Radius.circular(rb),
+        );
+        return Padding(
+          padding: EdgeInsets.fromLTRB(side, 0, side, 8 * (1 - t)),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: radius,
+              boxShadow: [BoxShadow(color: const Color(0xFF111111).withValues(alpha: 0.16), blurRadius: 30, offset: const Offset(0, -6))],
+            ),
+            child: LiquidGlass(lite: true, milk: 0.86, borderRadius: radius, child: child!),
+          ),
+        );
+      },
       child: ListView(
         controller: scroll,
         padding: EdgeInsets.only(bottom: tabBarSpace(context)),

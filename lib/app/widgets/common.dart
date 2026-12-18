@@ -106,6 +106,7 @@ class RoundIconButton extends StatelessWidget {
     required this.label,
     this.onPressed,
     this.glass = false,
+    this.size = 44,
     Color? background,
     Color? foreground,
     // Einheitlich: neutraler, leicht grauer Kreis (kein Pink) für Zurück, Schließen, Teilen, Speichern.
@@ -116,6 +117,7 @@ class RoundIconButton extends StatelessWidget {
   final String label;
   final VoidCallback? onPressed;
   final bool glass;
+  final double size;
   final Color background;
   final Color foreground;
 
@@ -127,7 +129,7 @@ class RoundIconButton extends StatelessWidget {
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onPressed,
-        child: SizedBox(width: 44, height: 44, child: DaleIcon(icon, size: 22, color: foreground)),
+        child: SizedBox(width: size, height: size, child: DaleIcon(icon, size: 22, color: foreground)),
       ),
     );
     return Semantics(
