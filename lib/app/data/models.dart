@@ -514,12 +514,13 @@ class LoclSpot {
     'sports_club', 'gym', 'fitness_center',
   };
 
+  // Belal 18.12.: Ersatzwörter heißen wie die Filter oben im Home.
   String get categoryLabel => info?.typeLabel ?? switch (category) {
-        'cafe' => 'Café',
-        'bar' => 'Bar',
-        'nightlife' => 'Nachtleben',
-        'outdoor' => 'Park & Natur',
-        'culture' => 'Museum & Kunst',
+        'cafe' => 'Kaffee',
+        'bar' => 'Drinks',
+        'nightlife' => 'Nachts',
+        'outdoor' => 'Draußen',
+        'culture' => 'Kultur',
         'food' => 'Essen',
         'sport' => 'Sport',
         _ => 'Spot',
