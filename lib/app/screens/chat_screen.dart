@@ -17,6 +17,7 @@ import '../widgets/activity_list.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/auth_gate.dart';
+import '../widgets/people_parts.dart' show PeopleSuggestionTile;
 import '../widgets/report_sheet.dart';
 import '../widgets/meetup_card.dart' show activitySurface, activityIcon, meetupText, meetupWhen;
 import 'meetup_chat_screen.dart';
@@ -1217,6 +1218,13 @@ class _InboxScreenState extends State<InboxScreen> {
   /// Briefkasten: Chats oder Aktivität (Glocke).
   bool _activity = false;
 
+  /// Belal 18.12.: Suchfeld oben (wie WhatsApp/Instagram), filtert Chats
+  /// und Connections nach Name und letzter Nachricht.
+  final _q = TextEditingController();
+  String get _query => _q.text.trim().toLowerCase();
+  bool _matchPerson(LoclPerson p) =>
+      _query.isEmpty || p.displayName.toLowerCase().contains(_query) || (p.username?.toLowerCase().contains(_query) ?? false);
+
   bool _isRequest(Conversation c) => !c.iSent && !context.store.isFollowing(c.partner.id);
   bool _hidden(Conversation c) {
     final h = _prefs[c.partner.id]?.hiddenBefore;
@@ -1295,8 +1303,59 @@ class _InboxScreenState extends State<InboxScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    _q.addListener(() => setState(() {}));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _load();
+      // Für den Abbinder "Für dich heute" bei wenigen Chats.
+      if (mounted) unawaited(context.store.loadPeopleToday().then((_) {
+        if (mounted) setState(() {});
+      }).catchError((_) {}));
+    });
   }
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openDm(LoclPerson p) async {
+    await LoclRoutes.dm(context, p);
+    await Future.delayed(const Duration(milliseconds: 450));
+    if (mounted) _load();
+  }
+
+  /// Belal 18.12.: Stift oben rechts = neuen Chat mit einer Connection starten.
+  Future<void> _newChat() async {
+    final people = [..._connections]..sort((a, b) => a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()));
+    final picked = await showGlassSheet<LoclPerson>(context, builder: (c) => _NewChatSheet(people: people));
+    if (picked != null && mounted) _openDm(picked);
+  }
+
+  Widget _searchField() => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+        child: TextField(
+          controller: _q,
+          inputFormatters: [LengthLimitingTextInputFormatter(40)],
+          textInputAction: TextInputAction.search,
+          style: LoclType.text,
+          decoration: InputDecoration(
+            hintText: 'Suchen',
+            hintStyle: LoclType.text.copyWith(color: LoclColors.grey),
+            prefixIcon: Icon(Icons.search_rounded, color: LoclColors.grey),
+            suffixIcon: _q.text.isEmpty
+                ? null
+                : IconButton(icon: Icon(Icons.cancel_rounded, size: 18, color: LoclColors.grey), onPressed: _q.clear, tooltip: 'Leeren'),
+            filled: true,
+            fillColor: LoclColors.ink.withValues(alpha: 0.06),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(vertical: 11),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+          ),
+        ),
+      );
 
   Future<void> _load() async {
     try {
@@ -1380,6 +1439,7 @@ class _InboxScreenState extends State<InboxScreen> {
       backgroundColor: LoclColors.white,
       appBar: loclAppBar(_activity ? 'Mitteilungen' : (_requests ? 'Anfragen' : 'Nachrichten'), actions: [
         if (!_activity && (_requests || _all.any(_isRequest))) _requestToggle(),
+        if (!_activity && !_requests) RoundIconButton(icon: Icons.edit_square, label: 'Neuer Chat', onPressed: _newChat),
       ]),
       body: Column(children: [
         if (_activity)
@@ -1388,7 +1448,8 @@ class _InboxScreenState extends State<InboxScreen> {
           // Belal 17.12.: oben die Connections als runde Reihe (grüner Punkt =
           // gerade online), darunter alle Chats in einer Liste: Direktchats
           // und Aktivitäts-Chats, nach der letzten Nachricht sortiert.
-          if (!_requests) _connectionsRow(),
+          _searchField(),
+          if (!_requests && _query.isEmpty) _connectionsRow(),
           Expanded(child: _body()),
         ],
       ]),
@@ -1410,7 +1471,6 @@ class _InboxScreenState extends State<InboxScreen> {
   /// Connections (beidseitig connected) als runde Reihe. Online zuerst.
   Widget _connectionsRow() {
     final store = context.store;
-    if (_connections.isEmpty) return const SizedBox.shrink();
     return ValueListenableBuilder<Set<String>>(
       valueListenable: store.onlineNow,
       builder: (context, _, __) {
@@ -1419,28 +1479,27 @@ class _InboxScreenState extends State<InboxScreen> {
             return o != 0 ? o : a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
           });
         return Container(
-          padding: const EdgeInsets.only(top: 6, bottom: 10),
+          padding: const EdgeInsets.only(top: 2, bottom: 10),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: LoclColors.line))),
           child: SizedBox(
             height: textScaled(context, 86),
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: people.length,
+              itemCount: people.length + 1,
               separatorBuilder: (_, __) => const SizedBox(width: 14),
               itemBuilder: (_, i) {
-                final p = people[i];
+                // Belal 18.12.: vorne immer ein Plus-Kreis, auch ohne
+                // Connections, damit die Reihe nie fehlt.
+                if (i == 0) return _connectBubble();
+                final p = people[i - 1];
                 final on = store.isOnline(p.id);
                 return Semantics(
                   button: true,
                   label: on ? '${p.firstName}, gerade online. Chat öffnen' : '${p.firstName}. Chat öffnen',
                   excludeSemantics: true,
                   child: Pressable(
-                    onTap: () async {
-                      await LoclRoutes.dm(context, p);
-                      await Future.delayed(const Duration(milliseconds: 450));
-                      if (mounted) _load();
-                    },
+                    onTap: () => _openDm(p),
                     child: SizedBox(
                       width: 62,
                       child: Column(children: [
@@ -1476,6 +1535,33 @@ class _InboxScreenState extends State<InboxScreen> {
     );
   }
 
+  /// Erster Kreis der Reihe: zu den Connections (Leute finden, connecten).
+  Widget _connectBubble() => Semantics(
+        button: true,
+        label: 'Leute finden und connecten',
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: () async {
+            await LoclRoutes.friends(context);
+            if (mounted) _load();
+          },
+          child: SizedBox(
+            width: 62,
+            child: Column(children: [
+              Container(
+                width: 58,
+                height: 58,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: LoclColors.ink.withValues(alpha: 0.06)),
+                child: Icon(Icons.add_rounded, size: 28, color: LoclColors.ink),
+              ),
+              const SizedBox(height: 5),
+              Text('Finden', maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center,
+                  style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.ink)),
+            ]),
+          ),
+        ),
+      );
+
   /// Bild für einen Aktivitäts-Chat: Foto der Aktivität, sonst Foto vom Ort,
   /// sonst das Symbol der Aktivität.
   Widget _meetupImage(LoclMeetup m) {
@@ -1506,7 +1592,7 @@ class _InboxScreenState extends State<InboxScreen> {
       leading: _meetupImage(m),
       title: Text(meetupText(context, m), maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong),
       subtitle: Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.grey)),
-      trailing: last == null ? null : Text(_ago(last.createdAt, now), style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
+      trailing: last == null ? null : _trailing(_ago(last.createdAt, now)),
       onTap: () async {
         await MeetupChatScreen.open(context, m);
         await Future.delayed(const Duration(milliseconds: 450));
@@ -1514,6 +1600,39 @@ class _InboxScreenState extends State<InboxScreen> {
       },
     );
   }
+
+  /// Rechts in jeder Zeile: Uhrzeit oben, darunter Ungelesen-Zahl/Punkt
+  /// (Belal 18.12., wie WhatsApp).
+  Widget _trailing(String time, {bool unread = false, bool muted = false, bool pinned = false, int count = 0}) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Text(time,
+              style: LoclType.meta.copyWith(
+                  fontSize: 12,
+                  color: unread && !muted ? LoclColors.pink : LoclColors.grey,
+                  fontWeight: unread ? FontWeight.w700 : FontWeight.w500)),
+          const SizedBox(height: 5),
+          SizedBox(
+            height: 20,
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (pinned) Icon(Icons.push_pin_rounded, size: 15, color: LoclColors.grey),
+              if (unread) ...[
+                if (pinned) const SizedBox(width: 6),
+                Container(
+                  constraints: BoxConstraints(minWidth: count > 0 ? 20 : 11, minHeight: count > 0 ? 20 : 11),
+                  padding: EdgeInsets.symmetric(horizontal: count > 0 ? 6 : 0),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: muted ? LoclColors.grey : LoclColors.pink, borderRadius: BorderRadius.circular(999)),
+                  child: count > 0
+                      ? Text('$count', style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.pureWhite, fontWeight: FontWeight.w700))
+                      : null,
+                ),
+              ],
+            ]),
+          ),
+        ],
+      );
 
   static String _ago(DateTime t, DateTime now) {
     final d = now.difference(t);
@@ -1524,11 +1643,81 @@ class _InboxScreenState extends State<InboxScreen> {
     return '${t.day}.${t.month}.';
   }
 
+  /// Abbinder nur bei wenigen Chats und ohne Suche.
+  bool _showFooter(int count) {
+    if (_requests || widget.embedded || _query.isNotEmpty || count >= 4) return false;
+    return true;
+  }
+
+  Widget _footerTitle(String t) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 26, 16, 6),
+        child: Text(t, style: LoclType.textStrong.copyWith(fontSize: 18, fontWeight: FontWeight.w800)),
+      );
+
+  /// Belal 18.12.: unter wenigen Chats "Schreib mal" (Connections ohne Chat)
+  /// und "Leute, die du kennen könntest" (3 am Tag). Fett, ohne Erklärtexte.
+  Widget _footer(Set<String> chatted) {
+    final store = context.store;
+    final write = [for (final p in _connections) if (!chatted.contains(p.id)) p].take(5).toList();
+    final today = [for (final s in store.peopleToday) if (!store.isFollowing(s.person.id)) s];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (write.isNotEmpty) ...[
+        _footerTitle('Schreib mal'),
+        for (final p in write)
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+            leading: personAvatarOf(p, size: 50),
+            title: Text(p.displayName, style: LoclType.textStrong, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: Text('Schreiben', style: LoclType.textStrong.copyWith(color: LoclColors.pink, fontSize: 15)),
+            onTap: () => _openDm(p),
+          ),
+      ],
+      if (today.isNotEmpty) ...[
+        _footerTitle('Leute, die du kennen könntest'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(children: [for (final s in today) PeopleSuggestionTile(s: s)]),
+        ),
+      ],
+      // Noch niemand zum Anschreiben: ein klarer Block statt leerer Fläche.
+      if (write.isEmpty && today.isEmpty)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(32, 48, 32, 0),
+          child: Column(children: [
+            Container(
+              width: 76,
+              height: 76,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: LoclColors.pink.withValues(alpha: 0.12)),
+              child: Center(child: DaleIcon(DaleIcons.friends, size: 34, color: LoclColors.pink)),
+            ),
+            const SizedBox(height: 16),
+            Text('Finde deine Leute.', textAlign: TextAlign.center,
+                style: LoclType.textStrong.copyWith(fontSize: 20, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 16),
+            LoclButton(
+              label: '🙌 Leute finden',
+              height: 46,
+              onPressed: () async {
+                await LoclRoutes.friends(context);
+                if (mounted) _load();
+              },
+            ),
+          ]),
+        ),
+    ]);
+  }
+
   Widget _body({double bottom = 0}) {
     // Belal 17.12.: Direkt- und Aktivitäts-Chats in einer Liste, angepinnte
     // Direktchats oben, sonst nach der letzten Nachricht.
-    final dms = _items;
-    final meetups = _requests || widget.embedded ? const <LoclMeetup>[] : _myMeetups();
+    final q = _query;
+    final dms = [
+      for (final c in _items)
+        if (q.isEmpty || _matchPerson(c.partner) || plainMessage(c.last.body).toLowerCase().contains(q)) c
+    ];
+    final meetups = _requests || widget.embedded
+        ? const <LoclMeetup>[]
+        : [for (final m in _myMeetups()) if (q.isEmpty || meetupText(context, m).toLowerCase().contains(q)) m];
     DateTime at(Object e) => e is Conversation ? e.last.createdAt : (_meetupLast[(e as LoclMeetup).id]?.createdAt ?? DateTime(2000));
     final entries = <Object>[...dms, ...meetups]..sort((a, b) {
         final pa = a is Conversation && _pinned(a), pb = b is Conversation && _pinned(b);
@@ -1540,19 +1729,25 @@ class _InboxScreenState extends State<InboxScreen> {
           ? SingleChildScrollView(padding: EdgeInsets.only(bottom: bottom), child: const SkeletonList(count: 8))
           : RefreshIndicator(
               onRefresh: _load,
-              child: entries.isEmpty
+              child: entries.isEmpty && (q.isNotEmpty || _requests || widget.embedded)
                   ? ListView(padding: EdgeInsets.only(bottom: bottom), children: [
                       Padding(
                         padding: const EdgeInsets.all(32),
-                        child: EmptyLine(_requests ? 'Keine offenen Anfragen' : 'Noch keine Nachrichten', icon: DaleIcons.chat, center: true),
+                        child: EmptyLine(
+                            q.isNotEmpty ? 'Nichts gefunden' : (_requests ? 'Keine offenen Anfragen' : 'Noch keine Nachrichten'),
+                            icon: DaleIcons.chat, center: true),
                       ),
                     ])
                   : ListView.separated(
-                      padding: EdgeInsets.only(bottom: bottom),
-                      itemCount: entries.length,
-                      separatorBuilder: (_, __) => Divider(
-                          height: 1, color: LoclColors.line, indent: 72),
+                      padding: EdgeInsets.only(bottom: bottom + 24),
+                      // Belal 18.12.: bei wenigen Chats unten Vorschläge,
+                      // damit die Seite nie leer wirkt.
+                      itemCount: entries.length + (_showFooter(entries.length) ? 1 : 0),
+                      separatorBuilder: (_, i) => i >= entries.length - 1
+                          ? const SizedBox.shrink()
+                          : Divider(height: 1, color: LoclColors.line, indent: 76),
                       itemBuilder: (_, i) {
+                        if (i == entries.length) return _footer({for (final c in dms) c.partner.id});
                         final e = entries[i];
                         if (e is LoclMeetup) return _meetupTile(e);
                         final c = e as Conversation;
@@ -1605,9 +1800,13 @@ class _InboxScreenState extends State<InboxScreen> {
                             ],
                           ),
                           child: ListTile(
-                            leading: personAvatarOf(c.partner, size: 46),
+                            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                            leading: personAvatarOf(c.partner, size: 50),
                             title: Row(children: [
-                              Flexible(child: Text(c.partner.name, style: LoclType.textStrong, overflow: TextOverflow.ellipsis)),
+                              Flexible(
+                                  child: Text(c.partner.name,
+                                      style: LoclType.textStrong.copyWith(fontWeight: unread ? FontWeight.w800 : null),
+                                      overflow: TextOverflow.ellipsis)),
                               if (muted) ...[
                                 const SizedBox(width: 4),
                                 Icon(Icons.notifications_off_outlined, size: 15, color: LoclColors.grey),
@@ -1619,33 +1818,17 @@ class _InboxScreenState extends State<InboxScreen> {
                                 style: LoclType.meta.copyWith(
                                     color: unread ? LoclColors.ink : LoclColors.grey,
                                     fontWeight: unread ? FontWeight.w700 : FontWeight.w500)),
-                            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                              if (p.pinned) Icon(Icons.push_pin_rounded, size: 16, color: LoclColors.grey),
-                              if (unread) ...[
-                                const SizedBox(width: 6),
-                                Container(
-                                  constraints: const BoxConstraints(minWidth: 22),
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                                  decoration: BoxDecoration(
-                                      color: muted ? LoclColors.grey : LoclColors.pink,
-                                      borderRadius: BorderRadius.circular(999)),
-                                  child: Text(c.unread > 0 ? '${c.unread}' : '',
-                                      textAlign: TextAlign.center,
-                                      style: LoclType.meta.copyWith(color: LoclColors.pureWhite, fontWeight: FontWeight.w700)),
-                                ),
-                              ],
-                            ]),
+                            trailing: _trailing(_ago(c.last.createdAt, context.store.now),
+                                unread: unread, muted: muted, pinned: p.pinned, count: c.unread),
                             onTap: () async {
                               if (p.unread) {
                                 setState(() => _prefs = {..._prefs, c.partner.id: ChatPref(pinned: p.pinned, mutedUntil: p.mutedUntil, hiddenBefore: p.hiddenBefore)});
                                 unawaited(context.store.api.setChatPref(c.partner.id, unread: false).catchError((_) {}));
                               }
-                              await LoclRoutes.dm(context, c.partner);
                               // Erst nach dem Zurück-Wischen neu laden: vorher
                               // baute die Liste mitten in der Bewegung neu auf
                               // und die Animation verschluckte Bilder.
-                              await Future.delayed(const Duration(milliseconds: 450));
-                              if (mounted) _load();
+                              await _openDm(c.partner);
                             },
                           ),
                         );
@@ -1655,6 +1838,83 @@ class _InboxScreenState extends State<InboxScreen> {
   }
 }
 
+
+/// Blatt "Neuer Chat": Connections durchsuchen und anschreiben.
+class _NewChatSheet extends StatefulWidget {
+  const _NewChatSheet({required this.people});
+  final List<LoclPerson> people;
+  @override
+  State<_NewChatSheet> createState() => _NewChatSheetState();
+}
+
+class _NewChatSheetState extends State<_NewChatSheet> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.trim().toLowerCase();
+    final list = [
+      for (final p in widget.people)
+        if (q.isEmpty || p.displayName.toLowerCase().contains(q) || (p.username?.toLowerCase().contains(q) ?? false)) p
+    ];
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.75,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+          child: Text('Neuer Chat', style: LoclType.pageTitle),
+        ),
+        if (widget.people.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: TextField(
+              onChanged: (v) => setState(() => _q = v),
+              inputFormatters: [LengthLimitingTextInputFormatter(40)],
+              decoration: InputDecoration(
+                hintText: 'Connection suchen',
+                prefixIcon: Icon(Icons.search_rounded, color: LoclColors.grey),
+                filled: true,
+                fillColor: LoclColors.ink.withValues(alpha: 0.06),
+                isDense: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+                focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+        Expanded(
+          child: ListView(padding: const EdgeInsets.only(bottom: 30), children: [
+            if (widget.people.isEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+                child: Text('Schreiben kannst du deinen Connections.', style: LoclType.textStrong.copyWith(fontSize: 16)),
+              ),
+            for (final p in list)
+              ListTile(
+                leading: personAvatarOf(p, size: 44),
+                title: Text(p.displayName, style: LoclType.textStrong, maxLines: 1, overflow: TextOverflow.ellipsis),
+                subtitle: p.handle.isEmpty ? null : Text(p.handle, style: LoclType.meta, maxLines: 1),
+                onTap: () => Navigator.of(context).pop(p),
+              ),
+            ListTile(
+              leading: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: LoclColors.ink.withValues(alpha: 0.06)),
+                child: Icon(Icons.person_add_alt_1_rounded, color: LoclColors.ink),
+              ),
+              title: Text('Leute finden', style: LoclType.textStrong),
+              onTap: () {
+                Navigator.of(context).pop();
+                LoclRoutes.friends(context);
+              },
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
 
 extension on String {
   String ifEmpty(String other) => isEmpty ? other : this;
