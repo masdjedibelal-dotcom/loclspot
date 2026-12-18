@@ -74,7 +74,7 @@ def show(app, version):
         except Exception:
             pass
     print("== Übermittlungen")
-    for s in call("GET", f"/v1/reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=5")["data"]:
+    for s in call("GET", f"/v1/reviewSubmissions?filter[app]={app}&limit=20")["data"]:
         print(f"  {s['id']}: {s['attributes'].get('state')} {s['attributes'].get('submittedDate')}")
     print("== Letzte Builds")
     for b in call("GET", f"/v1/builds?filter[app]={app}&sort=-uploadedDate&limit=5")["data"]:
@@ -181,7 +181,19 @@ def submit(app, version):
     v = find_version(app, version)
     if not v:
         sys.exit("Version fehlt")
-    subs = call("GET", f"/v1/reviewSubmissions?filter[app]={app}&filter[platform]=IOS&filter[state]=READY_FOR_REVIEW&limit=5")["data"]
+    alle = call("GET", f"/v1/reviewSubmissions?filter[app]={app}&limit=20")["data"]
+    for s in alle:
+        print("  Übermittlung", s["id"], s["attributes"].get("state"))
+        # Nach "Ungültige Binärdatei" hängt die alte Übermittlung offen: zurückziehen.
+        if s["attributes"].get("state") in ("UNRESOLVED_ISSUES", "WAITING_FOR_REVIEW"):
+            try:
+                call("PATCH", f"/v1/reviewSubmissions/{s['id']}", {"data": {"type": "reviewSubmissions", "id": s["id"],
+                                                                           "attributes": {"canceled": True}}})
+                print("  -> zurückgezogen")
+                time.sleep(20)
+            except urllib.error.HTTPError:
+                pass
+    subs = [s for s in alle if s["attributes"].get("state") == "READY_FOR_REVIEW"]
     sub = subs[0] if subs else call("POST", "/v1/reviewSubmissions", {"data": {
         "type": "reviewSubmissions", "attributes": {"platform": "IOS"},
         "relationships": {"app": {"data": {"type": "apps", "id": app}}}}})["data"]
@@ -202,7 +214,7 @@ def submit(app, version):
 
 
 def withdraw(app, version):
-    for s in call("GET", f"/v1/reviewSubmissions?filter[app]={app}&filter[platform]=IOS&limit=5")["data"]:
+    for s in call("GET", f"/v1/reviewSubmissions?filter[app]={app}&limit=20")["data"]:
         if s["attributes"]["state"] in ("WAITING_FOR_REVIEW", "IN_REVIEW", "UNRESOLVED_ISSUES", "READY_FOR_REVIEW"):
             call("PATCH", f"/v1/reviewSubmissions/{s['id']}", {"data": {"type": "reviewSubmissions", "id": s["id"],
                                                                        "attributes": {"canceled": True}}})
