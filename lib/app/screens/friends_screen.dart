@@ -154,33 +154,23 @@ class _FriendsScreenState extends State<FriendsScreen> {
           child: _friends == null
               ? const SingleChildScrollView(child: SkeletonList(count: 8))
               : ListView(padding: const EdgeInsets.only(bottom: 40), children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                    child: Text(
-                      _friends!.isEmpty ? 'Noch niemand connected' : 'Deine Connections · ${_friends!.length}',
-                      style: LoclType.meta.copyWith(fontSize: 13),
-                    ),
-                  ),
-                  if (_friends!.isEmpty && q.isEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                      child: Text('Drückt ihr beide auf 🙌 Connecten, seid ihr connected.', style: LoclType.meta.copyWith(fontSize: 13, color: LoclColors.ink)),
-                    ),
-                  for (final p in friends) row(p),
+                  // Belal 18.12.: weniger Text, dafür fette, klare Überschriften.
+                  // Ohne Connections fällt der Abschnitt ganz weg.
+                  if (friends.isNotEmpty) ...[
+                    _SectionTitle('Deine Connections', count: _friends!.length),
+                    for (final p in friends) row(p),
+                  ],
                   // Darunter die Vorschläge (nur ohne Suche).
                   if (q.isEmpty) const _TodayForYou(),
                   if (pending.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
-                      child: Text('Angefragt · ${pending.length}', style: LoclType.meta.copyWith(fontSize: 13)),
-                    ),
+                    _SectionTitle('Angefragt', count: pending.length),
                     for (final p in pending) row(p),
                   ],
                   if (q.length >= 2)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
                       child: Row(children: [
-                        Expanded(child: Text('Neue Leute auf dale', style: LoclType.meta.copyWith(fontSize: 13))),
+                        Expanded(child: Text('Neue Leute auf dale', style: _SectionTitle.style)),
                         if (_searching) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: LoclColors.pink)),
                       ]),
                     ),
@@ -216,30 +206,33 @@ class _TodayForYou extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = context.store;
     final list = store.peopleToday;
-    if (!store.peopleLoaded) return const SizedBox();
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('Leute, die du kennen könntest', style: LoclType.textStrong.copyWith(fontSize: 16)),
-        const SizedBox(height: 2),
-        Text('Noch keine Connections, aber ihr habt was gemeinsam.', style: LoclType.meta.copyWith(fontSize: 13)),
-        const SizedBox(height: 6),
-        if (list.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Text(
-              'Heute haben wir niemanden für dich. Je mehr Interessen und Lieblingsspots du angibst, desto besser passen die Vorschläge.',
-              style: LoclType.meta.copyWith(fontSize: 13),
-            ),
-          )
-        else
-          for (final s in list) PeopleSuggestionTile(s: s),
-        Padding(
-          padding: const EdgeInsets.only(top: 4, bottom: 8),
-          child: Text('Morgen um 9 Uhr kommen 3 neue Vorschläge.', style: LoclType.meta.copyWith(fontSize: 12, color: LoclColors.grey)),
-        ),
-        Divider(color: LoclColors.line, height: 1),
-      ]),
-    );
+    // Belal 18.12.: nur Überschrift + Vorschläge. Gibt es heute keine,
+    // fällt der Block ganz weg (keine Erklärsätze).
+    if (!store.peopleLoaded || list.isEmpty) return const SizedBox();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const _SectionTitle('Leute, die du kennen könntest'),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(children: [for (final s in list) PeopleSuggestionTile(s: s)]),
+      ),
+    ]);
   }
+}
+
+
+/// Fette Abschnitts-Überschrift (Belal 18.12.: weniger Text, dafür klar).
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text, {this.count});
+  final String text;
+  final int? count;
+
+  static TextStyle get style => LoclType.textStrong.copyWith(fontSize: 18, fontWeight: FontWeight.w800);
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
+        child: Text.rich(TextSpan(text: text, style: style, children: [
+          if (count != null) TextSpan(text: '  $count', style: style.copyWith(color: LoclColors.grey, fontWeight: FontWeight.w700)),
+        ])),
+      );
 }
