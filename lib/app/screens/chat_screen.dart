@@ -638,6 +638,7 @@ class _ChatScreenState extends State<ChatScreen> {
     // Aktivitäts-Chat heißt wie die Aktivität, nicht nur nach der Kategorie ("Kaffee").
     final title = widget.partner?.name ?? widget.group?.name ?? (mt == null ? 'Aktivität' : meetupText(context, mt));
     final isGroup = widget.partner == null;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _measureComposer());
     return Scaffold(
       backgroundColor: LoclColors.white,
       appBar: AppBar(
@@ -705,8 +706,11 @@ class _ChatScreenState extends State<ChatScreen> {
         ],
         if (!_loading && _isRequest) _requestBanner(),
         Expanded(
+          child: Stack(children: [
+            Positioned.fill(
+              child:
           // Build 72: Blasen-Platzhalter statt Lade-Kreisel, weich überblenden.
-          child: ChatBackdrop(child: AnimatedSwitcher(
+          ChatBackdrop(child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 220),
             child: _loading
               ? const _ChatSkeleton(key: ValueKey('l'))
@@ -723,7 +727,8 @@ class _ChatScreenState extends State<ChatScreen> {
                     )
                   : ListView.builder(
                       controller: _scroll,
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                      // Platz unter der schwebenden Eingabe (Liquid Glass, Belal 18.12.).
+                      padding: EdgeInsets.fromLTRB(12, 12, 12, 12 + _composerH),
                       itemCount: _messages.length + (_showHint ? 1 : 0),
                       itemBuilder: (_, j) {
                         if (_showHint && j == 0) return _hint();
@@ -927,108 +932,187 @@ class _ChatScreenState extends State<ChatScreen> {
                       },
                     )),
           )),
-        ),
-        // Eingabebereich deckend und klar vom Verlauf getrennt (Belal 14.12.,
-        // wie WhatsApp/iMessage): eigene Fläche mit feiner Linie oben, kein
-        // Muster dahinter.
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: LoclColors.white,
-            border: Border(top: BorderSide(color: LoclColors.line, width: 0.5)),
-          ),
-          child: SafeArea(
-          top: false,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (_replying != null || _editing != null) _composerBar(),
-            // Eingabeleiste wie bei WhatsApp/iMessage: eine durchgehende Pille,
-            // "+" links (Kamera, Mediathek, Spot, Aktivität), Kamera rechts;
-            // Senden erscheint erst mit Text. Emojis kommen über die Tastatur.
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: _text,
-              builder: (context, v, _) {
-                final hasText = v.text.trim().isNotEmpty;
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Expanded(
-                      child: Container(
-                        constraints: const BoxConstraints(minHeight: 46),
-                        decoration: BoxDecoration(
-                          color: LoclColors.cream,
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(color: LoclColors.line),
-                        ),
-                        child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          if (_editing == null)
-                            Builder(
-                              builder: (b) => IconButton(
-                                tooltip: 'Anhängen',
-                                onPressed: _sending ? null : () => _plus(b),
-                                icon: Icon(Icons.add_rounded, color: LoclColors.ink),
-                              ),
-                            )
-                          else
-                            const SizedBox(width: 16),
-                          Expanded(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: TextField(
-                                controller: _text,
-                                focusNode: _focus,
-                                inputFormatters: [LengthLimitingTextInputFormatter(1000)],
-                                minLines: 1,
-                                maxLines: 6,
-                                maxLength: 1000,
-                                keyboardType: TextInputType.multiline,
-                                textInputAction: TextInputAction.newline,
-                                textCapitalization: TextCapitalization.sentences,
-                                style: LoclType.text.copyWith(fontSize: 16, height: 1.3),
-                                decoration: InputDecoration.collapsed(
-                                  hintText: 'Nachricht',
-                                  hintStyle: LoclType.text.copyWith(fontSize: 16, color: LoclColors.grey),
-                                ),
-                                // Zähler erst ab 800 Zeichen, damit die Leiste ruhig bleibt.
-                                buildCounter: (context, {required currentLength, required isFocused, maxLength}) => currentLength < 800
-                                    ? null
-                                    : Text('$currentLength/$maxLength', style: LoclType.meta.copyWith(fontSize: 11)),
-                              ),
-                            ),
-                          ),
-                          if (!hasText && _editing == null)
-                            IconButton(
-                              tooltip: 'Foto aufnehmen',
-                              onPressed: _sending ? null : () => _sendPhoto(ImageSource.camera),
-                              icon: DaleIcon(DaleIcons.camera, color: LoclColors.grey),
-                            )
-                          else
-                            const SizedBox(width: 14),
-                        ]),
-                      ),
-                    ),
-                    AnimatedSize(
-                      duration: const Duration(milliseconds: 160),
-                      child: hasText
-                          ? Padding(
-                              padding: const EdgeInsets.only(left: 8),
-                              child: RoundIconButton(
-                                icon: _editing != null ? Icons.check_rounded : Icons.arrow_upward_rounded,
-                                label: _editing != null ? 'Speichern' : 'Senden',
-                                background: LoclColors.pink,
-                                foreground: LoclColors.pureWhite,
-                                onPressed: _sending ? null : _send,
-                              ),
-                            )
-                          : const SizedBox(),
-                    ),
-                  ]),
-                );
-              },
             ),
+            Positioned(left: 0, right: 0, bottom: 0, child: _composer()),
           ]),
-        ),
         ),
       ]),
     );
+  }
+
+  /// Eingabe wie WhatsApp und iMessage seit iOS 26 (Belal 18.12.): schwebt
+  /// als Glas über dem Verlauf, die Nachrichten laufen darunter durch. "+"
+  /// als eigener Glas-Kreis links (Kamera, Mediathek, Spot, Aktivität), Kamera
+  /// rechts im Feld; Senden erscheint erst mit Text.
+  Widget _composer() => SafeArea(
+        top: false,
+        child: Column(
+            key: _composerKey,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_replying != null || _editing != null) _composerBar(),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _text,
+                builder: (context, v, _) {
+                  final hasText = v.text.trim().isNotEmpty;
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+                    child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          if (_editing == null) ...[
+                            Builder(
+                              builder: (b) => _glassCircle(
+                                child: RoundIconButton(
+                                  icon: Icons.add_rounded,
+                                  label: 'Anhängen',
+                                  size: 46,
+                                  background: Colors.transparent,
+                                  onPressed: _sending ? null : () => _plus(b),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ],
+                          Expanded(
+                            child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(24),
+                                  boxShadow: _glassShadow),
+                              child: LiquidGlass(
+                                borderRadius: BorderRadius.circular(24),
+                                milk: 0.7,
+                                child: ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(minHeight: 46),
+                                  child: Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
+                                      children: [
+                                        const SizedBox(width: 16),
+                                        Expanded(
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                                vertical: 12),
+                                            child: TextField(
+                                              controller: _text,
+                                              focusNode: _focus,
+                                              inputFormatters: [
+                                                LengthLimitingTextInputFormatter(
+                                                    1000)
+                                              ],
+                                              minLines: 1,
+                                              maxLines: 6,
+                                              maxLength: 1000,
+                                              keyboardType:
+                                                  TextInputType.multiline,
+                                              textInputAction:
+                                                  TextInputAction.newline,
+                                              textCapitalization:
+                                                  TextCapitalization.sentences,
+                                              style: LoclType.text.copyWith(
+                                                  fontSize: 16, height: 1.3),
+                                              decoration:
+                                                  InputDecoration.collapsed(
+                                                hintText: 'Nachricht',
+                                                hintStyle: LoclType.text
+                                                    .copyWith(
+                                                        fontSize: 16,
+                                                        color: LoclColors.grey),
+                                              ),
+                                              // Zähler erst ab 800 Zeichen, damit die Leiste ruhig bleibt.
+                                              buildCounter: (context,
+                                                      {required currentLength,
+                                                      required isFocused,
+                                                      maxLength}) =>
+                                                  currentLength < 800
+                                                      ? null
+                                                      : Text(
+                                                          '$currentLength/$maxLength',
+                                                          style: LoclType.meta
+                                                              .copyWith(
+                                                                  fontSize:
+                                                                      11)),
+                                            ),
+                                          ),
+                                        ),
+                                        if (!hasText && _editing == null)
+                                          IconButton(
+                                            tooltip: 'Foto aufnehmen',
+                                            onPressed: _sending
+                                                ? null
+                                                : () => _sendPhoto(
+                                                    ImageSource.camera),
+                                            icon: DaleIcon(DaleIcons.camera,
+                                                color: LoclColors.grey),
+                                          )
+                                        else
+                                          const SizedBox(width: 14),
+                                      ]),
+                                ),
+                              ),
+                            ),
+                          ),
+                          AnimatedSize(
+                            duration: const Duration(milliseconds: 160),
+                            child: hasText
+                                ? Padding(
+                                    padding: const EdgeInsets.only(left: 8),
+                                    child: RoundIconButton(
+                                      icon: _editing != null
+                                          ? Icons.check_rounded
+                                          : Icons.arrow_upward_rounded,
+                                      label: _editing != null
+                                          ? 'Speichern'
+                                          : 'Senden',
+                                      size: 46,
+                                      background: LoclColors.pink,
+                                      foreground: LoclColors.pureWhite,
+                                      onPressed: _sending ? null : _send,
+                                    ),
+                                  )
+                                : const SizedBox(),
+                          ),
+                        ]),
+                  );
+                },
+              ),
+            ]),
+      );
+
+  static List<BoxShadow> get _glassShadow => [
+        BoxShadow(
+            color: const Color(0xFF111111)
+                .withValues(alpha: LoclColors.dark ? 0.35 : 0.10),
+            blurRadius: 18,
+            offset: const Offset(0, 6))
+      ];
+
+  Widget _glassCircle({required Widget child}) => DecoratedBox(
+        decoration:
+            BoxDecoration(shape: BoxShape.circle, boxShadow: _glassShadow),
+        child: LiquidGlass(
+            borderRadius: BorderRadius.circular(999), milk: 0.7, child: child),
+      );
+
+  /// Höhe der schwebenden Eingabe, damit die letzte Nachricht frei bleibt.
+  final _composerKey = GlobalKey();
+  double _composerH = 70;
+  void _measureComposer() {
+    final h = (_composerKey.currentContext?.findRenderObject() as RenderBox?)
+        ?.size
+        .height;
+    if (h != null && mounted && (h - _composerH).abs() > 0.5) {
+      final atEnd = _scroll.hasClients &&
+          _scroll.position.pixels >= _scroll.position.maxScrollExtent - 4;
+      setState(() => _composerH = h);
+      if (atEnd) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (_scroll.hasClients)
+            _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        });
+      }
+    }
   }
 
   /// Einmaliger Hinweis, dass langes Drücken Reaktionen und Aktionen öffnet.
