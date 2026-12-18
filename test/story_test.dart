@@ -31,8 +31,8 @@ void main() {
     await settle(tester);
     for (var i = 0; i < 4; i++) {
       expect(tester.takeException(), isNull);
-      expect(find.text('Weiter'), findsOneWidget, reason: 'Seite $i');
-      await tester.tap(find.text('Weiter'));
+      expect(find.text('Tippen für weiter'), findsOneWidget, reason: 'Seite $i');
+      await tester.tap(find.text('Tippen für weiter'));
       await settle(tester);
     }
     expect(find.bySemanticsLabel('Online finden. Offline erleben.'), findsOneWidget);
@@ -49,10 +49,25 @@ void main() {
     await settle(tester);
     for (var i = 0; i < 4; i++) {
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Weiter'));
+      await tester.tap(find.text('Tippen für weiter'));
       await settle(tester);
     }
     expect(done, isTrue);
+  });
+
+  testWidgets('Story: Tippen rechts weiter, links zurück', (tester) async {
+    await phone(tester);
+    var done = false;
+    await tester.pumpWidget(MaterialApp(home: StoryScreen(onDone: () => done = true)));
+    await settle(tester);
+    expect(find.text('SEHEN'), findsOneWidget);
+    await tester.tapAt(const Offset(330, 420));
+    await settle(tester);
+    expect(find.text('MITMACHEN'), findsOneWidget);
+    await tester.tapAt(const Offset(30, 420));
+    await settle(tester);
+    expect(find.text('SEHEN'), findsOneWidget);
+    expect(done, isFalse);
   });
 
   testWidgets('Story: Überspringen führt zum Login, beim nächsten Start keine Story', (tester) async {

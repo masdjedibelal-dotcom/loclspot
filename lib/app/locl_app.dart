@@ -198,7 +198,7 @@ class _GateState extends State<_Gate> {
               : switch (_step) {
         _Step.loading => Scaffold(key: ValueKey('l'), backgroundColor: LoclColors.cream),
         _Step.story => StoryScreen(key: const ValueKey('story'), onDone: _finishStory),
-        _Step.login => LoginScreen(key: const ValueKey('login'), onDone: () => setState(() => _step = _Step.interests)),
+        _Step.login => LoginScreen(key: const ValueKey('login'), showProgress: true, onDone: () => setState(() => _step = _Step.interests)),
         // K17: keine Erlaubnis-Seite mehr. Standort fragt iOS jetzt beim ersten
         // Laden der Vorschläge, Mitteilungen nach dem ersten "Bin dabei".
         _Step.interests => InterestsScreen(
