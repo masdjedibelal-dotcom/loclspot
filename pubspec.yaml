@@ -96,6 +96,7 @@ flutter:
     - assets/brand/
     - assets/system_collabs/
     - assets/story/
+    - assets/groups/
 
   # locl-Designsystem (SIL Open Font License, Lizenzen in assets/fonts/OFL-*.txt)
   fonts:

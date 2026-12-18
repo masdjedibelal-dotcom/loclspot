@@ -9,6 +9,7 @@ import '../../design/locl_design.dart';
 import '../data/locl_store.dart';
 import '../data/models.dart';
 import 'common.dart' show StoreContext;
+import 'home_parts.dart' show GroupPhoto;
 
 /// Einführungs-Tour (Belal 14.12.): genau einmal nach dem ersten Login,
 /// 4 Schritte, alle auf dem Home-Bildschirm, nacheinander in einer Ebene.
@@ -559,24 +560,10 @@ Widget? _discoverPreview(LoclStore store) {
 Widget? _communityPreview(LoclStore store) {
   final g = store.publicGroups.firstOrNull;
   if (g == null) return null;
-  final faces = <LoclPerson>[];
-  for (final m in store.moments) {
-    if (m.author.avatarUrl != null && !faces.any((p) => p.id == m.author.id)) faces.add(m.author);
-    if (faces.length == 3) break;
-  }
   return _box(
     padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
     child: Row(children: [
-      if (g.coverUrl != null)
-        _photo(g.coverUrl!, width: 44, height: 44, radius: 12)
-      else if (faces.isNotEmpty)
-        SizedBox(
-          width: 34.0 + (faces.length - 1) * 22,
-          height: 34,
-          child: Stack(children: [
-            for (var k = 0; k < faces.length; k++) Positioned(left: k * 22.0, child: _face(faces[k], 34)),
-          ]),
-        ),
+      ClipRRect(borderRadius: BorderRadius.circular(12), child: GroupPhoto(g, width: 44, height: 44)),
       const SizedBox(width: 12),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
