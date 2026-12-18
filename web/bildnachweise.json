@@ -45,7 +45,7 @@
  },
  {
   "file": "Pinakothek_der_Moderne_Muenchen_Rotunde-1.jpg",
-  "use": "App: Titelbild von Gruppen und Listen"
+  "use": "App: Titelbild von Gruppen und Listen, Standardbild für Gruppen"
  },
  {
   "file": "Munich_Marienplatz_Baustelle_in_July_2024_02.jpg",
@@ -102,5 +102,53 @@
  {
   "file": "Haus_der_Kunst_-_Munich_-_2013.jpg",
   "use": "App: Titelbild von Gruppen und Listen"
+ },
+ {
+  "file": "Beach61_Park_am_Gleisdreieck_(Westpark)_01.jpg",
+  "use": "App: Titelbild von Gruppen"
+ },
+ {
+  "file": "Padel_court,_Regent's_Park_-_geograph.org.uk_-_7406779.jpg",
+  "use": "App: Titelbild von Gruppen"
+ },
+ {
+  "file": "Gärtnerplatz_Munich.jpg",
+  "use": "App: Titelbild von Gruppen"
+ },
+ {
+  "file": "München_-_Cafe_Luitpold.jpg",
+  "use": "App: Titelbild von Gruppen"
+ },
+ {
+  "file": "Schanigarten_Ecke_Residenzstraße.jpg",
+  "use": "App: Titelbild von Gruppen"
+ },
+ {
+  "file": "Langwieder_See_Badezugang.JPG",
+  "use": "App: Titelbild von Gruppen"
+ },
+ {
+  "file": "GER_—_BY_–_Regierungsbezirk_Oberbayern_–_Landkreis_Miesbach_—_Gmund_am_Tegernsee_—_Gmund_am_Tegernsee_–_Seeglas_1_(Strandbad_Seeglas)_2020.jpeg",
+  "use": "App: Titelbild von Gruppen"
+ },
+ {
+  "file": "Bolzplatz_Michaelianger_Muenchen-1.jpg",
+  "use": "App: Standardbild für Gruppen"
+ },
+ {
+  "file": "Flaucher_Isar_Sommer_Muenchen-5.jpg",
+  "use": "App: Standardbild für Gruppen"
+ },
+ {
+  "file": "Gärtnerplatz_bei_Nacht_-_01.JPG",
+  "use": "App: Standardbild für Gruppen"
+ },
+ {
+  "file": "Viktualienmarkt_2017-03-30_1759.jpg",
+  "use": "App: Standardbild für Gruppen"
+ },
+ {
+  "file": "Gärtnerplatz_vom_Theater.jpg",
+  "use": "App: Standardbild für Gruppen"
  }
 ]

@@ -9,7 +9,6 @@ import '../widgets/auth_gate.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/home_parts.dart';
-import '../widgets/spot_map.dart';
 import '../widgets/text_prompt.dart';
 import 'shell_screen.dart';
 
@@ -254,7 +253,7 @@ List<LoclMeetup> _open(BuildContext context, LoclGroup g) {
     ..sort((a, b) => (a.startsAt ?? DateTime(9999)).compareTo(b.startsAt ?? DateTime(9999)));
 }
 
-/// Kachel der Gruppe: Titelbild, sonst Farbe + Symbol des Themas.
+/// Kachel der Gruppe: Titelbild, sonst Standardfoto des Themas.
 class _GroupTile extends StatelessWidget {
   const _GroupTile({required this.group, required this.theme, this.size = 48, this.radius = 14});
   final LoclGroup group;
@@ -264,18 +263,9 @@ class _GroupTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (bg, fg) = placeColors(theme);
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
-      child: Container(
-        width: size,
-        height: size,
-        color: bg,
-        child: Stack(fit: StackFit.expand, children: [
-          Icon(theme == 'other' ? DaleIcons.groups : categoryIcon(theme), color: fg, size: 24),
-          if (group.coverUrl != null) NetImage(group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
-        ]),
-      ),
+      child: SizedBox(width: size, height: size, child: GroupPhoto(group, width: size, height: size)),
     );
   }
 }
@@ -298,11 +288,9 @@ class GroupCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final open = _open(context, group).length;
-    final (bg, fg) = placeColors(theme);
-    final img = group.coverUrl;
     final mine = join == null;
-    // Ohne Titelbild: Farbfläche des Themas, Schrift in der Themenfarbe.
-    final ink = img != null ? LoclColors.pureWhite : fg;
+    // Immer ein Foto (eigenes oder Standard des Themas), Schrift weiß.
+    const ink = LoclColors.pureWhite;
     final line = sub ?? (open > 0 ? '$open offen' : groupSizeText(group.memberCount));
     return Semantics(
       button: true,
@@ -314,15 +302,9 @@ class GroupCover extends StatelessWidget {
           child: SizedBox(
             height: height,
             child: Stack(fit: StackFit.expand, children: [
-              Container(
-                color: bg,
-                alignment: const Alignment(0, -0.3),
-                child: Icon(theme == 'other' ? DaleIcons.groups : categoryIcon(theme), color: fg, size: 40),
-              ),
-              if (img != null) NetImage(img, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox()),
+              GroupPhoto(group),
               // Verlauf unten wie bei den Listen, damit der Name lesbar ist.
-              if (img != null)
-                const DecoratedBox(
+              const DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, stops: [0.35, 1], colors: [Color(0x00000000), Color(0xD9000000)]),
                   ),
