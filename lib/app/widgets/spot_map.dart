@@ -1805,7 +1805,9 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
     if (widget.compact) {
       // Home: alle Orte aus dem Blatt, Auswahl immer dabei. Punkte dürfen
       // sich berühren, die Auswahl liegt per zIndex obenauf.
-      final hl = widget._hl;
+      // Belal 18.12.: Bei "In diesem Bereich suchen" (area) zählt nur der neue
+      // Ausschnitt. Die alte Auswahl kam sonst weit weg wieder mit ins Blatt.
+      final hl = area ? null : widget._hl;
       out.addAll([
         ...ordered.where((x) => x.id == hl),
         ...ordered.where((x) => x.id != hl),
