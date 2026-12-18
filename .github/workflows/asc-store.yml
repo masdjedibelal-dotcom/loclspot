@@ -1,0 +1,75 @@
+name: App Store Connect (Version, Einreichen)
+
+# Pflegt die App-Store-Version per API statt per Browser:
+# status | vorbereiten (Version anlegen, "Was ist neu", Build, Bilder) | einreichen | zurueckziehen
+on:
+  workflow_dispatch:
+    inputs:
+      aktion:
+        type: choice
+        options: [status, vorbereiten, einreichen, zurueckziehen]
+        default: status
+      version:
+        type: string
+        default: "1.0.1"
+      build:
+        description: "Build-Nummer (nur vorbereiten)"
+        type: string
+        default: ""
+      text:
+        description: "Datei mit 'Was ist neu' (nur vorbereiten)"
+        type: string
+        default: ""
+      bilder:
+        description: "Bilder-Ordner, z. B. store/screens (nur vorbereiten)"
+        type: string
+        default: ""
+      notiz_alt:
+        type: string
+        default: ""
+      notiz_neu:
+        type: string
+        default: ""
+
+concurrency:
+  group: asc-store
+  cancel-in-progress: false
+
+jobs:
+  asc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Schlüssel
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          python3 - <<'PY'
+          import base64, os, re, textwrap
+          raw = os.environ["ASC_KEY_P8"].strip().replace("\\n", "\n")
+          if "BEGIN" not in raw:
+              try:
+                  dec = base64.b64decode(re.sub(r"\s+", "", raw), validate=True).decode()
+                  if "BEGIN" in dec:
+                      raw = dec
+              except Exception:
+                  pass
+          body = re.sub(r"-----[A-Z ]+-----", "", raw)
+          body = re.sub(r"[^A-Za-z0-9+/=]", "", body)
+          pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(textwrap.wrap(body, 64)) + "\n-----END PRIVATE KEY-----\n"
+          open(os.path.join(os.environ["RUNNER_TEMP"], "asc", "AuthKey.p8"), "w").write(pem)
+          PY
+          pip install --quiet pyjwt cryptography
+      - name: App Store Connect
+        run: |
+          python3 tool/asc/asc.py "${{ inputs.aktion }}" --version "${{ inputs.version }}" \
+            --build "${{ inputs.build }}" --text "${{ inputs.text }}" --bilder "${{ inputs.bilder }}" \
+            --notiz-alt "${{ inputs.notiz_alt }}" --notiz-neu "${{ inputs.notiz_neu }}"
+      - name: Aufräumen
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
