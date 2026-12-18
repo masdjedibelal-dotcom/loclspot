@@ -752,7 +752,10 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
   }
 
   static const _pr = 3.0; // Pixel pro logischem Punkt
-  static const _w = 200.0, _tileW = 52.0, _tileH = 66.0, _stem = 7.0, _pillH = 34.0;
+  // Belal 18.12.: die ausgewählte Pille war links und rechts abgeschnitten.
+  // Bei langem Titel war sie samt pinkem Rand und Schatten breiter als das
+  // Bild (200). Jetzt ist das Bild 240 breit, der Text bleibt bei 150.
+  static const _w = 240.0, _textMax = 150.0, _tileW = 52.0, _tileH = 66.0, _stem = 7.0, _pillH = 34.0;
   static const _h = 10 + _tileH + 12 + _stem;
 
   /// Belal 14.12.: groß (Bild-Kachel) nur, wenn es dort aktuelle Momente gibt.
@@ -875,7 +878,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
           textDirection: TextDirection.ltr,
           maxLines: 1,
           ellipsis: '…',
-        )..layout(maxWidth: _w - 24);
+        )..layout(maxWidth: 176);
         final lw = tp.width + 16;
         final lr = RRect.fromRectAndRadius(Rect.fromLTWH(_w / 2 - lw / 2, tile.bottom - 10, lw, 22), const Radius.circular(11));
         canvas.drawRRect(
@@ -895,7 +898,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
         textDirection: TextDirection.ltr,
         maxLines: 1,
         ellipsis: '…',
-      )..layout(maxWidth: _w - 50);
+      )..layout(maxWidth: _textMax);
       final sp = d.sub == null
           ? null
           : (TextPainter(
@@ -904,7 +907,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
               textDirection: TextDirection.ltr,
               maxLines: 1,
               ellipsis: '…',
-            )..layout(maxWidth: _w - 50));
+            )..layout(maxWidth: _textMax));
       final rad = sp == null ? 12.0 : 15.0;
       final pw = 5 + rad * 2 + 6 + math.max(tp.width, sp?.width ?? 0) + 12;
       final pill = RRect.fromRectAndRadius(Rect.fromLTWH(_w / 2 - pw / 2, _h - _stem - ph, pw, ph), Radius.circular(ph / 2));
@@ -964,7 +967,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
       textDirection: TextDirection.ltr,
       maxLines: 1,
       ellipsis: '…',
-    )..layout(maxWidth: _w - 50);
+    )..layout(maxWidth: _textMax);
     return 5 + 24 + 6 + tp.width + 11;
   }
 
@@ -1630,7 +1633,7 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
     double w, h;
     if (_isPhoto(d)) {
       final t = _pinText(s, d);
-      w = math.max(_tileW, t == null ? 0 : math.min(_pillW(t) - 30, _w - 8));
+      w = math.max(_tileW, t == null ? 0 : math.min(_pillW(t) - 30, 192));
       h = _h - 2;
     } else if (_isPill(d)) {
       w = math.max(_pillW(_pinText(s, d)!), d.sub == null ? 0.0 : _pillW(d.sub!, size: 10.5));
@@ -1802,7 +1805,9 @@ class _SpotMapState extends State<SpotMap> with SingleTickerProviderStateMixin {
     if (widget.compact) {
       // Home: alle Orte aus dem Blatt, Auswahl immer dabei. Punkte dürfen
       // sich berühren, die Auswahl liegt per zIndex obenauf.
-      final hl = widget._hl;
+      // Belal 18.12.: Bei "In diesem Bereich suchen" (area) zählt nur der neue
+      // Ausschnitt. Die alte Auswahl kam sonst weit weg wieder mit ins Blatt.
+      final hl = area ? null : widget._hl;
       out.addAll([
         ...ordered.where((x) => x.id == hl),
         ...ordered.where((x) => x.id != hl),
