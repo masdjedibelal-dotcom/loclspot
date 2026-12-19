@@ -99,4 +99,5 @@ class LoclRoutes {
   static Future<void> inbox(BuildContext c) => _push(c, const InboxScreen());
   static Future<void> bell(BuildContext c, {bool notifications = false}) => _push(c, BellScreen(notifications: notifications));
   static Future<void> dm(BuildContext c, LoclPerson p) => _push(c, ChatScreen.dm(partner: p));
+  static Future<void> groupChat(BuildContext c, LoclGroup g) => _push(c, ChatScreen.group(group: g));
 }
