@@ -1,0 +1,2 @@
+Neuer Look: dale sieht jetzt aus wie iOS 26 mit Liquid Glass. Tab-Leiste, Knöpfe und Chat schweben leicht über der Karte.
+Kleine Verbesserungen und Fehlerbehebungen.

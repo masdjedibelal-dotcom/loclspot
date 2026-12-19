@@ -3,7 +3,7 @@ import '../dale_icons.dart';
 import '../locl_colors.dart';
 import '../locl_type.dart';
 
-enum LoclButtonVariant { primary, dark, soft, success }
+enum LoclButtonVariant { primary, dark, soft, success, light, glass }
 
 /// Runder Pillen-Button. [primary] = Pink, [dark] = Tinte,
 /// [soft] = Flieder, [success] = Mint (z. B. „Du bist dabei“).
@@ -34,6 +34,9 @@ class LoclButton extends StatelessWidget {
         LoclButtonVariant.dark => (LoclColors.ink, LoclColors.white),
         LoclButtonVariant.soft => (LoclColors.lilac, LoclColors.ink),
         LoclButtonVariant.success => (LoclColors.mint, LoclColors.ink),
+        // Auf Fotos (Story-Login): weiß mit Schwarz, bzw. Glas mit Weiß.
+        LoclButtonVariant.light => (LoclColors.pureWhite, const Color(0xFF111111)),
+        LoclButtonVariant.glass => (const Color(0x2EFFFFFF), LoclColors.pureWhite),
       };
 
   @override

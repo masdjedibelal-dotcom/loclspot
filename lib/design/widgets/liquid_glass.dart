@@ -14,7 +14,13 @@ class LiquidGlass extends StatelessWidget {
     this.padding = EdgeInsets.zero,
     this.blur = 26,
     this.milk = 0.55,
+    this.lite = false,
   });
+
+  /// Glas ohne Unschärfe (nur Milch, Glanz und Lichtkante). Für viele kleine
+  /// Elemente über der Karte (Chips) oder große Flächen (Home-Blatt), damit
+  /// die Karte flüssig bleibt (Belal 18.12.).
+  final bool lite;
   final Widget child;
   final BorderRadius borderRadius;
   final EdgeInsetsGeometry padding;
@@ -58,6 +64,7 @@ class LiquidGlass extends StatelessWidget {
             child: child,
           ),
         );
+    if (lite) return ClipRRect(borderRadius: borderRadius, child: glass);
     // Ruckeln beim Seitenwechsel (Belal 14.12.): Die Unschärfe muss in jedem
     // Bild neu gerechnet werden. Während die Seite darunter liegt und eine
     // andere hinein-/hinausfährt, reicht ein etwas milchigeres Glas.

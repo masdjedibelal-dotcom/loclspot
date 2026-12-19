@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../data/interests.dart';
-import '../widgets/spot_map.dart';
 import '../widgets/home_parts.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../design/locl_design.dart';
@@ -383,14 +382,8 @@ class _GroupScreenState extends State<GroupScreen> {
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: _coverH),
       child: Stack(children: [
-        // Ohne Titelbild: Farbe und Symbol des Themas (wie Pins und Karten).
-        Positioned.fill(child: Container(
-          color: placeColors(groupTheme(_group)).$1,
-          alignment: const Alignment(0.7, -0.3),
-          child: Icon(groupTheme(_group) == 'other' ? DaleIcons.groups : categoryIcon(groupTheme(_group)),
-              size: 120, color: placeColors(groupTheme(_group)).$2.withValues(alpha: 0.35)),
-        )),
-        if (_group.coverUrl != null) Positioned.fill(child: NetImage(_group.coverUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const SizedBox())),
+        // Ohne eigenes Titelbild: Standardfoto des Themas.
+        Positioned.fill(child: GroupPhoto(_group)),
         Positioned.fill(child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(

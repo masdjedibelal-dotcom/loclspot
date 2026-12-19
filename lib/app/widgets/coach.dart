@@ -9,6 +9,7 @@ import '../../design/locl_design.dart';
 import '../data/locl_store.dart';
 import '../data/models.dart';
 import 'common.dart' show StoreContext;
+import 'home_parts.dart' show GroupPhoto;
 
 /// Einführungs-Tour (Belal 14.12.): genau einmal nach dem ersten Login,
 /// 4 Schritte, alle auf dem Home-Bildschirm, nacheinander in einer Ebene.
@@ -84,7 +85,7 @@ class Tour {
   // Aktionen (Lust-Feld oben, Karte mit "Wer kommt mit?" unten), dann den
   // Kamera-Knopf, Picks und Community.
   static const _today = TourStep('today', 'Heute in deiner Nähe', 'Jeder Pin auf der Karte hat hier seine Karte. Zieh das Blatt hoch für alle und tipp „Wer kommt mit?“.', preview: 'none');
-  static const _camera = TourStep('tabs', 'Zeig, was los ist', 'Ein Foto von da, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.', preview: 'post', slot: 2, slots: 5);
+  static const _camera = TourStep('tabs', 'Zeig, was los ist', 'Ein Foto von da, wo du gerade bist. Geht nur vor Ort und bleibt 24 Stunden.', preview: 'post', slot: 4, slots: 4);
 
   /// Volle App.
   static const steps = [_today, _camera, _discover, _community];
@@ -95,19 +96,17 @@ class Tour {
   /// Kleine iPhones oder große Schrift: ohne den Blatt-Schritt.
   static const quietStepsSmall = [_camera, _discover, _quietCommunity];
 
-  static const _discover = TourStep('tabs', 'Picks', 'Empfehlungen mit den besten Spots in ganz München, dazu Tag planen und die Suche nach Spots, Gruppen und Leuten.', preview: 'discover', slot: 1, slots: 5);
-  static const _community = TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine, und dann trefft ihr euch draußen.', preview: 'community', slot: 3, slots: 5);
-  static const _quietCommunity = TourStep('tabs', 'Community', 'Gruppen von dale zu dem, was du magst. Starte dort eine Aktivität, und andere machen mit.', preview: 'community', slot: 3, slots: 5);
+  static const _discover = TourStep('tabs', 'Picks', 'Empfehlungen mit den besten Spots in ganz München, dazu Tag planen und die Suche nach Spots, Gruppen und Leuten.', preview: 'discover', slot: 1, slots: 4);
+  static const _community = TourStep('tabs', 'Community', 'Gruppen mit Leuten, die das Gleiche mögen. Dort machst du bei Aktivitäten mit oder startest selbst eine, und dann trefft ihr euch draußen.', preview: 'community', slot: 2, slots: 4);
+  static const _quietCommunity = TourStep('tabs', 'Community', 'Gruppen von dale zu dem, was du magst. Starte dort eine Aktivität, und andere machen mit.', preview: 'community', slot: 2, slots: 4);
 
   static Rect? _rectOf(TourStep s) {
     final box = _targets[s.target]?.currentContext?.findRenderObject() as RenderBox?;
     if (box == null || !box.attached || !box.hasSize) return null;
     var r = box.localToGlobal(Offset.zero) & box.size;
     if (s.slot != null) {
-      // Die Tab-Leiste hat innen 6 pt Rand links und rechts (LoclTabBar).
-      const inset = 6.0;
-      final w = (r.width - 2 * inset) / s.slots;
-      r = Rect.fromLTWH(r.left + inset + w * s.slot!, r.top, w, r.height);
+      // Tabs in der Kapsel, slot == slots ist der Kamera-Kreis rechts daneben.
+      r = LoclTabBar.slotRect(r, s.slot!, s.slots);
     }
     return r;
   }
@@ -561,24 +560,10 @@ Widget? _discoverPreview(LoclStore store) {
 Widget? _communityPreview(LoclStore store) {
   final g = store.publicGroups.firstOrNull;
   if (g == null) return null;
-  final faces = <LoclPerson>[];
-  for (final m in store.moments) {
-    if (m.author.avatarUrl != null && !faces.any((p) => p.id == m.author.id)) faces.add(m.author);
-    if (faces.length == 3) break;
-  }
   return _box(
     padding: const EdgeInsets.fromLTRB(10, 10, 12, 10),
     child: Row(children: [
-      if (g.coverUrl != null)
-        _photo(g.coverUrl!, width: 44, height: 44, radius: 12)
-      else if (faces.isNotEmpty)
-        SizedBox(
-          width: 34.0 + (faces.length - 1) * 22,
-          height: 34,
-          child: Stack(children: [
-            for (var k = 0; k < faces.length; k++) Positioned(left: k * 22.0, child: _face(faces[k], 34)),
-          ]),
-        ),
+      ClipRRect(borderRadius: BorderRadius.circular(12), child: GroupPhoto(g, width: 44, height: 44)),
       const SizedBox(width: 12),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

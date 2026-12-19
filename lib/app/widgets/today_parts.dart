@@ -78,13 +78,21 @@ class LustBar extends StatelessWidget {
           onTap: filter ? () => onMood!(on ? null : label) : () => LoclRoutes.trip(context, prompt: prompt),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
-            constraints: const BoxConstraints(minHeight: 36),
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(999), boxShadow: _shadow.map((b) => b.scale(0.5)).toList()),
+            // Liquid Glass (Belal 18.12.): Chips über der Karte als Glas
+            // (ohne Unschärfe, damit die Karte flüssig bleibt). Gewählt: Tinte.
+            child: LiquidGlass(
+            lite: true,
+            milk: 0.78,
+            borderRadius: BorderRadius.circular(999),
+            child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            constraints: const BoxConstraints(minHeight: 38),
             alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
             decoration: BoxDecoration(
-              color: strong ? LoclColors.pink : (on ? LoclColors.ink : LoclColors.card),
+              color: strong ? LoclColors.pink : (on ? LoclColors.ink : Colors.transparent),
               borderRadius: BorderRadius.circular(999),
-              boxShadow: _shadow.map((b) => b.scale(0.5)).toList(),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Text(label, style: LoclType.meta.copyWith(fontSize: 14, fontWeight: FontWeight.w700, color: strong ? Colors.white : (on ? LoclColors.cream : LoclColors.ink))),
@@ -93,6 +101,8 @@ class LustBar extends StatelessWidget {
                 Icon(Icons.close_rounded, size: 15, color: LoclColors.cream),
               ],
             ]),
+          ),
+          ),
           ),
         ),
       ),

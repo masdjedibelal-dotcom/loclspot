@@ -118,7 +118,19 @@ struct DaleWidgetView: View {
       }
     }
     .widgetURL(URL(string: "dale://home"))
-    .containerBackground(for: .widget) { Color(.systemBackground) }
+    .daleWidgetBackground()
+  }
+}
+
+extension View {
+  /// Ab iOS 17 verlangt WidgetKit einen Container-Hintergrund, davor reicht
+  /// ein normaler Hintergrund mit Innenabstand.
+  @ViewBuilder func daleWidgetBackground() -> some View {
+    if #available(iOSApplicationExtension 17.0, *) {
+      containerBackground(for: .widget) { Color(.systemBackground) }
+    } else {
+      padding().background(Color(.systemBackground))
+    }
   }
 }
 

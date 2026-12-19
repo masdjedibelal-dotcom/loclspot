@@ -334,3 +334,15 @@
 }
 @media (max-width: 420px) { .f2 { right: -40px; } .f1 { left: -40px; } .float small { display: none; } }
 @media (prefers-reduced-motion: reduce) { .blob, .float, .hero-phone .device, .mapdot::after { animation: none; } }
+
+/* 17.12. abends (Belal): größere, kräftigere Texte */
+.hero3 .lead { font-size: clamp(19px, 1.8vw, 22px); font-weight: 600; color: #1f1f1f; line-height: 1.5; }
+.social { font-size: 16px; color: #222; font-weight: 700; }
+.steps2 p, .pane p, .faq details p { font-weight: 500; color: #222; }
+.steps2 p { font-size: 20px; }
+.tile p { font-size: 17px; font-weight: 500; color: #222; }
+.t1 p { color: #e6e6e6; }
+.sec-head p, .cta2 p { font-weight: 600; font-size: 19px; }
+.float { font-size: 15px; }
+@media (max-width: 900px) { .hero3 .lead { font-size: 19px; } .float { font-size: 13px; } }
+@media (max-width: 900px) { .hero3 .social { flex-direction: column; gap: 8px; } }

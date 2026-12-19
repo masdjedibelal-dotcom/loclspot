@@ -710,6 +710,35 @@ Future<void> planHere(BuildContext anchor, {LoclSpot? spot, LoclEvent? event}) a
   }
 }
 
+/// Titelbild einer Gruppe. Ohne eigenes Bild (oder wenn es nicht lädt) ein
+/// Standardfoto ihres Themas aus der App (Belal 18.12.: Gruppen haben immer
+/// ein Bild). Freie Fotos von Wikimedia Commons, Nachweis auf der Website.
+class GroupPhoto extends StatelessWidget {
+  const GroupPhoto(this.group, {super.key, this.width, this.height});
+  final LoclGroup group;
+  final double? width;
+  final double? height;
+
+  static String fallbackAsset(String theme) =>
+      'assets/groups/${const {'sport', 'outdoor', 'bar', 'cafe', 'culture'}.contains(theme) ? theme : 'other'}.jpg';
+
+  @override
+  Widget build(BuildContext context) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final fallback = Image.asset(
+      fallbackAsset(groupTheme(group)),
+      fit: BoxFit.cover,
+      width: width,
+      height: height,
+      cacheWidth: width == null ? null : (width! * dpr).round().clamp(64, 800),
+      errorBuilder: (_, __, ___) => ColoredBox(color: placeColors(groupTheme(group)).$1),
+    );
+    final url = group.coverUrl;
+    if (url == null) return fallback;
+    return NetImage(url, fit: BoxFit.cover, width: width, height: height, errorBuilder: (_, __, ___) => fallback);
+  }
+}
+
 /// Thema einer Gruppe als Pin-Kategorie (Farbe + Symbol wie bei Orten).
 String groupTheme(LoclGroup g) {
   final text = '${g.category ?? ''} ${g.name} ${g.about ?? ''}'.toLowerCase();

@@ -117,16 +117,19 @@ class ShellScreenState extends State<ShellScreen> {
           AnimatedPositioned(
             duration: const Duration(milliseconds: 260),
             curve: Curves.easeOutCubic,
-            left: _small || (homeMapOpen.value && _tab == 0) ? 54 : 14,
-            right: _small || (homeMapOpen.value && _tab == 0) ? 54 : 14,
-            bottom: (_small || (homeMapOpen.value && _tab == 0) ? 8 : 14) + MediaQuery.paddingOf(context).bottom * 0.5,
+            // Liquid Glass (Belal 18.12.): Die Leiste bleibt immer breit, auch
+            // auf der Karte und beim Scrollen. Vorher rückte sie auf 54 pt je
+            // Seite ein und wirkte klein und mittig gedrängt.
+            left: 16,
+            right: 16,
+            bottom: (_small ? 8 : 14) + MediaQuery.paddingOf(context).bottom * 0.5,
             child: ValueListenableBuilder<bool>(
               valueListenable: homeMapOpen,
               // Eigener Kontext: nur die Leiste hört auf den Store, nicht die ganze
               // Hauptansicht (die sonst bei jeder Änderung neu baut, auch verdeckt).
-              builder: (bar, map, __) => TourTarget(id: 'tabs', child: LoclTabBar(
-                // Auf der Karte automatisch klein (mehr Platz für die Karte).
-                small: _small || (map && _tab == 0),
+              builder: (bar, _, __) => TourTarget(id: 'tabs', child: LoclTabBar(
+                // Beim Runterscrollen flacher (ohne Text), aber gleich breit.
+                small: _small,
                 items: [
                   for (final (i, it) in LoclTabBar.defaultItems.indexed)
                     // Community-Punkt: jemand fragt für dein Gesuch an.
