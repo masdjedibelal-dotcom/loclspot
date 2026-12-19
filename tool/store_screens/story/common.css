@@ -1,0 +1,5 @@
+@font-face{font-family:Bricolage;src:url(BricolageGrotesque-ExtraBold.ttf);font-weight:800}
+@font-face{font-family:Jakarta;src:url(PlusJakartaSans-Regular.ttf);font-weight:400}
+@font-face{font-family:Jakarta;src:url(PlusJakartaSans-SemiBold.ttf);font-weight:600}
+@font-face{font-family:Jakarta;src:url(PlusJakartaSans-Bold.ttf);font-weight:700}
+html,body{margin:0}*{box-sizing:border-box}
