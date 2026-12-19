@@ -11,6 +11,8 @@ import '../data/models.dart';
 import '../routes.dart';
 import '../widgets/auth_gate.dart';
 import '../widgets/avatar_stack.dart';
+import '../widgets/chat_backdrop.dart';
+import '../widgets/invite.dart' show plainMessage;
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
 import '../widgets/detail_parts.dart';
@@ -38,6 +40,8 @@ class _GroupScreenState extends State<GroupScreen> {
   List<LoclPerson> _members = [];
   Set<String> _hosts = {};
   bool _loading = true;
+  /// Letzte Nachricht im Gruppen-Chat (nur Mitglieder, letzte 6 Std.).
+  ChatMessage? _lastMsg;
   final _scroll = ScrollController();
   bool _collapsed = false;
 
@@ -73,12 +77,17 @@ class _GroupScreenState extends State<GroupScreen> {
         store.api.groupHosts(_group.id).catchError((_) => <String>{}),
         // "Ihre Orte": wo Mitglieder oft sind, plus Spots ihrer Aktivitäten.
         store.api.groupSpots(_group.id).catchError((_) => <(String, int)>[]),
+        // Belal 19.12.: Gruppen-Chat ist zurück, Vorschau der letzten Nachricht.
+        store.isMember(_group.id)
+            ? store.api.lastChatMessages('group', [_group.id]).catchError((_) => <String, ChatMessage>{})
+            : Future.value(<String, ChatMessage>{}),
       ]);
       final g = r[0] as LoclGroup?;
       final ev = r[1] as List<LoclEvent>;
       final members = r[2] as List<LoclPerson>;
       final hosts = r[3] as Set<String>;
       final gs = r[4] as List<(String, int)>;
+      final last = (r[5] as Map<String, ChatMessage>)[_group.id];
       final ids = [for (final e in ev) e.spotId, for (final r in gs) r.$1, for (final m in store.meetupsForGroup(_group)) if (m.spotId != null) m.spotId!];
       await store.fetchSpots(ids.toSet().toList());
       await store.ensureInfo([for (final e in ev) if (store.spot(e.spotId) != null) store.spot(e.spotId)!]);
@@ -103,6 +112,7 @@ class _GroupScreenState extends State<GroupScreen> {
         _places = places.where((p) => p.$1.hasName).toList();
         _members = members;
         _hosts = hosts;
+        _lastMsg = last;
       });
     } catch (_) {
       // Offline: zeigen, was wir haben.
@@ -561,6 +571,64 @@ class _GroupScreenState extends State<GroupScreen> {
         ]),
       );
 
+  Future<void> _openChat() async {
+    if (!context.store.isMember(_group.id)) return _join();
+    await LoclRoutes.groupChat(context, _group);
+    if (mounted) _load();
+  }
+
+  /// Belal 19.12.: Gruppen-Chat ist zurück. Karte mit dem Chat-Muster,
+  /// zeigt die letzte Nachricht. Nicht-Mitglieder sehen, dass es ihn gibt,
+  /// und kommen über "Beitreten" rein. Nachrichten bleiben 6 Stunden.
+  Widget _chatCard(bool member) {
+    final store = context.store;
+    final last = member ? _lastMsg : null;
+    final sub = !member
+        ? 'Tritt bei, um mitzuschreiben'
+        : last == null
+            ? 'Noch ruhig hier. Schreib einfach was rein.'
+            : '${last.sender.id == store.userId ? 'Du' : last.sender.firstName}: ${plainMessage(last.body)}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+      child: Semantics(
+        button: true,
+        label: 'Gruppen-Chat öffnen',
+        child: Pressable(
+          onTap: _openChat,
+          child: Container(
+            height: 76,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: LoclColors.line),
+            ),
+            child: ChatBackdrop(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(children: [
+                  Container(
+                    width: 44, height: 44,
+                    decoration: BoxDecoration(color: LoclColors.pink, shape: BoxShape.circle),
+                    child: Icon(DaleIcons.chat, color: LoclColors.pureWhite, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Gruppen-Chat', style: LoclType.textStrong.copyWith(fontWeight: FontWeight.w800)),
+                      const SizedBox(height: 2),
+                      Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta),
+                    ]),
+                  ),
+                  Icon(member ? Icons.chevron_right_rounded : Icons.lock_outline_rounded, color: LoclColors.grey),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final store = context.store;
@@ -572,6 +640,7 @@ class _GroupScreenState extends State<GroupScreen> {
       body: Stack(children: [
         ListView(controller: _scroll, padding: EdgeInsets.zero, children: [
           _cover(context),
+          _chatCard(member),
           // Belal 14.12.: beim Nachladen Platzhalter statt kurz leerer Seite.
           ...[
           // K16: Mitglieder sehen zuerst den Chat, dort passiert die Gruppe.

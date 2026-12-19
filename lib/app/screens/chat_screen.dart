@@ -13,6 +13,7 @@ import '../routes.dart';
 import '../widgets/chat_backdrop.dart';
 import '../widgets/chat_share.dart';
 import '../widgets/invite.dart';
+import '../widgets/home_parts.dart' show GroupPhoto;
 import '../widgets/activity_list.dart';
 import '../widgets/cards.dart';
 import '../widgets/common.dart';
@@ -1215,6 +1216,8 @@ class _InboxScreenState extends State<InboxScreen> {
   List<LoclPerson> _connections = [];
   /// Letzte Nachricht je Aktivitäts-Chat.
   Map<String, ChatMessage> _meetupLast = {};
+  /// Belal 19.12.: Gruppen-Chats mit Nachrichten der letzten 6 Std. stehen mit in der Liste.
+  Map<String, ChatMessage> _groupLast = {};
   /// Briefkasten: Chats oder Aktivität (Glocke).
   bool _activity = false;
 
@@ -1365,15 +1368,18 @@ class _InboxScreenState extends State<InboxScreen> {
       final prefsF = api.chatPrefs();
       final connF = api.friendPeople().catchError((_) => <LoclPerson>[]);
       final lastF = api.lastChatMessages('meetup', [for (final m in _myMeetups()) m.id]).catchError((_) => <String, ChatMessage>{});
+      final groupF = api.lastChatMessages('group', [for (final g in context.store.myGroups) g.id]).catchError((_) => <String, ChatMessage>{});
       final list = await listF;
       final prefs = await prefsF;
       final conn = await connF;
       final last = await lastF;
+      final groupLast = await groupF;
       if (mounted)
         setState(() {
           _all = list;
           _connections = [for (final p in conn) if (!context.store.hideBot(p)) p];
           _meetupLast = last;
+          _groupLast = groupLast;
           _inboxMore = list.length >= inboxPage;
           _prefs = prefs;
           _loading = false;
@@ -1601,6 +1607,23 @@ class _InboxScreenState extends State<InboxScreen> {
     );
   }
 
+  Widget _groupTile(LoclGroup g) {
+    final store = context.store;
+    final last = _groupLast[g.id]!;
+    return ListTile(
+      leading: ClipOval(child: GroupPhoto(g, width: 46, height: 46)),
+      title: Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.textStrong),
+      subtitle: Text('${last.sender.id == store.userId ? 'Du' : last.sender.firstName}: ${plainMessage(last.body)}',
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: LoclType.meta.copyWith(color: LoclColors.grey)),
+      trailing: _trailing(_ago(last.createdAt, store.now)),
+      onTap: () async {
+        await LoclRoutes.groupChat(context, g);
+        await Future.delayed(const Duration(milliseconds: 450));
+        if (mounted) _load();
+      },
+    );
+  }
+
   /// Rechts in jeder Zeile: Uhrzeit oben, darunter Ungelesen-Zahl/Punkt
   /// (Belal 18.12., wie WhatsApp).
   Widget _trailing(String time, {bool unread = false, bool muted = false, bool pinned = false, int count = 0}) => Column(
@@ -1718,8 +1741,18 @@ class _InboxScreenState extends State<InboxScreen> {
     final meetups = _requests || widget.embedded
         ? const <LoclMeetup>[]
         : [for (final m in _myMeetups()) if (q.isEmpty || meetupText(context, m).toLowerCase().contains(q)) m];
-    DateTime at(Object e) => e is Conversation ? e.last.createdAt : (_meetupLast[(e as LoclMeetup).id]?.createdAt ?? DateTime(2000));
-    final entries = <Object>[...dms, ...meetups]..sort((a, b) {
+    final groups = _requests || widget.embedded
+        ? const <LoclGroup>[]
+        : [
+            for (final g in context.store.myGroups)
+              if (_groupLast.containsKey(g.id) && (q.isEmpty || g.name.toLowerCase().contains(q))) g
+          ];
+    DateTime at(Object e) => switch (e) {
+          Conversation c => c.last.createdAt,
+          LoclGroup g => _groupLast[g.id]?.createdAt ?? DateTime(2000),
+          _ => _meetupLast[(e as LoclMeetup).id]?.createdAt ?? DateTime(2000),
+        };
+    final entries = <Object>[...dms, ...meetups, ...groups]..sort((a, b) {
         final pa = a is Conversation && _pinned(a), pb = b is Conversation && _pinned(b);
         if (pa != pb) return pa ? -1 : 1;
         return at(b).compareTo(at(a));
@@ -1750,6 +1783,7 @@ class _InboxScreenState extends State<InboxScreen> {
                         if (i == entries.length) return _footer({for (final c in dms) c.partner.id});
                         final e = entries[i];
                         if (e is LoclMeetup) return _meetupTile(e);
+                        if (e is LoclGroup) return _groupTile(e);
                         final c = e as Conversation;
                         _maybeMoreInbox(dms.indexOf(c));
                         final p = _pref(c);
